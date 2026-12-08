@@ -11,6 +11,14 @@ import path from 'node:path';
 import { getCurrencyMinorUnitFactor, getCurrencyUnitAdapter } from '../main/countries';
 
 const ROOT = path.join(__dirname, '..');
+
+async function flushMicrotasks(): Promise<void> {
+  // Yield through one zero-delay timer turn (for component effects scheduled with setTimeout(..., 0))
+  // followed by setImmediate turns so chained microtasks settle without multi-millisecond sleeps.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+}
 const Module = require('node:module') as {
   createRequire: (filename: string) => NodeRequire;
   _resolveFilename: (...args: any[]) => string;
@@ -793,7 +801,7 @@ async function testPaymentModalLockDismissAndBillReset() {
         'PaymentModal registers its dismiss handler for pos/page.tsx Escape coordination',
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
       tree = harness.renderAndSettle(PaymentModal, baseProps);
 
       const splitBtn = collectElements(
@@ -1399,7 +1407,7 @@ async function testExactQuickValuesAndDiscountTargetReset() {
         onConfirm: async () => {},
       };
       let prepaidTree = prepaidHarness.renderAndSettle(PrepaidCheckoutModal, prepaidProps);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushMicrotasks();
       prepaidTree = prepaidHarness.renderAndSettle(PrepaidCheckoutModal, prepaidProps);
       const initialPrepaidMarkup = renderToStaticMarkup(prepaidTree);
       assert.ok(
@@ -1594,7 +1602,7 @@ async function testExactQuickValuesAndDiscountTargetReset() {
         DiscountLockPrepaidModal,
         baseDiscountProps,
       );
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushMicrotasks();
       discountTree = discountLockHarness.renderAndSettle(
         DiscountLockPrepaidModal,
         baseDiscountProps,
@@ -1935,7 +1943,7 @@ async function testReviewFixRegressions() {
       });
 
       let tree = eqHarness.renderAndSettle(PaymentModal, makeEqProps());
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
       tree = eqHarness.renderAndSettle(PaymentModal, makeEqProps());
 
       // Auto-fill Cash with 90
@@ -2040,7 +2048,7 @@ async function testReviewFixRegressions() {
         onPaid: () => {},
       };
       let tree = closeGuardHarness.renderAndSettle(PaymentModal, guardProps);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
       tree = closeGuardHarness.renderAndSettle(PaymentModal, guardProps);
 
       const discountTab = collectElements(
@@ -2238,7 +2246,7 @@ async function testReviewFixRegressions() {
         onClose: () => {},
         onPaid: () => {},
       });
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushMicrotasks();
       tree = restoreHarness.renderAndSettle(PaymentModal, {
         bill: unpaidBill,
         currency: 'USD',
@@ -2955,7 +2963,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
         });
 
       let tree = renderPm();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = renderPm();
 
       // 1-tap Card auto-fills 30; switching to Cash moves full 30 to Cash and clears Card in 1 tap!
@@ -3031,7 +3039,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
       tree = renderPm();
 
       dispatchKey({ key: 'Enter', code: 'Enter' });
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
       assert.equal(
         apiCalls.filter((c) => c.method === 'POST').length,
         0,
@@ -3073,7 +3081,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
 
       // Uncovered Enter does NOT submit payment
       dispatchKey({ key: 'Enter', code: 'Enter' });
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
       assert.equal(
         apiCalls.filter((c) => c.method === 'POST').length,
         0,
@@ -3092,7 +3100,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
 
       // Space never submits even when covered
       dispatchKey({ key: ' ', code: 'Space' });
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
       assert.equal(
         apiCalls.filter((c) => c.method === 'POST').length,
         0,
@@ -3101,7 +3109,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
 
       // Deliberate non-repeat Enter when covered submits payment!
       dispatchKey({ key: 'Enter', code: 'Enter' });
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       tree = renderPm();
       assert.equal(
         apiCalls.filter((c) => c.method === 'POST').length,
@@ -3204,7 +3212,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
         });
 
       let ppTree = renderPp();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       ppTree = renderPp();
 
       const dispatchPpKey = (init: Record<string, any>) => {
@@ -3262,7 +3270,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
       ppDiscountToggle.props.onClick();
       ppTree = renderPp();
       dispatchPpKey({ key: 'Enter', code: 'Enter' });
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
       assert.equal(
         ppConfirmed,
         0,
@@ -3280,7 +3288,7 @@ async function testPrincipalUxErgonomicsAndCompletionParity() {
       ppTree = renderPp();
 
       dispatchPpKey({ key: 'Enter', code: 'Enter' });
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       ppTree = renderPp();
       assert.equal(ppConfirmed, 1, 'Prepaid Enter when covered confirms payment');
 
@@ -3396,7 +3404,7 @@ async function testConfirmDialogAndCardReferenceSwitchGuards() {
         });
 
       let tree = renderModal(true);
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       tree = renderModal(true);
 
       const findTenderBtn = (t: any, title: string) =>
@@ -3453,7 +3461,7 @@ async function testConfirmDialogAndCardReferenceSwitchGuards() {
       ).pop();
       assert.ok(payBtn, 'Pay CTA button rendered');
       const payPromise = payBtn.props.onClick();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = renderModal(true);
       assert.equal(confirmOpen, true, 'Partial payment opens ConfirmDialog');
 
@@ -3571,7 +3579,7 @@ async function testGreptileReviewRegressions() {
         });
 
       let tree = renderPm();
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       tree = renderPm();
       const cardBtn = collectElements(
         tree,
@@ -3612,7 +3620,7 @@ async function testGreptileReviewRegressions() {
           preventedWhileDiscountOpen = true;
         },
       });
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       assert.equal(
         payCalls,
         0,
@@ -3642,7 +3650,7 @@ async function testGreptileReviewRegressions() {
         keyCode: 13,
         preventDefault() {},
       });
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       assert.equal(
         payCalls,
         1,
@@ -3695,7 +3703,7 @@ async function testGreptileReviewRegressions() {
         });
 
       let tree = renderPp();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = renderPp();
 
       const cardBtn = collectElements(
@@ -3736,7 +3744,7 @@ async function testGreptileReviewRegressions() {
         keyCode: 13,
         preventDefault() {},
       });
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       assert.equal(
         confirmCalls,
         0,
@@ -3764,7 +3772,7 @@ async function testGreptileReviewRegressions() {
         keyCode: 13,
         preventDefault() {},
       });
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       assert.equal(
         confirmCalls,
         1,
@@ -4011,7 +4019,7 @@ async function testPaidBillCtaDisabledAndTableCheckoutHeaderStatus() {
             onPaid: () => {},
           };
           harness.renderAndSettle(PaymentModal, props);
-          await new Promise((r) => setTimeout(r, 15));
+          await flushMicrotasks();
           const tree = harness.renderAndSettle(PaymentModal, props);
 
           const payCta = collectElements(
@@ -4170,7 +4178,7 @@ async function testPaidBillCtaDisabledAndTableCheckoutHeaderStatus() {
         };
 
         harness.renderAndSettle(TableCheckoutModal, props);
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         const tree = harness.renderAndSettle(TableCheckoutModal, props);
 
         const headerBadge = collectElements(
@@ -4236,7 +4244,7 @@ async function testPaidBillCtaDisabledAndTableCheckoutHeaderStatus() {
         onPaid: () => {},
       };
       harness.renderAndSettle(PaymentModal, props);
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       const tree = harness.renderAndSettle(PaymentModal, props);
 
       const payCta = collectElements(
@@ -4356,7 +4364,7 @@ async function testPaidBillCtaDisabledAndTableCheckoutHeaderStatus() {
           onPaid: () => {},
         };
         harness.renderAndSettle(PaymentModal, props);
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         let tree = harness.renderAndSettle(PaymentModal, props);
 
         const cashBtn = collectElements(
@@ -4440,7 +4448,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
         });
 
       let tree = renderPm();
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       tree = renderPm();
 
       const cashBtn = collectElements(
@@ -4472,7 +4480,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
           preventedWhileTargetDiscount = true;
         },
       });
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       assert.equal(
         payCalls,
         0,
@@ -4513,7 +4521,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
           preventedOnFocusedTender = true;
         },
       });
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       assert.equal(
         preventedOnFocusedTender,
         true,
@@ -4552,7 +4560,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
         });
 
       let tree = renderPp();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = renderPp();
 
       const ppCashBtn = collectElements(
@@ -4585,7 +4593,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
         keyCode: 13,
         preventDefault() {},
       });
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       assert.equal(
         confirmCalls,
         0,
@@ -4609,7 +4617,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
           ppPreventedOnFocusedTender = true;
         },
       });
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       assert.equal(
         ppPreventedOnFocusedTender,
         true,
@@ -4699,7 +4707,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
           });
 
         let tree = renderPm();
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         tree = renderPm();
 
         if (mode === 'window-enter') {
@@ -4732,7 +4740,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
           });
         }
 
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         assert.equal(zeroPayCalls, 1, `Zero-balance unpaid bill submits on ${mode}`);
         assert.ok(
           lastPayUrl.endsWith('/payment'),
@@ -4818,7 +4826,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
             onPaid: () => {},
           });
         let tree = renderPm();
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         tree = renderPm();
 
         for (const listener of keyListeners) {
@@ -4846,7 +4854,7 @@ async function testTenderInputAndZeroBalanceEnterGuards() {
           keyCode: 13,
           preventDefault() {},
         });
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         assert.equal(payCalls, 0, `Enter stays blocked on ${blockedScenario.name}`);
       } finally {
         harness.cleanupAll();
@@ -4923,7 +4931,7 @@ async function testCol1PanelHeaderBodyConsistency() {
         closeCount = 0;
 
         // Settle /settings/discount
-        await new Promise((r) => setTimeout(r, 10));
+        await flushMicrotasks();
         tree = harness.renderAndSettle(PrepaidCheckoutModal, props);
         const settledMarkup = renderToStaticMarkup(tree);
         if (mode === 'none') {
@@ -5000,7 +5008,7 @@ async function testCol1PanelHeaderBodyConsistency() {
       };
 
       let tree = harness.renderAndSettle(PrepaidCheckoutModal, props);
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = harness.renderAndSettle(PrepaidCheckoutModal, props);
 
       const taxBtn = collectElements(
@@ -5067,7 +5075,7 @@ async function testCol1PanelHeaderBodyConsistency() {
         });
 
       let tree = renderPm();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = renderPm();
 
       const discountTab = collectElements(
@@ -5161,7 +5169,7 @@ async function testCol1PanelHeaderBodyConsistency() {
           },
         });
       let tree = renderPm();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = renderPm();
       assert.ok(
         renderToStaticMarkup(tree).includes('kitchenDeliveryOverridePrompt'),
@@ -5336,7 +5344,7 @@ async function testDiscountPinErrorAndStatusStripRecovery() {
         });
 
       let tree = renderPm();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       tree = renderPm();
 
       // Open discount panel
@@ -5803,7 +5811,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
         };
 
         renderTcm();
-        await new Promise((r) => setTimeout(r, 10));
+        await flushMicrotasks();
         let tree = renderTcm();
 
         const editBtn = harness.findExpanded(
@@ -5832,7 +5840,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
         assert.ok(saveBtn, 'EditOrderItemModal save button is enabled');
 
         const savePromise = saveBtn.props.onClick();
-        await new Promise((r) => setTimeout(r, 5));
+        await flushMicrotasks();
         assert.equal(patchCalls, 1, 'Item edit PATCH request is in flight');
 
         // Pressing Escape while EditOrderItemModal save is in flight must NOT unmount EditOrderItemModal or close TableCheckoutModal
@@ -5958,7 +5966,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
         };
 
         renderTcm();
-        await new Promise((r) => setTimeout(r, 10));
+        await flushMicrotasks();
         let tree = renderTcm();
 
         const moveTableBtn = harness.findExpanded(
@@ -5994,7 +6002,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
         assert.ok(confirmMoveBtn, 'Confirm Move button is enabled after selecting T2');
 
         const movePromise = confirmMoveBtn.props.onClick();
-        await new Promise((r) => setTimeout(r, 5));
+        await flushMicrotasks();
         assert.equal(movePostCalls, 1, 'MoveTableModal POST request is in flight');
 
         // Escape while MoveTableModal move request is in flight must keep MoveTableModal mounted
@@ -6104,7 +6112,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
 
       const renderTcm = () => harness.renderAndSettle(TableCheckoutModal, props);
       renderTcm();
-      await new Promise((r) => setTimeout(r, 10));
+      await flushMicrotasks();
       let tree = renderTcm();
 
       // Open EditOrderItemModal with pre-existing lockedAttempt -> idle (saving === false)
@@ -6145,7 +6153,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
           el.type === 'button' && !el.props?.disabled && renderToStaticMarkup(el).includes('save'),
       )[0];
       const retryPromise = saveBtn.props.onClick();
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
 
       assert.equal(registeredDismiss?.(), true);
       tree = renderTcm();
@@ -6225,7 +6233,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
           renderToStaticMarkup(el).includes('confirmMoveOrder'),
       )[0];
       const movePromise = confirmMoveBtn.props.onClick();
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
       tree = harness.renderAndSettle(Wrapper, { show: true });
       assert.equal(busyEvents.at(-1), true, 'MoveTableModal reports busy=true while moving');
 
@@ -6342,7 +6350,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
       assert.ok(saveBtn, 'EditOrderItemModal save button is enabled inside ScheduledOrdersDrawer');
 
       const savePromise = saveBtn.props.onClick();
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
 
       assert.equal(
         registeredDismiss!(),
@@ -6454,7 +6462,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
 
       const renderRefund = () => harness.renderAndSettle(RefundModal, props);
       renderRefund();
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       let tree = renderRefund();
 
       const pinInput = harness.findExpanded(
@@ -6474,7 +6482,7 @@ async function testTableCheckoutChildEscapeBusyGuards() {
       )[0];
       assert.ok(submitBtn, 'RefundModal submit button is enabled for owner');
       const refundPromise = submitBtn.props.onClick();
-      await new Promise((r) => setTimeout(r, 5));
+      await flushMicrotasks();
 
       assert.equal(
         registeredDismiss!(),
@@ -6637,7 +6645,7 @@ async function testTableCheckoutPrepaidCloseTable() {
 
         const renderTcm = () => harness.renderAndSettle(TableCheckoutModal, props);
         renderTcm();
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         let tree = renderTcm();
 
         const buttons = harness.findExpanded(tree, (el) => el.type === 'button');
@@ -6656,7 +6664,7 @@ async function testTableCheckoutPrepaidCloseTable() {
         // Click Close table -> PATCH in flight; double-click and Escape are guarded
         const p1 = closeTableBtn.props.onClick();
         const p2 = closeTableBtn.props.onClick();
-        await new Promise((r) => setTimeout(r, 5));
+        await flushMicrotasks();
         tree = renderTcm();
 
         assert.equal(patchCalls.length, 1, `${scenario.name}: double-click fires only one PATCH`);
@@ -6748,7 +6756,7 @@ async function testTableCheckoutPrepaidCloseTable() {
         };
 
         harness.renderAndSettle(TableCheckoutModal, props);
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         const tree = harness.renderAndSettle(TableCheckoutModal, props);
 
         const buttons = harness.findExpanded(tree, (el) => el.type === 'button');
@@ -6815,7 +6823,7 @@ async function testTableCheckoutPrepaidCloseTable() {
       };
 
       harness.renderAndSettle(TableCheckoutModal, props);
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       const tree = harness.renderAndSettle(TableCheckoutModal, props);
 
       const buttons = harness.findExpanded(tree, (el) => el.type === 'button');
@@ -6902,7 +6910,7 @@ async function testTableCheckoutPrepaidCloseTable() {
       };
 
       harness.renderAndSettle(TableCheckoutModal, props);
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       const tree = harness.renderAndSettle(TableCheckoutModal, props);
 
       const buttons = harness.findExpanded(tree, (el) => el.type === 'button');
@@ -7001,7 +7009,7 @@ async function testTableCheckoutPrepaidCloseTable() {
         };
 
         harness.renderAndSettle(TableCheckoutModal, props);
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         const tree = harness.renderAndSettle(TableCheckoutModal, props);
         const buttons = harness.findExpanded(tree, (el) => el.type === 'button');
         const closeTableBtn = buttons.find((b) => renderToStaticMarkup(b).includes('closeTable'));
@@ -7091,7 +7099,7 @@ async function testTableCheckoutPrepaidCloseTable() {
 
       const renderTcm = () => harness.renderAndSettle(TableCheckoutModal, props);
       renderTcm();
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks();
       let tree = renderTcm();
 
       const closeTableBtn = harness
@@ -7296,7 +7304,7 @@ async function testTableCheckoutPrepaidCloseTable() {
         };
 
         harness.renderAndSettle(TableCheckoutModal, props);
-        await new Promise((r) => setTimeout(r, 15));
+        await flushMicrotasks();
         const tree = harness.renderAndSettle(TableCheckoutModal, props);
 
         const buttons = harness.findExpanded(tree, (el) => el.type === 'button');

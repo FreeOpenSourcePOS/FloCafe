@@ -290,4 +290,54 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
       await api(page, '/settings/country', { method: 'PUT', data: { value: 'TH' } });
     }
   });
+
+  test('an unsupported country shows the missing-pack notice with a working manual-tax setup action', async ({
+    page,
+  }) => {
+    const beforeCountry = await api<EnabledSetting>(page, '/settings/country');
+    const beforeEnabled = await api<EnabledSetting>(page, '/settings/taxes_enabled');
+    // The E2E server runs offline, so return an empty catalog list to represent a country
+    // with no official pack in the registry while keeping all other tax endpoints live.
+    await page.route('**/api/tax-packs/catalog*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ packs: [] }),
+      }),
+    );
+    try {
+      await api(page, '/settings/country', { method: 'PUT', data: { value: 'IS' } });
+      await api(page, '/settings/taxes_enabled', { method: 'PUT', data: { value: 'false' } });
+      await openTaxTab(page);
+
+      await expect(
+        page.getByRole('button', { name: 'Official Tax Pack', exact: true }),
+      ).toBeDisabled();
+
+      const notice = page.getByRole('status').filter({
+        hasText: 'No official tax pack found for IS',
+      });
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText('In the meantime, you can enter your own tax rates:');
+
+      const manualBuilderHeading = page.getByRole('heading', {
+        name: 'Manual tax builder',
+        exact: true,
+      });
+      await expect(manualBuilderHeading).toBeHidden();
+
+      await notice.getByRole('button', { name: 'Manual Tax Rates', exact: true }).click();
+      await expect(manualBuilderHeading).toBeVisible();
+    } finally {
+      await page.unroute('**/api/tax-packs/catalog*');
+      await api(page, '/settings/country', {
+        method: 'PUT',
+        data: { value: beforeCountry.setting.value || 'TH' },
+      });
+      await api(page, '/settings/taxes_enabled', {
+        method: 'PUT',
+        data: { value: beforeEnabled.setting.value || 'true' },
+      });
+    }
+  });
 });

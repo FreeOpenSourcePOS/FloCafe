@@ -35,7 +35,9 @@ const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { printerRoutes } = require('../main/routes/printers');
 const { printReceipt, prepareReceipt } = require('../main/printers/thermal');
 
-const EVIDENCE_DIR = process.env.EVIDENCE_DIR || path.join(os.tmpdir(), 'flo-printer-evidence', '01M0EKM3F11WJKFGM6FVP4QF3B');
+const EVIDENCE_DIR =
+  process.env.EVIDENCE_DIR ||
+  path.join(os.tmpdir(), 'flo-printer-evidence', '01M0EKM3F11WJKFGM6FVP4QF3B');
 
 let passed = 0;
 let failed = 0;
@@ -94,10 +96,19 @@ async function run() {
     const port = 3001;
     const localIp = '192.168.1.100';
 
-    assert('about:blank is allowed', isAllowedLocalWindowUrl('about:blank', port, localIp) === true);
+    assert(
+      'about:blank is allowed',
+      isAllowedLocalWindowUrl('about:blank', port, localIp) === true,
+    );
     assert('empty string "" is allowed', isAllowedLocalWindowUrl('', port, localIp) === true);
-    assert('local KDS url is allowed', isAllowedLocalWindowUrl(`http://localhost:${port}/kds`, port, localIp) === true);
-    assert('attacker url is denied', isAllowedLocalWindowUrl('http://attacker.com/kds', port, localIp) === false);
+    assert(
+      'local KDS url is allowed',
+      isAllowedLocalWindowUrl(`http://localhost:${port}/kds`, port, localIp) === true,
+    );
+    assert(
+      'attacker url is denied',
+      isAllowedLocalWindowUrl('http://attacker.com/kds', port, localIp) === false,
+    );
 
     // Simulate Electron mainWindow.webContents.setWindowOpenHandler logic from main/index.ts
     const windowOpenHandler = ({ url }: { url: string }) => {
@@ -127,18 +138,33 @@ async function run() {
     const blankRes = windowOpenHandler({ url: 'about:blank' });
     assert('about:blank popup returns action: "allow"', blankRes.action === 'allow');
     assert('about:blank window width is 800', blankRes.overrideBrowserWindowOptions?.width === 800);
-    assert('about:blank window height is 600', blankRes.overrideBrowserWindowOptions?.height === 600);
-    assert('about:blank window title is "Print Receipt"', blankRes.overrideBrowserWindowOptions?.title === 'Print Receipt');
-    assert('about:blank window autoHideMenuBar is true', blankRes.overrideBrowserWindowOptions?.autoHideMenuBar === true);
+    assert(
+      'about:blank window height is 600',
+      blankRes.overrideBrowserWindowOptions?.height === 600,
+    );
+    assert(
+      'about:blank window title is "Print Receipt"',
+      blankRes.overrideBrowserWindowOptions?.title === 'Print Receipt',
+    );
+    assert(
+      'about:blank window autoHideMenuBar is true',
+      blankRes.overrideBrowserWindowOptions?.autoHideMenuBar === true,
+    );
 
     const emptyRes = windowOpenHandler({ url: '' });
     assert('empty url popup returns action: "allow"', emptyRes.action === 'allow');
-    assert('empty url window title is "Print Receipt"', emptyRes.overrideBrowserWindowOptions?.title === 'Print Receipt');
+    assert(
+      'empty url window title is "Print Receipt"',
+      emptyRes.overrideBrowserWindowOptions?.title === 'Print Receipt',
+    );
 
     const kdsRes = windowOpenHandler({ url: `http://localhost:${port}/kds` });
     assert('kds window returns action: "allow"', kdsRes.action === 'allow');
     assert('kds window width is 1280', kdsRes.overrideBrowserWindowOptions?.width === 1280);
-    assert('kds window title is "Flo - Kitchen Display"', kdsRes.overrideBrowserWindowOptions?.title === 'Flo - Kitchen Display');
+    assert(
+      'kds window title is "Flo - Kitchen Display"',
+      kdsRes.overrideBrowserWindowOptions?.title === 'Flo - Kitchen Display',
+    );
 
     const attackRes = windowOpenHandler({ url: 'http://malicious.com' });
     assert('malicious URL returns action: "deny"', attackRes.action === 'deny');
@@ -151,9 +177,15 @@ async function run() {
     const db = getDatabase();
     // Regional settings come from signup, never a fallback; seed one
     // explicitly so resolveRegionalSnapshot() resolves.
-    db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('country', 'IN', ?) ON CONFLICT(key) DO UPDATE SET value='IN', updated_at=excluded.updated_at`).run(now());
-    db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('currency', 'INR', ?) ON CONFLICT(key) DO UPDATE SET value='INR', updated_at=excluded.updated_at`).run(now());
-    db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('timezone', 'Asia/Kolkata', ?) ON CONFLICT(key) DO UPDATE SET value='Asia/Kolkata', updated_at=excluded.updated_at`).run(now());
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('country', 'IN', ?) ON CONFLICT(key) DO UPDATE SET value='IN', updated_at=excluded.updated_at`,
+    ).run(now());
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('currency', 'INR', ?) ON CONFLICT(key) DO UPDATE SET value='INR', updated_at=excluded.updated_at`,
+    ).run(now());
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('timezone', 'Asia/Kolkata', ?) ON CONFLICT(key) DO UPDATE SET value='Asia/Kolkata', updated_at=excluded.updated_at`,
+    ).run(now());
 
     // requirePermission() resolves effective permissions from a real users row
     // keyed by req.user.userId — seed an active owner so printing.execute checks pass.
@@ -174,45 +206,74 @@ async function run() {
     // Scenario A: 0 printers configured in database
     db.prepare('DELETE FROM printers').run();
 
-    const orderRes = db.prepare(
-      `INSERT INTO orders (order_number, status, type, subtotal, total, created_at, updated_at)
-       VALUES ('ORD-FALLBACK-1', 'completed', 'dine_in', 25.00, 27.50, datetime('now'), datetime('now'))`
-    ).run();
+    const orderRes = db
+      .prepare(
+        `INSERT INTO orders (order_number, status, type, subtotal, total, created_at, updated_at)
+       VALUES ('ORD-FALLBACK-1', 'completed', 'dine_in', 25.00, 27.50, datetime('now'), datetime('now'))`,
+      )
+      .run();
     const orderId = Number(orderRes.lastInsertRowid);
 
     db.prepare(
       `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, subtotal, total, created_at, updated_at)
-       VALUES (?, 'prod-1', 'Cappuccino', 25.00, 1, 25.00, 27.50, datetime('now'), datetime('now'))`
+       VALUES (?, 'prod-1', 'Cappuccino', 25.00, 1, 25.00, 27.50, datetime('now'), datetime('now'))`,
     ).run(orderId);
 
-    const billRes = db.prepare(
-      `INSERT INTO bills (bill_number, order_id, subtotal, total, balance, payment_status, created_at, updated_at)
-       VALUES ('BILL-FALLBACK-1', ?, 25.00, 27.50, 0, 'paid', datetime('now'), datetime('now'))`
-    ).run(orderId);
+    const billRes = db
+      .prepare(
+        `INSERT INTO bills (bill_number, order_id, subtotal, total, balance, payment_status, created_at, updated_at)
+       VALUES ('BILL-FALLBACK-1', ?, 25.00, 27.50, 0, 'paid', datetime('now'), datetime('now'))`,
+      )
+      .run(orderId);
     const billId = Number(billRes.lastInsertRowid);
 
     // Test A1: prepareReceipt synthesizes fallback printer when 0 printers
     const prepRes = prepareReceipt(
-      { order_number: 'ORD-FALLBACK-1', items: [{ product_name: 'Cappuccino', quantity: 1, unit_price: 25, total: 27.5 }] },
-      { bill_number: 'BILL-FALLBACK-1', subtotal: 25, total: 27.5 }
+      {
+        order_number: 'ORD-FALLBACK-1',
+        items: [{ product_name: 'Cappuccino', quantity: 1, unit_price: 25, total: 27.5 }],
+      },
+      { bill_number: 'BILL-FALLBACK-1', subtotal: 25, total: 27.5 },
     );
     assert('prepareReceipt succeeds with 0 printers', prepRes.data.length > 0);
-    assert('prepareReceipt defaults to 80mm columns (42 or 48)', prepRes.columns === 42 || prepRes.columns === 48);
+    assert(
+      'prepareReceipt defaults to 80mm columns (42 or 48)',
+      prepRes.columns === 42 || prepRes.columns === 48,
+    );
 
     // Test A2: API preview request succeeds with 200
-    const previewRes = await request(app).post('/api/printers/print-bill').send({ billId, preview: true });
+    const previewRes = await request(app)
+      .post('/api/printers/print-bill')
+      .send({ billId, preview: true });
     assert('POST /print-bill preview:true with 0 printers returns 200', previewRes.status === 200);
-    assert('preview response includes columns & text', typeof previewRes.body.text === 'string' && previewRes.body.text.length > 0);
+    assert(
+      'preview response includes columns & text',
+      typeof previewRes.body.text === 'string' && previewRes.body.text.length > 0,
+    );
 
     // Test A3: API direct hardware print request fails fast with 400
-    const hardwareRes = await request(app).post('/api/printers/print-bill').send({ billId, preview: false });
-    assert('POST /print-bill preview:false with 0 printers returns 400', hardwareRes.status === 400);
-    assert('error is "No default printer configured. Add a printer in Settings."', hardwareRes.body.error === 'No default printer configured. Add a printer in Settings.');
+    const hardwareRes = await request(app)
+      .post('/api/printers/print-bill')
+      .send({ billId, preview: false });
+    assert(
+      'POST /print-bill preview:false with 0 printers returns 400',
+      hardwareRes.status === 400,
+    );
+    assert(
+      'error is "No default printer configured. Add a printer in Settings."',
+      hardwareRes.body.error === 'No default printer configured. Add a printer in Settings.',
+    );
 
     // Test A4: direct printReceipt fails fast without hanging
-    const directRes = await printReceipt({ order_number: 'ORD-FALLBACK-1', items: [] }, { bill_number: 'BILL-FALLBACK-1' });
+    const directRes = await printReceipt(
+      { order_number: 'ORD-FALLBACK-1', items: [] },
+      { bill_number: 'BILL-FALLBACK-1' },
+    );
     assert('direct printReceipt returns ok: false', directRes.ok === false);
-    assert('direct printReceipt returns detail: "No printer configured"', directRes.detail === 'No printer configured');
+    assert(
+      'direct printReceipt returns detail: "No printer configured"',
+      directRes.detail === 'No printer configured',
+    );
 
     // Scenario B: a WebUSB printer must never be selected by backend printing.
     db.prepare('DELETE FROM printers').run();
@@ -220,19 +281,32 @@ async function run() {
                 VALUES ('Browser WebUSB', 'webusb', null, null, '80mm', 0, datetime('now'), datetime('now')),
                        ('Front Desk Network', 'network', '192.168.1.50', 9100, '80mm', 0, datetime('now'), datetime('now'))`).run();
 
-    const fallbackDefaultRes = await request(app).post('/api/printers/print-bill').send({ billId, preview: true });
-    assert('POST /print-bill with no default printer resolves a non-WebUSB printer and returns 200', fallbackDefaultRes.status === 200);
-    assert('backend fallback skips WebUSB and selects the first usable printer', fallbackDefaultRes.body.printer?.name === 'Front Desk Network');
+    const fallbackDefaultRes = await request(app)
+      .post('/api/printers/print-bill')
+      .send({ billId, preview: true });
+    assert(
+      'POST /print-bill with no default printer resolves a non-WebUSB printer and returns 200',
+      fallbackDefaultRes.status === 200,
+    );
+    assert(
+      'backend fallback skips WebUSB and selects the first usable printer',
+      fallbackDefaultRes.body.printer?.name === 'Front Desk Network',
+    );
 
     db.prepare('DELETE FROM printers').run();
     db.prepare(`INSERT INTO printers (name, connection_type, ip_address, port, paper_width, is_default, created_at, updated_at)
                 VALUES ('Kitchen WebUSB', 'webusb', null, null, '80mm', 1, datetime('now'), datetime('now'))`).run();
-    const kotWebUsbOnlyRes = await request(app).post('/api/printers/print-kot').send({
-      orderId,
-      stationName: 'Kitchen',
-      items: [{ product_name: 'Cappuccino', quantity: 1, unit_price: 25, total: 27.5 }],
-    });
-    assert('KOT rejects a WebUSB-only printer list before backend dispatch', kotWebUsbOnlyRes.status === 400);
+    const kotWebUsbOnlyRes = await request(app)
+      .post('/api/printers/print-kot')
+      .send({
+        orderId,
+        stationName: 'Kitchen',
+        items: [{ product_name: 'Cappuccino', quantity: 1, unit_price: 25, total: 27.5 }],
+      });
+    assert(
+      'KOT rejects a WebUSB-only printer list before backend dispatch',
+      kotWebUsbOnlyRes.status === 400,
+    );
 
     closeDatabase();
   }
@@ -241,7 +315,9 @@ async function run() {
   console.log('\nTest Suite 3: Frontend usePrinter Store Fallback Logic');
   {
     // Simulate printer store resolution logic
-    const resolveHardwarePrinter = (list: Array<{ id: number; name: string; connection_type: string; is_default: number }>) => {
+    const resolveHardwarePrinter = (
+      list: Array<{ id: number; name: string; connection_type: string; is_default: number }>,
+    ) => {
       return (
         list.find((p) => p.is_default === 1 && p.connection_type !== 'webusb') ||
         list.find((p) => p.connection_type !== 'webusb') ||
@@ -254,14 +330,20 @@ async function run() {
       { id: 1, name: 'WebUSB Bar', connection_type: 'webusb', is_default: 1 },
       { id: 2, name: 'ESC/POS Main', connection_type: 'network', is_default: 0 },
     ];
-    assert('non-webusb fallback selected when webusb was default', resolveHardwarePrinter(list1)?.id === 2);
+    assert(
+      'non-webusb fallback selected when webusb was default',
+      resolveHardwarePrinter(list1)?.id === 2,
+    );
 
     // Case 2: no printer marked default
     const list2 = [
       { id: 3, name: 'Printer A', connection_type: 'network', is_default: 0 },
       { id: 4, name: 'Printer B', connection_type: 'usb', is_default: 0 },
     ];
-    assert('first non-webusb printer selected when no default is set', resolveHardwarePrinter(list2)?.id === 3);
+    assert(
+      'first non-webusb printer selected when no default is set',
+      resolveHardwarePrinter(list2)?.id === 3,
+    );
 
     // Case 3: 0 printers
     assert('returns null when 0 printers exist', resolveHardwarePrinter([]) === null);
@@ -296,7 +378,10 @@ async function run() {
         return [];
       }
 
-      if (state.printMethod === 'browser' || (!state.hardwarePrinter && !state.isConnected && state.printMethod === 'escpos')) {
+      if (
+        state.printMethod === 'browser' ||
+        (!state.hardwarePrinter && !state.isConnected && state.printMethod === 'escpos')
+      ) {
         if (!state.hardwarePrinter && !state.isConnected && state.printMethod === 'escpos') {
           mockToast('No thermal printer configured — printing via system print');
         }
@@ -308,8 +393,14 @@ async function run() {
 
     // Test Case A: escpos mode with no hardware printer -> auto falls back to browser print with toast
     await printBillSim({ hardwarePrinter: null, printMethod: 'escpos', isConnected: false });
-    assert('auto-fallback triggered when no hardware printer configured', browserPrintExecuted === true);
-    assert('toast notification shown to user', toastMessage === 'No thermal printer configured — printing via system print');
+    assert(
+      'auto-fallback triggered when no hardware printer configured',
+      browserPrintExecuted === true,
+    );
+    assert(
+      'toast notification shown to user',
+      toastMessage === 'No thermal printer configured — printing via system print',
+    );
 
     // Test Case B: backend throws "No default printer configured" -> catches and falls back to browser print
     await printBillSim({
@@ -319,7 +410,10 @@ async function run() {
       apiPrintFailsWithNoDefault: true,
     });
     assert('fallback triggered on backend No default printer error', browserPrintExecuted === true);
-    assert('toast notification shown on API error fallback', toastMessage === 'No thermal printer configured — printing via system print');
+    assert(
+      'toast notification shown on API error fallback',
+      toastMessage === 'No thermal printer configured — printing via system print',
+    );
   }
 
   // ── 4. Generate Visual & Reviewer Evidence Artifacts ───────────────────────
@@ -336,29 +430,25 @@ async function run() {
     bill_number: 'INV-2026-0801',
     order_id: 501,
     customer_id: 'cust-1',
-    subtotal: 42.00,
+    subtotal: 42.0,
     tax_amount: 3.36,
-    discount_amount: 5.00,
-    service_charge: 2.00,
+    discount_amount: 5.0,
+    service_charge: 2.0,
     delivery_charge: 0,
     total: 42.36,
     paid_amount: 42.36,
     balance: 0,
     payment_status: 'paid',
-    payment_details: [
-      { method: 'card', amount: 42.36, timestamp: '2026-08-19T20:00:00.000Z' },
-    ],
-    tax_breakdown: [
-      { title: 'State Tax (8%)', rate: 8, amount: 3.36 },
-    ],
+    payment_details: [{ method: 'card', amount: 42.36, timestamp: '2026-08-19T20:00:00.000Z' }],
+    tax_breakdown: [{ title: 'State Tax (8%)', rate: 8, amount: 3.36 }],
     order: {
       id: 501,
       order_number: 'ORD-2026-0801',
       customer_id: 'cust-1',
       status: 'completed',
-      subtotal: 42.00,
+      subtotal: 42.0,
       tax_amount: 3.36,
-      discount_amount: 5.00,
+      discount_amount: 5.0,
       total: 42.36,
       created_at: '2026-08-19T20:00:00.000Z',
       items: [
@@ -367,12 +457,12 @@ async function run() {
           order_id: 501,
           product_id: 'p1',
           product_name: 'Artisan Flat White',
-          unit_price: 6.00,
+          unit_price: 6.0,
           quantity: 2,
-          subtotal: 12.00,
+          subtotal: 12.0,
           tax_amount: 0.96,
           total: 12.96,
-          addons: [{ id: 1, name: 'Oat Milk', price: 1.00, quantity: 2 }],
+          addons: [{ id: 1, name: 'Oat Milk', price: 1.0, quantity: 2 }],
           special_instructions: 'Extra hot',
           status: 'served',
         },
@@ -381,12 +471,12 @@ async function run() {
           order_id: 501,
           product_id: 'p2',
           product_name: 'Avocado Sourdough Toast',
-          unit_price: 15.00,
+          unit_price: 15.0,
           quantity: 2,
-          subtotal: 30.00,
-          tax_amount: 2.40,
-          total: 32.40,
-          addons: [{ id: 2, name: 'Poached Egg', price: 2.50, quantity: 2 }],
+          subtotal: 30.0,
+          tax_amount: 2.4,
+          total: 32.4,
+          addons: [{ id: 2, name: 'Poached Egg', price: 2.5, quantity: 2 }],
           special_instructions: null,
           status: 'served',
         },
@@ -406,7 +496,7 @@ async function run() {
         phone: '+1 (555) 234-5678',
         country_code: '+1',
         visits_count: 5,
-        total_spent: 215.00,
+        total_spent: 215.0,
         last_visit_at: '2026-08-19T20:00:00.000Z',
       },
     },
@@ -554,8 +644,8 @@ async function run() {
   // 4. Capture PNG Screenshots using Playwright
   let browser: any;
   try {
-    const playwright = require(path.resolve(__dirname, '../frontend/node_modules/@playwright/test'));
-    browser = await playwright.chromium.launch({ headless: true });
+    const { acquireSharedChromium } = require('./helpers/shared-chromium');
+    browser = await acquireSharedChromium();
 
     // Render Popup Window Simulation (800x600)
     const context = await browser.newContext({
@@ -592,7 +682,6 @@ async function run() {
       await page58.screenshot({ path: receipt58PngPath, fullPage: true });
     }
     console.log(`   Captured Screenshot: ${receipt58PngPath}`);
-
   } catch (err: any) {
     if (process.env.REQUIRE_VISUAL_EVIDENCE === '1') throw err;
     console.warn(`   Could not capture Playwright screenshots: ${err?.message || err}`);

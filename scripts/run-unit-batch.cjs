@@ -35,7 +35,6 @@ const PURE_UNIT_BATCH_FILES = Object.freeze([
   'tests/tax-components.test.ts',
   'tests/tax-engine.test.ts',
   'tests/tax-pack-catalog.test.ts',
-  'tests/tax-pack-unavailable-manual-setup.test.ts',
   'tests/theme-fouc-script.test.ts',
   'tests/transport-failure-class.test.ts',
   'tests/units.test.ts',

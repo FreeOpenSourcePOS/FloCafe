@@ -840,10 +840,8 @@ async function run() {
   // Use Playwright to capture screenshots
   let browser: any;
   try {
-    const playwright = require(
-      path.resolve(__dirname, '../frontend/node_modules/@playwright/test'),
-    );
-    browser = await playwright.chromium.launch({ headless: true });
+    const { acquireSharedChromium } = require('./helpers/shared-chromium');
+    browser = await acquireSharedChromium();
     const context = await browser.newContext({
       viewport: { width: 780, height: 800 },
       deviceScaleFactor: 2,

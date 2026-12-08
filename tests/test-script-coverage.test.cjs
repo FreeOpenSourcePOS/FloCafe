@@ -28,6 +28,13 @@ assert.deepEqual(
   extractExecutedTestScripts("echo '; npm run test:phantom' && npm run test:executed"),
   ['test:executed'],
 );
+assert.deepEqual(
+  extractExecutedTestScripts(
+    'node scripts/run-release-regressions.cjs test:alpha test:beta --flag',
+  ),
+  ['test:alpha', 'test:beta'],
+  'shared release-regressions runner expands its test:* script arguments',
+);
 
 assert.deepEqual(
   extractReferencedTestFiles(

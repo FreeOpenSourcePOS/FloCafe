@@ -323,8 +323,8 @@ async function runCurrencyInputBehaviorTests() {
 
   let browser: any;
   try {
-    const { chromium } = frontendRequire('playwright');
-    browser = await chromium.launch({ headless: true });
+    const { acquireSharedChromium } = require('./helpers/shared-chromium');
+    browser = await acquireSharedChromium();
   } catch (err: any) {
     if (process.env.REQUIRE_VISUAL_EVIDENCE === '1') throw err;
     console.warn(
@@ -522,7 +522,8 @@ async function runModalKeypadIntegrationTests() {
 
     let browser: any;
     try {
-      browser = await frontendRequire('playwright').chromium.launch({ headless: true });
+      const { acquireSharedChromium } = require('./helpers/shared-chromium');
+      browser = await acquireSharedChromium();
     } catch (err: any) {
       if (process.env.REQUIRE_VISUAL_EVIDENCE === '1') throw err;
       console.warn(
@@ -1171,14 +1172,13 @@ async function captureEvidenceArtifacts() {
   // Use Playwright to capture pixel screenshots when a browser is available.
   let browser: any;
   try {
-    const playwright = require(
-      path.resolve(__dirname, '../frontend/node_modules/@playwright/test'),
-    );
-    browser = await playwright.chromium.launch({ headless: true });
-    const page = await browser.newPage({
+    const { acquireSharedChromium } = require('./helpers/shared-chromium');
+    browser = await acquireSharedChromium();
+    const context = await browser.newContext({
       viewport: { width: 600, height: 850 },
       deviceScaleFactor: 2,
     });
+    const page = await context.newPage();
 
     for (const art of artifacts) {
       const htmlPath = path.join(EVIDENCE_DIR, `${art.name}.html`);

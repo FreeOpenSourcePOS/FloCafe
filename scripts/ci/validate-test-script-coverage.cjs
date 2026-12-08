@@ -64,10 +64,24 @@ function splitTopLevelCommands(command) {
 function extractExecutedTestScripts(command) {
   const commandStartPattern =
     /^(?:node\s+scripts\/run-test\.cjs\s+)?npm\s+run\s+(test(?::[\w:-]+)?)(?:\s|$)/;
-  return splitTopLevelCommands(command)
-    .map((segment) => segment.trim().match(commandStartPattern))
-    .filter(Boolean)
-    .map((match) => match[1]);
+  const releaseRegressionsPattern =
+    /^(?:node\s+scripts\/run-test\.cjs\s+)?node\s+(?:\.\/)?scripts\/run-release-regressions\.cjs\s+(.+)$/;
+  const out = [];
+  for (const rawSegment of splitTopLevelCommands(command)) {
+    const segment = rawSegment.trim();
+    const match = segment.match(commandStartPattern);
+    if (match) {
+      out.push(match[1]);
+      continue;
+    }
+    const rrMatch = segment.match(releaseRegressionsPattern);
+    if (rrMatch) {
+      for (const token of rrMatch[1].trim().split(/\s+/)) {
+        if (/^test(?::[\w:-]+)?$/.test(token)) out.push(token);
+      }
+    }
+  }
+  return out;
 }
 
 // Transitive closure of the default run: `pretest` and `test` plus everything

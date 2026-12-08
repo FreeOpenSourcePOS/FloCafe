@@ -316,7 +316,9 @@ async function run() {
         `${key} is restored when Cloud Services resume`,
       );
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     assertEqual(
       fetchedUrls.some((url) => url.includes('/api/pos/events')),
       false,
@@ -606,10 +608,15 @@ async function run() {
       service.trackCommandPoll(service.pollCommands());
       await pollingStartedPromise;
       const pollingShutdown = cloudSync.shutdown();
+      let pollTimer: NodeJS.Timeout | undefined;
       const settled = await Promise.race([
         pollingShutdown.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1_000)),
-      ]);
+        new Promise<boolean>((resolve) => {
+          pollTimer = setTimeout(() => resolve(false), 1_000);
+        }),
+      ]).finally(() => {
+        if (pollTimer) clearTimeout(pollTimer);
+      });
       assertEqual(settled, true, 'cloud shutdown cancels and awaits an active command poll');
       await pollingShutdown;
     } finally {
@@ -637,10 +644,15 @@ async function run() {
       metadata: { test: true },
     });
     const queuedShutdown = queuedService.shutdown();
+    let queuedTimer: NodeJS.Timeout | undefined;
     const queuedSettled = await Promise.race([
       queuedShutdown.then(() => true),
-      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1_000)),
-    ]);
+      new Promise<boolean>((resolve) => {
+        queuedTimer = setTimeout(() => resolve(false), 1_000);
+      }),
+    ]).finally(() => {
+      if (queuedTimer) clearTimeout(queuedTimer);
+    });
     assertEqual(queuedSettled, true, 'CloudSync shutdown cancels database-maintenance queued work');
     releaseMaintenance();
     await maintenance;

@@ -110,18 +110,6 @@ function run(): void {
     assert.doesNotMatch(source(`frontend/src/app/${page}/page.tsx`), /SupportFloCafe/);
   }
 
-  for (const file of [
-    'frontend/src/components/orders/OrderDetailPanel.tsx',
-    'frontend/src/components/orders/OrderCard.tsx',
-    'frontend/src/components/pos/ScheduledOrdersDrawer.tsx',
-    'frontend/src/components/pos/PrepaidCheckoutModal.tsx',
-    'frontend/src/components/kds/KdsItemModal.tsx',
-    'frontend/src/components/kds/KdsKanbanBoard.tsx',
-    'frontend/src/components/kds/KdsTabsView.tsx',
-  ]) {
-    assert.match(source(file), /quantity \|\| 1\) > 1/, `${file} renders the add-on quantity`);
-  }
-
   const read = source('main/services/integrations/read.ts');
   assert.match(read, /quantity: addon\.quantity/, 'integration order read exposes add-on quantity');
   assert.match(

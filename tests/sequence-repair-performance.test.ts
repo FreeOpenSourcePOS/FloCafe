@@ -8,10 +8,13 @@
  * 2. Recovery on migration v10, restore, or missing state.
  * 3. Regression coverage for clean history, gaps, absent/lower/higher counters,
  *    malformed suffixes, and coverage boundaries for custom numbering formats.
- * 4. Scale and heap benchmarks at 100k and 365k rows demonstrating ordinary startup
- *    skips materializing historical rows, and forced repair stays bounded in heap and time.
+ * 4. Scale and heap benchmarks (10k/25k rows on PR runs; 100k/365k rows when FLO_PERF_FULL=1)
+ *    demonstrating ordinary startup skips materializing historical rows, and forced repair stays
+ *    bounded in heap and time.
  *
- * Usage: node tests/run-electron-node-test.cjs tests/sequence-repair-performance.test.ts
+ * Usage:
+ *   node tests/run-electron-node-test.cjs tests/sequence-repair-performance.test.ts
+ *   FLO_PERF_FULL=1 node tests/run-electron-node-test.cjs tests/sequence-repair-performance.test.ts
  */
 
 // ── Electron Mock ─────────────────────────────────────────────────────────────
@@ -51,9 +54,20 @@ const {
   getSettingValue,
 } = require('../main/db');
 
+const FULL_STRESS = process.env.FLO_PERF_FULL === '1';
+const ORDERS_PER_DAY = 100;
+const STAGE1_DAYS = FULL_STRESS ? 1000 : 100;
+const STAGE2_DAYS = FULL_STRESS ? 3650 : 250;
+const STAGE1_ROWS = STAGE1_DAYS * ORDERS_PER_DAY;
+const STAGE2_ROWS = STAGE2_DAYS * ORDERS_PER_DAY;
+const STAGE1_SAMPLE_DATE = '2010' + String(Math.floor(STAGE1_DAYS / 2)).padStart(4, '0');
+const STAGE2_SAMPLE_DATE = '2010' + String(FULL_STRESS ? 2500 : 175).padStart(4, '0');
+
 async function main() {
   console.log('='.repeat(60));
-  console.log('Sequence Repair Performance & Invariants Tests (#1182 / ARCH-012b)');
+  console.log(
+    `Sequence Repair Performance & Invariants Tests (#1182 / ARCH-012b, ${STAGE1_ROWS.toLocaleString()}/${STAGE2_ROWS.toLocaleString()} rows${FULL_STRESS ? ', FLO_PERF_FULL=1' : ''})`,
+  );
   console.log('='.repeat(60));
 
   const db = initTestDb();
@@ -211,149 +225,173 @@ async function main() {
     assertEqualOrThrow(healedSeq?.current_value, 3, 'Sequences restored by self-healing');
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Section 4: Scale Benchmark at 100k Rows
+    // Section 4: Scale Benchmark Stage 1 (10k PR / 100k FLO_PERF_FULL=1)
     // ─────────────────────────────────────────────────────────────────────────
-    console.log('\n--- 4. Scale Benchmark: 100,000 Orders & 100,000 Bills ---');
+    console.log(
+      `\n--- 4. Scale Benchmark: ${STAGE1_ROWS.toLocaleString()} Orders & ${STAGE1_ROWS.toLocaleString()} Bills ---`,
+    );
 
     db.prepare('DELETE FROM orders').run();
     db.prepare('DELETE FROM bills').run();
     db.prepare('DELETE FROM sequences').run();
 
-    console.log('  Seeding 100,000 orders across 1,000 calendar dates (100 orders/day)...');
+    console.log(
+      `  Seeding ${STAGE1_ROWS.toLocaleString()} orders across ${STAGE1_DAYS.toLocaleString()} calendar dates (${ORDERS_PER_DAY} orders/day)...`,
+    );
     const insertOrder = db.prepare('INSERT INTO orders (order_number) VALUES (?)');
     const insertBill = db.prepare('INSERT INTO bills (order_id, bill_number) VALUES (?, ?)');
 
-    const seed100kT0 = performance.now();
+    const seedStage1T0 = performance.now();
     db.transaction(() => {
-      for (let d = 1; d <= 1000; d++) {
+      for (let d = 1; d <= STAGE1_DAYS; d++) {
         const dateStr = '2010' + String(d).padStart(4, '0');
-        for (let i = 1; i <= 100; i++) {
+        for (let i = 1; i <= ORDERS_PER_DAY; i++) {
           const sfx = String(i).padStart(4, '0');
           const orderRes = insertOrder.run(`ORD-${dateStr}-${sfx}`);
           insertBill.run(orderRes.lastInsertRowid, `INV-${dateStr}-${sfx}`);
         }
       }
     })();
-    const seed100kT1 = performance.now();
-    console.log(`  Seeded 100k orders + 100k bills in ${(seed100kT1 - seed100kT0).toFixed(1)} ms`);
+    const seedStage1T1 = performance.now();
+    console.log(
+      `  Seeded ${STAGE1_ROWS.toLocaleString()} orders + ${STAGE1_ROWS.toLocaleString()} bills in ${(seedStage1T1 - seedStage1T0).toFixed(1)} ms`,
+    );
 
     // Verify forced/initial repair executes efficiently without JS array materialization
-    const memBefore100k = process.memoryUsage().heapUsed;
-    const repair100kT0 = performance.now();
-    const repair100kRes = repairSequences(true);
-    const repair100kT1 = performance.now();
-    const memAfter100k = process.memoryUsage().heapUsed;
-    const repair100kDuration = repair100kT1 - repair100kT0;
-    const heapDelta100k = memAfter100k - memBefore100k;
+    const memBeforeStage1 = process.memoryUsage().heapUsed;
+    const repairStage1T0 = performance.now();
+    const repairStage1Res = repairSequences(true);
+    const repairStage1T1 = performance.now();
+    const memAfterStage1 = process.memoryUsage().heapUsed;
+    const repairStage1Duration = repairStage1T1 - repairStage1T0;
+    const heapDeltaStage1 = memAfterStage1 - memBeforeStage1;
 
     console.log(
-      `  100k Repair duration: ${repair100kDuration.toFixed(2)} ms (order updates: ${repair100kRes.orderSequencesUpdated}, bill updates: ${repair100kRes.billSequencesUpdated})`,
+      `  Stage 1 Repair duration: ${repairStage1Duration.toFixed(2)} ms (order updates: ${repairStage1Res.orderSequencesUpdated}, bill updates: ${repairStage1Res.billSequencesUpdated})`,
     );
-    console.log(`  100k Heap delta: ${(heapDelta100k / 1024).toFixed(1)} KB`);
+    console.log(`  Stage 1 Heap delta: ${(heapDeltaStage1 / 1024).toFixed(1)} KB`);
 
     assertEqualOrThrow(
-      repair100kRes.orderSequencesUpdated,
-      1000,
-      'All 1,000 order date buckets seeded',
+      repairStage1Res.orderSequencesUpdated,
+      STAGE1_DAYS,
+      `All ${STAGE1_DAYS.toLocaleString()} order date buckets seeded`,
     );
     assertEqualOrThrow(
-      repair100kRes.billSequencesUpdated,
-      1000,
-      'All 1,000 bill date buckets seeded',
+      repairStage1Res.billSequencesUpdated,
+      STAGE1_DAYS,
+      `All ${STAGE1_DAYS.toLocaleString()} bill date buckets seeded`,
     );
     assertOrThrow(
-      heapDelta100k < 2 * 1024 * 1024,
-      `Heap delta must be < 2 MB, was ${(heapDelta100k / 1024).toFixed(1)} KB`,
+      heapDeltaStage1 < 2 * 1024 * 1024,
+      `Heap delta must be < 2 MB, was ${(heapDeltaStage1 / 1024).toFixed(1)} KB`,
     );
 
     // Verify sample sequences match maximums (100)
-    const sampleSeq100k = db
-      .prepare("SELECT current_value FROM sequences WHERE name = 'orders' AND date = '20100500'")
-      .get() as any;
+    const sampleSeqStage1 = db
+      .prepare("SELECT current_value FROM sequences WHERE name = 'orders' AND date = ?")
+      .get(STAGE1_SAMPLE_DATE) as any;
     assertEqualOrThrow(
-      sampleSeq100k?.current_value,
-      100,
-      'Sample date 20100500 has high-water 100',
+      sampleSeqStage1?.current_value,
+      ORDERS_PER_DAY,
+      `Sample date ${STAGE1_SAMPLE_DATE} has high-water ${ORDERS_PER_DAY}`,
     );
 
-    // Test ordinary boot fast-path over 100k dataset
-    const fastBoot100kT0 = performance.now();
-    const fastBoot100kRes = repairSequences(false);
-    const fastBoot100kT1 = performance.now();
-    const fastBoot100kDuration = fastBoot100kT1 - fastBoot100kT0;
+    // Test ordinary boot fast-path over Stage 1 dataset
+    const fastBootStage1T0 = performance.now();
+    const fastBootStage1Res = repairSequences(false);
+    const fastBootStage1T1 = performance.now();
+    const fastBootStage1Duration = fastBootStage1T1 - fastBootStage1T0;
 
-    console.log(`  100k Ordinary boot duration: ${fastBoot100kDuration.toFixed(3)} ms`);
-    assertEqualOrThrow(fastBoot100kRes.repaired, false, 'Ordinary boot skips scanning 100k rows');
+    console.log(`  Stage 1 Ordinary boot duration: ${fastBootStage1Duration.toFixed(3)} ms`);
+    assertEqualOrThrow(
+      fastBootStage1Res.repaired,
+      false,
+      `Ordinary boot skips scanning ${STAGE1_ROWS.toLocaleString()} rows`,
+    );
     assertOrThrow(
-      fastBoot100kDuration < 15,
-      `Ordinary boot must take < 15 ms, took ${fastBoot100kDuration.toFixed(2)} ms`,
+      fastBootStage1Duration < 15,
+      `Ordinary boot must take < 15 ms, took ${fastBootStage1Duration.toFixed(2)} ms`,
     );
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Section 5: Scale Benchmark at 365k Rows (10 Years of Data)
+    // Section 5: Scale Benchmark Stage 2 (25k PR / 365k FLO_PERF_FULL=1)
     // ─────────────────────────────────────────────────────────────────────────
-    console.log('\n--- 5. Scale Benchmark: 365,000 Orders & 365,000 Bills ---');
+    console.log(
+      `\n--- 5. Scale Benchmark: ${STAGE2_ROWS.toLocaleString()} Orders & ${STAGE2_ROWS.toLocaleString()} Bills ---`,
+    );
 
-    console.log('  Expanding dataset to 365,000 orders across 3,650 dates (10 years)...');
-    const seed365kT0 = performance.now();
+    console.log(
+      `  Expanding dataset to ${STAGE2_ROWS.toLocaleString()} orders across ${STAGE2_DAYS.toLocaleString()} dates...`,
+    );
+    const seedStage2T0 = performance.now();
     db.transaction(() => {
-      for (let d = 1001; d <= 3650; d++) {
+      for (let d = STAGE1_DAYS + 1; d <= STAGE2_DAYS; d++) {
         const dateStr = '2010' + String(d).padStart(4, '0');
-        for (let i = 1; i <= 100; i++) {
+        for (let i = 1; i <= ORDERS_PER_DAY; i++) {
           const sfx = String(i).padStart(4, '0');
           const orderRes = insertOrder.run(`ORD-${dateStr}-${sfx}`);
           insertBill.run(orderRes.lastInsertRowid, `INV-${dateStr}-${sfx}`);
         }
       }
     })();
-    const seed365kT1 = performance.now();
-    console.log(`  Expanded to 365k in ${(seed365kT1 - seed365kT0).toFixed(1)} ms`);
+    const seedStage2T1 = performance.now();
+    console.log(
+      `  Expanded to ${STAGE2_ROWS.toLocaleString()} in ${(seedStage2T1 - seedStage2T0).toFixed(1)} ms`,
+    );
 
     const orderCount = (db.prepare('SELECT count(*) as count FROM orders').get() as any).count;
-    assertEqualOrThrow(orderCount, 365000, 'Orders count is exactly 365,000');
+    assertEqualOrThrow(
+      orderCount,
+      STAGE2_ROWS,
+      `Orders count is exactly ${STAGE2_ROWS.toLocaleString()}`,
+    );
 
-    // Benchmark forced repair over 365,000 rows
-    const memBefore365k = process.memoryUsage().heapUsed;
-    const repair365kT0 = performance.now();
-    const repair365kRes = repairSequences(true);
-    const repair365kT1 = performance.now();
-    const memAfter365k = process.memoryUsage().heapUsed;
-    const repair365kDuration = repair365kT1 - repair365kT0;
-    const heapDelta365k = memAfter365k - memBefore365k;
+    // Benchmark forced repair over Stage 2 rows
+    const memBeforeStage2 = process.memoryUsage().heapUsed;
+    const repairStage2T0 = performance.now();
+    const repairStage2Res = repairSequences(true);
+    const repairStage2T1 = performance.now();
+    const memAfterStage2 = process.memoryUsage().heapUsed;
+    const repairStage2Duration = repairStage2T1 - repairStage2T0;
+    const heapDeltaStage2 = memAfterStage2 - memBeforeStage2;
 
-    console.log(`  365k Repair duration: ${repair365kDuration.toFixed(2)} ms`);
-    console.log(`  365k Heap delta: ${(heapDelta365k / 1024).toFixed(1)} KB`);
+    console.log(`  Stage 2 Repair duration: ${repairStage2Duration.toFixed(2)} ms`);
+    console.log(`  Stage 2 Heap delta: ${(heapDeltaStage2 / 1024).toFixed(1)} KB`);
 
     assertOrThrow(
-      repair365kDuration < 1500,
-      `Repair duration must be < 1500 ms, took ${repair365kDuration.toFixed(2)} ms`,
+      repairStage2Duration < 1500,
+      `Repair duration must be < 1500 ms, took ${repairStage2Duration.toFixed(2)} ms`,
     );
     assertOrThrow(
-      heapDelta365k < 2 * 1024 * 1024,
-      `Heap delta must be < 2 MB, was ${(heapDelta365k / 1024).toFixed(1)} KB`,
+      heapDeltaStage2 < 2 * 1024 * 1024,
+      `Heap delta must be < 2 MB, was ${(heapDeltaStage2 / 1024).toFixed(1)} KB`,
     );
 
     // Verify sample date in newly added range
-    const sample365k = db
-      .prepare("SELECT current_value FROM sequences WHERE name = 'orders' AND date = '20102500'")
-      .get() as any;
+    const sampleStage2 = db
+      .prepare("SELECT current_value FROM sequences WHERE name = 'orders' AND date = ?")
+      .get(STAGE2_SAMPLE_DATE) as any;
     assertEqualOrThrow(
-      sample365k?.current_value,
-      100,
-      'Sample 365k order sequence has high-water 100',
+      sampleStage2?.current_value,
+      ORDERS_PER_DAY,
+      `Sample Stage 2 order sequence (${STAGE2_SAMPLE_DATE}) has high-water ${ORDERS_PER_DAY}`,
     );
 
-    // Test ordinary boot fast-path over 365k dataset
-    const fastBoot365kT0 = performance.now();
-    const fastBoot365kRes = repairSequences(false);
-    const fastBoot365kT1 = performance.now();
-    const fastBoot365kDuration = fastBoot365kT1 - fastBoot365kT0;
+    // Test ordinary boot fast-path over Stage 2 dataset
+    const fastBootStage2T0 = performance.now();
+    const fastBootStage2Res = repairSequences(false);
+    const fastBootStage2T1 = performance.now();
+    const fastBootStage2Duration = fastBootStage2T1 - fastBootStage2T0;
 
-    console.log(`  365k Ordinary boot duration: ${fastBoot365kDuration.toFixed(3)} ms`);
-    assertEqualOrThrow(fastBoot365kRes.repaired, false, 'Ordinary boot skips scanning 365k rows');
+    console.log(`  Stage 2 Ordinary boot duration: ${fastBootStage2Duration.toFixed(3)} ms`);
+    assertEqualOrThrow(
+      fastBootStage2Res.repaired,
+      false,
+      `Ordinary boot skips scanning ${STAGE2_ROWS.toLocaleString()} rows`,
+    );
     assertOrThrow(
-      fastBoot365kDuration < 15,
-      `Ordinary boot must take < 15 ms, took ${fastBoot365kDuration.toFixed(2)} ms`,
+      fastBootStage2Duration < 15,
+      `Ordinary boot must take < 15 ms, took ${fastBootStage2Duration.toFixed(2)} ms`,
     );
 
     console.log('\n' + '='.repeat(60));

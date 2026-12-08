@@ -86,12 +86,17 @@ const run = (sql: string, ...params: unknown[]) =>
     .prepare(sql)
     .run(...params);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const flushEventLoop = async (turns = 3) => {
+  for (let i = 0; i < turns; i++) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+};
 
 async function until(label: string, check: () => unknown, ms = 8000): Promise<void> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     if (await check()) return;
-    await sleep(40);
+    await sleep(5);
   }
   throw new Error(`Timed out waiting for: ${label}`);
 }
@@ -663,18 +668,41 @@ async function main() {
     });
     const received: any[] = [];
     let closed: number | null = null;
-    socket.on('message', (data: Buffer) => received.push(JSON.parse(data.toString())));
+    let resolveDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    const checkDone = () => {
+      if (closed !== null || received.length >= frames.length) resolveDone();
+    };
+    socket.on('message', (data: Buffer) => {
+      received.push(JSON.parse(data.toString()));
+      checkDone();
+    });
     socket.on('close', (code: number) => {
       closed = code;
+      checkDone();
     });
     await new Promise((resolve, reject) => {
       socket.once('open', resolve);
       socket.once('error', reject);
     });
     for (const frame of frames) socket.send(frame);
-    await sleep(250);
+    let watchdog: NodeJS.Timeout | undefined;
+    await Promise.race([
+      done,
+      new Promise<void>((resolve) => {
+        watchdog = setTimeout(resolve, 2_000);
+      }),
+    ]).finally(() => {
+      if (watchdog) clearTimeout(watchdog);
+    });
     const code = closed;
-    if (code === null) socket.close();
+    if (code === null) {
+      const closedPromise = new Promise<void>((resolve) => socket.once('close', () => resolve()));
+      socket.close();
+      await closedPromise;
+    }
     return { received, closed: code };
   };
   let attempt = await rogue(['{"v":1,"id":"1","type":"nope","payload":{}}']);
@@ -698,7 +726,7 @@ async function main() {
     'invalid_payload',
     'a malformed delta is refused',
   );
-  await sleep(100);
+  await flushEventLoop();
   assertEqualOrThrow(
     await new Promise<number>((resolve) => {
       const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/pos/connect`, {
@@ -732,9 +760,13 @@ async function main() {
   });
   await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
   const revokedId = enrolled.store_id;
+  const revokeSocketClosed = new Promise<void>((resolve) =>
+    revokeSocket.once('close', () => resolve()),
+  );
   result = await gw('DELETE', '/v1/pos/enrollment', asPos(enrolled.credential));
   assertEqualOrThrow(result.status, 200, 'revoke');
-  await sleep(100);
+  if (revokeSocket.readyState !== WebSocket.CLOSED) await revokeSocketClosed;
+  await flushEventLoop();
   assertEqualOrThrow(
     (gateway.hub as any).replicas.has(revokedId),
     false,
@@ -885,7 +917,7 @@ async function main() {
     'the connector is idle',
   );
   gatewayConnector.start();
-  await sleep(300);
+  await flushEventLoop();
   assertEqualOrThrow(
     gateway.hub.connected(enrolled.store_id),
     false,
@@ -1838,11 +1870,15 @@ async function main() {
   const before = gateway.hub.connection(record.id);
   before.lastSeen = 1_000;
   gatewayConnector.resume();
+  const beforeSocket = before.socket ?? before.ws;
   await until('resume makes a fresh connection', () => {
     const current = gateway.hub.connection(record.id);
     return current && current !== before;
   });
-  await sleep(100);
+  if (beforeSocket && beforeSocket.readyState !== WebSocket.CLOSED) {
+    await new Promise<void>((resolve) => beforeSocket.once('close', () => resolve()));
+  }
+  await flushEventLoop();
   assertOrThrow(
     gateway.hub.lastSeen(record.id) > 1_000,
     'replaced socket close does not overwrite newer lastSeen',

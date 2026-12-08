@@ -4924,9 +4924,7 @@
     "actionDayClose": "Apri chiusura giornata e turni",
     "actionDayCloseDesc": "Riconcilia i turni ed esegui i report X/Z",
     "actionOpenKdsWindow": "Apri finestra schermo cucina",
-    "actionOpenKdsWindowDesc": "Avvia o porta in primo piano la finestra KDS autonoma",
-    "actionWhatsNew": "Novità",
-    "actionWhatsNewDesc": "Scopri le nuove funzionalità e i suggerimenti rapidi"
+    "actionOpenKdsWindowDesc": "Avvia o porta in primo piano la finestra KDS autonoma"
   },
   "storeDoctor": {
     "title": "Diagnostica negozio",

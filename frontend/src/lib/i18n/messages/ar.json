@@ -4924,9 +4924,7 @@
     "actionDayClose": "فتح إغلاق اليوم والورديات",
     "actionDayCloseDesc": "تسوية الورديات وتشغيل تقارير X/Z",
     "actionOpenKdsWindow": "فتح نافذة شاشة المطبخ",
-    "actionOpenKdsWindowDesc": "تشغيل أو إظهار نافذة شاشة المطبخ المستقلة",
-    "actionWhatsNew": "ما الجديد",
-    "actionWhatsNewDesc": "استعرض الميزات الجديدة والنصائح السريعة"
+    "actionOpenKdsWindowDesc": "تشغيل أو إظهار نافذة شاشة المطبخ المستقلة"
   },
   "storeDoctor": {
     "title": "فحص جاهزية المتجر",

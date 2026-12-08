@@ -4924,9 +4924,7 @@
     "actionDayClose": "Abrir fechamento do dia e turnos",
     "actionDayCloseDesc": "Conciliar turnos e executar relatórios X/Z",
     "actionOpenKdsWindow": "Abrir janela do monitor de cozinha",
-    "actionOpenKdsWindowDesc": "Iniciar ou focar a janela independente do KDS",
-    "actionWhatsNew": "Novidades",
-    "actionWhatsNewDesc": "Veja os recursos recém-lançados e dicas rápidas"
+    "actionOpenKdsWindowDesc": "Iniciar ou focar a janela independente do KDS"
   },
   "storeDoctor": {
     "title": "Diagnóstico da loja",

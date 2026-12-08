@@ -4924,9 +4924,7 @@
     "actionDayClose": "打开日结与班次",
     "actionDayCloseDesc": "核对班次并运行 X/Z 报表",
     "actionOpenKdsWindow": "打开厨房显示窗口",
-    "actionOpenKdsWindowDesc": "启动或聚焦独立 KDS 窗口",
-    "actionWhatsNew": "新功能",
-    "actionWhatsNewDesc": "查看最新上线的能力与快捷提示"
+    "actionOpenKdsWindowDesc": "启动或聚焦独立 KDS 窗口"
   },
   "storeDoctor": {
     "title": "门店体检",

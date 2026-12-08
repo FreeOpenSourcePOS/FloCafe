@@ -4924,9 +4924,7 @@
     "actionDayClose": "دن بند کرنا اور شفٹیں کھولیں",
     "actionDayCloseDesc": "شفٹوں کا حساب ملائیں اور X/Z رپورٹس چلائیں",
     "actionOpenKdsWindow": "کچن ڈسپلے ونڈو کھولیں",
-    "actionOpenKdsWindowDesc": "الگ KDS ونڈو چلائیں یا سامنے لائیں",
-    "actionWhatsNew": "نئی سہولیات",
-    "actionWhatsNewDesc": "نئی شامل کردہ خصوصیات اور فوری تجاویز دیکھیں"
+    "actionOpenKdsWindowDesc": "الگ KDS ونڈو چلائیں یا سامنے لائیں"
   },
   "storeDoctor": {
     "title": "اسٹور ڈاکٹر",

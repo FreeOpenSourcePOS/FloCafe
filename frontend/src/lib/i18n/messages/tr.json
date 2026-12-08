@@ -4924,9 +4924,7 @@
     "actionDayClose": "Gün sonu ve vardiyaları aç",
     "actionDayCloseDesc": "Vardiyaları mutabık kıl ve X/Z raporlarını çalıştır",
     "actionOpenKdsWindow": "Mutfak ekranı penceresini aç",
-    "actionOpenKdsWindowDesc": "Bağımsız KDS penceresini başlat veya öne getir",
-    "actionWhatsNew": "Yenilikler",
-    "actionWhatsNewDesc": "Yeni eklenen özellikleri ve kısa ipuçlarını inceleyin"
+    "actionOpenKdsWindowDesc": "Bağımsız KDS penceresini başlat veya öne getir"
   },
   "storeDoctor": {
     "title": "Mağaza Doktoru",

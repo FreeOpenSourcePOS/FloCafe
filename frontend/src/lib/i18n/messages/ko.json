@@ -4924,9 +4924,7 @@
     "actionDayClose": "일 마감 및 근무조 열기",
     "actionDayCloseDesc": "근무조를 정산하고 X/Z 리포트를 실행합니다",
     "actionOpenKdsWindow": "주방 디스플레이 창 열기",
-    "actionOpenKdsWindowDesc": "독립 KDS 창을 열거나 앞으로 가져옵니다",
-    "actionWhatsNew": "새로운 기능",
-    "actionWhatsNewDesc": "새로 추가된 기능과 빠른 팁을 확인하세요"
+    "actionOpenKdsWindowDesc": "독립 KDS 창을 열거나 앞으로 가져옵니다"
   },
   "storeDoctor": {
     "title": "매장 진단",

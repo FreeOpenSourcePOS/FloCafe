@@ -4924,9 +4924,7 @@
     "actionDayClose": "日次精算とシフトを開く",
     "actionDayCloseDesc": "シフトを精算しX/Zレポートを実行します",
     "actionOpenKdsWindow": "キッチンディスプレイウィンドウを開く",
-    "actionOpenKdsWindowDesc": "独立したKDSウィンドウを起動または前面表示します",
-    "actionWhatsNew": "新機能",
-    "actionWhatsNewDesc": "新しく追加された機能と使い方のヒントを見る"
+    "actionOpenKdsWindowDesc": "独立したKDSウィンドウを起動または前面表示します"
   },
   "storeDoctor": {
     "title": "ストア診断",

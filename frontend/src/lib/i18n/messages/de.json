@@ -4924,9 +4924,7 @@
     "actionDayClose": "Tagesabschluss & Schichten öffnen",
     "actionDayCloseDesc": "Schichten abgleichen und X-/Z-Berichte erstellen",
     "actionOpenKdsWindow": "Küchenanzeige-Fenster öffnen",
-    "actionOpenKdsWindowDesc": "Eigenständiges KDS-Fenster starten oder fokussieren",
-    "actionWhatsNew": "Neuigkeiten",
-    "actionWhatsNewDesc": "Neue Funktionen und Kurztipps ansehen"
+    "actionOpenKdsWindowDesc": "Eigenständiges KDS-Fenster starten oder fokussieren"
   },
   "storeDoctor": {
     "title": "Store-Diagnose",

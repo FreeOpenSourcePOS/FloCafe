@@ -4924,9 +4924,7 @@
     "actionDayClose": "दिन समापन र सिफ्ट खोल्नुहोस्",
     "actionDayCloseDesc": "सिफ्ट मिलाउनुहोस् र X/Z रिपोर्ट चलाउनुहोस्",
     "actionOpenKdsWindow": "किचन डिस्प्ले सञ्झ्याल खोल्नुहोस्",
-    "actionOpenKdsWindowDesc": "छुट्टै KDS सञ्झ्याल सुरु गर्नुहोस् वा अगाडि ल्याउनुहोस्",
-    "actionWhatsNew": "नयाँ के छ",
-    "actionWhatsNewDesc": "नयाँ सुविधा र छिटो टिप्स हेर्नुहोस्"
+    "actionOpenKdsWindowDesc": "छुट्टै KDS सञ्झ्याल सुरु गर्नुहोस् वा अगाडि ल्याउनुहोस्"
   },
   "storeDoctor": {
     "title": "स्टोर डाक्टर",

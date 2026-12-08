@@ -4924,9 +4924,7 @@
     "actionDayClose": "Buka tutup hari & shift",
     "actionDayCloseDesc": "Rekonsiliasi shift dan jalankan laporan X/Z",
     "actionOpenKdsWindow": "Buka jendela tampilan dapur",
-    "actionOpenKdsWindowDesc": "Jalankan atau fokuskan jendela KDS terpisah",
-    "actionWhatsNew": "Yang baru",
-    "actionWhatsNewDesc": "Lihat fitur terbaru dan tips cepat"
+    "actionOpenKdsWindowDesc": "Jalankan atau fokuskan jendela KDS terpisah"
   },
   "storeDoctor": {
     "title": "Pemeriksa Toko",

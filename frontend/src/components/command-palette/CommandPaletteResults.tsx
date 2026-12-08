@@ -24,7 +24,6 @@ import {
   Search,
   Settings,
   ShoppingCart,
-  Sparkles,
   Sun,
   UserCog,
   Users,
@@ -94,8 +93,6 @@ function ItemIcon({
       return <Clock {...iconProps} />;
     case 'kds-window':
       return <Monitor {...iconProps} />;
-    case 'whats-new':
-      return <Sparkles {...iconProps} />;
   }
 }
 

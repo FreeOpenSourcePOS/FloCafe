@@ -4924,9 +4924,7 @@
     "actionDayClose": "Bukak tutup dina & shift",
     "actionDayCloseDesc": "Cocogaké shift lan lakokaké laporan X/Z",
     "actionOpenKdsWindow": "Bukak jendhéla tampilan pawon",
-    "actionOpenKdsWindowDesc": "Bukak utawa fokusaké jendhéla KDS mandhiri",
-    "actionWhatsNew": "Sing anyar",
-    "actionWhatsNewDesc": "Deleng fitur anyar lan tips cepet"
+    "actionOpenKdsWindowDesc": "Bukak utawa fokusaké jendhéla KDS mandhiri"
   },
   "storeDoctor": {
     "title": "Pamriksa Toko",

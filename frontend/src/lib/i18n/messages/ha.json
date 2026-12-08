@@ -4924,9 +4924,7 @@
     "actionDayClose": "Buɗe rufe rana da sauye-sauye",
     "actionDayCloseDesc": "Daidaita sauye-sauye kuma gudanar da rahotannin X/Z",
     "actionOpenKdsWindow": "Buɗe tagar allon kicin",
-    "actionOpenKdsWindowDesc": "Kaddamar ko maida hankali kan tagar KDS mai zaman kanta",
-    "actionWhatsNew": "Sabbin abubuwa",
-    "actionWhatsNewDesc": "Duba sabbin fasaloli da gajerun shawarwari"
+    "actionOpenKdsWindowDesc": "Kaddamar ko maida hankali kan tagar KDS mai zaman kanta"
   },
   "storeDoctor": {
     "title": "Binciken Shago",

@@ -4924,9 +4924,7 @@
     "actionDayClose": "రోజు ముగింపు & షిఫ్ట్లను తెరవండి",
     "actionDayCloseDesc": "షిఫ్ట్లను సరిపోల్చి X/Z నివేదికలను నడపండి",
     "actionOpenKdsWindow": "కిచెన్ డిస్ప్లే విండో తెరవండి",
-    "actionOpenKdsWindowDesc": "స్వతంత్ర KDS విండోను ప్రారంభించండి లేదా ముందుకు తీసుకురండి",
-    "actionWhatsNew": "కొత్తవి ఏమిటి",
-    "actionWhatsNewDesc": "కొత్తగా వచ్చిన ఫీచర్లు మరియు త్వరిత చిట్కాలను చూడండి"
+    "actionOpenKdsWindowDesc": "స్వతంత్ర KDS విండోను ప్రారంభించండి లేదా ముందుకు తీసుకురండి"
   },
   "storeDoctor": {
     "title": "స్టోర్ డాక్టర్",

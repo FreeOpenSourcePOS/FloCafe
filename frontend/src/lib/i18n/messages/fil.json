@@ -4924,9 +4924,7 @@
     "actionDayClose": "Buksan ang pagsasara ng araw at mga shift",
     "actionDayCloseDesc": "Itugma ang mga shift at magpatakbo ng mga ulat na X/Z",
     "actionOpenKdsWindow": "Buksan ang window ng kitchen display",
-    "actionOpenKdsWindowDesc": "Ilunsad o ituon ang nakahiwalay na window ng KDS",
-    "actionWhatsNew": "Mga bago",
-    "actionWhatsNewDesc": "Tingnan ang mga bagong tampok at mabilisang gabay"
+    "actionOpenKdsWindowDesc": "Ilunsad o ituon ang nakahiwalay na window ng KDS"
   },
   "storeDoctor": {
     "title": "Doktor ng Tindahan",

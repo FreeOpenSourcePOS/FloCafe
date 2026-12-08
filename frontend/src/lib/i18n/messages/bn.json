@@ -4924,9 +4924,7 @@
     "actionDayClose": "দিন বন্ধ এবং শিফট খুলুন",
     "actionDayCloseDesc": "শিফট মিলান এবং X/Z রিপোর্ট চালান",
     "actionOpenKdsWindow": "কিচেন ডিসপ্লে উইন্ডো খুলুন",
-    "actionOpenKdsWindowDesc": "আলাদা KDS উইন্ডো চালু বা সামনে আনুন",
-    "actionWhatsNew": "নতুন কী এসেছে",
-    "actionWhatsNewDesc": "নতুন যুক্ত সুবিধা ও দ্রুত টিপস দেখুন"
+    "actionOpenKdsWindowDesc": "আলাদা KDS উইন্ডো চালু বা সামনে আনুন"
   },
   "storeDoctor": {
     "title": "স্টোর ডক্টর",

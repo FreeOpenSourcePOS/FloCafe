@@ -19,7 +19,6 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { useThemeModeToggle } from '@/hooks/useThemeModeToggle';
 import api from '@/lib/api';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
-import { dispatchOpenWhatsNew } from '@/lib/feature-tips';
 import { getServerDemoMode, hasOpenBlockingDialog } from '@/lib/onboarding';
 import { printerService } from '@/lib/printer/PrinterService';
 import { startTour } from '@/lib/tour/engine';
@@ -431,12 +430,6 @@ export default function CommandPalette() {
         case 'open-ai-assistant': {
           schedulePostCloseAction(() => {
             window.dispatchEvent(new Event('flo:open-ai-assistant'));
-          });
-          return;
-        }
-        case 'open-whats-new': {
-          schedulePostCloseAction(() => {
-            dispatchOpenWhatsNew();
           });
           return;
         }

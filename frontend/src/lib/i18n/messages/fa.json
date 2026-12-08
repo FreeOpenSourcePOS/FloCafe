@@ -4924,9 +4924,7 @@
     "actionDayClose": "باز کردن بستن روز و شیفت‌ها",
     "actionDayCloseDesc": "تسویه شیفت‌ها و اجرای گزارش‌های X/Z",
     "actionOpenKdsWindow": "باز کردن پنجره نمایشگر آشپزخانه",
-    "actionOpenKdsWindowDesc": "اجرا یا نمایش پنجره مستقل KDS",
-    "actionWhatsNew": "تازه‌ها",
-    "actionWhatsNewDesc": "مرور قابلیت‌های تازه و نکته‌های کاربردی"
+    "actionOpenKdsWindowDesc": "اجرا یا نمایش پنجره مستقل KDS"
   },
   "storeDoctor": {
     "title": "عیب‌یاب فروشگاه",

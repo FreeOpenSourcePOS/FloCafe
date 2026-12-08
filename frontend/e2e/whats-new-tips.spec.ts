@@ -28,6 +28,16 @@ async function markPostOnboardingStore(page: Page): Promise<void> {
   });
 }
 
+async function clearFeatureTipsDismissal(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('flo:feature-tips-dismissed:v1:')) {
+        localStorage.removeItem(key);
+      }
+    }
+  });
+}
+
 test.describe("What's New Feature Discovery Card", () => {
   test.beforeEach(async ({ page }) => {
     await stubQuietDiagnosticsPrompt(page);
@@ -119,15 +129,10 @@ test.describe("What's New Feature Discovery Card", () => {
     await expect(doctorDialog).toHaveCount(0);
     await expect(card).toHaveCount(0);
 
-    // 3. Re-open What's New from Command Palette, then click "Try it" on Command Palette.
-    await page.keyboard.press('Control+k');
-    await expect(paletteDialog).toBeVisible();
-    await page.getByTestId('command-palette-input').fill('whats new');
-    const whatsNewOption = page.getByTestId('command-palette-item-action-open-whats-new');
-    await expect(whatsNewOption).toBeVisible();
-    await whatsNewOption.click();
-
-    await expect(paletteDialog).toHaveCount(0);
+    // 3. Reset dismissal to verify "Try it" on Command Palette opens and focuses the palette.
+    await clearFeatureTipsDismissal(page);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(card).toBeVisible({ timeout: 10_000 });
 
     await page.getByTestId('whats-new-try-command-palette').click();
@@ -138,10 +143,10 @@ test.describe("What's New Feature Discovery Card", () => {
     await page.keyboard.press('Escape');
     await expect(paletteDialog).toHaveCount(0);
 
-    // 4. Re-open What's New and confirm Escape dismisses cleanly.
-    await page.evaluate(() => {
-      window.dispatchEvent(new CustomEvent('flo:whats-new-open'));
-    });
+    // 4. Reset dismissal and confirm Escape dismisses the card cleanly.
+    await clearFeatureTipsDismissal(page);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(card).toBeVisible({ timeout: 10_000 });
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);

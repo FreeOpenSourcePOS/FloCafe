@@ -4924,9 +4924,7 @@
     "actionDayClose": "เปิดปิดวันและกะทำงาน",
     "actionDayCloseDesc": "กระทบยอดกะและดูรายงาน X/Z",
     "actionOpenKdsWindow": "เปิดหน้าต่างจอแสดงผลครัว",
-    "actionOpenKdsWindowDesc": "เปิดหรือโฟกัสหน้าต่าง KDS แบบแยก",
-    "actionWhatsNew": "มีอะไรใหม่",
-    "actionWhatsNewDesc": "ดูฟีเจอร์ใหม่และเคล็ดลับการใช้งานด่วน"
+    "actionOpenKdsWindowDesc": "เปิดหรือโฟกัสหน้าต่าง KDS แบบแยก"
   },
   "storeDoctor": {
     "title": "ตรวจสุขภาพร้าน",

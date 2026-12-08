@@ -4924,9 +4924,7 @@
     "actionDayClose": "Mở chốt ngày & ca làm việc",
     "actionDayCloseDesc": "Đối soát ca và chạy báo cáo X/Z",
     "actionOpenKdsWindow": "Mở cửa sổ màn hình bếp",
-    "actionOpenKdsWindowDesc": "Khởi chạy hoặc hiển thị cửa sổ KDS độc lập",
-    "actionWhatsNew": "Có gì mới",
-    "actionWhatsNewDesc": "Xem các tính năng mới phát hành và mẹo nhanh"
+    "actionOpenKdsWindowDesc": "Khởi chạy hoặc hiển thị cửa sổ KDS độc lập"
   },
   "storeDoctor": {
     "title": "Kiểm tra cửa hàng",

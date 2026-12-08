@@ -4924,9 +4924,7 @@
     "actionDayClose": "Dagafsluiting & diensten openen",
     "actionDayCloseDesc": "Diensten afstemmen en X/Z-rapporten uitvoeren",
     "actionOpenKdsWindow": "Keukenschermvenster openen",
-    "actionOpenKdsWindowDesc": "Start of focus het zelfstandige KDS-venster",
-    "actionWhatsNew": "Wat is nieuw",
-    "actionWhatsNewDesc": "Bekijk nieuwe functies en korte tips"
+    "actionOpenKdsWindowDesc": "Start of focus het zelfstandige KDS-venster"
   },
   "storeDoctor": {
     "title": "Winkeldiagnose",

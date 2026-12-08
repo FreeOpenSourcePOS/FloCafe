@@ -47,7 +47,6 @@ export interface ReleaseLine {
 }
 
 export const CURRENT_FEATURE_TIPS_RELEASE = '3.17';
-export const FEATURE_TIPS_OPEN_EVENT = 'flo:whats-new-open';
 export const FEATURE_TIPS_STORAGE_PREFIX = 'flo:feature-tips-dismissed:v1';
 
 export const SUPPRESSED_FEATURE_TIPS_PATHS = [
@@ -245,7 +244,6 @@ export interface FeatureTipsEligibilityInput {
   currentTenant: Tenant | null | undefined;
   demoMode: boolean;
   appVersion?: string | null;
-  manualOpen?: boolean;
   doc?: Document | null;
   storage?: StorageLike | null;
   releases?: readonly FeatureTipRelease[];
@@ -300,46 +298,31 @@ export function resolveFeatureTipsVisibility(
       suppressedReason: 'blocking-overlay',
     };
   }
-  if (!input.manualOpen) {
-    if (
-      isInitialOnboardingActive({
-        currentTenant: input.currentTenant,
-        demoMode: input.demoMode,
-        storage: input.storage,
-      })
-    ) {
-      return {
-        visible: false,
-        releaseVersion: release.version,
-        tips,
-        suppressedReason: 'initial-onboarding',
-      };
-    }
-    if (isFeatureTipReleaseDismissed(input.user.id, release.version, input.storage)) {
-      return {
-        visible: false,
-        releaseVersion: release.version,
-        tips,
-        suppressedReason: 'dismissed',
-      };
-    }
+  if (
+    isInitialOnboardingActive({
+      currentTenant: input.currentTenant,
+      demoMode: input.demoMode,
+      storage: input.storage,
+    })
+  ) {
+    return {
+      visible: false,
+      releaseVersion: release.version,
+      tips,
+      suppressedReason: 'initial-onboarding',
+    };
+  }
+  if (isFeatureTipReleaseDismissed(input.user.id, release.version, input.storage)) {
+    return {
+      visible: false,
+      releaseVersion: release.version,
+      tips,
+      suppressedReason: 'dismissed',
+    };
   }
   return {
     visible: true,
     releaseVersion: release.version,
     tips,
   };
-}
-
-export function dispatchOpenWhatsNew(): void {
-  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
-  try {
-    const event =
-      typeof CustomEvent === 'function'
-        ? new CustomEvent(FEATURE_TIPS_OPEN_EVENT)
-        : ({ type: FEATURE_TIPS_OPEN_EVENT } as unknown as Event);
-    window.dispatchEvent(event);
-  } catch {
-    // Ignore dispatch failures in restricted environments.
-  }
 }

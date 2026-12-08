@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { requestOpenCommandPalette } from '@/components/command-palette/shortcuts';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import {
-  FEATURE_TIPS_OPEN_EVENT,
   FEATURE_TIPS_STORAGE_PREFIX,
   dismissFeatureTipRelease,
   getDefaultAppVersion,
@@ -62,7 +61,6 @@ export default function WhatsNewCard() {
   const hydrated = useSyncExternalStore(subscribeNoop, getClientTrue, getServerFalse);
 
   const [appVersion, setAppVersion] = useState<string>(() => getDefaultAppVersion());
-  const [manualOpen, setManualOpen] = useState(false);
   const [overlayBlocked, setOverlayBlocked] = useState(true);
   const [sessionDismissedKey, setSessionDismissedKey] = useState<string | null>(null);
   const [storageRevision, setStorageRevision] = useState(0);
@@ -71,7 +69,6 @@ export default function WhatsNewCard() {
   const [syncedSessionKey, setSyncedSessionKey] = useState(sessionKey);
   if (sessionKey !== syncedSessionKey) {
     setSyncedSessionKey(sessionKey);
-    if (manualOpen) setManualOpen(false);
     if (sessionDismissedKey !== null) setSessionDismissedKey(null);
     setOverlayBlocked(true);
   }
@@ -96,7 +93,6 @@ export default function WhatsNewCard() {
   // Reset transient visibility and re-read per-user dismissal state across account switches.
   useEffect(() => {
     return onSessionBoundary(() => {
-      setManualOpen(false);
       setSessionDismissedKey(null);
       setOverlayBlocked(true);
       setStorageRevision((rev) => rev + 1);
@@ -121,17 +117,6 @@ export default function WhatsNewCard() {
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  // Listen for explicit user-initiated re-open requests (e.g., from Command Palette).
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleOpen = () => {
-      setOverlayBlocked(hasSuppressingFeatureTipsOverlay(document));
-      setManualOpen(true);
-    };
-    window.addEventListener(FEATURE_TIPS_OPEN_EVENT, handleOpen);
-    return () => window.removeEventListener(FEATURE_TIPS_OPEN_EVENT, handleOpen);
-  }, []);
-
   const visibility = useMemo(() => {
     void storageRevision;
     if (!hydrated) {
@@ -143,15 +128,13 @@ export default function WhatsNewCard() {
       currentTenant,
       demoMode,
       appVersion,
-      manualOpen,
       doc: null,
     });
-  }, [appVersion, currentTenant, demoMode, hydrated, manualOpen, pathname, storageRevision, user]);
+  }, [appVersion, currentTenant, demoMode, hydrated, pathname, storageRevision, user]);
 
   const { releaseVersion, tips } = visibility;
   const userDismissKey = user && releaseVersion ? `${user.id}:${releaseVersion}` : null;
-  const dismissedInSession =
-    !manualOpen && userDismissKey !== null && sessionDismissedKey === userDismissKey;
+  const dismissedInSession = userDismissKey !== null && sessionDismissedKey === userDismissKey;
   const isCandidate = visibility.visible && !dismissedInSession;
 
   const [prevCandidate, setPrevCandidate] = useState(isCandidate);
@@ -205,7 +188,6 @@ export default function WhatsNewCard() {
       dismissFeatureTipRelease(userId, releaseVersion);
       setSessionDismissedKey(`${userId}:${releaseVersion}`);
     }
-    setManualOpen(false);
     setStorageRevision((rev) => rev + 1);
   }, [releaseVersion, userId]);
 

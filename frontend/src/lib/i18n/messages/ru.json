@@ -4924,9 +4924,7 @@
     "actionDayClose": "Открыть закрытие дня и смены",
     "actionDayCloseDesc": "Сверить смены и сформировать X/Z-отчёты",
     "actionOpenKdsWindow": "Открыть окно кухонного экрана",
-    "actionOpenKdsWindowDesc": "Запустить или вывести на передний план отдельное окно KDS",
-    "actionWhatsNew": "Что нового",
-    "actionWhatsNewDesc": "Посмотрите новые возможности и быстрые подсказки"
+    "actionOpenKdsWindowDesc": "Запустить или вывести на передний план отдельное окно KDS"
   },
   "storeDoctor": {
     "title": "Диагностика точки",

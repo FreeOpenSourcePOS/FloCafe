@@ -4924,9 +4924,7 @@
     "actionDayClose": "Ouvrir la clôture et les postes",
     "actionDayCloseDesc": "Rapprocher les postes et lancer les rapports X/Z",
     "actionOpenKdsWindow": "Ouvrir la fenêtre d’affichage cuisine",
-    "actionOpenKdsWindowDesc": "Lancer ou afficher la fenêtre KDS autonome",
-    "actionWhatsNew": "Nouveautés",
-    "actionWhatsNewDesc": "Découvrir les nouvelles fonctionnalités et astuces rapides"
+    "actionOpenKdsWindowDesc": "Lancer ou afficher la fenêtre KDS autonome"
   },
   "storeDoctor": {
     "title": "Diagnostic du magasin",

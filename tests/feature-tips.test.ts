@@ -75,8 +75,6 @@ const onboarding =
   require('../frontend/src/lib/onboarding') as typeof import('../frontend/src/lib/onboarding');
 const shortcuts =
   require('../frontend/src/components/command-palette/shortcuts') as typeof import('../frontend/src/components/command-palette/shortcuts');
-const catalog =
-  require('../frontend/src/components/command-palette/catalog') as typeof import('../frontend/src/components/command-palette/catalog');
 
 interface FakeElement {
   attrs: Record<string, string>;
@@ -188,21 +186,6 @@ function run(): void {
     });
     assert.equal(autoResult.visible, false, `auto-show must be blocked on ${String(pathname)}`);
     assert.equal(autoResult.suppressedReason, 'suppressed-path');
-
-    const manualResult = featureTips.resolveFeatureTipsVisibility({
-      pathname,
-      user: user1,
-      currentTenant: owner,
-      demoMode: false,
-      appVersion: '3.17.0',
-      manualOpen: true,
-      storage,
-    });
-    assert.equal(
-      manualResult.visible,
-      false,
-      `manual open must also stay blocked on frontline/auth path ${String(pathname)}`,
-    );
   }
 
   for (const allowedPath of [
@@ -230,7 +213,6 @@ function run(): void {
       currentTenant: owner,
       demoMode: false,
       appVersion: '3.17.0',
-      manualOpen: true,
       doc: openModalDoc,
       storage,
     }).suppressedReason,
@@ -250,7 +232,6 @@ function run(): void {
       currentTenant: owner,
       demoMode: false,
       appVersion: '3.17.0',
-      manualOpen: true,
       doc: tourHookModalDoc,
       storage,
     }).suppressedReason,
@@ -319,18 +300,6 @@ function run(): void {
   });
   assert.equal(brandNewOwnerRes.visible, false, 'brand-new store owner must yield to onboarding');
   assert.equal(brandNewOwnerRes.suppressedReason, 'initial-onboarding');
-
-  // Explicit manual open works even if onboarding was not dismissed yet
-  const manualBrandNewRes = featureTips.resolveFeatureTipsVisibility({
-    pathname: '/dashboard',
-    user: user1,
-    currentTenant: owner,
-    demoMode: false,
-    appVersion: '3.17.0',
-    manualOpen: true,
-    storage: freshStoreStorage,
-  });
-  assert.equal(manualBrandNewRes.visible, true);
 
   // Completing all live checklist steps transitions store to post-onboarding
   onboarding.writeOnboardingState(
@@ -418,7 +387,7 @@ function run(): void {
     ['command-palette'],
   );
 
-  // Zero eligible tips renders nothing (even when manually triggered)
+  // Zero eligible tips renders nothing
   const gatedOnlyRelease = [
     {
       version: '3.17',
@@ -431,7 +400,6 @@ function run(): void {
     currentTenant: makeTenant('cashier', ['dashboard.view']),
     demoMode: false,
     appVersion: '3.17.0',
-    manualOpen: true,
     storage,
     releases: gatedOnlyRelease,
   });
@@ -578,82 +546,15 @@ function run(): void {
   assert.equal(userAOnFutureRelease.visible, true);
   assert.equal(userAOnFutureRelease.releaseVersion, '3.18');
 
-  // 6. Event dispatch helpers & Command Palette re-open trigger visibility
+  // 6. Command Palette open event dispatch helper for "Try it" action
   dispatchedEvents.length = 0;
-  featureTips.dispatchOpenWhatsNew();
   shortcuts.requestOpenCommandPalette();
-  assert.deepEqual(dispatchedEvents, [
-    featureTips.FEATURE_TIPS_OPEN_EVENT,
-    shortcuts.COMMAND_PALETTE_OPEN_EVENT,
-  ]);
+  assert.deepEqual(dispatchedEvents, [shortcuts.COMMAND_PALETTE_OPEN_EVENT]);
 
+  // 7. i18n key parity for all tip definitions
   const enBundle = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'frontend/src/lib/i18n/messages/en.json'), 'utf8'),
   ) as Record<string, Record<string, string>>;
-  const ns = (name: string) => (key: string) => enBundle[name]?.[key] ?? key;
-  const translators: import('../frontend/src/components/command-palette/catalog').CommandPaletteTranslators =
-    {
-      commandPalette: ns('commandPalette'),
-      nav: ns('nav'),
-      settings: ns('settings'),
-      pos: ns('pos'),
-      tour: ns('tour'),
-      common: ns('common'),
-      settingsMap: {
-        settings: ns('settings'),
-        pos: ns('pos'),
-        customerDisplay: ns('customerDisplay'),
-        secureNetwork: ns('secureNetwork'),
-        connect: ns('connect'),
-        tax: ns('tax'),
-        qrMenu: ns('qrMenu'),
-        update: ns('update'),
-        productAnalytics: ns('productAnalytics'),
-        ai: ns('ai'),
-        onboarding: ns('onboarding'),
-      },
-    };
-
-  const dashboardActions = catalog.searchCommandPalette(
-    'whats new',
-    'actions',
-    {
-      tenant: owner,
-      pathname: '/dashboard',
-      tablesRequired: true,
-      kdsEnabled: true,
-      whatsappEnabled: true,
-      demoMode: false,
-      isElectron: false,
-    },
-    translators,
-  );
-  assert.ok(
-    dashboardActions.items.some((item) => item.id === 'action-open-whats-new'),
-    'Command Palette should expose What’s New re-open action on /dashboard',
-  );
-
-  const posActions = catalog.searchCommandPalette(
-    'whats new',
-    'actions',
-    {
-      tenant: owner,
-      pathname: '/pos',
-      tablesRequired: true,
-      kdsEnabled: true,
-      whatsappEnabled: true,
-      demoMode: false,
-      isElectron: false,
-    },
-    translators,
-  );
-  assert.equal(
-    posActions.items.some((item) => item.id === 'action-open-whats-new'),
-    false,
-    'Command Palette must hide What’s New action on /pos',
-  );
-
-  // 7. i18n key parity for all tip definitions
   for (const release of featureTips.FEATURE_TIP_RELEASES) {
     for (const tip of release.tips) {
       assert.ok(

@@ -4924,9 +4924,7 @@
     "actionDayClose": "Відкрити закриття дня та зміни",
     "actionDayCloseDesc": "Звірити зміни та сформувати X/Z-звіти",
     "actionOpenKdsWindow": "Відкрити вікно кухонного дисплея",
-    "actionOpenKdsWindowDesc": "Запустити або вивести на передній план окреме вікно KDS",
-    "actionWhatsNew": "Що нового",
-    "actionWhatsNewDesc": "Перегляньте нові можливості та швидкі підказки"
+    "actionOpenKdsWindowDesc": "Запустити або вивести на передній план окреме вікно KDS"
   },
   "storeDoctor": {
     "title": "Діагностика закладу",

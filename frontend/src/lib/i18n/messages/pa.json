@@ -4924,9 +4924,7 @@
     "actionDayClose": "ਦਿਨ ਬੰਦ ਅਤੇ ਸ਼ਿਫਟਾਂ ਖੋਲ੍ਹੋ",
     "actionDayCloseDesc": "ਸ਼ਿਫਟਾਂ ਮਿਲਾਓ ਅਤੇ X/Z ਰਿਪੋਰਟਾਂ ਚਲਾਓ",
     "actionOpenKdsWindow": "ਰਸੋਈ ਡਿਸਪਲੇਅ ਵਿੰਡੋ ਖੋਲ੍ਹੋ",
-    "actionOpenKdsWindowDesc": "ਵੱਖਰੀ KDS ਵਿੰਡੋ ਚਲਾਓ ਜਾਂ ਸਾਹਮਣੇ ਲਿਆਓ",
-    "actionWhatsNew": "ਨਵਾਂ ਕੀ ਹੈ",
-    "actionWhatsNewDesc": "ਨਵੀਆਂ ਸਹੂਲਤਾਂ ਅਤੇ ਤੇਜ਼ ਸੁਝਾਅ ਦੇਖੋ"
+    "actionOpenKdsWindowDesc": "ਵੱਖਰੀ KDS ਵਿੰਡੋ ਚਲਾਓ ਜਾਂ ਸਾਹਮਣੇ ਲਿਆਓ"
   },
   "storeDoctor": {
     "title": "ਸਟੋਰ ਡਾਕਟਰ",

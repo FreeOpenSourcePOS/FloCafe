@@ -4924,9 +4924,7 @@
     "actionDayClose": "Fungua kufunga siku na zamu",
     "actionDayCloseDesc": "Linganisha zamu na endesha ripoti za X/Z",
     "actionOpenKdsWindow": "Fungua dirisha la skrini ya jikoni",
-    "actionOpenKdsWindowDesc": "Fungua au leta mbele dirisha huru la KDS",
-    "actionWhatsNew": "Yaliyomo mapya",
-    "actionWhatsNewDesc": "Kagua vipengele vipya na vidokezo vya haraka"
+    "actionOpenKdsWindowDesc": "Fungua au leta mbele dirisha huru la KDS"
   },
   "storeDoctor": {
     "title": "Ukaguzi wa Duka",

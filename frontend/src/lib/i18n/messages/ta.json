@@ -4924,9 +4924,7 @@
     "actionDayClose": "நாள் முடிவு மற்றும் ஷிப்டுகளைத் திற",
     "actionDayCloseDesc": "ஷிப்டுகளைச் சரிபார்த்து X/Z அறிக்கைகளை இயக்கு",
     "actionOpenKdsWindow": "சமையலறை திரை சாளரத்தைத் திற",
-    "actionOpenKdsWindowDesc": "தனித்த KDS சாளரத்தைத் தொடங்கு அல்லது முன் கொண்டு வா",
-    "actionWhatsNew": "புதியவை என்ன",
-    "actionWhatsNewDesc": "புதிய அம்சங்கள் மற்றும் விரைவு குறிப்புகளைப் பாருங்கள்"
+    "actionOpenKdsWindowDesc": "தனித்த KDS சாளரத்தைத் தொடங்கு அல்லது முன் கொண்டு வா"
   },
   "storeDoctor": {
     "title": "கடை பரிசோதகர்",

@@ -4924,9 +4924,7 @@
     "actionDayClose": "दिवस समाप्ती आणि शिफ्ट उघडा",
     "actionDayCloseDesc": "शिफ्ट जुळवा आणि X/Z अहवाल चालवा",
     "actionOpenKdsWindow": "किचन डिस्प्ले विंडो उघडा",
-    "actionOpenKdsWindowDesc": "स्वतंत्र KDS विंडो सुरू करा किंवा समोर आणा",
-    "actionWhatsNew": "नवीन काय आहे",
-    "actionWhatsNewDesc": "नवीन वैशिष्ट्ये आणि झटपट टिप्स पहा"
+    "actionOpenKdsWindowDesc": "स्वतंत्र KDS विंडो सुरू करा किंवा समोर आणा"
   },
   "storeDoctor": {
     "title": "स्टोअर डॉक्टर",

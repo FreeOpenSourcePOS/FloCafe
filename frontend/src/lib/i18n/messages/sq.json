@@ -4924,9 +4924,7 @@
     "actionDayClose": "Hap mbylljen e ditës dhe turnet",
     "actionDayCloseDesc": "Rakordo turnet dhe gjenero raportet X/Z",
     "actionOpenKdsWindow": "Hap dritaren e ekranit të kuzhinës",
-    "actionOpenKdsWindowDesc": "Hap ose sill në plan të parë dritaren e pavarur KDS",
-    "actionWhatsNew": "Çfarë ka të re",
-    "actionWhatsNewDesc": "Shiko veçoritë e reja dhe këshillat e shpejta"
+    "actionOpenKdsWindowDesc": "Hap ose sill në plan të parë dritaren e pavarur KDS"
   },
   "storeDoctor": {
     "title": "Diagnostika e dyqanit",

@@ -1,7 +1,6 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import fs from 'node:fs';
-import path from 'node:path';
 import type { Tour } from '../../src/lib/tour/types';
+import { captureEvidenceScreenshot } from './evidence';
 import { readSetting, writeSetting } from './kitchen-fixture';
 import { loginWithPassword, setLanguage } from './test-auth';
 import { E2E_BASE_URL as BASE } from './urls';
@@ -13,8 +12,6 @@ const FEATURE_SETTING: Record<string, { key: string; fallback: string }> = {
 
 // QR card previews use POST to carry the unsaved design; the route only draws them.
 const RENDER_ONLY_POSTS = new Set(['/api/table-qr/render']);
-
-const EVIDENCE_DIR = process.env.E2E_EVIDENCE_DIR || '';
 
 export async function stepTitle(page: Page): Promise<string> {
   return (await page.locator('[data-tour="tour-popover"] h2').innerText()).trim();
@@ -80,19 +77,11 @@ export async function runExplainTour(
       .map((step) => step.title);
     const visited: string[] = [];
 
-    if (EVIDENCE_DIR) {
-      fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    }
-
     for (let index = 0; index < tour.steps.length; index += 1) {
       await expect(popover).toBeVisible({ timeout: 10_000 });
       const title = await stepTitle(page);
       visited.push(title);
-      if (EVIDENCE_DIR) {
-        await page.screenshot({
-          path: path.join(EVIDENCE_DIR, `${tour.id}-${String(index).padStart(2, '0')}.png`),
-        });
-      }
+      await captureEvidenceScreenshot(page, `${tour.id}-${String(index).padStart(2, '0')}.png`);
       const counter = (await popover.locator('p').first().innerText()).trim();
       const primaryButton = popover.getByRole('button').last();
       const isFinalStep = (await primaryButton.innerText()).trim() === 'Done';

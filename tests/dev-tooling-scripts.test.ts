@@ -920,7 +920,6 @@ process.on('SIGINT', shutdown);
         PW_SERVER_LOG: serverEventsPath,
         PW_LIST_COUNT: '1',
         PLAYWRIGHT_SKIP_WEBSERVER: '',
-        PLAYWRIGHT_MOCKED_WORKERS: '2',
         E2E_SERVER_APP_BASE_URL: `http://127.0.0.1:${freePort}`,
       },
     });
@@ -1023,7 +1022,6 @@ child.once('exit', (code, signal) => {
             PW_SERVER_LOG: startupSignalEventsPath,
             PW_LIST_COUNT: '1',
             PLAYWRIGHT_SKIP_WEBSERVER: '',
-            PLAYWRIGHT_MOCKED_WORKERS: '2',
             E2E_SERVER_APP_BASE_URL: `http://127.0.0.1:${freePort}`,
           },
         },

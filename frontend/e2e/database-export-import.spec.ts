@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { spawnSync } from 'child_process';
+import { getEvidenceDir } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { E2E_PASSWORD, setLanguage, getE2eToken } from './helpers/test-auth';
 
@@ -182,11 +183,10 @@ test.describe('Database Settings JSON Export and Import', () => {
       );
     }
 
+    const evidenceDir = getEvidenceDir();
     const screenshotPath =
       process.env.FLO_VERIFICATION_SCREENSHOT_PATH ||
-      (process.env.E2E_EVIDENCE_DIR
-        ? path.join(process.env.E2E_EVIDENCE_DIR, 'database-export-import.png')
-        : '');
+      (evidenceDir ? path.join(evidenceDir, 'database-export-import.png') : '');
     if (screenshotPath) {
       fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
       await page.screenshot({ path: screenshotPath, fullPage: true });

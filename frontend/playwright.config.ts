@@ -26,7 +26,7 @@ export default defineConfig({
           // The server app starts last, so its health endpoint is the browser
           // harness's all-services-ready barrier.
           url: `${E2E_SERVER_APP_BASE_URL}/api/health`,
-          reuseExistingServer: !process.env.CI || process.env.PLAYWRIGHT_REUSE_SERVER === '1',
+          reuseExistingServer: !process.env.CI,
           timeout: 120_000,
           cwd: path.resolve(__dirname, '..'),
           env: {

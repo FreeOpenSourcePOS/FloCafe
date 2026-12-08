@@ -473,19 +473,28 @@ test('string-actor attempt clears on 4xx and create/pay, locks on 5xx, and repla
   expect(matchingRows[0].amount_minor).toBe(3100);
 });
 
-test('row-level replace opens prefilled form, returns to detail on back, and supersedes the unpaid row', async ({
+test('row-level replace, partial payment, and void workflows update detail, row actions, and summary totals', async ({
   page,
 }) => {
-  await ownerAuth(page);
+  const headers = await ownerAuth(page);
+  const workflowCategoryName = `E2E Expense Workflows ${STAMP}`;
+  const workflowCategoryRes = await page.request.post(`${BASE}/api/expenses/categories`, {
+    headers: { ...headers, 'Idempotency-Key': `e2e-expense-workflows-cat-${STAMP}` },
+    data: { name: workflowCategoryName },
+  });
+  expect(workflowCategoryRes.ok()).toBeTruthy();
+  const workflowCategoryId = (await workflowCategoryRes.json()).category.id;
+
   await signIn(page, 'owner@flo.local');
   await page.goto(`${BASE}/expenses`);
   await expect(page.getByTestId('expenses-page')).toBeVisible({ timeout: 20000 });
 
   const originalDescription = `E2E Replaceable Expense ${STAMP}`;
   const replacedDescription = `E2E Replaced Expense ${STAMP}`;
+  const voidedDescription = `E2E Voided Expense ${STAMP}`;
 
   await page.getByTestId('expense-add').click();
-  await page.getByTestId('expense-form-category').selectOption(categoryId);
+  await page.getByTestId('expense-form-category').selectOption(workflowCategoryId);
   await page.getByTestId('expense-form-description').fill(originalDescription);
   await page.getByTestId('expense-form-amount').fill('40.00');
   await page.getByTestId('expense-form-submit').click();
@@ -494,13 +503,17 @@ test('row-level replace opens prefilled form, returns to detail on back, and sup
   await page.getByTestId('expense-workflow-close').click();
   await expect(page.getByTestId('expense-workflow')).toHaveCount(0);
 
-  await page.getByTestId('expense-filter-category').selectOption(categoryId);
+  await page.getByTestId('expense-filter-category').selectOption(workflowCategoryId);
   const originalRow = page
     .getByTestId('expense-row')
     .filter({ hasText: originalDescription })
     .first();
   await expect(originalRow).toBeVisible();
   await expect(originalRow.locator('td').nth(2)).toHaveText('-');
+  await expect(originalRow.locator('td').nth(6)).toContainText('Unpaid');
+  await expect(page.getByTestId('expense-summary-groups')).toContainText(workflowCategoryName);
+  await expect(page.getByTestId('expense-summary-groups')).toContainText('40.00');
+  await expect(page.getByTestId('expense-summary-groups')).toContainText('Due:');
 
   // Row-level Edit opens Replace sub-view directly, and Back returns to Detail.
   await originalRow.getByTestId('expense-row-replace').click();
@@ -533,4 +546,68 @@ test('row-level replace opens prefilled form, returns to detail on back, and sup
   await expect(supersededRow.locator('td').nth(6)).toContainText('Replaced');
   await expect(supersededRow.getByTestId('expense-row-pay')).toHaveCount(0);
   await expect(supersededRow.getByTestId('expense-row-replace')).toHaveCount(0);
+  await page.getByTestId('expense-filter-status').selectOption('active');
+
+  // Partial payment workflow: payment summary, label, partially paid badge, locked detail actions, and updated due totals.
+  const activeRow = page
+    .getByTestId('expense-row')
+    .filter({ hasText: replacedDescription })
+    .first();
+  await expect(activeRow).toBeVisible();
+  await activeRow.getByTestId('expense-row-pay').click();
+
+  await expect(page.getByTestId('expense-payment-form')).toBeVisible();
+  const paymentSummary = page.getByTestId('expense-payment-summary');
+  await expect(paymentSummary).toBeVisible();
+  await expect(paymentSummary).toContainText('Total:');
+  await expect(paymentSummary).toContainText('60.00');
+  await expect(paymentSummary).toContainText('Net paid:');
+  await expect(paymentSummary).toContainText('0.00');
+  await expect(paymentSummary).toContainText('Due:');
+  await expect(page.locator('label[for="expense-payment-amount"]')).toContainText('Amount (THB)');
+  await expect(page.getByTestId('expense-payment-amount')).toHaveValue('60.00');
+  await expect(page.getByTestId('expense-workflow-back')).toHaveText('Back');
+
+  await page.getByTestId('expense-payment-method').selectOption('card');
+  await page.getByTestId('expense-payment-amount').fill('25.00');
+  await page.getByTestId('expense-payment-reference').fill(`PARTIAL-${STAMP}`);
+  await page.getByTestId('expense-payment-submit').click();
+
+  await expect(page.getByTestId('expense-detail')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('expense-blocked-by-payments')).toBeVisible();
+  await expect(page.getByTestId('expense-void')).toBeDisabled();
+  await expect(page.getByTestId('expense-replace')).toBeDisabled();
+  await page.getByTestId('expense-workflow-close').click();
+
+  await expect(activeRow.locator('td').nth(6)).toContainText('Partially Paid');
+  await expect(activeRow.getByTestId('expense-row-pay')).toBeVisible();
+  await expect(activeRow.getByTestId('expense-row-replace')).toHaveCount(0);
+  await expect(page.getByTestId('expense-summary-groups')).toContainText('60.00');
+  await expect(page.getByTestId('expense-summary-groups')).toContainText('35.00');
+
+  // Void workflow: back returns to detail, submitting reason marks Voided, and voided filter displays the row badge.
+  await page.getByTestId('expense-add').click();
+  await page.getByTestId('expense-form-category').selectOption(workflowCategoryId);
+  await page.getByTestId('expense-form-description').fill(voidedDescription);
+  await page.getByTestId('expense-form-amount').fill('15.00');
+  await page.getByTestId('expense-form-submit').click();
+
+  await expect(page.getByTestId('expense-detail')).toBeVisible({ timeout: 15000 });
+  await page.getByTestId('expense-void').click();
+  await expect(page.getByTestId('expense-void-form')).toBeVisible();
+  await page.getByTestId('expense-workflow-back').click();
+  await expect(page.getByTestId('expense-detail')).toBeVisible();
+  await page.getByTestId('expense-void').click();
+  await page.getByTestId('expense-void-reason').fill('Entered twice by mistake');
+  await page.getByTestId('expense-void-submit').click();
+  await expect(page.getByTestId('expense-detail-status')).toContainText('Voided');
+  await page.getByTestId('expense-workflow-close').click();
+
+  await page.getByTestId('expense-filter-status').selectOption('voided');
+  const voidedRow = page
+    .getByTestId('expense-row')
+    .filter({ hasText: voidedDescription })
+    .first();
+  await expect(voidedRow).toBeVisible();
+  await expect(voidedRow.locator('td').nth(6)).toContainText('Voided');
 });

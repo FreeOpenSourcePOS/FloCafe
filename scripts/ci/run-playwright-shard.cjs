@@ -167,10 +167,6 @@ function escapeSpecRegex(relativeSpecPath) {
 }
 
 function resolveMockedWorkers() {
-  const configured = process.env.PLAYWRIGHT_MOCKED_WORKERS;
-  if (configured !== undefined && configured !== '') {
-    return parseIntEnv('PLAYWRIGHT_MOCKED_WORKERS', configured, 2, 1);
-  }
   // Keep 2 workers on CI (2-4 vCPU) to avoid Chromium memory pressure while halving mocked runtime.
   if (process.env.CI) return 2;
   const cpuCount =
@@ -268,7 +264,7 @@ function sleep(ms) {
 async function startSharedE2eServer({ onSpawn } = {}) {
   const { baseUrl, kdsBaseUrl, serverAppBaseUrl } = resolveServerUrls();
   const healthUrl = `${serverAppBaseUrl}/api/health`;
-  const allowReuse = !process.env.CI || process.env.PLAYWRIGHT_REUSE_SERVER === '1';
+  const allowReuse = !process.env.CI;
 
   if (allowReuse && (await probeHealth(healthUrl))) {
     console.log(`[playwright-shard] Reusing existing E2E server at ${healthUrl}`);

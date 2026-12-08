@@ -31,7 +31,6 @@ const PURE_UNIT_BATCH_FILES = Object.freeze([
   'tests/pos-info-network-ranking.test.ts',
   'tests/receipt-column-width.test.ts',
   'tests/runtime-recovery.test.ts',
-  'tests/settings-search.test.ts',
   'tests/startup-cache.test.ts',
   'tests/tax-components.test.ts',
   'tests/tax-engine.test.ts',

@@ -179,7 +179,7 @@ function createShardExecutor(repoRoot, baseEnv = process.env) {
   let electronRunner = null;
   let electronGuiPath = null;
   let sqliteVerified = baseEnv.FLO_SQLITE_VERIFIED === '1';
-  let distBuilt = baseEnv.FLO_DIST_BUILT === '1';
+  let distBuilt = false;
 
   function getTsxTooling() {
     if (!tsxTooling) {

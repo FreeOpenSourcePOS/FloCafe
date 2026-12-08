@@ -11,6 +11,11 @@ const {
   validateBatchFile,
   validateBatchFiles,
 } = require('../scripts/run-unit-batch.cjs');
+const {
+  collectReachableScripts,
+  collectBatchedTestFiles,
+} = require('../scripts/ci/validate-test-script-coverage.cjs');
+const { createShardExecutor } = require('../scripts/ci/run-test-shard.cjs');
 const { REQUIRED_OUTPUTS, isDistFresh } = require('../scripts/ensure-dist.cjs');
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -26,6 +31,16 @@ assert.deepEqual(
   manifestViolations,
   [],
   `PURE_UNIT_BATCH_FILES must have zero static-guard violations: ${JSON.stringify(manifestViolations)}`,
+);
+const pkg = require(path.join(repoRoot, 'package.json'));
+const allBatchedFiles = [
+  ...collectBatchedTestFiles(pkg.scripts, collectReachableScripts(pkg.scripts)),
+];
+const allBatchedViolations = validateBatchFiles(allBatchedFiles, repoRoot);
+assert.deepEqual(
+  allBatchedViolations,
+  [],
+  `All batched package.json test files must have zero static-guard violations: ${JSON.stringify(allBatchedViolations)}`,
 );
 
 // 2. Every forbidden side-effect / isolation hazard must be rejected by validateBatchFile.
@@ -151,6 +166,65 @@ try {
   fs.writeFileSync(path.join(distFixture, 'scripts/copy-runtime-assets.cjs'), '');
 
   assert.equal(isDistFresh(distFixture, {}), false, 'Missing dist outputs must be reported stale');
+  assert.equal(
+    isDistFresh(distFixture, { FLO_DIST_BUILT: '1' }),
+    false,
+    'Missing dist outputs must still be reported stale when FLO_DIST_BUILT=1',
+  );
+
+  const mockBin = path.join(distFixture, 'bin');
+  const buildLog = path.join(distFixture, 'build.log');
+  const mockNpmScript = path.join(mockBin, 'mock-npm.cjs');
+  const mockNpmPath = path.join(mockBin, process.platform === 'win32' ? 'npm.cmd' : 'npm');
+  fs.mkdirSync(mockBin, { recursive: true });
+  fs.copyFileSync(
+    path.join(repoRoot, 'scripts/ensure-dist.cjs'),
+    path.join(distFixture, 'scripts/ensure-dist.cjs'),
+  );
+  const mockNpmSource = `'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+fs.appendFileSync(process.env.FLO_TEST_BUILD_LOG, process.argv.slice(2).join(' ') + '\\n');
+for (const rel of ${JSON.stringify(REQUIRED_OUTPUTS)}) {
+  const outPath = path.join(process.cwd(), rel);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, '// built');
+}
+`;
+  fs.writeFileSync(mockNpmScript, mockNpmSource);
+  if (process.platform === 'win32') {
+    fs.writeFileSync(mockNpmPath, `@echo off\r\n"${process.execPath}" "${mockNpmScript}" %*\r\n`);
+  } else {
+    fs.writeFileSync(mockNpmPath, `#!/usr/bin/env node\n${mockNpmSource}`, { mode: 0o755 });
+  }
+
+  const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === 'path') || 'PATH';
+  const shardExecutor = createShardExecutor(distFixture, {
+    ...process.env,
+    [pathKey]: `${mockBin}${path.delimiter}${process.env[pathKey] || ''}`,
+    FLO_TEST_BUILD_LOG: buildLog,
+    FLO_DIST_BUILT: '1',
+  });
+  assert.equal(
+    shardExecutor.runLeaf('node scripts/ensure-dist.cjs'),
+    true,
+    'Shard executor must invoke ensure-dist.cjs to build missing dist outputs even when FLO_DIST_BUILT=1',
+  );
+  assert.equal(
+    fs.existsSync(path.join(distFixture, REQUIRED_OUTPUTS[0])),
+    true,
+    'Missing dist outputs must be built when FLO_DIST_BUILT=1 is set in baseEnv',
+  );
+  assert.equal(
+    shardExecutor.runLeaf('node scripts/ensure-dist.cjs'),
+    true,
+    'Subsequent ensure-dist.cjs leaf in same shard must succeed via cache',
+  );
+  assert.deepEqual(
+    fs.readFileSync(buildLog, 'utf8').trim().split(/\r?\n/),
+    ['run build'],
+    'Shard executor must build missing dist outputs once and cache distBuilt afterwards',
+  );
 
   const older = new Date(Date.now() - 10_000);
   const newer = new Date(Date.now() - 2_000);

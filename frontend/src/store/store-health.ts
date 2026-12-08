@@ -455,13 +455,13 @@ export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
   },
 
   setSummary: (summary) => {
+    summaryGeneration += 1;
+    summaryInFlight = null;
     if (summary === null) {
-      summaryGeneration += 1;
-      summaryInFlight = null;
       set({ summary: null, loading: false, doctorOpen: false });
       return;
     }
-    set({ summary });
+    set({ summary, loading: false });
   },
 
   openDoctor: () => set({ doctorOpen: true }),

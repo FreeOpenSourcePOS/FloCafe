@@ -299,10 +299,30 @@ async function main() {
       ],
     },
   });
+  const shift25hCheck = shift25hReport.checks.find((c: any) => c.id === 'database.cash_shift');
   assert.equal(
-    shift25hReport.checks.find((c: any) => c.id === 'database.cash_shift')?.status,
+    shift25hCheck?.status,
     'warn',
     '25-hour SQLite UTC shift must trigger stale warning regardless of host timezone',
+  );
+  assert.equal(
+    shift25hCheck?.remediation?.permission,
+    'dashboard.view',
+    'stale cash shift dashboard remediation requires dashboard.view',
+  );
+
+  const noShiftReport = await runStoreDoctor({
+    deps: {
+      ...healthyDeps,
+      listOpenCashSessions: () => [],
+    },
+  });
+  const noShiftCheck = noShiftReport.checks.find((c: any) => c.id === 'database.cash_shift');
+  assert.equal(noShiftCheck?.status, 'warn');
+  assert.equal(
+    noShiftCheck?.remediation?.permission,
+    'dashboard.view',
+    'open cash shift dashboard remediation requires dashboard.view',
   );
 
   db.prepare(`UPDATE printers SET cash_drawer_pulse_enabled = 1 WHERE id = 'printer-net-1'`).run();
@@ -681,6 +701,64 @@ async function main() {
     assert.equal(scheduledTasks.length, 1, 'deferred task was scheduled');
     await scheduledTasks[0]();
     assert.equal(deferredRepairRan, true, 'deferred task executes repair after response');
+
+    // Disabled Secure Network rejects both direct and deferred reissue without auditing or scheduling
+    const disabledLanDeps = {
+      ...healthyDeps,
+      getSecureNetworkStatus: () => ({
+        certifiedLanIps: [],
+        status: {
+          ...healthyDeps.getSecureNetworkStatus().status,
+          enabled: false,
+          state: 'disabled' as const,
+        },
+      }),
+    };
+    const auditBeforeDisabled = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM audit_log WHERE action = 'secure_network.updated'`).get() as {
+        cnt: number;
+      }
+    ).cnt;
+    let disabledDirectRepairCalled = false;
+    const disabledDirect = await executeStoreDoctorAction('reissue_lan_tls_cert', {
+      deps: {
+        ...disabledLanDeps,
+        repairSecureNetwork: async () => {
+          disabledDirectRepairCalled = true;
+          return true;
+        },
+      },
+    });
+    assert.equal(disabledDirect.ok, false);
+    assert.equal(disabledDirect.code, 'secure_network_disabled');
+    assert.equal(disabledDirectRepairCalled, false);
+
+    let disabledDeferredScheduled = false;
+    const disabledDeferred = await executeStoreDoctorAction('reissue_lan_tls_cert', {
+      deps: {
+        ...disabledLanDeps,
+        repairSecureNetwork: async () => {
+          disabledDirectRepairCalled = true;
+          return true;
+        },
+      },
+      scheduleAfterResponse: () => {
+        disabledDeferredScheduled = true;
+      },
+    });
+    assert.equal(disabledDeferred.ok, false);
+    assert.equal(disabledDeferred.code, 'secure_network_disabled');
+    assert.equal(disabledDeferredScheduled, false);
+    const auditAfterDisabled = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM audit_log WHERE action = 'secure_network.updated'`).get() as {
+        cnt: number;
+      }
+    ).cnt;
+    assert.equal(
+      auditAfterDisabled,
+      auditBeforeDisabled,
+      'disabled Secure Network reissue writes no audit log entry',
+    );
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     closeDatabase();

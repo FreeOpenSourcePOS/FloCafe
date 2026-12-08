@@ -640,6 +640,7 @@ export function buildDatabaseChecks(
         label: 'Open Dashboard',
         kind: 'navigate',
         target: '/dashboard',
+        permission: 'dashboard.view',
       },
     });
   } else {
@@ -665,6 +666,7 @@ export function buildDatabaseChecks(
             label: 'Review shift on Dashboard',
             kind: 'navigate',
             target: '/dashboard',
+            permission: 'dashboard.view',
           }
         : undefined,
     });

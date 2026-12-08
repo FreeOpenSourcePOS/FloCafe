@@ -426,6 +426,24 @@ async function run() {
       null,
       'in-flight summary is discarded after setSummary(null)',
     );
+
+    // 8c. Non-null setSummary (e.g. post-remediation applyReport) invalidates older in-flight polls
+    let resolveBackgroundPoll!: (value: { data: StoreDoctorRuntimeSummary }) => void;
+    customApiGet = () =>
+      new Promise<{ data: StoreDoctorRuntimeSummary }>((resolve) => {
+        resolveBackgroundPoll = resolve;
+      });
+    const bgPollPromise = useStoreHealthStore.getState().fetchSummary();
+    useStoreHealthStore.getState().setSummary(makeSummary({}, { backupOverdue: false }));
+    assert.equal(useStoreHealthStore.getState().loading, false);
+    assert.equal(useStoreHealthStore.getState().summary?.attention.backupOverdue, false);
+    resolveBackgroundPoll({ data: makeSummary({}, { backupOverdue: true }) });
+    await bgPollPromise;
+    assert.equal(
+      useStoreHealthStore.getState().summary?.attention.backupOverdue,
+      false,
+      'older in-flight fetchSummary does not overwrite fresher non-null setSummary',
+    );
     customApiGet = null;
 
     // 9. Rendered StatusBarServicesCard displays runtime ports from props (never hardcoded defaults)

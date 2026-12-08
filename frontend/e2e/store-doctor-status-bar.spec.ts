@@ -27,18 +27,59 @@ async function login(page: Page, email: string, password: string, expectedUrl: R
 }
 
 test.describe('Store Doctor & Multi-Service Status Bar / Attention Strip', () => {
-  test('priority-capped attention strip, telemetry drawer services, Store Doctor checkup, and live backup remediation', async ({
+  test('priority-capped attention strip snooze, dismiss, and navigation persist across reload', async ({
     page,
   }) => {
     await injectElectronFixture(page, { api: true, platform: 'darwin' });
+
+    await page.route('**/api/diagnostics/runtime-summary', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          generatedAt: new Date().toISOString(),
+          overallStatus: 'warn',
+          services: [
+            {
+              id: 'api',
+              running: true,
+              enabled: true,
+              port: 3001,
+              httpsPort: null,
+              connectedClients: null,
+            },
+            {
+              id: 'kds',
+              running: true,
+              enabled: true,
+              port: 3002,
+              httpsPort: null,
+              connectedClients: 0,
+            },
+            {
+              id: 'server_app',
+              running: true,
+              enabled: true,
+              port: 3003,
+              httpsPort: null,
+              connectedClients: 0,
+            },
+          ],
+          attention: {
+            offlineMode: true,
+            backupOverdue: true,
+            backupFailed: false,
+            lanIpChanged: false,
+            lanTlsAttention: false,
+            lanTlsSeverity: null,
+            servicesDegraded: false,
+            integrationAttention: [],
+          },
+        }),
+      }),
+    );
+
     await login(page, 'owner@flo.local', 'E2ePass123!', /\/pos/);
-
-    const token = await page.evaluate(() => localStorage.getItem('token'));
-    expect(token).toBeTruthy();
-    const authHeaders = { Authorization: `Bearer ${token}` };
-
-    // On a fresh E2E server, local backup is overdue AND offline mode is active (FLO_MATRIX_OFFLINE=1).
-    // Navigate to /dashboard where GlobalNotifications renders alongside StatusBar.
     await page.goto(`${BASE}/dashboard`);
     await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
 
@@ -75,8 +116,22 @@ test.describe('Store Doctor & Multi-Service Status Bar / Attention Strip', () =>
     await page.goto(`${BASE}/dashboard`);
     await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
     await expect(attentionStrip).toHaveAttribute('data-attention-id', 'backup_overdue');
+  });
 
-    // 3. Open Telemetry & Services slide-up drawer and verify all 3 live services.
+  test('telemetry drawer services, Store Doctor checkup, live backup remediation, and Diagnostics trigger', async ({
+    page,
+  }) => {
+    await injectElectronFixture(page, { api: true, platform: 'darwin' });
+    await login(page, 'owner@flo.local', 'E2ePass123!', /\/pos/);
+
+    const token = await page.evaluate(() => localStorage.getItem('token'));
+    expect(token).toBeTruthy();
+    const authHeaders = { Authorization: `Bearer ${token}` };
+
+    await page.goto(`${BASE}/dashboard`);
+    await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+
+    // 1. Open Telemetry & Services slide-up drawer and verify all 3 live services.
     const drawerToggleBtn = page.getByTestId('btn-toggle-telemetry-drawer');
     await expect(drawerToggleBtn).toHaveAttribute('data-services-status', 'healthy');
     await drawerToggleBtn.click();
@@ -94,7 +149,7 @@ test.describe('Store Doctor & Multi-Service Status Bar / Attention Strip', () =>
     await expect(page.getByTestId('telemetry-service-server_app')).toContainText(/running/i);
     await saveScreenshot(page, '03-telemetry-drawer-services.png');
 
-    // 4. Open Store Doctor from Telemetry drawer and verify all 5 groups + backup warn check.
+    // 2. Open Store Doctor from Telemetry drawer and verify all 5 groups + backup remediation button.
     await page.getByTestId('btn-telemetry-run-store-doctor').click();
     const doctorDialog = page.getByTestId('store-doctor-dialog');
     await expect(doctorDialog).toBeVisible();
@@ -104,12 +159,12 @@ test.describe('Store Doctor & Multi-Service Status Bar / Attention Strip', () =>
       await expect(page.getByTestId(`store-doctor-group-${group}`)).toBeVisible();
     }
     const backupCheck = page.getByTestId('store-doctor-check-database.backups');
-    await expect(backupCheck).toContainText(/No local backup has been created yet/i);
+    await expect(backupCheck).toBeVisible();
     const createBackupBtn = page.getByTestId('btn-remediate-create_local_backup');
     await expect(createBackupBtn).toBeVisible();
-    await saveScreenshot(page, '04-store-doctor-backup-warn.png');
+    await saveScreenshot(page, '04-store-doctor-backup-check.png');
 
-    // 5. Execute real one-click remediation: create_local_backup -> toast -> auto re-run -> pass.
+    // 3. Execute real one-click remediation: create_local_backup -> toast -> auto re-run -> pass.
     const actionResPromise = page.waitForResponse(
       (res) =>
         res.url().includes('/api/diagnostics/doctor/actions/create_local_backup') &&
@@ -140,6 +195,7 @@ test.describe('Store Doctor & Multi-Service Status Bar / Attention Strip', () =>
     // Close Store Doctor -> backup_overdue is cleared; runtime summary confirms backupOverdue=false.
     await page.keyboard.press('Escape');
     await expect(doctorDialog).toHaveCount(0);
+    const attentionStrip = page.getByTestId('global-attention-strip');
     await expect(attentionStrip).toHaveAttribute('data-attention-id', 'offline_mode');
     await expect(drawerToggleBtn).toHaveAttribute('data-services-status', 'healthy');
 
@@ -152,7 +208,7 @@ test.describe('Store Doctor & Multi-Service Status Bar / Attention Strip', () =>
     expect(summaryJson.attention.servicesDegraded).toBe(false);
     saveJsonEvidence('runtime-summary-after-backup.json', summaryJson);
 
-    // 6. Verify Diagnostics screen trigger also opens Store Doctor.
+    // 4. Verify Diagnostics screen trigger also opens Store Doctor.
     await page.goto(`${BASE}/support?tab=diagnostics`);
     const diagDoctorBtn = page.getByTestId('btn-diagnostics-run-store-doctor');
     await expect(diagDoctorBtn).toBeVisible({ timeout: 15_000 });

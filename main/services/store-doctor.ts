@@ -37,7 +37,13 @@ import { listOpenSessions } from './shift-session-gate';
 import { getSecureNetwork } from '../security/lan-tls/secure-network';
 import { getStatus as getWhatsAppStatus } from './whatsapp';
 import { connectStatus } from './connect/service';
-import { getPrinterStatus, invalidatePrinterDetectCache } from '../routes/printer-diagnostics';
+import {
+  getPrinterStatus,
+  invalidatePrinterDetectCache,
+  isPhysicalFault,
+  testPrintCause,
+  testPrintFailureClass,
+} from '../routes/printer-diagnostics';
 import { capabilitiesForPrinter, resolvePrinterProfile } from '../printers/profiles';
 import { printViaNetwork, printViaUSB, renderTestPage } from '../printers/thermal';
 import { recordStandaloneAudit } from './audit-log';
@@ -140,14 +146,20 @@ async function defaultRunTestPrint(
       testData,
       signal,
     );
-    return result.ok
-      ? { ok: true, actionId: 'send_test_print', message: 'Test print sent to network printer.' }
-      : {
-          ok: false,
-          actionId: 'send_test_print',
-          code: result.failureClass || 'print_failed',
-          message: 'Network printer did not accept the test print.',
-        };
+    const cause = await testPrintCause(printer, signal);
+    if (result.ok && !isPhysicalFault(cause)) {
+      return { ok: true, actionId: 'send_test_print', message: 'Test print sent to network printer.' };
+    }
+    return {
+      ok: false,
+      actionId: 'send_test_print',
+      code: testPrintFailureClass(result, cause),
+      message:
+        cause && isPhysicalFault(cause)
+          ? `Network printer reported a fault (${cause.replace(/_/g, ' ')}).`
+          : 'Network printer did not accept the test print.',
+      details: cause ? { cause } : undefined,
+    };
   }
 
   if (printer.connection_type === 'usb') {
@@ -199,7 +211,7 @@ function defaultDeps(): StoreDoctorDeps {
     },
     repairSecureNetwork: async () => {
       const svc = getSecureNetwork();
-      if (!svc) return false;
+      if (!svc || !svc.isEnabled()) return false;
       await svc.repair();
       const next = svc.getStatus();
       if (
@@ -625,15 +637,24 @@ export async function executeStoreDoctorAction(
     }
 
     case 'reissue_lan_tls_cert': {
+      const secure = d.getSecureNetworkStatus();
+      if (!secure) {
+        return {
+          ok: false,
+          actionId,
+          code: 'secure_network_unavailable',
+          message: 'Secure Network is not available in this runtime.',
+        };
+      }
+      if (!secure.status.enabled) {
+        return {
+          ok: false,
+          actionId,
+          code: 'secure_network_disabled',
+          message: 'Secure Network is currently disabled.',
+        };
+      }
       if (options?.scheduleAfterResponse) {
-        if (!d.getSecureNetworkStatus()) {
-          return {
-            ok: false,
-            actionId,
-            code: 'secure_network_unavailable',
-            message: 'Secure Network is not available in this runtime.',
-          };
-        }
         recordStandaloneAudit({
           action: 'secure_network.updated',
           details: { source: 'store_doctor', operation: 'reissue_leaf_certificate' },

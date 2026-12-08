@@ -148,7 +148,11 @@ async function defaultRunTestPrint(
     );
     const cause = await testPrintCause(printer, signal);
     if (result.ok && !isPhysicalFault(cause)) {
-      return { ok: true, actionId: 'send_test_print', message: 'Test print sent to network printer.' };
+      return {
+        ok: true,
+        actionId: 'send_test_print',
+        message: 'Test print sent to network printer.',
+      };
     }
     return {
       ok: false,

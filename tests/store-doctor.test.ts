@@ -715,7 +715,9 @@ async function main() {
       }),
     };
     const auditBeforeDisabled = (
-      db.prepare(`SELECT COUNT(*) AS cnt FROM audit_log WHERE action = 'secure_network.updated'`).get() as {
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM audit_log WHERE action = 'secure_network.updated'`)
+        .get() as {
         cnt: number;
       }
     ).cnt;
@@ -750,7 +752,9 @@ async function main() {
     assert.equal(disabledDeferred.code, 'secure_network_disabled');
     assert.equal(disabledDeferredScheduled, false);
     const auditAfterDisabled = (
-      db.prepare(`SELECT COUNT(*) AS cnt FROM audit_log WHERE action = 'secure_network.updated'`).get() as {
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM audit_log WHERE action = 'secure_network.updated'`)
+        .get() as {
         cnt: number;
       }
     ).cnt;

@@ -1193,6 +1193,47 @@ async function runTests() {
         'dashboard KDS logout clears shared POS currentTenant',
       );
 
+      // Restoring an expired session: the dashboard API client drops the token before rejecting.
+      resetHooks();
+      storage.set('token', 'tok-kds-expired');
+      storage.set('tenant', JSON.stringify(tenant));
+      useAuthStore.setState({
+        user: chefUser,
+        token: 'tok-kds-expired',
+        tenants: [tenant],
+        currentTenant: tenant,
+        loading: true,
+      });
+      const expiredKdsApi: any = {
+        defaults: apiDefaults,
+        get: async (url: string) => {
+          if (url !== '/auth/me') return { data: {} };
+          storage.delete('token');
+          const error: any = new Error('HTTP 401');
+          error.response = { status: 401 };
+          throw error;
+        },
+      };
+      const renderExpiredKds = () => {
+        stateIdx = 0;
+        refIdx = 0;
+        callbackIdx = 0;
+        effectIdx = 0;
+        return useKdsConnection({
+          api: expiredKdsApi,
+          enabled: true,
+          onSessionCleared: (clearedToken: string | null) =>
+            useAuthStore.getState().clearLocalSession(clearedToken),
+        });
+      };
+      renderExpiredKds();
+      await new Promise<void>((r) => setImmediate(r));
+      const expiredHook = renderExpiredKds();
+      assert.equal(expiredHook.loading, false, 'an expired session leaves the spinner');
+      assert.equal(expiredHook.user, null, 'an expired session shows sign-in');
+      assert.equal(useAuthStore.getState().user, null, 'the expired dashboard identity is cleared');
+      assert.equal(useAuthStore.getState().loading, false, 'the shared session check is over');
+
       // A delayed logout preserves a newer session.
       resetHooks();
       let resolveDelayedLogout!: () => void;
@@ -1493,8 +1534,13 @@ async function runTests() {
         const origSharedApiGet = api.get;
         const MockLoginForm = () =>
           React.createElement('div', { 'data-testid': 'mock-kds-login' }, 'KDS_LOGIN');
-        const MockWorkspace = () =>
-          React.createElement('div', { 'data-testid': 'mock-kds-workspace' }, 'KDS_WORKSPACE');
+        const MockWorkspace = ({ serverDefault }: { serverDefault?: string | null }) =>
+          React.createElement(
+            'div',
+            { 'data-testid': 'mock-kds-workspace' },
+            `KDS_WORKSPACE:${serverDefault}`,
+          );
+        let mockConnUser: { id: string } | null = null;
 
         Module._load = function (requestName: string) {
           if (requestName === 'react') return hookReact;
@@ -1521,7 +1567,7 @@ async function runTests() {
             return {
               useKdsConnection: (opts: { enabled: boolean }) => {
                 seenEnabledFlag = opts.enabled;
-                return { loading: false, user: null };
+                return { loading: false, user: mockConnUser };
               },
             };
           }
@@ -1544,10 +1590,12 @@ async function runTests() {
 
           const flush = () => new Promise<void>((r) => setImmediate(r));
 
+          let pageRequests: string[] = [];
           api.get = async (url: string) => {
-            if (url === '/settings/kds_enabled') {
+            pageRequests.push(url);
+            if (url === '/auth/kds-status') {
               const next = enabledCheckResponses.shift();
-              if (!next) throw new Error('unexpected /settings/kds_enabled call');
+              if (!next) throw new Error('unexpected /auth/kds-status call');
               return next();
             }
             return { data: {} };
@@ -1566,7 +1614,7 @@ async function runTests() {
               err.response = { status: 503 };
               throw err;
             },
-            async () => ({ data: { setting: { value: 'true' } } }),
+            async () => ({ data: { enabled: true } }),
           ];
           let html = renderComponent(KdsPage);
           assert.ok(
@@ -1598,7 +1646,7 @@ async function runTests() {
               err.response = { status: 429 };
               throw err;
             },
-            async () => ({ data: { setting: { value: 'false' } } }),
+            async () => ({ data: { enabled: false } }),
           ];
           renderComponent(KdsPage);
           await flush();
@@ -1628,6 +1676,53 @@ async function runTests() {
               `KdsPage does not schedule retry loop on terminal ${terminalStatus}`,
             );
           }
+
+          // Signed out, a disabled KDS is reported without asking for a sign-in first.
+          resetHooks();
+          scheduledTimers.length = 0;
+          seenEnabledFlag = null;
+          pageRequests = [];
+          enabledCheckResponses = [async () => ({ data: { enabled: false } })];
+          renderComponent(KdsPage);
+          await flush();
+          html = renderComponent(KdsPage);
+          assert.ok(html.includes('disabledTitle'), 'signed-out KdsPage reports a disabled KDS');
+          assert.equal(seenEnabledFlag, false, 'a disabled KDS never starts the connection');
+          assert.deepEqual(
+            pageRequests,
+            ['/auth/kds-status'],
+            'signed-out KdsPage sends no request that needs a session',
+          );
+
+          // The workspace waits for the configured view, so it never flashes the wrong layout.
+          const statusOnlyApiGet = api.get;
+          for (const outcome of ['tabs', 'kanban'] as const) {
+            resetHooks();
+            mockConnUser = { id: 'chef-1' };
+            let settleView!: () => void;
+            api.get = (url: string) =>
+              url === '/settings/kds'
+                ? new Promise((resolve, reject) => {
+                    settleView = () =>
+                      outcome === 'tabs'
+                        ? resolve({ data: { kds_default_view: 'tabs' } })
+                        : reject(new Error('view setting unavailable'));
+                  })
+                : Promise.resolve({ data: { enabled: true } });
+            renderComponent(KdsPage);
+            await flush();
+            html = renderComponent(KdsPage);
+            assert.ok(html.includes('animate-spin'), 'KdsPage waits for the configured view');
+            settleView();
+            await flush();
+            html = renderComponent(KdsPage);
+            assert.ok(
+              html.includes(`KDS_WORKSPACE:${outcome}`),
+              `KdsPage opens the workspace in ${outcome} view`,
+            );
+          }
+          mockConnUser = null;
+          api.get = statusOnlyApiGet;
 
           // 4. Standalone KdsStandalonePage recovers from network error + 503 to enabled state.
           let fetchResponses: Array<() => Promise<any>> = [];

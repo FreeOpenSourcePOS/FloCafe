@@ -279,6 +279,10 @@ Which REST route a poll hits depends on the surface, because the hook takes its 
 parameter. The in-dashboard KDS polls `GET /api/kitchen/orders`; `/kds-standalone` passes
 `orders: '/api/kds/orders'` and the rest of that base port's REST surface to the same hook.
 
+Both pages learn whether KDS is turned on before asking anyone to sign in: the in-dashboard page
+from `GET /api/auth/kds-status`, `/kds-standalone` from `GET /api/kds/info`, which answers `404` when
+it is off. A disabled KDS shows its disabled screen and the hook stays idle.
+
 The frames, the handshake, and the server-side conditions live in
 [the API reference](../reference/api.md#kds-websocket-kds).
 

@@ -284,6 +284,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       tenants: [],
       currentTenant: null,
       isLocked: false,
+      // Clearing cancels any in-flight session check, so nothing else would end it.
+      loading: false,
       printLanguageLoadErrors: [],
     });
   },

@@ -3,7 +3,8 @@ import { Router, Request, Response } from 'express';
 import QRCode from 'qrcode';
 import { getLocalIP, getAllLocalIPs } from '../server-state';
 import { getKdsPort } from '../kds-server';
-import { requireKdsEnabled } from '../middleware/security';
+import { authRateLimit, requireKdsEnabled } from '../middleware/security';
+import { isKdsEnabled } from '../db';
 import { asyncHandler } from '../middleware/async-handler';
 
 const router = Router();
@@ -53,3 +54,16 @@ router.get(
 );
 
 export const kdsInfoRoutes = router;
+
+// Mounted under /api/auth: public, so a disabled KDS is reported before sign-in.
+export const kdsStatusRoutes = Router();
+
+kdsStatusRoutes.get('/', authRateLimit({ max: 600 }), (_req: Request, res: Response) => {
+  try {
+    res.json({ enabled: isKdsEnabled() });
+  } catch (error: unknown) {
+    res.locals.postHogError = error;
+    console.error('[API] Internal error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});

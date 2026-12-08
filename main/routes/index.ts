@@ -26,7 +26,7 @@ import { paymentMethodRoutes } from './payment-methods';
 import { reportRoutes } from './reports';
 import { kdsRoutes } from './kds';
 import { customerDisplayFeedRoutes } from './customer-display-feed';
-import { kdsInfoRoutes } from './kds-info';
+import { kdsInfoRoutes, kdsStatusRoutes } from './kds-info';
 import { posInfoRoutes } from './pos-info';
 import { serverAppInfoRoutes } from './server-app-info';
 import { secureNetworkRoutes } from './secure-network';
@@ -108,6 +108,7 @@ export function registerRoutes(app: Express): void {
   app.use(demoModeGuard);
 
   // Auth routes
+  app.use('/api/auth/kds-status', kdsStatusRoutes);
   app.use('/api/auth', authRoutes);
 
   // Resource routes

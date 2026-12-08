@@ -42,6 +42,7 @@ const EXPECTED_MAINTENANCE_HANDLERS = [
   'GET /api/db/download',
   'POST /api/db-tools/initialize',
   'POST /api/db-tools/currency-reset',
+  'POST /api/diagnostics/doctor/actions/create_local_backup',
 ];
 
 function readAllowlistedRoutes(): string[] {

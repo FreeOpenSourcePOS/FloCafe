@@ -26,6 +26,23 @@ settings). Read-only, draft, and unbound tools (such as `marketing.draft`, `repo
 deny-listed payment, refund, staff, credential, backup, gateway, deletion, and audit-write families
 have no registry entry and are rejected.
 
+`AiAssistantPanel` provides permission-filtered `/` slash-command recipes
+(`frontend/src/components/ai/recipes.ts`, `SlashRecipePopover.tsx`) and route-aware empty-state
+starter chips (`RouteStarterChips.tsx`). The built-in recipes (`/describe-items`,
+`/check-menu-gaps`, `/draft-receipt-footer`, `/summarize-sales`, and `/audit-allergens`) and up to
+three starter chips inferred from `usePathname()` (`/products`, `/orders`, `/dashboard`,
+`/settings`, `/pos`, `/customers`, or a default fallback when no messages, proposals, or undo
+batches are shown) are filtered with `tenantCan` against `ai.use` plus each item's domain
+permission (`catalog.manage`, `settings.manage`, `reports.view`, `catalog.view`, `orders.read`,
+`pos.use`, or `customers.view`). Selecting a recipe or chip populates the composer without auto-sending (preserving any custom
+draft text as additional context when selecting a starter chip), and sending a permitted
+`/<command>` expands its instructions into the user turn (`expandSlashCommandInput`, incorporating
+resolved receipt language policy for `/draft-receipt-footer` and validating the 20,000-character
+message limit before dispatch) instead of mutating the backend system prompt mid-thread; unknown or
+unpermitted slash commands are sent unexpanded. Pressing `Escape` dismisses an open slash popover
+before closing the panel, `Shift+Tab` preserves backward focus movement, and keyboard shortcuts
+ignore active IME composition.
+
 ## Provider boundary
 
 `main/services/ai-provider.ts` owns provider calls. The default is OpenRouter, which requires an
@@ -98,7 +115,12 @@ contests the claim across the record), or negated/absence claims for `allergen`,
 `calorie` (such as `no allergens`, `allergen-free`, or `0 calories`) without uncontested negation in
 the stored record (contested across the record by any affirmative mention, retracted absence such as
 `not allergen-free` or `allergen-free: no`, or warning sentence). Manual product image uploads reset
-`ai_generated_image` to `0`.
+`ai_generated_image` to `0`. Pending proposal cards containing consequential write tools
+(`catalog.describe`, `catalog.propose`, `menu.import.propose`, `images.propose`,
+`inventory.propose`, `setup.propose`, or `settings.text.propose`) render `ProposalDiscernmentCue`
+above the apply and discard controls with field-relevant checks (image accuracy for `images.propose`,
+and prices, availability, tax categories, allergen/dietary claims, and generated copy for catalog
+and text-setting proposals) before applying.
 
 Conversation history is per-user (enforced on chat, history read, and history clear), bounded to
 1-100 conversations (returning the latest 200 messages per conversation), and clearable.

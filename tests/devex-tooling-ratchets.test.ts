@@ -936,6 +936,45 @@ try {
   assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
   assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
 
+  // Localized READMEs under docs/i18n/ must be indexed and have valid HTML & Markdown links,
+  // and localized README.<lang>.md files must not live at the repository root.
+  writeFile(docsFixture, 'README.md', '<p><a href="docs/i18n/README.es.md">Español</a></p>\n');
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    '<p><a href="../../README.md">English</a></p>\n<img src="../../docs/missing.webp" alt="x">\n',
+  );
+  const brokenHtmlLinks = checkDocs.checkLinks(docsFixture);
+  assert.equal(brokenHtmlLinks.errors.length, 1, 'Broken HTML src in docs/i18n/ must fail');
+  assert.match(
+    brokenHtmlLinks.errors[0],
+    /docs\/i18n\/README\.es\.md:2 -> \.\.\/\.\.\/docs\/missing\.webp/,
+  );
+
+  const unindexedI18n = checkDocs.checkIndex(docsFixture);
+  assert.equal(unindexedI18n.errors.length, 1, 'Unindexed docs/i18n/ README must fail');
+  assert.match(unindexedI18n.errors[0], /i18n\/README\.es\.md is not linked from docs\/README\.md/);
+
+  writeFile(docsFixture, 'docs/images/ok.webp', 'webp');
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    '<p><a href="../../README.md">English</a></p>\n<img src="../../docs/images/ok.webp" alt="ok">\n```\n<img src="../../docs/ignored-in-fence.webp">\n```\n',
+  );
+  writeFile(docsFixture, 'docs/README.md', '# Docs\n\n- [ES](i18n/README.es.md)\n');
+  assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
+  assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
+
+  writeFile(docsFixture, 'README.fr.md', '# Root localized README\n');
+  const rootLocalizedFail = checkDocs.checkIndex(docsFixture);
+  assert.equal(rootLocalizedFail.errors.length, 1, 'Root README.<lang>.md must fail');
+  assert.match(
+    rootLocalizedFail.errors[0],
+    /README\.fr\.md must live under docs\/i18n\/README\.fr\.md rather than the repository root/,
+  );
+  fs.rmSync(path.join(docsFixture, 'README.fr.md'));
+  assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
+
   // Missing --root value and unknown CLI flags must fail loudly.
   for (const [args, pattern] of [
     [['--root'], /Missing value for --root\./],

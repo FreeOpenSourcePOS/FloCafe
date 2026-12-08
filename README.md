@@ -1,6 +1,28 @@
 <div align="center">
   <h1>FloCafe</h1>
-  <p><a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.fil.md">Filipino</a> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ar.md">العربية</a> · <a href="README.ur.md">اردو</a></p>
+  <p>
+    <strong>English</strong> ·
+    <a href="docs/i18n/README.es.md">Español</a> ·
+    <a href="docs/i18n/README.pt.md">Português</a> ·
+    <a href="docs/i18n/README.fr.md">Français</a> ·
+    <a href="docs/i18n/README.de.md">Deutsch</a> ·
+    <a href="docs/i18n/README.it.md">Italiano</a> ·
+    <a href="docs/i18n/README.tr.md">Türkçe</a> ·
+    <a href="docs/i18n/README.ru.md">Русский</a> ·
+    <a href="docs/i18n/README.hi.md">हिन्दी</a> ·
+    <a href="docs/i18n/README.bn.md">বাংলা</a> ·
+    <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+    <a href="docs/i18n/README.zh-TW.md">繁體中文</a> ·
+    <a href="docs/i18n/README.ja.md">日本語</a> ·
+    <a href="docs/i18n/README.ko.md">한국어</a> ·
+    <a href="docs/i18n/README.id.md">Bahasa Indonesia</a> ·
+    <a href="docs/i18n/README.vi.md">Tiếng Việt</a> ·
+    <a href="docs/i18n/README.th.md">ไทย</a> ·
+    <a href="docs/i18n/README.fil.md">Filipino</a> ·
+    <a href="docs/i18n/README.ar.md">العربية</a> ·
+    <a href="docs/i18n/README.ur.md">اردو</a>
+  </p>
+  <p><sub>App UI supports <a href="docs/architecture/internationalization.md">32 languages</a> on desktop and web.</sub></p>
   <p><strong>Free, open-source, offline-first point of sale for cafés, restaurants, and small kitchens.</strong></p>
   <p>
     <a href="https://flopos.com">Website</a> ·

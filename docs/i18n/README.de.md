@@ -1,6 +1,28 @@
 <div align="center">
   <h1>FloCafe</h1>
-  <p><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.fil.md">Filipino</a> · <strong>Deutsch</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ar.md">العربية</a> · <a href="README.ur.md">اردو</a></p>
+  <p>
+    <a href="../../README.md">English</a> ·
+    <a href="README.es.md">Español</a> ·
+    <a href="README.pt.md">Português</a> ·
+    <a href="README.fr.md">Français</a> ·
+    <strong>Deutsch</strong> ·
+    <a href="README.it.md">Italiano</a> ·
+    <a href="README.tr.md">Türkçe</a> ·
+    <a href="README.ru.md">Русский</a> ·
+    <a href="README.hi.md">हिन्दी</a> ·
+    <a href="README.bn.md">বাংলা</a> ·
+    <a href="README.zh-CN.md">简体中文</a> ·
+    <a href="README.zh-TW.md">繁體中文</a> ·
+    <a href="README.ja.md">日本語</a> ·
+    <a href="README.ko.md">한국어</a> ·
+    <a href="README.id.md">Bahasa Indonesia</a> ·
+    <a href="README.vi.md">Tiếng Việt</a> ·
+    <a href="README.th.md">ไทย</a> ·
+    <a href="README.fil.md">Filipino</a> ·
+    <a href="README.ar.md">العربية</a> ·
+    <a href="README.ur.md">اردو</a>
+  </p>
+  <p><sub>Die App-Oberfläche unterstützt <a href="../../docs/architecture/internationalization.md">32 Sprachen</a> auf Desktop und im Web.</sub></p>
   <p><strong>Kostenloses, quelloffenes und offline-orientiertes Kassensystem für Cafés, Restaurants und kleine Küchen.</strong></p>
   <p>
     <a href="https://flopos.com">Website</a> ·
@@ -17,7 +39,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/flo-cafe-pos.webp" alt="FloCafe Kassenbildschirm mit Speisekarte, Navigationsleiste, geöffneter Schicht und aktiver Tischbestellung" width="100%">
+  <img src="../../docs/images/flo-cafe-pos.webp" alt="FloCafe Kassenbildschirm mit Speisekarte, Navigationsleiste, geöffneter Schicht und aktiver Tischbestellung" width="100%">
 </p>
 
 FloCafe läuft direkt auf dem Computer des Betriebs. Bestellungen, Kunden, Belege, Bestände und Sicherungen liegen in einer lokalen SQLite-Datenbank, sodass Thekenbetrieb, Küchenanzeigen und Bondruck auch ohne Internetverbindung weiterlaufen. Für den Kernbetrieb der Kasse ist kein Cloud-Konto erforderlich. Optionale Netzwerkfunktionen - wie Google-Drive- und Dropbox-Backups, WhatsApp-Belege und Automatisierungen, Online- und Tisch-QR-Bestellungen, mobile Live-Berichte über FloConnect, ein optionaler KI-Assistent sowie Cloud-Berichte - bleiben deaktiviert, bis sie ausdrücklich eingeschaltet werden.
@@ -38,7 +60,7 @@ Laden Sie das aktuelle Installationsprogramm von [GitHub Releases](https://githu
   </a>
 </p>
 
-Die Releases umfassen Windows-Installationsprogramme, macOS-DMGs sowie AppImage-, `.deb`-, `.rpm`- und Snap-Pakete für Linux. Details zu Linux-Paketen, Updates, FUSE, Druckrechten und dem Tray-Verhalten finden Sie unter [Linux-Installation und Support](docs/linux.md).
+Die Releases umfassen Windows-Installationsprogramme, macOS-DMGs sowie AppImage-, `.deb`-, `.rpm`- und Snap-Pakete für Linux. Details zu Linux-Paketen, Updates, FUSE, Druckrechten und dem Tray-Verhalten finden Sie unter [Linux-Installation und Support](../../docs/linux.md).
 
 ### Systemanforderungen
 
@@ -89,8 +111,8 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/pos-checkout.gif" type="image/gif">
-        <img src="docs/assets/showcase/pos-checkout.poster.jpg" alt="FloCafe Kassiervorgang mit Artikelauswahl und Barzahlungsbestätigung" width="100%">
+        <source srcset="../../docs/assets/showcase/pos-checkout.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/pos-checkout.poster.jpg" alt="FloCafe Kassiervorgang mit Artikelauswahl und Barzahlungsbestätigung" width="100%">
       </picture>
     </td>
   </tr>
@@ -101,8 +123,8 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/addon-modifiers.gif" type="image/gif">
-        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe Auswahlfenster für Größenvarianten, Hafermilch und Extra-Espresso-Shots" width="100%">
+        <source srcset="../../docs/assets/showcase/addon-modifiers.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe Auswahlfenster für Größenvarianten, Hafermilch und Extra-Espresso-Shots" width="100%">
       </picture>
     </td>
   </tr>
@@ -114,8 +136,8 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/kds-kanban.gif" type="image/gif">
-        <img src="docs/assets/showcase/kds-kanban.poster.jpg" alt="Eigenständiges FloCafe KDS-Kanban-Board für alle Zubereitungsstufen" width="100%">
+        <source srcset="../../docs/assets/showcase/kds-kanban.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/kds-kanban.poster.jpg" alt="Eigenständiges FloCafe KDS-Kanban-Board für alle Zubereitungsstufen" width="100%">
       </picture>
     </td>
   </tr>
@@ -126,8 +148,8 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/floorplan-tables.gif" type="image/gif">
-        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="Interaktiver FloCafe Tischplan mit Belegungsstatus in Echtzeit" width="100%">
+        <source srcset="../../docs/assets/showcase/floorplan-tables.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/floorplan-tables.poster.jpg" alt="Interaktiver FloCafe Tischplan mit Belegungsstatus in Echtzeit" width="100%">
       </picture>
     </td>
   </tr>
@@ -138,8 +160,8 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/server-app.gif" type="image/gif">
-        <img src="docs/assets/showcase/server-app.poster.jpg" alt="Mobile FloCafe Kellner-App für die Bestellaufnahme direkt am Tisch" width="100%">
+        <source srcset="../../docs/assets/showcase/server-app.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/server-app.poster.jpg" alt="Mobile FloCafe Kellner-App für die Bestellaufnahme direkt am Tisch" width="100%">
       </picture>
     </td>
   </tr>
@@ -150,21 +172,21 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/split-payments.gif" type="image/gif">
-        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe Zahlungsdialog zum gleichmäßigen Teilen einer Rechnung auf mehrere Gäste" width="100%">
+        <source srcset="../../docs/assets/showcase/split-payments.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe Zahlungsdialog zum gleichmäßigen Teilen einer Rechnung auf mehrere Gäste" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Online- und Tisch-QR-Bestelleingang</h3>
-      <p>Nehmen Sie Gästebestellungen über Tisch-QR-Codes oder Ihre eigene Domain mit dem quelloffenen <a href="gateway/README.md">Ordering Gateway</a> entgegen. Prüfen Sie eingehende Bestellungen sowie Kellner- und Rechnungsrufe, bearbeiten oder übernehmen Sie sie in die Kasse und bieten Sie optionale Online-Zahlungen oder Zahlungslinks und QR-Codes mit manueller Bestätigung (UPI, PIX, PromptPay) an.</p>
-      <p><a href="docs/guides/hosting-the-gateway.md">Leitfaden zum Ordering Gateway &rarr;</a></p>
+      <p>Nehmen Sie Gästebestellungen über Tisch-QR-Codes oder Ihre eigene Domain mit dem quelloffenen <a href="../../gateway/README.md">Ordering Gateway</a> entgegen. Prüfen Sie eingehende Bestellungen sowie Kellner- und Rechnungsrufe, bearbeiten oder übernehmen Sie sie in die Kasse und bieten Sie optionale Online-Zahlungen oder Zahlungslinks und QR-Codes mit manueller Bestätigung (UPI, PIX, PromptPay) an.</p>
+      <p><a href="../../docs/guides/hosting-the-gateway.md">Leitfaden zum Ordering Gateway &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/channel-orders.gif" type="image/gif">
-        <img src="docs/assets/showcase/channel-orders.poster.jpg" alt="FloCafe Posteingang für Online- und Tisch-QR-Bestellungen mit Service-Rufbanner" width="100%">
+        <source srcset="../../docs/assets/showcase/channel-orders.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/channel-orders.poster.jpg" alt="FloCafe Posteingang für Online- und Tisch-QR-Bestellungen mit Service-Rufbanner" width="100%">
       </picture>
     </td>
   </tr>
@@ -172,12 +194,12 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     <td width="50%" valign="top">
       <h3>Umsatz-Dashboard, Schichten und Z-Berichte</h3>
       <p>Analysieren Sie Tages-, Monats- und Zeitraumumsätze, Bestseller, Wareneinsatz und Zahlungsarten. Erstellen Sie Schicht- und Tagesabschlüsse mit gedrucktem oder per WhatsApp versendetem Z-Bericht sowie prüffähigen XLSX-, CSV- und PDF-Exporten.</p>
-      <p><a href="docs/reference/daily-sales-export.md">Referenz zum Tagesexport &rarr;</a></p>
+      <p><a href="../../docs/reference/daily-sales-export.md">Referenz zum Tagesexport &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/sales-dashboard.gif" type="image/gif">
-        <img src="docs/assets/showcase/sales-dashboard.poster.jpg" alt="FloCafe Umsatz-Dashboard mit Kennzahlen, Tagesabschluss und Exportoptionen" width="100%">
+        <source srcset="../../docs/assets/showcase/sales-dashboard.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/sales-dashboard.poster.jpg" alt="FloCafe Umsatz-Dashboard mit Kennzahlen, Tagesabschluss und Exportoptionen" width="100%">
       </picture>
     </td>
   </tr>
@@ -188,8 +210,8 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/recipe-inventory.gif" type="image/gif">
-        <img src="docs/assets/showcase/recipe-inventory.poster.jpg" alt="FloCafe Bestandsverwaltung mit Zutaten, Einkaufskosten und Bewegungsprotokoll" width="100%">
+        <source srcset="../../docs/assets/showcase/recipe-inventory.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/recipe-inventory.poster.jpg" alt="FloCafe Bestandsverwaltung mit Zutaten, Einkaufskosten und Bewegungsprotokoll" width="100%">
       </picture>
     </td>
   </tr>
@@ -201,8 +223,8 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/thermal-printing.gif" type="image/gif">
-        <img src="docs/assets/showcase/thermal-printing.poster.jpg" alt="FloCafe Drucktest-Seite für 58-mm- und 80-mm-Thermobons und Küchenbons" width="100%">
+        <source srcset="../../docs/assets/showcase/thermal-printing.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/thermal-printing.poster.jpg" alt="FloCafe Drucktest-Seite für 58-mm- und 80-mm-Thermobons und Küchenbons" width="100%">
       </picture>
     </td>
   </tr>
@@ -212,9 +234,9 @@ Beide Skripte fragen nach, ob Anwendungsdaten behalten werden sollen. Wählen Si
 
 - **Offline-first-Architektur und Offline-Modus:** Lokale SQLite-Datenbank mit automatischen Migrationen, Fail-closed-Schutz und einem Offline-Modus-Schalter, der alle optionalen ausgehenden Verbindungen stoppt, während LAN-Geräte weiterarbeiten.
 - **Kunden-Abholanzeige (`/customer-display`):** Eigener LAN-Zweitbildschirm mit Token-Kopplung zur Live-Anzeige von Bestellungen in Zubereitung und zur Abholung.
-- **Demo-Modus und geführte Tour:** Isolierte Trainingsumgebung ([Demo-Modus](docs/architecture/demo-mode.md)) mit Beispiel-Café oder Kopie Ihrer Speisekarte samt virtuellem Drucker sowie interaktiver Einführungstour.
-- **Optionaler KI-Assistent:** Standardmäßig aus; unterstützt OpenRouter, eigene OpenAI-kompatible HTTPS-Endpunkte oder lokale LAN-Modelle für überprüfbare und rückgängig machbare Text- und Katalogvorschläge - ohne Zugriff auf Zahlungen, Erstattungen oder Rollen. Siehe [KI-Assistent](docs/architecture/ai-assistant.md).
-- **Mobile Live-Berichte mit FloConnect:** Koppeln Sie das Smartphone des Inhabers per QR-Code oder Prüfcode für Ende-zu-Ende-verschlüsselte (`AES-256-GCM`) Live-Umsatzberichte ohne offene Ports ins Internet. Siehe [FloConnect-Protokoll](docs/reference/connect-protocol.md).
+- **Demo-Modus und geführte Tour:** Isolierte Trainingsumgebung ([Demo-Modus](../../docs/architecture/demo-mode.md)) mit Beispiel-Café oder Kopie Ihrer Speisekarte samt virtuellem Drucker sowie interaktiver Einführungstour.
+- **Optionaler KI-Assistent:** Standardmäßig aus; unterstützt OpenRouter, eigene OpenAI-kompatible HTTPS-Endpunkte oder lokale LAN-Modelle für überprüfbare und rückgängig machbare Text- und Katalogvorschläge - ohne Zugriff auf Zahlungen, Erstattungen oder Rollen. Siehe [KI-Assistent](../../docs/architecture/ai-assistant.md).
+- **Mobile Live-Berichte mit FloConnect:** Koppeln Sie das Smartphone des Inhabers per QR-Code oder Prüfcode für Ende-zu-Ende-verschlüsselte (`AES-256-GCM`) Live-Umsatzberichte ohne offene Ports ins Internet. Siehe [FloConnect-Protokoll](../../docs/reference/connect-protocol.md).
 - **Einheitliche Backups und Google-Drive-QR-Speisekarte:** Automatische Snapshots vor Migrationen, lokale Sicherheitskopien, geplante Backups in Google Drive und Dropbox sowie PDF-QR-Speisekarten auf Google Drive.
 - **WhatsApp-Belege und Automatisierungen:** Digitale Belege, automatischer Tagesabschluss-Z-Bericht an den Inhaber und konfigurierbare Kunden-Nachrichten mit Ruhezeiten, Wochenlimits und automatischer Abmeldung.
 - **Sicheres LAN-HTTPS:** Integrierte lokale Zertifizierungsstelle und geführter Einrichtungsdialog (`/trust`) für direkten WebUSB-Druck im LAN-Browser ohne externen Proxy.
@@ -236,9 +258,9 @@ Kernbetrieb und lokale Daten arbeiten ohne Internet. Bestellerfassung, Abrechnun
 
 ## Sprachen und regionale Unterstützung
 
-FloCafe bietet 32 Oberflächensprachen (inklusive RTL-Unterstützung für Arabisch, Persisch und Urdu). Die Anzeigesprache ist unabhängig von Land, Währung und Steuerregeln. Details finden Sie im [Internationalisierungs- und Übersetzungsleitfaden](docs/architecture/internationalization.md).
+FloCafe bietet 32 Oberflächensprachen (inklusive RTL-Unterstützung für Arabisch, Persisch und Urdu). Die Anzeigesprache ist unabhängig von Land, Währung und Steuerregeln. Details finden Sie im [Internationalisierungs- und Übersetzungsleitfaden](../../docs/architecture/internationalization.md).
 
-FloCafe enthält 245 Länderprofile für 153 Währungen mit lokaler Formatierung und frei anpassbarer Zeitzone. Die vollständige Übersicht steht in [README.md](README.md#languages-and-regional-support).
+FloCafe enthält 245 Länderprofile für 153 Währungen mit lokaler Formatierung und frei anpassbarer Zeitzone. Die vollständige Übersicht steht in [README.md](../../README.md#languages-and-regional-support).
 
 ## Steuerunterstützung
 
@@ -246,7 +268,7 @@ FloCafe bringt eine generische Steuer-Engine mit und unterstützt signierte, ver
 
 > **Hinweis:** FloCafe ist Software und keine Rechts- oder Steuerberatung. Steuerpakete und Konfigurationswerkzeuge ersetzen keine Prüfung der lokalen Vorschriften; Betreiber bleiben selbst für die Einhaltung der jeweiligen Vorgaben verantwortlich.
 
-Weitere Informationen enthält der [Entwicklerleitfaden für Steuerpakete](docs/reference/tax-packs.md).
+Weitere Informationen enthält der [Entwicklerleitfaden für Steuerpakete](../../docs/reference/tax-packs.md).
 
 ## Entwicklung
 
@@ -275,28 +297,28 @@ Next.js 16 / React 19 Renderer
 └── Statischer Export (Desktop), Zustand-Client-State und 32 Sprachen
 ```
 
-Das eigenständige Referenz-Gateway liegt in [`gateway/`](gateway/README.md), der gemeinsam genutzte reine Druckkern in [`shared/print/`](shared/print/README.md). Hinweise zu Arbeitsabläufen und Tests finden Sie in [CONTRIBUTING.md](CONTRIBUTING.md).
+Das eigenständige Referenz-Gateway liegt in [`gateway/`](../../gateway/README.md), der gemeinsam genutzte reine Druckkern in [`shared/print/`](../../shared/print/README.md). Hinweise zu Arbeitsabläufen und Tests finden Sie in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Mitwirken
 
-Beiträge sind willkommen. Bitte lesen Sie vorab [CONTRIBUTING.md](CONTRIBUTING.md):
+Beiträge sind willkommen. Bitte lesen Sie vorab [CONTRIBUTING.md](../../CONTRIBUTING.md):
 
 - **Kleinere Fehlerbehebungen, Dokumentationsverbesserungen und gezielte Tests** können direkt gestartet werden.
 - **Neue Funktionen, Datenbankschema-Änderungen und größere Umbauten** erfordern vorab eine Abstimmung mit den Maintainern.
 
 ## Hilfe und Dokumentation
 
-- **Dokumentationsübersicht:** [docs/README.md](docs/README.md)
-- **Druckerleitfaden & Fehlerbehebung:** [docs/printers.md](docs/printers.md)
-- **Linux-Einrichtung & Support:** [docs/linux.md](docs/linux.md)
-- **Internationalisierung & Übersetzungen:** [docs/architecture/internationalization.md](docs/architecture/internationalization.md)
-- **Demo-Modus:** [docs/architecture/demo-mode.md](docs/architecture/demo-mode.md)
-- **Online-Ordering-Gateway:** [docs/guides/hosting-the-gateway.md](docs/guides/hosting-the-gateway.md)
-- **Online-Zahlungen:** [docs/architecture/online-payments.md](docs/architecture/online-payments.md)
-- **Google-Drive- & Dropbox-Backups:** [docs/google-drive-setup.md](docs/google-drive-setup.md) · [docs/dropbox-setup.md](docs/dropbox-setup.md)
+- **Dokumentationsübersicht:** [docs/README.md](../../docs/README.md)
+- **Druckerleitfaden & Fehlerbehebung:** [docs/printers.md](../../docs/printers.md)
+- **Linux-Einrichtung & Support:** [docs/linux.md](../../docs/linux.md)
+- **Internationalisierung & Übersetzungen:** [docs/architecture/internationalization.md](../../docs/architecture/internationalization.md)
+- **Demo-Modus:** [docs/architecture/demo-mode.md](../../docs/architecture/demo-mode.md)
+- **Online-Ordering-Gateway:** [docs/guides/hosting-the-gateway.md](../../docs/guides/hosting-the-gateway.md)
+- **Online-Zahlungen:** [docs/architecture/online-payments.md](../../docs/architecture/online-payments.md)
+- **Google-Drive- & Dropbox-Backups:** [docs/google-drive-setup.md](../../docs/google-drive-setup.md) · [docs/dropbox-setup.md](../../docs/dropbox-setup.md)
 - **Fehlerberichte & Vorschläge:** [GitHub Issues](https://github.com/FreeOpenSourcePOS/FloCafe/issues)
 - **Allgemeine Fragen & Ideen:** [GitHub Discussions](https://github.com/FreeOpenSourcePOS/FloCafe/discussions)
 
 ## Lizenz
 
-FloCafe ist quelloffene Software unter der [MIT-Lizenz](LICENSE).
+FloCafe ist quelloffene Software unter der [MIT-Lizenz](../../LICENSE).

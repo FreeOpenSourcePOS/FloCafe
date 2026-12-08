@@ -1,6 +1,28 @@
 <div align="center">
   <h1>FloCafe</h1>
-  <p><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.fr.md">Français</a> · <strong>Türkçe</strong> · <a href="README.fil.md">Filipino</a> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ar.md">العربية</a> · <a href="README.ur.md">اردو</a></p>
+  <p>
+    <a href="../../README.md">English</a> ·
+    <a href="README.es.md">Español</a> ·
+    <a href="README.pt.md">Português</a> ·
+    <a href="README.fr.md">Français</a> ·
+    <a href="README.de.md">Deutsch</a> ·
+    <a href="README.it.md">Italiano</a> ·
+    <strong>Türkçe</strong> ·
+    <a href="README.ru.md">Русский</a> ·
+    <a href="README.hi.md">हिन्दी</a> ·
+    <a href="README.bn.md">বাংলা</a> ·
+    <a href="README.zh-CN.md">简体中文</a> ·
+    <a href="README.zh-TW.md">繁體中文</a> ·
+    <a href="README.ja.md">日本語</a> ·
+    <a href="README.ko.md">한국어</a> ·
+    <a href="README.id.md">Bahasa Indonesia</a> ·
+    <a href="README.vi.md">Tiếng Việt</a> ·
+    <a href="README.th.md">ไทย</a> ·
+    <a href="README.fil.md">Filipino</a> ·
+    <a href="README.ar.md">العربية</a> ·
+    <a href="README.ur.md">اردو</a>
+  </p>
+  <p><sub>Uygulama arayüzü masaüstü ve web'de <a href="../../docs/architecture/internationalization.md">32 dili</a> destekler.</sub></p>
   <p><strong>Kafeler, restoranlar ve küçük mutfaklar için ücretsiz, açık kaynaklı ve çevrimdışı öncelikli satış noktası (POS) sistemi.</strong></p>
   <p>
     <a href="https://flopos.com">Web sitesi</a> ·
@@ -17,7 +39,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/flo-cafe-pos.webp" alt="Menü, yan gezinme çubuğu, açık vardiya durumu ve aktif masa siparişini gösteren FloCafe POS ekranı" width="100%">
+  <img src="../../docs/images/flo-cafe-pos.webp" alt="Menü, yan gezinme çubuğu, açık vardiya durumu ve aktif masa siparişini gösteren FloCafe POS ekranı" width="100%">
 </p>
 
 FloCafe doğrudan işletmenin kendi bilgisayarında çalışır. Siparişler, müşteriler, fişler, stoklar ve yedekler yerel bir SQLite veritabanında tutulur; böylece kasa, mutfak ekranı ve fiş yazıcıları internet bağlantısı olmadan çalışmaya devam eder. Temel POS kullanımı için bulut hesabı gerekmez. Google Drive ve Dropbox yedeklemeleri, WhatsApp fiş ve otomasyonları, masa QR ve çevrimiçi sipariş, FloConnect mobil canlı raporlar, isteğe bağlı yapay zeka asistanı ve bulut raporlaması gibi ağ özellikleri açıkça etkinleştirilmedikçe kapalı kalır.
@@ -38,7 +60,7 @@ En güncel yükleyiciyi [GitHub Releases](https://github.com/FreeOpenSourcePOS/F
   </a>
 </p>
 
-Sürümler Windows yükleyicilerini, macOS DMG paketlerini ve Linux için AppImage, `.deb`, `.rpm` ve Snap paketlerini içerir. Linux paketleri, güncellemeler, FUSE, yazdırma izinleri ve sistem tepsisi davranışı için [Linux kurulum ve destek kılavuzuna](docs/linux.md) bakın.
+Sürümler Windows yükleyicilerini, macOS DMG paketlerini ve Linux için AppImage, `.deb`, `.rpm` ve Snap paketlerini içerir. Linux paketleri, güncellemeler, FUSE, yazdırma izinleri ve sistem tepsisi davranışı için [Linux kurulum ve destek kılavuzuna](../../docs/linux.md) bakın.
 
 ### Sistem gereksinimleri
 
@@ -89,8 +111,8 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/pos-checkout.gif" type="image/gif">
-        <img src="docs/assets/showcase/pos-checkout.poster.jpg" alt="Ürün seçimi ve nakit ödeme onayı ile FloCafe kasa akışı" width="100%">
+        <source srcset="../../docs/assets/showcase/pos-checkout.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/pos-checkout.poster.jpg" alt="Ürün seçimi ve nakit ödeme onayı ile FloCafe kasa akışı" width="100%">
       </picture>
     </td>
   </tr>
@@ -101,8 +123,8 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/addon-modifiers.gif" type="image/gif">
-        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="Boy, yulaf sütü ve ekstra espresso shot seçen FloCafe seçenek penceresi" width="100%">
+        <source srcset="../../docs/assets/showcase/addon-modifiers.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/addon-modifiers.poster.jpg" alt="Boy, yulaf sütü ve ekstra espresso shot seçen FloCafe seçenek penceresi" width="100%">
       </picture>
     </td>
   </tr>
@@ -114,8 +136,8 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/kds-kanban.gif" type="image/gif">
-        <img src="docs/assets/showcase/kds-kanban.poster.jpg" alt="Siparişleri hazırlık aşamaları boyunca takip eden FloCafe KDS Kanban panosu" width="100%">
+        <source srcset="../../docs/assets/showcase/kds-kanban.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/kds-kanban.poster.jpg" alt="Siparişleri hazırlık aşamaları boyunca takip eden FloCafe KDS Kanban panosu" width="100%">
       </picture>
     </td>
   </tr>
@@ -126,8 +148,8 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/floorplan-tables.gif" type="image/gif">
-        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="Canlı masa doluluk durumunu gösteren FloCafe etkileşimli kat planı" width="100%">
+        <source srcset="../../docs/assets/showcase/floorplan-tables.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/floorplan-tables.poster.jpg" alt="Canlı masa doluluk durumunu gösteren FloCafe etkileşimli kat planı" width="100%">
       </picture>
     </td>
   </tr>
@@ -138,8 +160,8 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/server-app.gif" type="image/gif">
-        <img src="docs/assets/showcase/server-app.poster.jpg" alt="Masa başında sipariş alan FloCafe mobil garson uygulaması" width="100%">
+        <source srcset="../../docs/assets/showcase/server-app.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/server-app.poster.jpg" alt="Masa başında sipariş alan FloCafe mobil garson uygulaması" width="100%">
       </picture>
     </td>
   </tr>
@@ -150,21 +172,21 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/split-payments.gif" type="image/gif">
-        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="Hesabı misafirler arasında eşit paylara bölen FloCafe ödeme ekranı" width="100%">
+        <source srcset="../../docs/assets/showcase/split-payments.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/split-payments.poster.jpg" alt="Hesabı misafirler arasında eşit paylara bölen FloCafe ödeme ekranı" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Çevrimiçi ve Masa QR Sipariş Gelen Kutusu</h3>
-      <p>Açık kaynaklı <a href="gateway/README.md">sipariş ağ geçidi</a> ile masa QR kodlarından veya kendi alan adınızdan sipariş alın. Gelen siparişleri ve garson/hesap çağrılarını inceleyin, düzenleyip POS'a kabul edin ve isteğe bağlı çevrimiçi ödeme ya da manuel onaylı ödeme bağlantıları ve QR kodları (UPI, PIX, PromptPay) sunun.</p>
-      <p><a href="docs/guides/hosting-the-gateway.md">Sipariş ağ geçidi kılavuzu &rarr;</a></p>
+      <p>Açık kaynaklı <a href="../../gateway/README.md">sipariş ağ geçidi</a> ile masa QR kodlarından veya kendi alan adınızdan sipariş alın. Gelen siparişleri ve garson/hesap çağrılarını inceleyin, düzenleyip POS'a kabul edin ve isteğe bağlı çevrimiçi ödeme ya da manuel onaylı ödeme bağlantıları ve QR kodları (UPI, PIX, PromptPay) sunun.</p>
+      <p><a href="../../docs/guides/hosting-the-gateway.md">Sipariş ağ geçidi kılavuzu &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/channel-orders.gif" type="image/gif">
-        <img src="docs/assets/showcase/channel-orders.poster.jpg" alt="Gelen QR siparişlerini ve masa çağrı bildirimlerini gösteren FloCafe çevrimiçi sipariş gelen kutusu" width="100%">
+        <source srcset="../../docs/assets/showcase/channel-orders.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/channel-orders.poster.jpg" alt="Gelen QR siparişlerini ve masa çağrı bildirimlerini gösteren FloCafe çevrimiçi sipariş gelen kutusu" width="100%">
       </picture>
     </td>
   </tr>
@@ -172,12 +194,12 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     <td width="50%" valign="top">
       <h3>Satış Panosu, Vardiyalar ve Z-Raporları</h3>
       <p>Günlük, aylık ve tarih aralığına göre ciro, en çok satan ürünler, malzeme maliyeti ve ödeme dağılımını izleyin. Vardiya ve gün sonu kasa kapanışlarıyla yazdırılan veya WhatsApp'tan gönderilen Z-raporları ile XLSX, CSV ve PDF muhasebe dışa aktarımları alın.</p>
-      <p><a href="docs/reference/daily-sales-export.md">Günlük satış dışa aktarım referansı &rarr;</a></p>
+      <p><a href="../../docs/reference/daily-sales-export.md">Günlük satış dışa aktarım referansı &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/sales-dashboard.gif" type="image/gif">
-        <img src="docs/assets/showcase/sales-dashboard.poster.jpg" alt="Ciro göstergeleri, gün sonu kapanışı ve dışa aktarım menüsünü gösteren FloCafe satış panosu" width="100%">
+        <source srcset="../../docs/assets/showcase/sales-dashboard.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/sales-dashboard.poster.jpg" alt="Ciro göstergeleri, gün sonu kapanışı ve dışa aktarım menüsünü gösteren FloCafe satış panosu" width="100%">
       </picture>
     </td>
   </tr>
@@ -188,8 +210,8 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/recipe-inventory.gif" type="image/gif">
-        <img src="docs/assets/showcase/recipe-inventory.poster.jpg" alt="Malzemeler, birim maliyetler ve stok hareket kayıtlarıyla FloCafe envanter yönetimi" width="100%">
+        <source srcset="../../docs/assets/showcase/recipe-inventory.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/recipe-inventory.poster.jpg" alt="Malzemeler, birim maliyetler ve stok hareket kayıtlarıyla FloCafe envanter yönetimi" width="100%">
       </picture>
     </td>
   </tr>
@@ -201,8 +223,8 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/thermal-printing.gif" type="image/gif">
-        <img src="docs/assets/showcase/thermal-printing.poster.jpg" alt="58 mm ve 80 mm fiş ve mutfak bileti test arayüzü" width="100%">
+        <source srcset="../../docs/assets/showcase/thermal-printing.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/thermal-printing.poster.jpg" alt="58 mm ve 80 mm fiş ve mutfak bileti test arayüzü" width="100%">
       </picture>
     </td>
   </tr>
@@ -212,9 +234,9 @@ Her iki betik de uygulama verilerinin korunup korunmayacağını sorar. Yerel ve
 
 - **Çevrimdışı öncelikli mimari ve Çevrimdışı Mod:** Otomatik göç destekli yerel SQLite veritabanı, fail-closed güvenlik ve yerel ağ cihazlarını kesmeden tüm isteğe bağlı dış bağlantıları durduran Çevrimdışı Mod anahtarı.
 - **Müşteri Sipariş Panosu (`/customer-display`):** Hazırlanan ve teslim alınmaya hazır sipariş numaralarını gerçek zamanlı gösteren, belirteçle eşleştirilen ikinci LAN ekranı.
-- **Demo Modu ve etkileşimli tur:** Personel eğitimi için sanal yazıcılı yalıtılmış [Demo Modu](docs/architecture/demo-mode.md) (örnek kafe veya kendi menünüzün kopyası) ile etkileşimli Başlangıç Turu.
-- **İsteğe bağlı Yapay Zeka Asistanı:** Varsayılan olarak kapalıdır; OpenRouter, OpenAI uyumlu HTTPS uç noktaları veya yerel LAN modelleriyle incelenebilir ve geri alınabilir menü ve metin önerileri hazırlar; ödeme, iade ve rol işlemlerine erişemez. Bkz. [Yapay zeka asistanı](docs/architecture/ai-assistant.md).
-- **FloConnect mobil canlı raporlar:** İşletme sahibinin telefonunu QR veya doğrulama koduyla eşleştirerek uçtan uca şifreli (`AES-256-GCM`) canlı satış, saatlik, ürün ve ödeme raporlarını görüntüleyin. Bkz. [FloConnect protokolü](docs/reference/connect-protocol.md).
+- **Demo Modu ve etkileşimli tur:** Personel eğitimi için sanal yazıcılı yalıtılmış [Demo Modu](../../docs/architecture/demo-mode.md) (örnek kafe veya kendi menünüzün kopyası) ile etkileşimli Başlangıç Turu.
+- **İsteğe bağlı Yapay Zeka Asistanı:** Varsayılan olarak kapalıdır; OpenRouter, OpenAI uyumlu HTTPS uç noktaları veya yerel LAN modelleriyle incelenebilir ve geri alınabilir menü ve metin önerileri hazırlar; ödeme, iade ve rol işlemlerine erişemez. Bkz. [Yapay zeka asistanı](../../docs/architecture/ai-assistant.md).
+- **FloConnect mobil canlı raporlar:** İşletme sahibinin telefonunu QR veya doğrulama koduyla eşleştirerek uçtan uca şifreli (`AES-256-GCM`) canlı satış, saatlik, ürün ve ödeme raporlarını görüntüleyin. Bkz. [FloConnect protokolü](../../docs/reference/connect-protocol.md).
 - **Birleşik yedeklemeler ve Google Drive QR menü:** Göç öncesi otomatik yedekler, yerel kurtarma kopyaları, zamanlanmış Google Drive ve Dropbox yedeklemeleri ile tek tıkla Google Drive PDF QR menü yayını.
 - **WhatsApp fişleri ve otomasyonları:** Dijital fiş gönderimi, işletme sahibine otomatik gün sonu Z-raporu ve sessiz saatler, haftalık üst sınır ve otomatik abonelik iptali korumalı müşteri mesajları.
 - **Güvenli LAN HTTPS:** Harici vekil sunucu olmadan LAN tarayıcılarında WebUSB termal yazdırmayı sağlayan yerleşik yerel CA ve güven kurulum ekranı (`/trust`).
@@ -236,9 +258,9 @@ Temel POS işleyişi ve yerel veriler internetsiz çalışır. Sipariş alma, fa
 
 ## Diller ve bölgesel destek
 
-FloCafe 32 dilde arayüz çevirisi sunar (Arapça, Farsça ve Urduca için RTL desteği dahil). Arayüz dili mağazanın ülkesi, para birimi ve vergi kurallarından bağımsızdır. Detaylar için [uluslararasılaştırma ve çeviri kılavuzuna](docs/architecture/internationalization.md) bakın.
+FloCafe 32 dilde arayüz çevirisi sunar (Arapça, Farsça ve Urduca için RTL desteği dahil). Arayüz dili mağazanın ülkesi, para birimi ve vergi kurallarından bağımsızdır. Detaylar için [uluslararasılaştırma ve çeviri kılavuzuna](../../docs/architecture/internationalization.md) bakın.
 
-FloCafe, 153 para birimini kapsayan 245 ülke profili ve özelleştirilebilir saat dilimleriyle gelir. Tam liste [README.md](README.md#languages-and-regional-support) dosyasında yer alır.
+FloCafe, 153 para birimini kapsayan 245 ülke profili ve özelleştirilebilir saat dilimleriyle gelir. Tam liste [README.md](../../README.md#languages-and-regional-support) dosyasında yer alır.
 
 ## Vergi desteği
 
@@ -246,7 +268,7 @@ FloCafe genel bir vergi hesaplama motoru içerir; bölgesel kurallar için imzal
 
 > **Uyarı:** FloCafe bir yazılımdır, hukuki veya mali müşavirlik hizmeti değildir. Vergi paketleri ve yapılandırma araçları tek başına yerel mevzuata uyumu garanti etmez; işletmeler kendi yasal yükümlülüklerini doğrulamakla sorumludur.
 
-Ayrıntılar için [vergi paketleri geliştirici kılavuzuna](docs/reference/tax-packs.md) bakın.
+Ayrıntılar için [vergi paketleri geliştirici kılavuzuna](../../docs/reference/tax-packs.md) bakın.
 
 ## Geliştirme
 
@@ -275,28 +297,28 @@ Next.js 16 / React 19 arayüzü
 └── Statik çıktı (masaüstü), Zustand istemci durumu ve 32 dil
 ```
 
-Bağımsız sipariş ağ geçidi [`gateway/`](gateway/README.md) altında, paylaşılan saf yazdırma çekirdeği ise [`shared/print/`](shared/print/README.md) altındadır. Geliştirme ve test süreçleri için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına bakın.
+Bağımsız sipariş ağ geçidi [`gateway/`](../../gateway/README.md) altında, paylaşılan saf yazdırma çekirdeği ise [`shared/print/`](../../shared/print/README.md) altındadır. Geliştirme ve test süreçleri için [CONTRIBUTING.md](../../CONTRIBUTING.md) dosyasına bakın.
 
 ## Katkıda bulunma
 
-Katkılarınız memnuniyetle karşılanır. Başlamadan önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını inceleyin:
+Katkılarınız memnuniyetle karşılanır. Başlamadan önce [CONTRIBUTING.md](../../CONTRIBUTING.md) dosyasını inceleyin:
 
 - **Küçük hata düzeltmeleri, dokümantasyon iyileştirmeleri ve odaklı testler** doğrudan başlatılabilir.
 - **Yeni özellikler, veritabanı şema değişiklikleri ve mimari düzenlemeler** öncesinde geliştirici ekiple tartışma ve onay gerektirir.
 
 ## Yardım ve dokümantasyon
 
-- **Dokümantasyon dizini:** [docs/README.md](docs/README.md)
-- **Yazıcı kılavuzu ve sorun giderme:** [docs/printers.md](docs/printers.md)
-- **Linux kurulum ve destek:** [docs/linux.md](docs/linux.md)
-- **Uluslararasılaştırma ve çeviriler:** [docs/architecture/internationalization.md](docs/architecture/internationalization.md)
-- **Demo Modu:** [docs/architecture/demo-mode.md](docs/architecture/demo-mode.md)
-- **Çevrimiçi sipariş ağ geçidi:** [docs/guides/hosting-the-gateway.md](docs/guides/hosting-the-gateway.md)
-- **Çevrimiçi ödemeler:** [docs/architecture/online-payments.md](docs/architecture/online-payments.md)
-- **Google Drive ve Dropbox yedek kurulumu:** [docs/google-drive-setup.md](docs/google-drive-setup.md) · [docs/dropbox-setup.md](docs/dropbox-setup.md)
+- **Dokümantasyon dizini:** [docs/README.md](../../docs/README.md)
+- **Yazıcı kılavuzu ve sorun giderme:** [docs/printers.md](../../docs/printers.md)
+- **Linux kurulum ve destek:** [docs/linux.md](../../docs/linux.md)
+- **Uluslararasılaştırma ve çeviriler:** [docs/architecture/internationalization.md](../../docs/architecture/internationalization.md)
+- **Demo Modu:** [docs/architecture/demo-mode.md](../../docs/architecture/demo-mode.md)
+- **Çevrimiçi sipariş ağ geçidi:** [docs/guides/hosting-the-gateway.md](../../docs/guides/hosting-the-gateway.md)
+- **Çevrimiçi ödemeler:** [docs/architecture/online-payments.md](../../docs/architecture/online-payments.md)
+- **Google Drive ve Dropbox yedek kurulumu:** [docs/google-drive-setup.md](../../docs/google-drive-setup.md) · [docs/dropbox-setup.md](../../docs/dropbox-setup.md)
 - **Hata bildirimleri ve öneriler:** [GitHub Issues](https://github.com/FreeOpenSourcePOS/FloCafe/issues)
 - **Genel sorular ve fikirler:** [GitHub Discussions](https://github.com/FreeOpenSourcePOS/FloCafe/discussions)
 
 ## Lisans
 
-FloCafe, [MIT Lisansı](LICENSE) ile lisanslanmış açık kaynaklı bir yazılımdır.
+FloCafe, [MIT Lisansı](../../LICENSE) ile lisanslanmış açık kaynaklı bir yazılımdır.

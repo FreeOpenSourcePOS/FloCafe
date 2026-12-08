@@ -195,29 +195,48 @@ function proseLines(file) {
 }
 
 const LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const HTML_ATTR_RE = /\b(?:href|src|srcset)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
+const ROOT_LOCALIZED_README_RE = /^README\..+\.md$/i;
 
 function isExternal(target) {
-  return /^(https?:|mailto:|tel:|#|\/)/i.test(target);
+  return /^(https?:|mailto:|tel:|data:|#|\/)/i.test(target);
 }
 
 function checkLinks(rootDir = ROOT) {
   const errors = [];
   let checked = 0;
+
+  function validateTarget(file, line, rawTarget) {
+    let target = rawTarget.trim();
+    if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
+    if (!target || isExternal(target)) return;
+    const bare = target.split('#')[0].split('?')[0];
+    if (!bare) return;
+    checked += 1;
+    const resolved = path.resolve(path.dirname(file), bare);
+    if (!fs.existsSync(resolved)) {
+      errors.push(`${relFrom(rootDir, file)}:${line} -> ${target}`);
+    }
+  }
+
   for (const file of checkedFiles(rootDir)) {
-    const raw = fs.readFileSync(file, 'utf8');
-    let match;
-    LINK_RE.lastIndex = 0;
-    while ((match = LINK_RE.exec(raw)) !== null) {
-      let target = match[1];
-      if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
-      if (isExternal(target)) continue;
-      const bare = target.split('#')[0].split('?')[0];
-      if (!bare) continue;
-      checked += 1;
-      const resolved = path.resolve(path.dirname(file), bare);
-      if (!fs.existsSync(resolved)) {
-        const line = raw.slice(0, match.index).split(/\r?\n/).length;
-        errors.push(`${relFrom(rootDir, file)}:${line} -> ${target}`);
+    const entries = proseLines(file);
+    for (const entry of entries) {
+      if (!entry.text) continue;
+      let match;
+      LINK_RE.lastIndex = 0;
+      while ((match = LINK_RE.exec(entry.text)) !== null) {
+        validateTarget(file, entry.line, match[1]);
+      }
+      HTML_ATTR_RE.lastIndex = 0;
+      while ((match = HTML_ATTR_RE.exec(entry.text)) !== null) {
+        const value = (match[1] ?? match[2] ?? '').trim();
+        const candidates = value.includes(',')
+          ? value.split(',').map((part) => part.trim().split(/\s+/)[0])
+          : [value.split(/\s+/)[0]];
+        for (const candidate of candidates) {
+          validateTarget(file, entry.line, candidate);
+        }
       }
     }
   }
@@ -257,6 +276,12 @@ function checkIndex(rootDir = ROOT) {
   for (const target of linked) {
     if (!fs.existsSync(path.join(docsDir, target))) {
       errors.push(`docs/README.md links to ${target}, which does not exist`);
+    }
+  }
+  for (const rootFile of rootFiles(rootDir)) {
+    const name = path.basename(rootFile);
+    if (ROOT_LOCALIZED_README_RE.test(name)) {
+      errors.push(`${name} must live under docs/i18n/${name} rather than the repository root`);
     }
   }
   return {

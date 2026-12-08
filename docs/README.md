@@ -102,9 +102,10 @@ was rejected, so a future reader does not re-open a settled question.
 
 ## Operator guides
 
-These sit at flat paths under `docs/` because they are referenced from outside this tree: the
-top-level READMEs, a merchant-visible string in the translation files, and the Linux packaging
-metadata. Do not move them without a coordinated change to those references.
+These sit at flat paths under `docs/` because they are referenced from outside this tree:
+[`README.md`](../README.md), the localized READMEs under `docs/i18n/`, a merchant-visible string in
+the translation files, and the Linux packaging metadata. Do not move them without a coordinated
+change to those references.
 
 | Page | Audience |
 | --- | --- |
@@ -113,9 +114,37 @@ metadata. Do not move them without a coordinated change to those references.
 | [google-drive-setup.md](google-drive-setup.md) | Maintainers: provisioning the optional Drive backup OAuth client. |
 | [dropbox-setup.md](dropbox-setup.md) | Maintainers: provisioning the App Folder scoped Dropbox backup OAuth client. |
 
+## Localized READMEs
+
+The root [`README.md`](../README.md) is English. Translated project overviews live under
+`docs/i18n/` so the repository root stays uncluttered. FloCafe's desktop and web UI supports 32
+languages; see [architecture/internationalization.md](architecture/internationalization.md).
+
+| Language | File |
+| --- | --- |
+| Arabic (`ar`) | [i18n/README.ar.md](i18n/README.ar.md) |
+| Bengali (`bn`) | [i18n/README.bn.md](i18n/README.bn.md) |
+| German (`de`) | [i18n/README.de.md](i18n/README.de.md) |
+| Spanish (`es`) | [i18n/README.es.md](i18n/README.es.md) |
+| Filipino (`fil`) | [i18n/README.fil.md](i18n/README.fil.md) |
+| French (`fr`) | [i18n/README.fr.md](i18n/README.fr.md) |
+| Hindi (`hi`) | [i18n/README.hi.md](i18n/README.hi.md) |
+| Indonesian (`id`) | [i18n/README.id.md](i18n/README.id.md) |
+| Italian (`it`) | [i18n/README.it.md](i18n/README.it.md) |
+| Japanese (`ja`) | [i18n/README.ja.md](i18n/README.ja.md) |
+| Korean (`ko`) | [i18n/README.ko.md](i18n/README.ko.md) |
+| Portuguese - Brazil (`pt`) | [i18n/README.pt.md](i18n/README.pt.md) |
+| Russian (`ru`) | [i18n/README.ru.md](i18n/README.ru.md) |
+| Thai (`th`) | [i18n/README.th.md](i18n/README.th.md) |
+| Turkish (`tr`) | [i18n/README.tr.md](i18n/README.tr.md) |
+| Urdu (`ur`) | [i18n/README.ur.md](i18n/README.ur.md) |
+| Vietnamese (`vi`) | [i18n/README.vi.md](i18n/README.vi.md) |
+| Chinese - Simplified (`zh-CN`) | [i18n/README.zh-CN.md](i18n/README.zh-CN.md) |
+| Chinese - Traditional (`zh-TW`) | [i18n/README.zh-TW.md](i18n/README.zh-TW.md) |
+
 ## Other repository assets
 
-- [`images/flo-cafe-pos.webp`](images/flo-cafe-pos.webp): the POS screenshot used in `README.md`
-  and in the Linux AppStream metadata. Do not move it.
+- [`images/flo-cafe-pos.webp`](images/flo-cafe-pos.webp): the POS screenshot used in `README.md`,
+  `docs/i18n/README.<lang>.md`, and the Linux AppStream metadata. Do not move it.
 - [`assets/showcase/`](assets/showcase/): automated feature showcase GIFs, MP4s, and poster frames
-  used in the root READMEs and generated via [guides/showcase-recording.md](guides/showcase-recording.md).
+  used in `README.md` and `docs/i18n/README.<lang>.md`, generated via [guides/showcase-recording.md](guides/showcase-recording.md).

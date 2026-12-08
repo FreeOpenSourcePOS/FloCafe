@@ -1,6 +1,28 @@
 <div align="center">
   <h1>FloCafe</h1>
-  <p><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.fil.md">Filipino</a> · <a href="README.de.md">Deutsch</a> · <strong>简体中文</strong> · <a href="README.ar.md">العربية</a> · <a href="README.ur.md">اردو</a></p>
+  <p>
+    <a href="../../README.md">English</a> ·
+    <a href="README.es.md">Español</a> ·
+    <a href="README.pt.md">Português</a> ·
+    <a href="README.fr.md">Français</a> ·
+    <a href="README.de.md">Deutsch</a> ·
+    <a href="README.it.md">Italiano</a> ·
+    <a href="README.tr.md">Türkçe</a> ·
+    <a href="README.ru.md">Русский</a> ·
+    <a href="README.hi.md">हिन्दी</a> ·
+    <a href="README.bn.md">বাংলা</a> ·
+    <strong>简体中文</strong> ·
+    <a href="README.zh-TW.md">繁體中文</a> ·
+    <a href="README.ja.md">日本語</a> ·
+    <a href="README.ko.md">한국어</a> ·
+    <a href="README.id.md">Bahasa Indonesia</a> ·
+    <a href="README.vi.md">Tiếng Việt</a> ·
+    <a href="README.th.md">ไทย</a> ·
+    <a href="README.fil.md">Filipino</a> ·
+    <a href="README.ar.md">العربية</a> ·
+    <a href="README.ur.md">اردو</a>
+  </p>
+  <p><sub>桌面端与网页端应用界面支持 <a href="../../docs/architecture/internationalization.md">32 种语言</a>。</sub></p>
   <p><strong>面向咖啡馆、餐厅和小型厨房的免费、开源、离线优先销售点系统。</strong></p>
   <p>
     <a href="https://flopos.com">官方网站</a> ·
@@ -17,7 +39,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/flo-cafe-pos.webp" alt="FloCafe POS 主界面，展示咖啡馆菜单、完整侧边导航栏、当班状态和进行中的堂食订单" width="100%">
+  <img src="../../docs/images/flo-cafe-pos.webp" alt="FloCafe POS 主界面，展示咖啡馆菜单、完整侧边导航栏、当班状态和进行中的堂食订单" width="100%">
 </p>
 
 FloCafe 直接运行在商家自己的电脑上。订单、客户、收据、库存和备份都保存在本地 SQLite 数据库中，即使没有互联网连接，吧台收银、厨房显示和小票打印也能照常运行。核心 POS 功能无需云端账号。可选网络功能 - 包括 Google Drive 与 Dropbox 云备份、WhatsApp 小票与自动化消息、桌面二维码与在线点餐、FloConnect 手机实时报表、可选 AI 助手以及云端报表 - 在明确启用前均保持关闭状态。
@@ -38,7 +60,7 @@ FloCafe 直接运行在商家自己的电脑上。订单、客户、收据、库
   </a>
 </p>
 
-发行版提供 Windows 安装程序、macOS DMG 以及 Linux AppImage、`.deb`、`.rpm` 和 Snap 软件包。关于 Linux 软件包更新、FUSE、打印权限和系统托盘行为，请参阅 [Linux 安装与支持指南](docs/linux.md)。
+发行版提供 Windows 安装程序、macOS DMG 以及 Linux AppImage、`.deb`、`.rpm` 和 Snap 软件包。关于 Linux 软件包更新、FUSE、打印权限和系统托盘行为，请参阅 [Linux 安装与支持指南](../../docs/linux.md)。
 
 ### 系统要求
 
@@ -89,8 +111,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/pos-checkout.gif" type="image/gif">
-        <img src="docs/assets/showcase/pos-checkout.poster.jpg" alt="FloCafe 吧台收银流程，包含加购商品与现金结算确认" width="100%">
+        <source srcset="../../docs/assets/showcase/pos-checkout.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/pos-checkout.poster.jpg" alt="FloCafe 吧台收银流程，包含加购商品与现金结算确认" width="100%">
       </picture>
     </td>
   </tr>
@@ -101,8 +123,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/addon-modifiers.gif" type="image/gif">
-        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe 规格与加料弹窗，选择杯型、燕麦奶与额外浓缩" width="100%">
+        <source srcset="../../docs/assets/showcase/addon-modifiers.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe 规格与加料弹窗，选择杯型、燕麦奶与额外浓缩" width="100%">
       </picture>
     </td>
   </tr>
@@ -114,8 +136,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/kds-kanban.gif" type="image/gif">
-        <img src="docs/assets/showcase/kds-kanban.poster.jpg" alt="FloCafe 独立厨房显示系统看板视图，追踪各阶段订单" width="100%">
+        <source srcset="../../docs/assets/showcase/kds-kanban.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/kds-kanban.poster.jpg" alt="FloCafe 独立厨房显示系统看板视图，追踪各阶段订单" width="100%">
       </picture>
     </td>
   </tr>
@@ -126,8 +148,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/floorplan-tables.gif" type="image/gif">
-        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="FloCafe 交互式餐厅平面图与实时桌台状态" width="100%">
+        <source srcset="../../docs/assets/showcase/floorplan-tables.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/floorplan-tables.poster.jpg" alt="FloCafe 交互式餐厅平面图与实时桌台状态" width="100%">
       </picture>
     </td>
   </tr>
@@ -138,8 +160,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/server-app.gif" type="image/gif">
-        <img src="docs/assets/showcase/server-app.poster.jpg" alt="FloCafe 手机服务员端在桌边下单" width="100%">
+        <source srcset="../../docs/assets/showcase/server-app.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/server-app.poster.jpg" alt="FloCafe 手机服务员端在桌边下单" width="100%">
       </picture>
     </td>
   </tr>
@@ -150,21 +172,21 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/split-payments.gif" type="image/gif">
-        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe 均分拆单与多支付方式结算窗口" width="100%">
+        <source srcset="../../docs/assets/showcase/split-payments.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe 均分拆单与多支付方式结算窗口" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>线上订单与桌面二维码收件箱</h3>
-      <p>借助开源的<a href="gateway/README.md">点餐网关</a>，通过桌面二维码或自有域名接收顾客下单。审核新订单及呼叫服务员/买单请求，编辑或接单入库，并支持可选在线支付或手动确认支付链接与二维码（UPI、PIX、PromptPay）。</p>
-      <p><a href="docs/guides/hosting-the-gateway.md">点餐网关部署指南 &rarr;</a></p>
+      <p>借助开源的<a href="../../gateway/README.md">点餐网关</a>，通过桌面二维码或自有域名接收顾客下单。审核新订单及呼叫服务员/买单请求，编辑或接单入库，并支持可选在线支付或手动确认支付链接与二维码（UPI、PIX、PromptPay）。</p>
+      <p><a href="../../docs/guides/hosting-the-gateway.md">点餐网关部署指南 &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/channel-orders.gif" type="image/gif">
-        <img src="docs/assets/showcase/channel-orders.poster.jpg" alt="FloCafe 线上与桌面二维码订单收件箱及呼叫服务员提醒" width="100%">
+        <source srcset="../../docs/assets/showcase/channel-orders.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/channel-orders.poster.jpg" alt="FloCafe 线上与桌面二维码订单收件箱及呼叫服务员提醒" width="100%">
       </picture>
     </td>
   </tr>
@@ -172,12 +194,12 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     <td width="50%" valign="top">
       <h3>销售看板、班次与 Z 报表</h3>
       <p>查看按日、按月和自定义区间的营业额、热销商品、原料成本与毛利以及支付占比。支持按班次或日结清点钱箱、打印或通过 WhatsApp 发送 Z 报表，并导出可审计的 XLSX、CSV 和 PDF 财务报表。</p>
-      <p><a href="docs/reference/daily-sales-export.md">每日销售导出参考 &rarr;</a></p>
+      <p><a href="../../docs/reference/daily-sales-export.md">每日销售导出参考 &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/sales-dashboard.gif" type="image/gif">
-        <img src="docs/assets/showcase/sales-dashboard.poster.jpg" alt="FloCafe 销售看板，展示营业指标、毛利、日结与导出功能" width="100%">
+        <source srcset="../../docs/assets/showcase/sales-dashboard.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/sales-dashboard.poster.jpg" alt="FloCafe 销售看板，展示营业指标、毛利、日结与导出功能" width="100%">
       </picture>
     </td>
   </tr>
@@ -188,8 +210,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/recipe-inventory.gif" type="image/gif">
-        <img src="docs/assets/showcase/recipe-inventory.poster.jpg" alt="FloCafe 库存管理界面，展示原料库存、单价与变动流水" width="100%">
+        <source srcset="../../docs/assets/showcase/recipe-inventory.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/recipe-inventory.poster.jpg" alt="FloCafe 库存管理界面，展示原料库存、单价与变动流水" width="100%">
       </picture>
     </td>
   </tr>
@@ -201,8 +223,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/thermal-printing.gif" type="image/gif">
-        <img src="docs/assets/showcase/thermal-printing.poster.jpg" alt="FloCafe 58 mm 与 80 mm 热敏收据及厨房单测试界面" width="100%">
+        <source srcset="../../docs/assets/showcase/thermal-printing.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/thermal-printing.poster.jpg" alt="FloCafe 58 mm 与 80 mm 热敏收据及厨房单测试界面" width="100%">
       </picture>
     </td>
   </tr>
@@ -212,9 +234,9 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 
 - **离线优先架构与离线模式：** 本地 SQLite 存储与自动迁移、fail-closed 安全机制，以及一键关闭所有可选外网连接同时保持局域网设备运行的离线模式开关。
 - **顾客取餐看板（`/customer-display`）：** 通过安全令牌配对的局域网副屏，实时展示制作中与待取餐单号。
-- **演示模式与交互式引导：** 内置隔离的[演示模式](docs/architecture/demo-mode.md)用于员工培训（可复制本店菜单或载入示例咖啡馆，所有打印均发往虚拟打印机），并提供交互式新手引导。
-- **可选 AI 助手：** 默认关闭；支持 OpenRouter、自定义 OpenAI 兼容 HTTPS 接口或局域网本地模型，用于生成可审核、可撤销的菜品与文案修改建议，严格禁止触碰支付、退款和权限。详见[AI 助手架构](docs/architecture/ai-assistant.md)。
-- **FloConnect 手机实时报表：** 通过二维码或验证码配对店主手机，无需向公网暴露 POS 即可端到端加密（`AES-256-GCM`）查看实时销售与支付报表。详见[FloConnect 协议](docs/reference/connect-protocol.md)。
+- **演示模式与交互式引导：** 内置隔离的[演示模式](../../docs/architecture/demo-mode.md)用于员工培训（可复制本店菜单或载入示例咖啡馆，所有打印均发往虚拟打印机），并提供交互式新手引导。
+- **可选 AI 助手：** 默认关闭；支持 OpenRouter、自定义 OpenAI 兼容 HTTPS 接口或局域网本地模型，用于生成可审核、可撤销的菜品与文案修改建议，严格禁止触碰支付、退款和权限。详见[AI 助手架构](../../docs/architecture/ai-assistant.md)。
+- **FloConnect 手机实时报表：** 通过二维码或验证码配对店主手机，无需向公网暴露 POS 即可端到端加密（`AES-256-GCM`）查看实时销售与支付报表。详见[FloConnect 协议](../../docs/reference/connect-protocol.md)。
 - **统一云备份与 Google Drive 二维码菜单：** 迁移前自动快照、本地安全副本、Google Drive 与 Dropbox 定时云备份，以及一键发布 Google Drive PDF 二维码菜单。
 - **WhatsApp 小票与自动化：** 发送电子账单、日结后自动向店主发送 Z 报表，以及带免打扰时段、每周上限和自动退订保护的顾客回访消息。
 - **局域网安全 HTTPS：** 内置本地 CA 与引导信任页面（`/trust`），无需额外反向代理即可让局域网浏览器使用 WebUSB 热敏打印。
@@ -236,9 +258,9 @@ FloCafe 持续积极开发中，并已应用于真实门店。项目通过显式
 
 ## 语言与区域支持
 
-FloCafe 内置 32 种界面语言（包含阿拉伯语、波斯语和乌尔都语 RTL 布局）。界面语言与门店国家/地区、货币和税务规则相互独立。详情请参阅[国际化与翻译指南](docs/architecture/internationalization.md)。
+FloCafe 内置 32 种界面语言（包含阿拉伯语、波斯语和乌尔都语 RTL 布局）。界面语言与门店国家/地区、货币和税务规则相互独立。详情请参阅[国际化与翻译指南](../../docs/architecture/internationalization.md)。
 
-FloCafe 提供 245 个国家/地区配置，覆盖 153 种货币，并支持自由调整时区。完整列表见 [README.md](README.md#languages-and-regional-support)。
+FloCafe 提供 245 个国家/地区配置，覆盖 153 种货币，并支持自由调整时区。完整列表见 [README.md](../../README.md#languages-and-regional-support)。
 
 ## 税务支持
 
@@ -246,7 +268,7 @@ FloCafe 内置通用税务计算引擎，支持签名且版本化的纯数据区
 
 > **声明：** FloCafe 是软件工具，不构成法律或税务建议。税包与配置工具本身不代表符合当地法规，商家仍需自行核实适用的合规要求。
 
-请参阅[税包开发指南](docs/reference/tax-packs.md)。
+请参阅[税包开发指南](../../docs/reference/tax-packs.md)。
 
 ## 开发
 
@@ -275,28 +297,28 @@ Next.js 16 / React 19 渲染进程
 └── 静态导出（桌面端）、Zustand 客户端状态与 32 种语言
 ```
 
-独立点餐网关位于 [`gateway/`](gateway/README.md)，主进程与前端共享的无依赖打印内核位于 [`shared/print/`](shared/print/README.md)。开发规范和测试流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+独立点餐网关位于 [`gateway/`](../../gateway/README.md)，主进程与前端共享的无依赖打印内核位于 [`shared/print/`](../../shared/print/README.md)。开发规范和测试流程见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
 ## 参与贡献
 
-欢迎贡献代码和文档。开始前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)：
+欢迎贡献代码和文档。开始前请阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md)：
 
 - **小型缺陷修复、文档改进和针对性测试**可直接提交。
 - **新功能、数据库结构变更和架构重构**需先与维护者讨论确认。
 
 ## 帮助与文档
 
-- **文档索引：** [docs/README.md](docs/README.md)
-- **打印机指南与排错：** [docs/printers.md](docs/printers.md)
-- **Linux 安装与支持：** [docs/linux.md](docs/linux.md)
-- **国际化与翻译：** [docs/architecture/internationalization.md](docs/architecture/internationalization.md)
-- **演示模式：** [docs/architecture/demo-mode.md](docs/architecture/demo-mode.md)
-- **在线点餐网关：** [docs/guides/hosting-the-gateway.md](docs/guides/hosting-the-gateway.md)
-- **在线支付架构：** [docs/architecture/online-payments.md](docs/architecture/online-payments.md)
-- **Google Drive 与 Dropbox 备份设置：** [docs/google-drive-setup.md](docs/google-drive-setup.md) · [docs/dropbox-setup.md](docs/dropbox-setup.md)
+- **文档索引：** [docs/README.md](../../docs/README.md)
+- **打印机指南与排错：** [docs/printers.md](../../docs/printers.md)
+- **Linux 安装与支持：** [docs/linux.md](../../docs/linux.md)
+- **国际化与翻译：** [docs/architecture/internationalization.md](../../docs/architecture/internationalization.md)
+- **演示模式：** [docs/architecture/demo-mode.md](../../docs/architecture/demo-mode.md)
+- **在线点餐网关：** [docs/guides/hosting-the-gateway.md](../../docs/guides/hosting-the-gateway.md)
+- **在线支付架构：** [docs/architecture/online-payments.md](../../docs/architecture/online-payments.md)
+- **Google Drive 与 Dropbox 备份设置：** [docs/google-drive-setup.md](../../docs/google-drive-setup.md) · [docs/dropbox-setup.md](../../docs/dropbox-setup.md)
 - **问题反馈与功能建议：** [GitHub Issues](https://github.com/FreeOpenSourcePOS/FloCafe/issues)
 - **交流与讨论：** [GitHub Discussions](https://github.com/FreeOpenSourcePOS/FloCafe/discussions)
 
 ## 许可证
 
-FloCafe 是基于 [MIT 许可证](LICENSE)发布的开源软件。
+FloCafe 是基于 [MIT 许可证](../../LICENSE)发布的开源软件。

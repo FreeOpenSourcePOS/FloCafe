@@ -1,6 +1,28 @@
 <div align="center" dir="rtl">
   <h1>FloCafe</h1>
-  <p dir="ltr"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.fil.md">Filipino</a> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ar.md">العربية</a> · <strong>اردو</strong></p>
+  <p dir="ltr">
+    <a href="../../README.md">English</a> ·
+    <a href="README.es.md">Español</a> ·
+    <a href="README.pt.md">Português</a> ·
+    <a href="README.fr.md">Français</a> ·
+    <a href="README.de.md">Deutsch</a> ·
+    <a href="README.it.md">Italiano</a> ·
+    <a href="README.tr.md">Türkçe</a> ·
+    <a href="README.ru.md">Русский</a> ·
+    <a href="README.hi.md">हिन्दी</a> ·
+    <a href="README.bn.md">বাংলা</a> ·
+    <a href="README.zh-CN.md">简体中文</a> ·
+    <a href="README.zh-TW.md">繁體中文</a> ·
+    <a href="README.ja.md">日本語</a> ·
+    <a href="README.ko.md">한국어</a> ·
+    <a href="README.id.md">Bahasa Indonesia</a> ·
+    <a href="README.vi.md">Tiếng Việt</a> ·
+    <a href="README.th.md">ไทย</a> ·
+    <a href="README.fil.md">Filipino</a> ·
+    <a href="README.ar.md">العربية</a> ·
+    <strong>اردو</strong>
+  </p>
+  <p><sub>ایپ کا UI ڈیسک ٹاپ اور ویب پر <a href="../../docs/architecture/internationalization.md">32 زبانوں</a> کو سپورٹ کرتا ہے۔</sub></p>
   <p><strong>کیفے، ریستوران اور چھوٹے کچن کے لیے مفت، اوپن سورس اور آف لائن فرسٹ پوائنٹ آف سیل (POS)۔</strong></p>
   <p>
     <a href="https://flopos.com">ویب سائٹ</a> ·
@@ -17,7 +39,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/flo-cafe-pos.webp" alt="FloCafe POS اسکرین جس میں کیفے مینو، نیویگیشن سائیڈ بار، کھلی شفٹ اور فعال ڈائن اِن آرڈر دکھایا گیا ہے" width="100%">
+  <img src="../../docs/images/flo-cafe-pos.webp" alt="FloCafe POS اسکرین جس میں کیفے مینو، نیویگیشن سائیڈ بار، کھلی شفٹ اور فعال ڈائن اِن آرڈر دکھایا گیا ہے" width="100%">
 </p>
 
 <div dir="rtl">
@@ -40,7 +62,7 @@ FloCafe براہ راست کاروبار کے اپنے کمپیوٹر پر چل�
   </a>
 </p>
 
-ریلیز میں Windows انسٹالرز، macOS DMG اور Linux کے AppImage، `.deb`، `.rpm` اور Snap پیکیجز شامل ہیں۔ Linux کی تنصیب، FUSE، پرنٹنگ کی اجازتوں اور سسٹم ٹرے کی تفصیلات [Linux تنصیب اور معاونت](docs/linux.md) میں دیکھیں۔
+ریلیز میں Windows انسٹالرز، macOS DMG اور Linux کے AppImage، `.deb`، `.rpm` اور Snap پیکیجز شامل ہیں۔ Linux کی تنصیب، FUSE، پرنٹنگ کی اجازتوں اور سسٹم ٹرے کی تفصیلات [Linux تنصیب اور معاونت](../../docs/linux.md) میں دیکھیں۔
 
 ### سسٹم کی ضروریات
 
@@ -99,8 +121,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/pos-checkout.gif" type="image/gif">
-        <img src="docs/assets/showcase/pos-checkout.poster.jpg" alt="FloCafe کاؤنٹر POS چیک آؤٹ اور نقد ادائیگی کی تصدیق" width="100%">
+        <source srcset="../../docs/assets/showcase/pos-checkout.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/pos-checkout.poster.jpg" alt="FloCafe کاؤنٹر POS چیک آؤٹ اور نقد ادائیگی کی تصدیق" width="100%">
       </picture>
     </td>
   </tr>
@@ -111,8 +133,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/addon-modifiers.gif" type="image/gif">
-        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe ویریئنٹ اور ایڈ آن منتخب کنندہ جس میں سائز، اوٹ ملک اور ایکسٹرا شاٹ چنا جا رہا ہے" width="100%">
+        <source srcset="../../docs/assets/showcase/addon-modifiers.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe ویریئنٹ اور ایڈ آن منتخب کنندہ جس میں سائز، اوٹ ملک اور ایکسٹرا شاٹ چنا جا رہا ہے" width="100%">
       </picture>
     </td>
   </tr>
@@ -124,8 +146,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/kds-kanban.gif" type="image/gif">
-        <img src="docs/assets/showcase/kds-kanban.poster.jpg" alt="FloCafe کا آزاد KDS Kanban بورڈ" width="100%">
+        <source srcset="../../docs/assets/showcase/kds-kanban.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/kds-kanban.poster.jpg" alt="FloCafe کا آزاد KDS Kanban بورڈ" width="100%">
       </picture>
     </td>
   </tr>
@@ -136,8 +158,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/floorplan-tables.gif" type="image/gif">
-        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="FloCafe انٹرایکٹو فلور پلان اور میزوں کی لائیو حالت" width="100%">
+        <source srcset="../../docs/assets/showcase/floorplan-tables.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/floorplan-tables.poster.jpg" alt="FloCafe انٹرایکٹو فلور پلان اور میزوں کی لائیو حالت" width="100%">
       </picture>
     </td>
   </tr>
@@ -148,8 +170,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/server-app.gif" type="image/gif">
-        <img src="docs/assets/showcase/server-app.poster.jpg" alt="میز پر آرڈر لینے والی FloCafe موبائل ویٹر ایپ" width="100%">
+        <source srcset="../../docs/assets/showcase/server-app.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/server-app.poster.jpg" alt="میز پر آرڈر لینے والی FloCafe موبائل ویٹر ایپ" width="100%">
       </picture>
     </td>
   </tr>
@@ -160,21 +182,21 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/split-payments.gif" type="image/gif">
-        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe میں برابر حصوں میں بل تقسیم کرنے کی اسکرین" width="100%">
+        <source srcset="../../docs/assets/showcase/split-payments.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe میں برابر حصوں میں بل تقسیم کرنے کی اسکرین" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>آن لائن اور ٹیبل QR آرڈر ان باکس</h3>
-      <p>اوپن سورس <a href="gateway/README.md">آرڈرنگ گیٹ وے</a> کے ذریعے ٹیبل QR کوڈز یا اپنے ڈومین سے گاہکوں کے آرڈرز وصول کریں۔ نئے آرڈرز اور ویٹر یا بل کی درخواستیں دیکھیں، ترمیم یا قبول کریں، اور اختیاری آن لائن ادائیگی یا دستی تصدیق والے پیمنٹ لنکس اور QR (UPI، PIX، PromptPay) فراہم کریں۔</p>
-      <p><a href="docs/guides/hosting-the-gateway.md">آرڈرنگ گیٹ وے گائیڈ &larr;</a></p>
+      <p>اوپن سورس <a href="../../gateway/README.md">آرڈرنگ گیٹ وے</a> کے ذریعے ٹیبل QR کوڈز یا اپنے ڈومین سے گاہکوں کے آرڈرز وصول کریں۔ نئے آرڈرز اور ویٹر یا بل کی درخواستیں دیکھیں، ترمیم یا قبول کریں، اور اختیاری آن لائن ادائیگی یا دستی تصدیق والے پیمنٹ لنکس اور QR (UPI، PIX، PromptPay) فراہم کریں۔</p>
+      <p><a href="../../docs/guides/hosting-the-gateway.md">آرڈرنگ گیٹ وے گائیڈ &larr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/channel-orders.gif" type="image/gif">
-        <img src="docs/assets/showcase/channel-orders.poster.jpg" alt="FloCafe آن لائن اور ٹیبل QR آرڈر ان باکس مع ویٹر کال الرٹ" width="100%">
+        <source srcset="../../docs/assets/showcase/channel-orders.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/channel-orders.poster.jpg" alt="FloCafe آن لائن اور ٹیبل QR آرڈر ان باکس مع ویٹر کال الرٹ" width="100%">
       </picture>
     </td>
   </tr>
@@ -182,12 +204,12 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     <td width="50%" valign="top">
       <h3>سیلز ڈیش بورڈ، شفٹس اور Z-رپورٹس</h3>
       <p>روزانہ، ماہانہ اور مخصوص مدت کی آمدنی، زیادہ بکنے والے آئٹمز، اجزاء کی لاگت اور منافع کا مارجن دیکھیں۔ شفٹ اور دن کے اختتام پر کیش ڈراور کلوز، پرنٹ یا WhatsApp پر Z-رپورٹ اور XLSX، CSV اور PDF اکاؤنٹنگ ایکسپورٹ حاصل کریں۔</p>
-      <p><a href="docs/reference/daily-sales-export.md">ڈیلی سیلز ایکسپورٹ حوالہ &larr;</a></p>
+      <p><a href="../../docs/reference/daily-sales-export.md">ڈیلی سیلز ایکسپورٹ حوالہ &larr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/sales-dashboard.gif" type="image/gif">
-        <img src="docs/assets/showcase/sales-dashboard.poster.jpg" alt="FloCafe سیلز ڈیش بورڈ جس میں آمدنی، لاگت، منافع اور ایکسپورٹ کے اختیارات شامل ہیں" width="100%">
+        <source srcset="../../docs/assets/showcase/sales-dashboard.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/sales-dashboard.poster.jpg" alt="FloCafe سیلز ڈیش بورڈ جس میں آمدنی، لاگت، منافع اور ایکسپورٹ کے اختیارات شامل ہیں" width="100%">
       </picture>
     </td>
   </tr>
@@ -198,8 +220,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/recipe-inventory.gif" type="image/gif">
-        <img src="docs/assets/showcase/recipe-inventory.poster.jpg" alt="FloCafe انوینٹری مینجمنٹ میں خام مال، فی یونٹ لاگت اور اسٹاک موومنٹ لاگز" width="100%">
+        <source srcset="../../docs/assets/showcase/recipe-inventory.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/recipe-inventory.poster.jpg" alt="FloCafe انوینٹری مینجمنٹ میں خام مال، فی یونٹ لاگت اور اسٹاک موومنٹ لاگز" width="100%">
       </picture>
     </td>
   </tr>
@@ -211,8 +233,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/thermal-printing.gif" type="image/gif">
-        <img src="docs/assets/showcase/thermal-printing.poster.jpg" alt="58 mm اور 80 mm رسید اور KOT پرنٹنگ ٹیسٹ پیج" width="100%">
+        <source srcset="../../docs/assets/showcase/thermal-printing.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/thermal-printing.poster.jpg" alt="58 mm اور 80 mm رسید اور KOT پرنٹنگ ٹیسٹ پیج" width="100%">
       </picture>
     </td>
   </tr>
@@ -222,9 +244,9 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 
 - **آف لائن فرسٹ آرکیٹیکچر اور آف لائن موڈ:** خودکار مائیگریشن والی مقامی SQLite اسٹوریج، fail-closed تحفظ، اور آف لائن موڈ سوئچ جو مقامی LAN آلات کو متاثر کیے بغیر تمام اختیاری بیرونی رابطے روک دیتا ہے۔
 - **کسٹمر آرڈر بورڈ (`/customer-display`):** ٹوکن سے جڑی ہوئی دوسری LAN اسکرین جو تیاری اور پک اپ کے لیے تیار آرڈر نمبرز براہ راست دکھاتی ہے۔
-- **ڈیمو موڈ اور گائیڈڈ ٹور:** عملے کی تربیت کے لیے الگ تھلگ [ڈیمو موڈ](docs/architecture/demo-mode.md) (نمونہ کیفے یا آپ کے اسٹور کے مینو کی نقل اور ورچوئل پرنٹر کے ساتھ) اور انٹرایکٹو گائیڈڈ ٹور۔
-- **اختیاری AI اسسٹنٹ:** بطورِ ڈیفالٹ بند؛ OpenRouter، OpenAI-ہم آہنگ HTTPS اینڈ پوائنٹس یا مقامی LAN ماڈلز کے ذریعے مینو اور متن کے لیے قابلِ جائزہ اور قابلِ واپسی تجاویز تیار کرتا ہے، اور ادائیگیوں، ریفنڈز یا کرداروں تک رسائی نہیں رکھتا۔ دیکھیں [AI اسسٹنٹ](docs/architecture/ai-assistant.md)۔
-- **FloConnect موبائل لائیو رپورٹس:** QR یا تصدیقی کوڈ سے مالک کا فون جوڑ کر اینڈ ٹو اینڈ انکرپٹڈ (`AES-256-GCM`) لائیو سیلز اور ادائیگی رپورٹس دیکھیں۔ دیکھیں [FloConnect پروٹوکول](docs/reference/connect-protocol.md)۔
+- **ڈیمو موڈ اور گائیڈڈ ٹور:** عملے کی تربیت کے لیے الگ تھلگ [ڈیمو موڈ](../../docs/architecture/demo-mode.md) (نمونہ کیفے یا آپ کے اسٹور کے مینو کی نقل اور ورچوئل پرنٹر کے ساتھ) اور انٹرایکٹو گائیڈڈ ٹور۔
+- **اختیاری AI اسسٹنٹ:** بطورِ ڈیفالٹ بند؛ OpenRouter، OpenAI-ہم آہنگ HTTPS اینڈ پوائنٹس یا مقامی LAN ماڈلز کے ذریعے مینو اور متن کے لیے قابلِ جائزہ اور قابلِ واپسی تجاویز تیار کرتا ہے، اور ادائیگیوں، ریفنڈز یا کرداروں تک رسائی نہیں رکھتا۔ دیکھیں [AI اسسٹنٹ](../../docs/architecture/ai-assistant.md)۔
+- **FloConnect موبائل لائیو رپورٹس:** QR یا تصدیقی کوڈ سے مالک کا فون جوڑ کر اینڈ ٹو اینڈ انکرپٹڈ (`AES-256-GCM`) لائیو سیلز اور ادائیگی رپورٹس دیکھیں۔ دیکھیں [FloConnect پروٹوکول](../../docs/reference/connect-protocol.md)۔
 - **متحدہ بیک اپ اور Google Drive QR مینو:** مائیگریشن سے پہلے خودکار اسنیپ شاٹس، مقامی حفاظتی نقول، Google Drive اور Dropbox پر شیڈول بیک اپ، اور Google Drive پر QR PDF مینو کی اشاعت۔
 - **WhatsApp رسیدیں اور آٹومیشن:** ڈیجیٹل رسیدیں، دن کے اختتام پر مالک کو خودکار Z-رپورٹ، اور خاموش اوقات، ہفتہ وار حد اور خودکار آپٹ آؤٹ کے ساتھ گاہک پیغامات۔
 - **محفوظ LAN HTTPS:** بلٹ اِن مقامی CA اور رہنمائی شدہ ٹرسٹ پیج (`/trust`) تاکہ LAN براؤزرز بغیر بیرونی پراکسی کے WebUSB تھرمل پرنٹنگ استعمال کر سکیں۔
@@ -246,11 +268,11 @@ FloCafe فعال طور پر تیار کیا جا رہا ہے اور حقیقی 
 
 ## زبانیں، اردو پرنٹنگ اور علاقائی معاونت
 
-FloCafe میں 32 زبانوں کے UI ترجمے شامل ہیں (جن میں اردو، عربی اور فارسی کے لیے مکمل RTL ترتیب شامل ہے)۔ فون نمبر، URL، آرڈر نمبر اور رقوم قدرتی LTR شکل میں محفوظ رہتی ہیں۔ UI زبان اسٹور کے ملک، کرنسی اور ٹیکس قوانین سے الگ ہے۔ تفصیلات [بین الاقوامیت اور ترجمہ گائیڈ](docs/architecture/internationalization.md) میں دیکھیں۔
+FloCafe میں 32 زبانوں کے UI ترجمے شامل ہیں (جن میں اردو، عربی اور فارسی کے لیے مکمل RTL ترتیب شامل ہے)۔ فون نمبر، URL، آرڈر نمبر اور رقوم قدرتی LTR شکل میں محفوظ رہتی ہیں۔ UI زبان اسٹور کے ملک، کرنسی اور ٹیکس قوانین سے الگ ہے۔ تفصیلات [بین الاقوامیت اور ترجمہ گائیڈ](../../docs/architecture/internationalization.md) میں دیکھیں۔
 
 اردو رسیدیں اور KOT ٹکٹس اسٹور یا منتخب کردہ پرنٹ زبان سے بنتے ہیں۔ جن پرنٹرز میں اردو حروف کی درست شکل بندی دستیاب نہ ہو، وہاں FloCafe متن خاموشی سے ضائع نہیں کرتا بلکہ واضح انتباہ، براؤزر پرنٹ یا تصدیق شدہ راسٹر پرنٹنگ استعمال کرتا ہے۔
 
-FloCafe میں 245 ملکی پروفائلز اور 153 کرنسیاں شامل ہیں جن کے ٹائم زون Settings میں بدلے جا سکتے ہیں۔ مکمل فہرست [README.md](README.md#languages-and-regional-support) میں موجود ہے۔
+FloCafe میں 245 ملکی پروفائلز اور 153 کرنسیاں شامل ہیں جن کے ٹائم زون Settings میں بدلے جا سکتے ہیں۔ مکمل فہرست [README.md](../../README.md#languages-and-regional-support) میں موجود ہے۔
 
 ## ٹیکس سپورٹ
 
@@ -258,7 +280,7 @@ FloCafe میں ایک عمومی ٹیکس انجن شامل ہے جو دستخط
 
 > **اطلاع:** FloCafe محض سافٹ ویئر ہے، قانونی یا ٹیکس مشورہ نہیں۔ ٹیکس پیک اور کنفیگریشن ٹولز بذاتِ خود مقامی قوانین کی تعمیل کی تصدیق نہیں کرتے؛ کاروبار کے لیے لاگو قوانین کی تصدیق آپریٹر کی ذمہ داری ہے۔
 
-مزید معلومات کے لیے [ٹیکس پیکس ڈیولپر گائیڈ](docs/reference/tax-packs.md) دیکھیں۔
+مزید معلومات کے لیے [ٹیکس پیکس ڈیولپر گائیڈ](../../docs/reference/tax-packs.md) دیکھیں۔
 
 ## ڈیولپمنٹ
 
@@ -295,30 +317,30 @@ Next.js 16 / React 19 renderer
 
 </div>
 
-آزاد آرڈرنگ گیٹ وے [`gateway/`](gateway/README.md) میں اور مشترکہ پرنٹ کرنل [`shared/print/`](shared/print/README.md) میں موجود ہے۔ تفصیلی طریقہ کار کے لیے [CONTRIBUTING.md](CONTRIBUTING.md) پڑھیں۔
+آزاد آرڈرنگ گیٹ وے [`gateway/`](../../gateway/README.md) میں اور مشترکہ پرنٹ کرنل [`shared/print/`](../../shared/print/README.md) میں موجود ہے۔ تفصیلی طریقہ کار کے لیے [CONTRIBUTING.md](../../CONTRIBUTING.md) پڑھیں۔
 
 ## شراکت
 
-ہم شراکت کا خیرمقدم کرتے ہیں۔ شروع کرنے سے پہلے [CONTRIBUTING.md](CONTRIBUTING.md) دیکھیں:
+ہم شراکت کا خیرمقدم کرتے ہیں۔ شروع کرنے سے پہلے [CONTRIBUTING.md](../../CONTRIBUTING.md) دیکھیں:
 
 - **چھوٹی خرابیوں کی اصلاح، دستاویزات میں بہتری اور مرکوز ٹیسٹس** براہ راست شروع کیے جا سکتے ہیں۔
 - **نئے فیچرز، ڈیٹابیس اسکیما تبدیلیاں اور آرکیٹیکچرل تبدیلیاں** مینٹینرز سے پیشگی مشورے اور منظوری کی متقاضی ہیں۔
 
 ## مدد اور دستاویزات
 
-- **دستاویزات کا اشاریہ:** [docs/README.md](docs/README.md)
-- **پرنٹر گائیڈ اور مسائل کا حل:** [docs/printers.md](docs/printers.md)
-- **Linux سیٹ اپ اور معاونت:** [docs/linux.md](docs/linux.md)
-- **بین الاقوامیت اور تراجم:** [docs/architecture/internationalization.md](docs/architecture/internationalization.md)
-- **ڈیمو موڈ:** [docs/architecture/demo-mode.md](docs/architecture/demo-mode.md)
-- **آن لائن آرڈرنگ گیٹ وے:** [docs/guides/hosting-the-gateway.md](docs/guides/hosting-the-gateway.md)
-- **آن لائن ادائیگیاں:** [docs/architecture/online-payments.md](docs/architecture/online-payments.md)
-- **Google Drive اور Dropbox بیک اپ سیٹ اپ:** [docs/google-drive-setup.md](docs/google-drive-setup.md) · [docs/dropbox-setup.md](docs/dropbox-setup.md)
+- **دستاویزات کا اشاریہ:** [docs/README.md](../../docs/README.md)
+- **پرنٹر گائیڈ اور مسائل کا حل:** [docs/printers.md](../../docs/printers.md)
+- **Linux سیٹ اپ اور معاونت:** [docs/linux.md](../../docs/linux.md)
+- **بین الاقوامیت اور تراجم:** [docs/architecture/internationalization.md](../../docs/architecture/internationalization.md)
+- **ڈیمو موڈ:** [docs/architecture/demo-mode.md](../../docs/architecture/demo-mode.md)
+- **آن لائن آرڈرنگ گیٹ وے:** [docs/guides/hosting-the-gateway.md](../../docs/guides/hosting-the-gateway.md)
+- **آن لائن ادائیگیاں:** [docs/architecture/online-payments.md](../../docs/architecture/online-payments.md)
+- **Google Drive اور Dropbox بیک اپ سیٹ اپ:** [docs/google-drive-setup.md](../../docs/google-drive-setup.md) · [docs/dropbox-setup.md](../../docs/dropbox-setup.md)
 - **خرابی کی رپورٹس اور تجاویز:** [GitHub Issues](https://github.com/FreeOpenSourcePOS/FloCafe/issues)
 - **عمومی سوالات اور خیالات:** [GitHub Discussions](https://github.com/FreeOpenSourcePOS/FloCafe/discussions)
 
 ## لائسنس
 
-FloCafe اوپن سورس سافٹ ویئر ہے جو [MIT لائسنس](LICENSE) کے تحت جاری کیا گیا ہے۔
+FloCafe اوپن سورس سافٹ ویئر ہے جو [MIT لائسنس](../../LICENSE) کے تحت جاری کیا گیا ہے۔
 
 </div>

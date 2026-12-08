@@ -902,6 +902,80 @@ async function main(): Promise<void> {
     dbModule.createBackup = originalCreateBackup;
   }
 
+  // Manual and automatic backups share the in-flight guard and recheck due/recent state afterward.
+  {
+    const dir = getLocalBackupDir();
+    setLocalBackupEnabled(true);
+    // Clear recent backups so automatic backup is due.
+    for (const file of listLocalBackups(dir)) {
+      fs.rmSync(path.join(dir, file), { force: true });
+    }
+    let releaseManual!: () => void;
+    let notifyManualStarted!: () => void;
+    let manualStarted = new Promise<void>((r) => {
+      notifyManualStarted = r;
+    });
+    let manualGate = new Promise<void>((r) => {
+      releaseManual = r;
+    });
+    let calls = 0;
+    dbModule.createBackup = async (targetPath?: string) => {
+      calls += 1;
+      notifyManualStarted();
+      await manualGate;
+      if (targetPath) fs.writeFileSync(targetPath, `concurrent-backup-${calls}`);
+      return { path: targetPath ?? '', schemaVersion: 141 };
+    };
+    try {
+      localBackup.start();
+      const manualPromise = localBackup.createManualBackup();
+      await manualStarted;
+      const overlappingAuto = localBackup.runIfDue();
+      releaseManual();
+      const manualRes = await manualPromise;
+      await overlappingAuto;
+      assert.match(manualRes.fileName, /^flo-backup-.*\.db$/);
+      assert.equal(
+        calls,
+        1,
+        'overlapping runIfDue() joins in-flight manual backup and skips duplicate write after recheck',
+      );
+      assert.equal(listLocalBackups(dir).length, 1, 'only one backup file published');
+
+      // Reverse direction: auto backup in flight + overlapping createManualBackup().
+      for (const file of listLocalBackups(dir)) {
+        fs.rmSync(path.join(dir, file), { force: true });
+      }
+      calls = 0;
+      manualStarted = new Promise<void>((r) => {
+        notifyManualStarted = r;
+      });
+      manualGate = new Promise<void>((r) => {
+        releaseManual = r;
+      });
+      const autoPromise = localBackup.runIfDue();
+      await manualStarted;
+      const overlappingManual = localBackup.createManualBackup().then(
+        () => ({ ok: true as const, code: null as string | null }),
+        (err: { code?: string }) => ({ ok: false as const, code: err?.code ?? null }),
+      );
+      releaseManual();
+      await autoPromise;
+      const manualOutcome = await overlappingManual;
+      assert.equal(manualOutcome.ok, false, 'overlapping manual backup does not write duplicate');
+      assert.equal(
+        manualOutcome.code,
+        'backup_too_recent',
+        'manual backup rechecks recency after awaiting in-flight auto backup',
+      );
+      assert.equal(calls, 1, 'auto + overlapping manual executed createBackup only once');
+      assert.equal(listLocalBackups(dir).length, 1, 'no extra restore point created or pruned');
+    } finally {
+      dbModule.createBackup = originalCreateBackup;
+      await localBackup.stop();
+    }
+  }
+
   await localBackup.stop();
   closeDatabase();
   fs.rmSync(testDir, { recursive: true, force: true });

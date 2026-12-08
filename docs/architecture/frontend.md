@@ -657,7 +657,7 @@ establishes only the calling window.
 
 ## State stores
 
-Zustand holds the renderer's client state. Eight stores live in
+Zustand holds the renderer's client state. Its stores live in
 [`frontend/src/store/`](../../frontend/src/store) (alongside
 [`session-events.ts`](../../frontend/src/store/session-events.ts) for session-boundary reset
 notifications), and the printer store lives with the printer hook because it carries the transport:
@@ -671,6 +671,7 @@ notifications), and the printer store lives with the printer hook because it car
 | [`held-orders.ts`](../../frontend/src/store/held-orders.ts)     | suspended orders keyed by table, and the fetch, hold, restore, remove, and lookup actions over `/held-orders`                                                                                                                            | none                                                                                                                                                                                                                                              |
 | [`orders-layout.ts`](../../frontend/src/store/orders-layout.ts) | `layout` (`'split'` or `'cards'`) and the `userSelected` session guard                                                                                                                                                                   | none in the store (persisted via `PUT /api/settings/orders_layout`)                                                                                                                                                                               |
 | [`pos-settings.ts`](../../frontend/src/store/pos-settings.ts)   | the tenant's POS configuration, printer defaults, bill template and provenance, receipt and kitchen-ticket language policy, and idle `autoLockMinutes`                                                                                   | `persist` under the `pos-settings` key, version 6; `partialize` excludes `whatsappEnabled`, `billLanguagePolicy`, `kotLanguagePolicy`, and `autoLockMinutes`                                                                                      |
+| [`store-health.ts`](../../frontend/src/store/store-health.ts)   | `summary` (from `GET /diagnostics/runtime-summary`), `loading`, `doctorOpen`, and `dismissedUntil` backing `StatusBar`, `GlobalNotifications` (at most one prioritized attention banner), and `StoreDoctorDialog` (gated on `support.use`) | `dismissedUntil` in `sessionStorage` under `flo:attention-dismissed:v1` (cleared with store state on session boundaries via `session-events.ts`)                                                                                                  |
 | [`theme.ts`](../../frontend/src/store/theme.ts)                 | `mode`, whether this session made an explicit choice, and whether server theme info has synced                                                                                                                                           | none in the store; `useThemeModeToggle` and Settings write `PUT /api/settings/theme_mode` (clearing `flo-kds-theme-override` after a successful save, while a failed save rolls back the mode and keeps the override; `useThemeModeToggle` also clears the override when the selected mode is already active), and the KDS header toggle persists a local override under `flo-kds-theme-override` |
 | [`usePrinterStore`](../../frontend/src/hooks/usePrinter.ts)     | connection status, the hardware and WebUSB printer records, the print method, the last emitted bytes, and the print actions: `printBill`, `printTaxBill`, `printKot`, `printDeliverySlip`                                                | `persist`                                                                                                                                                                                                                                         |
 
@@ -887,6 +888,7 @@ frontend/src/
 │   ├── audit/                  Audit filters, entry drawer, prune dialog, record history
 │   ├── command-palette/        Global command palette dialog, shortcut matching, and RBAC catalog
 │   ├── dashboard/              Cash close, cash drawer movement, shift open and close
+│   ├── diagnostics/            Store Doctor pre-service checkup dialog
 │   ├── kds/                    Kitchen display, login, tabs and kanban views
 │   ├── layout/                 Title bar, sidebar, status bar, auth guard, theme sync
 │   ├── onboarding/             Getting Started checklist host and Settings/Support replay card
@@ -931,7 +933,7 @@ frontend/src/
 │   ├── onboarding.ts           Onboarding eligibility, checklists, guided tour launch, and storage
 │   └── permissions.ts          tenantCan
 ├── store/                      auth, cart, charges, cloud-attention, held-orders,
-│                               orders-layout, pos-settings, session-events, theme
+│                               orders-layout, pos-settings, session-events, store-health, theme
 └── types/                      Electron bridge declarations and the type-level contract
 ```
 

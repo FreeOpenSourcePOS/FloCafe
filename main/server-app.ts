@@ -50,8 +50,10 @@ import {
 import { getServerPort } from './server';
 import { getAppVersion } from './server-state';
 import {
+  clearServerAppClientActivity,
   getDefaultServerAppPort,
   getServerAppPort as getActiveServerAppPort,
+  recordServerAppClientActivity,
   setServerAppPort,
 } from './server-app-state';
 import { API_JSON_BODY_LIMIT } from './http-limits';
@@ -150,6 +152,10 @@ function requireServerAppAuth(req: Request, res: Response, next: NextFunction) {
         code: 'permission_denied',
       });
     }
+
+    const clientKey =
+      typeof decoded.jti === 'string' && decoded.jti.trim() ? decoded.jti : String(user.id);
+    recordServerAppClientActivity(clientKey);
 
     (req as any).user = {
       userId: user.id,
@@ -805,6 +811,7 @@ export function stopServerApp(): Promise<void> {
   const serverToClose = serverApp;
   // Mark the server unavailable immediately while active requests drain.
   serverApp = null;
+  clearServerAppClientActivity();
 
   stopPromise = closeServerResources(serverToClose, null, 'Server App').then(() => {
     console.log('[Server App] HTTP server stopped');

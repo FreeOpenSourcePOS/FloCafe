@@ -316,8 +316,11 @@ loss. Retention failure is logged and never fails the committed restore.
 
 `main/services/local-backup.ts` writes one backup a day to `Documents/FloCafe/Backups`, outside
 `userData`, so it survives a data wipe, a reinstall, and an uninstall. In Demo mode it writes to
-`FloCafe/Backups` inside the demo folder instead, and restore and import are refused. It is on unless
-`local_backup_enabled` is `'false'`. A check runs two minutes after startup and then hourly; it calls
+`FloCafe/Backups` inside the demo folder instead, and restore and import are refused. Automatic
+scheduling is on unless `local_backup_enabled` is `'false'`; an operator can also trigger an
+immediate manual copy via `localBackup.createManualBackup()` (used by Store Doctor's
+`create_local_backup` action under the database maintenance lock), which writes and prunes to
+`LOCAL_BACKUP_RETENTION` even when automatic local backups are off. A check runs two minutes after startup and then hourly; it calls
 `createBackup()` when the newest file is at least 24 hours old, and skips a database with
 no orders, products, or customers so an empty install cannot push real backups out of retention.
 The app also takes one at startup (after the database check) and one during shutdown, each skipped when

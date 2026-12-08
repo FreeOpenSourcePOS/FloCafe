@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { AlertTriangle, Copy, RefreshCw, ScrollText, Ticket, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Copy,
+  RefreshCw,
+  ScrollText,
+  Stethoscope,
+  Ticket,
+  Trash2,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -10,6 +18,7 @@ import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Ltr } from '@/components/layout/Ltr';
 import { useAuthStore } from '@/store/auth';
+import { requestOpenStoreDoctor } from '@/store/store-health';
 import { tenantCan } from '@/lib/permissions';
 
 export type LocalFailure = {
@@ -182,6 +191,7 @@ export function DiagnosticsPanel({
 }) {
   const t = useTranslations('settings');
   const tSupport = useTranslations('support');
+  const tDoctor = useTranslations('storeDoctor');
   const { currentTenant } = useAuthStore();
   // Clear Failures and the transmission toggle need settings.manage, which the
   // backend re-resolves live, overrides on an owner included, so that is the gate.
@@ -302,9 +312,23 @@ export function DiagnosticsPanel({
   return (
     <SettingsTabShell maxWidth="wide">
       <div className="bg-card rounded-xl border border-border p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <AlertTriangle size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{tSupport('tabDiagnostics')}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={20} className="text-muted-foreground" />
+            <h2 className="font-semibold text-foreground">{tSupport('tabDiagnostics')}</h2>
+          </div>
+          {canViewHealth && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="btn-diagnostics-run-store-doctor"
+              onClick={() => requestOpenStoreDoctor()}
+            >
+              <Stethoscope size={15} className="me-2" />
+              {tDoctor('runCheckup')}
+            </Button>
+          )}
         </div>
         {/* Either claim is only true once the server has confirmed the setting,
             so an unconfirmed state gets a sentence that asserts neither. */}

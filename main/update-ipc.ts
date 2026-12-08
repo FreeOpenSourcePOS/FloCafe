@@ -10,6 +10,8 @@ import {
   type UpdateErrorPhase,
 } from './update-state';
 import type { TitleBarMode } from './window-options';
+import { getKdsPort } from './server-state';
+import { getActiveServerAppClientCount, getServerAppPort } from './server-app-state';
 
 export type DirectUpdateIpcOptions = {
   ipcMain: Pick<IpcMain, 'handle'>;
@@ -35,6 +37,10 @@ export type DirectUpdateIpcOptions = {
   isServerRunning: () => boolean;
   isKdsServerRunning: () => boolean;
   isServerAppRunning: () => boolean;
+  getKdsPort?: () => number;
+  getServerAppPort?: () => number;
+  getKdsClientCount?: () => number;
+  getServerAppClientCount?: () => number;
   getResolvedTitleBarMode: () => TitleBarMode;
   getRendererReadinessEpoch: () => number;
   getRendererDocumentNonce: () => string | null | undefined;
@@ -83,6 +89,10 @@ export function createDirectUpdateIpcHandlers(
     isServerRunning,
     isKdsServerRunning,
     isServerAppRunning,
+    getKdsPort: readKdsPort,
+    getServerAppPort: readServerAppPort,
+    getKdsClientCount: readKdsClientCount,
+    getServerAppClientCount: readServerAppClientCount,
     getResolvedTitleBarMode,
     getRendererReadinessEpoch,
     getRendererDocumentNonce,
@@ -204,6 +214,20 @@ export function createDirectUpdateIpcHandlers(
     'get-status': (event: unknown) => {
       if (!isSenderAuthorized(event)) return { error: 'Unauthorized sender' };
       const mem = process.memoryUsage();
+      let kdsClients = 0;
+      if (readKdsClientCount) {
+        kdsClients = readKdsClientCount();
+      } else {
+        try {
+          const kdsMod = require('./services/kds') as { getKdsClientCount?: () => number };
+          kdsClients = kdsMod.getKdsClientCount?.() ?? 0;
+        } catch {
+          kdsClients = 0;
+        }
+      }
+      const serverAppClients = readServerAppClientCount
+        ? readServerAppClientCount()
+        : getActiveServerAppClientCount();
       return {
         server: isServerRunning() ? 'running' : 'stopped',
         kdsServer: isKdsServerRunning() ? 'running' : 'stopped',
@@ -215,6 +239,10 @@ export function createDirectUpdateIpcHandlers(
         },
         uptime: process.uptime(),
         port: getServerPort(),
+        kdsPort: readKdsPort ? readKdsPort() : getKdsPort(),
+        serverAppPort: readServerAppPort ? readServerAppPort() : getServerAppPort(),
+        kdsClients,
+        serverAppClients,
         titleBarMode: getResolvedTitleBarMode(),
         titleBarEpoch: getRendererReadinessEpoch(),
         titleBarDocumentNonce: getRendererDocumentNonce() ?? undefined,

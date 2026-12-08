@@ -471,10 +471,14 @@ export class SecureNetworkService {
     });
   }
 
-  /** Clears the address-change and certificate-recreated notices once the owner has seen them. */
-  acknowledgeNotices(): void {
+  clearIpChangeNotice(): void {
     this.writeConfig({ ipChange: null });
     this.pendingIpChange = null;
+  }
+
+  /** Clears the address-change and certificate-recreated notices once the owner has seen them. */
+  acknowledgeNotices(): void {
+    this.clearIpChangeNotice();
     clearCaRegeneration(this.deps.directory);
   }
 

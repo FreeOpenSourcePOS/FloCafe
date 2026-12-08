@@ -12,6 +12,8 @@ export const LOCAL_BACKUP_SETTING_KEY = 'local_backup_enabled';
 export const LOCAL_BACKUP_RETENTION = 5;
 /** Startup and shutdown backups are skipped when the newest backup is younger than this. */
 export const SESSION_BACKUP_MIN_AGE_MS = 60 * 60_000;
+/** Manual Store Doctor backups refuse rapid repeats within this window to preserve older restore points. */
+export const MANUAL_BACKUP_MIN_AGE_MS = 5 * 60_000;
 
 const DAY_MS = 24 * 60 * 60_000;
 const CHECK_INTERVAL_MS = 60 * 60_000;
@@ -187,14 +189,18 @@ function hasBusinessData(): boolean {
   );
 }
 
-function recordLocalBackup(action: 'backup.created' | 'backup.failed', name?: string): void {
+function recordLocalBackup(
+  action: 'backup.created' | 'backup.failed',
+  name?: string,
+  kind: 'automatic' | 'manual' = 'automatic',
+): void {
   recordStandaloneAudit({
     action,
     entityName: name,
     outcome: action === 'backup.failed' ? 'failure' : 'success',
-    source: 'system',
-    actor: { type: 'system', id: null },
-    details: { destination: 'local', kind: 'automatic' },
+    source: kind === 'manual' ? 'api' : 'system',
+    actor: kind === 'manual' ? undefined : { type: 'system', id: null },
+    details: { destination: 'local', kind },
     eventData: { destination: 'local' },
     events: action === 'backup.failed' ? ['backup.failed'] : undefined,
   });
@@ -204,6 +210,7 @@ class LocalBackupService {
   private timer: ReturnType<typeof setInterval> | null = null;
   private startupTimer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
+  private runningKind: 'auto' | 'manual' | null = null;
   private sessionRun: Promise<boolean> | null = null;
   private sessionController: AbortController | null = null;
   private abortController: AbortController | null = null;
@@ -235,14 +242,34 @@ class LocalBackupService {
   }
 
   runIfDue(): Promise<void> {
-    if (this.running || this.stopping) return this.running ?? Promise.resolve();
-    this.running = this.backupIfDue()
+    if (this.stopping) return Promise.resolve();
+    if (this.running) {
+      if (this.runningKind === 'auto') return this.running;
+      const inFlight = this.running;
+      return inFlight
+        .catch(() => {})
+        .then(() => {
+          if (this.stopping) return undefined;
+          if (this.running) return this.running;
+          return this.startAutoBackupIfDue();
+        });
+    }
+    return this.startAutoBackupIfDue();
+  }
+
+  private startAutoBackupIfDue(): Promise<void> {
+    this.runningKind = 'auto';
+    const run = this.backupIfDue()
       .catch((error) => console.warn('[LocalBackup] Backup skipped:', error))
       .finally(() => {
-        this.running = null;
+        if (this.running === run) {
+          this.running = null;
+          this.runningKind = null;
+        }
         this.abortController = null;
       });
-    return this.running;
+    this.running = run;
+    return run;
   }
 
   /** True when a startup/shutdown backup would actually be written. */
@@ -288,12 +315,81 @@ class LocalBackupService {
   }
 
   private async backupIfDue(): Promise<void> {
+    await this.sessionRun?.catch(() => {});
+    if (this.stopping) return;
     if (!isLocalBackupEnabled()) return;
     if (!isLocalBackupDue(listLocalBackups(getLocalBackupDir())[0])) return;
     if (!hasBusinessData()) return;
     this.abortController = new AbortController();
     const controller = this.abortController;
     await this.writeBackup(controller.signal, () => this.stopping || controller.signal.aborted);
+  }
+
+  /**
+   * Writes a manual local backup immediately, even if automatic local backups are disabled.
+   * Serializes with any in-flight automatic/session/manual backup and refuses empty databases
+   * or rapid repeat clicks so real recovery points cannot be evicted.
+   */
+  async createManualBackup(signal?: AbortSignal): Promise<{ fileName: string }> {
+    while (this.running || this.sessionRun) {
+      await Promise.allSettled([this.running, this.sessionRun].filter(Boolean));
+      if (signal?.aborted) {
+        throw new Error('Backup cancelled');
+      }
+    }
+    if (!hasBusinessData()) {
+      throw Object.assign(new Error('Cannot create a local backup from an empty database.'), {
+        code: 'backup_empty_database',
+      });
+    }
+    const dir = getLocalBackupDir();
+    const newest = listLocalBackups(dir)[0];
+    const newestMs = newest ? parseLocalBackupTime(newest) : null;
+    if (
+      newestMs !== null &&
+      currentNowMs() - newestMs >= 0 &&
+      currentNowMs() - newestMs < MANUAL_BACKUP_MIN_AGE_MS
+    ) {
+      throw Object.assign(new Error('A fresh local backup was already created recently.'), {
+        code: 'backup_too_recent',
+      });
+    }
+
+    const manualRun = (async (): Promise<{ fileName: string }> => {
+      fs.mkdirSync(dir, { recursive: true });
+      const staged = stagingPath(dir);
+      let name: string;
+      try {
+        await createBackup(staged, signal);
+        if (signal?.aborted) {
+          removeQuietly(staged);
+          throw new Error('Backup cancelled');
+        }
+        name = publishBackup(staged, dir);
+      } catch (error) {
+        removeQuietly(staged);
+        if (!signal?.aborted) recordLocalBackup('backup.failed', undefined, 'manual');
+        throw error;
+      }
+      recordLocalBackup('backup.created', name, 'manual');
+      pruneLocalBackups(dir, LOCAL_BACKUP_RETENTION, name);
+      return { fileName: name };
+    })();
+
+    this.runningKind = 'manual';
+    const tracked: Promise<void> = manualRun
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        if (this.running === tracked) {
+          this.running = null;
+          this.runningKind = null;
+        }
+      });
+    this.running = tracked;
+    return manualRun;
   }
 
   private async writeBackup(signal: AbortSignal, isCancelled: () => boolean): Promise<boolean> {

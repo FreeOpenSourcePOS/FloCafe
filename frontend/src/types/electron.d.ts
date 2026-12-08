@@ -183,6 +183,10 @@ export interface ElectronStatus {
   memory: { heapUsed: number; heapTotal: number; rss: number };
   uptime: number;
   port: number;
+  kdsPort?: number;
+  serverAppPort?: number;
+  kdsClients?: number;
+  serverAppClients?: number;
   /** How main supplies window caption controls. */
   titleBarMode?: TitleBarMode;
   /** Current readiness epoch of the loaded document. */

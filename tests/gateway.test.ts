@@ -699,9 +699,11 @@ async function main() {
     });
     const code = closed;
     if (code === null) {
-      const closedPromise = new Promise<void>((resolve) => socket.once('close', () => resolve()));
       socket.close();
-      await closedPromise;
+      await until(
+        'rogue socket closes',
+        () => closed !== null || socket.readyState === WebSocket.CLOSED,
+      );
     }
     return { received, closed: code };
   };
@@ -760,12 +762,9 @@ async function main() {
   });
   await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
   const revokedId = enrolled.store_id;
-  const revokeSocketClosed = new Promise<void>((resolve) =>
-    revokeSocket.once('close', () => resolve()),
-  );
   result = await gw('DELETE', '/v1/pos/enrollment', asPos(enrolled.credential));
   assertEqualOrThrow(result.status, 200, 'revoke');
-  if (revokeSocket.readyState !== WebSocket.CLOSED) await revokeSocketClosed;
+  await until('revoked socket closes', () => revokeSocket.readyState === WebSocket.CLOSED);
   await flushEventLoop();
   assertEqualOrThrow(
     (gateway.hub as any).replicas.has(revokedId),
@@ -1870,14 +1869,11 @@ async function main() {
   const before = gateway.hub.connection(record.id);
   before.lastSeen = 1_000;
   gatewayConnector.resume();
-  const beforeSocket = before.socket ?? before.ws;
   await until('resume makes a fresh connection', () => {
     const current = gateway.hub.connection(record.id);
     return current && current !== before;
   });
-  if (beforeSocket && beforeSocket.readyState !== WebSocket.CLOSED) {
-    await new Promise<void>((resolve) => beforeSocket.once('close', () => resolve()));
-  }
+  await until('replaced socket closes', () => before.socket.readyState === WebSocket.CLOSED);
   await flushEventLoop();
   assertOrThrow(
     gateway.hub.lastSeen(record.id) > 1_000,

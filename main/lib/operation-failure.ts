@@ -1,4 +1,5 @@
 import { ORDER_CREATE_DISPLAY_CODES } from './order-create-display-codes';
+import { ELECTRON_OPERATION_FAILURES } from './electron-operation-failures';
 import { PRINTER_DIAGNOSTIC_FACT_RULES } from '../printers/print-failure-facts';
 import {
   isOperationReference,
@@ -8,6 +9,11 @@ import {
 } from '../../shared/operation-failure';
 
 export { isOperationReference };
+export type {
+  MainStallSource,
+  RendererUnresponsiveResolution,
+  StallDurationBucket,
+} from './electron-operation-failures';
 
 export type OperationOutcome = 'not_applied' | 'applied' | 'partial' | 'unknown' | 'not_applicable';
 export type OperationFailureClass = 'expected_rejection' | 'unexpected_failure';
@@ -16,7 +22,7 @@ type IntegerFactRule = { type: 'integer'; min: number; max: number; required?: b
 type EnumFactRule = { type: 'enum'; values: readonly string[]; required?: boolean };
 type FactRule = IntegerFactRule | EnumFactRule;
 
-type OperationFailureDefinition = {
+export type OperationFailureDefinition = {
   capture_point: string;
   reason_code: string;
   operation: string;
@@ -36,13 +42,6 @@ export type OperationFailure = {
   correlation_id?: string;
   facts: Record<string, number | string>;
 };
-
-const STALL_DURATION_BUCKETS = ['under_2s', '2s_5s', '5s_10s', '10s_30s', '30s_plus'] as const;
-export type StallDurationBucket = (typeof STALL_DURATION_BUCKETS)[number];
-const MAIN_STALL_SOURCES = ['heartbeat', 'event_loop_delay'] as const;
-export type MainStallSource = (typeof MAIN_STALL_SOURCES)[number];
-const RENDERER_UNRESPONSIVE_RESOLUTIONS = ['recovered', 'wait', 'reload'] as const;
-export type RendererUnresponsiveResolution = (typeof RENDERER_UNRESPONSIVE_RESOLUTIONS)[number];
 
 const NO_FACTS = {} as const;
 export const STOCK_SCOPES = ['product', 'variant', 'addon'] as const;
@@ -981,93 +980,7 @@ export const OPERATION_FAILURE_REGISTRY: readonly OperationFailureDefinition[] =
       kind: { type: 'enum', values: ['payment_ticket'], required: true },
     },
   },
-  {
-    capture_point: 'fc.electron.startup.failure',
-    reason_code: 'app.startup_failed',
-    operation: 'app.startup',
-    stage: 'initialization',
-    classification: 'unexpected_failure',
-    outcomes: ['not_applied'],
-    facts: NO_FACTS,
-  },
-  {
-    capture_point: 'fc.electron.main.uncaught',
-    reason_code: 'app.main_process_failed',
-    operation: 'app.main_process',
-    stage: 'runtime',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: NO_FACTS,
-  },
-  {
-    capture_point: 'fc.electron.main.unhandled_rejection',
-    reason_code: 'app.main_process_rejected',
-    operation: 'app.main_process',
-    stage: 'runtime',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: NO_FACTS,
-  },
-  {
-    capture_point: 'fc.electron.main.stall',
-    reason_code: 'app.main_thread_stall',
-    operation: 'app.main_process',
-    stage: 'runtime',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: {
-      duration_bucket: { type: 'enum', values: STALL_DURATION_BUCKETS, required: true },
-      source: { type: 'enum', values: MAIN_STALL_SOURCES, required: true },
-    },
-  },
-  {
-    capture_point: 'fc.electron.renderer.process_gone',
-    reason_code: 'app.renderer_process_failed',
-    operation: 'app.renderer',
-    stage: 'runtime',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: NO_FACTS,
-  },
-  {
-    capture_point: 'fc.electron.renderer.unresponsive',
-    reason_code: 'app.renderer_unresponsive',
-    operation: 'app.renderer',
-    stage: 'runtime',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: {
-      duration_bucket: { type: 'enum', values: STALL_DURATION_BUCKETS, required: true },
-      resolution: { type: 'enum', values: RENDERER_UNRESPONSIVE_RESOLUTIONS, required: true },
-    },
-  },
-  {
-    capture_point: 'fc.electron.renderer.exception',
-    reason_code: 'app.renderer_error',
-    operation: 'app.renderer',
-    stage: 'runtime',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: NO_FACTS,
-  },
-  {
-    capture_point: 'fc.electron.child.process_gone',
-    reason_code: 'app.child_process_failed',
-    operation: 'app.child_process',
-    stage: 'runtime',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: NO_FACTS,
-  },
-  {
-    capture_point: 'fc.electron.runtime.relaunch_exhausted',
-    reason_code: 'app.runtime_relaunch_exhausted',
-    operation: 'app.runtime',
-    stage: 'recovery',
-    classification: 'unexpected_failure',
-    outcomes: ['unknown'],
-    facts: NO_FACTS,
-  },
+  ...ELECTRON_OPERATION_FAILURES,
   {
     capture_point: 'fc.backend.tax.catalog_missing',
     reason_code: 'tax.catalog_missing',

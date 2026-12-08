@@ -142,14 +142,8 @@ import {
   isWindowRendererReady,
 } from './window-readiness';
 import { setupWindowLoadRetry } from './window-load-retry';
-import {
-  attachRendererUnresponsiveRecovery,
-  buildRendererCrashDialogOptions,
-  createFailedWindowRecovery,
-  shouldQuitOnAllWindowsClosed,
-  type RendererUnresponsiveController,
-} from './window-recovery';
-import { createMainThreadHangWatchdog, type MainThreadHangWatchdog } from './hang-watchdog';
+import { createFailedWindowRecovery, shouldQuitOnAllWindowsClosed } from './window-recovery';
+import { createWatchdogRuntime } from './lib/watchdog-runtime';
 import { registerUsbDevicePermissions } from './usb-device-permissions';
 import { registerAiAudioPermission } from './ai-media-permission';
 import { probeBackendHealth } from './backend-health';
@@ -593,28 +587,11 @@ const GPU_FALLBACK_CRASH_THRESHOLD = 2;
 // Reset crash counters only after a window stays up for this duration.
 const RENDERER_STABILITY_RESET_MS = 30_000;
 let rendererStabilityResetTimer: NodeJS.Timeout | null = null;
-let hangWatchdog: MainThreadHangWatchdog | null = null;
-let unresponsiveController: RendererUnresponsiveController | null = null;
-
-function resolveAppLanguage(): string | null {
-  try {
-    return getSettingValue('language') || app.getLocale();
-  } catch {
-    try {
-      return app.getLocale();
-    } catch {
-      return null;
-    }
-  }
-}
-
-async function stopHangWatchdog(): Promise<void> {
-  unresponsiveController?.dispose();
-  unresponsiveController = null;
-  const active = hangWatchdog;
-  hangWatchdog = null;
-  if (active) await active.stop();
-}
+const watchdogRuntime = createWatchdogRuntime({
+  getSettingValue,
+  isAborted: () => isQuitting || isShutdownRequested(),
+  onDiagnostic: (event) => cloudSync.captureOperationFailure(event),
+});
 function clearRendererStabilityResetTimer(): void {
   if (rendererStabilityResetTimer) {
     clearTimeout(rendererStabilityResetTimer);
@@ -1082,7 +1059,7 @@ function createWindow(): void {
 
     if (details.reason !== 'clean-exit' && mainWindow === createdWindow) {
       void runModalUnlessBackgroundLaunch(() =>
-        dialog.showMessageBox(buildRendererCrashDialogOptions(details.reason, resolveAppLanguage)),
+        dialog.showMessageBox(watchdogRuntime.buildCrashDialogOptions(details.reason)),
       )
         .then(() => {
           if (mainWindow !== createdWindow) return;
@@ -1116,15 +1093,7 @@ function createWindow(): void {
     },
   });
 
-  unresponsiveController?.dispose();
-  unresponsiveController = attachRendererUnresponsiveRecovery(createdWindow, {
-    isAborted: () => isQuitting || isShutdownRequested(),
-    getLanguage: resolveAppLanguage,
-    powerMonitor,
-    showMessageBox: (win, opts) => dialog.showMessageBox(win as BrowserWindow, opts),
-    onDiagnostic: (event) => cloudSync.captureOperationFailure(event),
-    log,
-  });
+  watchdogRuntime.attachWindow(createdWindow);
 }
 
 async function handleMainWindowActivation(): Promise<void> {
@@ -1819,14 +1788,7 @@ async function initialize(): Promise<void> {
       createWindow();
       registerPowerMonitorRecovery();
       registerChildProcessCrashTelemetry();
-      if (!hangWatchdog) {
-        hangWatchdog = createMainThreadHangWatchdog({
-          powerMonitor,
-          log,
-          onDiagnostic: (event) => cloudSync.captureOperationFailure(event),
-        });
-        hangWatchdog.start();
-      }
+      watchdogRuntime.start();
       createTray();
       createMenu();
       // Auto-updater configured on non-store platforms.
@@ -2064,7 +2026,7 @@ const SHUTDOWN_MESSAGE_VISIBLE_MS = 1_500;
 // --- Cleanup function (idempotent — safe to call from every entrypoint) ---
 const cleanupCoordinator = createShutdownCoordinator(
   () => [
-    { name: 'hang watchdog', run: () => stopHangWatchdog() },
+    { name: 'hang watchdog', run: () => watchdogRuntime.stop() },
     {
       name: 'tray',
       run: () => {
@@ -2135,9 +2097,7 @@ const { runCleanup, isShutdownRequested, shutdownSignal } = createShutdownEntryp
     runtimeState = 'stopping';
   },
   onShutdownRequested: () => {
-    unresponsiveController?.dispose();
-    unresponsiveController = null;
-    hangWatchdog?.pause('shutdown');
+    watchdogRuntime.pauseForShutdown();
     requestWhatsAppShutdown();
   },
   destroyWindow: () => {

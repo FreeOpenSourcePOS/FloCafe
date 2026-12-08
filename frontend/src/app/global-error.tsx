@@ -37,68 +37,68 @@ function subscribeColorScheme(onStoreChange: () => void): () => void {
 const GLOBAL_ERROR_STYLES = `
 :root {
   color-scheme: light dark;
-  --ge-bg: #f5f5f4;
-  --ge-card-bg: #ffffff;
-  --ge-card-border: #e7e5e4;
-  --ge-fg: #1c1917;
-  --ge-muted: #57534e;
-  --ge-surface: #f5f5f4;
-  --ge-primary-bg: #3248ff;
-  --ge-primary-fg: #ffffff;
-  --ge-secondary-bg: #e7e5e4;
-  --ge-secondary-fg: #1c1917;
-  --ge-outline-border: #d6d3d1;
+  --ge-bg: rgb(245, 245, 244);
+  --ge-card-bg: rgb(255, 255, 255);
+  --ge-card-border: rgb(231, 229, 228);
+  --ge-fg: rgb(28, 25, 23);
+  --ge-muted: rgb(87, 83, 78);
+  --ge-surface: rgb(245, 245, 244);
+  --ge-primary-bg: rgb(50, 72, 255);
+  --ge-primary-fg: rgb(255, 255, 255);
+  --ge-secondary-bg: rgb(231, 229, 228);
+  --ge-secondary-fg: rgb(28, 25, 23);
+  --ge-outline-border: rgb(214, 211, 209);
   --ge-outline-bg: transparent;
-  --ge-accent-ok: #047857;
+  --ge-accent-ok: rgb(4, 120, 87);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ge-bg: #0c0a09;
-    --ge-card-bg: #1c1917;
-    --ge-card-border: #292524;
-    --ge-fg: #fafaf9;
-    --ge-muted: #a8a29e;
-    --ge-surface: #292524;
-    --ge-primary-bg: #5b6dff;
-    --ge-primary-fg: #ffffff;
-    --ge-secondary-bg: #292524;
-    --ge-secondary-fg: #fafaf9;
-    --ge-outline-border: #44403c;
+    --ge-bg: rgb(12, 10, 9);
+    --ge-card-bg: rgb(28, 25, 23);
+    --ge-card-border: rgb(41, 37, 36);
+    --ge-fg: rgb(250, 250, 249);
+    --ge-muted: rgb(168, 162, 158);
+    --ge-surface: rgb(41, 37, 36);
+    --ge-primary-bg: rgb(91, 109, 255);
+    --ge-primary-fg: rgb(255, 255, 255);
+    --ge-secondary-bg: rgb(41, 37, 36);
+    --ge-secondary-fg: rgb(250, 250, 249);
+    --ge-outline-border: rgb(68, 64, 60);
     --ge-outline-bg: transparent;
-    --ge-accent-ok: #34d399;
+    --ge-accent-ok: rgb(52, 211, 153);
   }
 }
 html[data-theme="light"] {
   color-scheme: light;
-  --ge-bg: #f5f5f4;
-  --ge-card-bg: #ffffff;
-  --ge-card-border: #e7e5e4;
-  --ge-fg: #1c1917;
-  --ge-muted: #57534e;
-  --ge-surface: #f5f5f4;
-  --ge-primary-bg: #3248ff;
-  --ge-primary-fg: #ffffff;
-  --ge-secondary-bg: #e7e5e4;
-  --ge-secondary-fg: #1c1917;
-  --ge-outline-border: #d6d3d1;
+  --ge-bg: rgb(245, 245, 244);
+  --ge-card-bg: rgb(255, 255, 255);
+  --ge-card-border: rgb(231, 229, 228);
+  --ge-fg: rgb(28, 25, 23);
+  --ge-muted: rgb(87, 83, 78);
+  --ge-surface: rgb(245, 245, 244);
+  --ge-primary-bg: rgb(50, 72, 255);
+  --ge-primary-fg: rgb(255, 255, 255);
+  --ge-secondary-bg: rgb(231, 229, 228);
+  --ge-secondary-fg: rgb(28, 25, 23);
+  --ge-outline-border: rgb(214, 211, 209);
   --ge-outline-bg: transparent;
-  --ge-accent-ok: #047857;
+  --ge-accent-ok: rgb(4, 120, 87);
 }
 html[data-theme="dark"] {
   color-scheme: dark;
-  --ge-bg: #0c0a09;
-  --ge-card-bg: #1c1917;
-  --ge-card-border: #292524;
-  --ge-fg: #fafaf9;
-  --ge-muted: #a8a29e;
-  --ge-surface: #292524;
-  --ge-primary-bg: #5b6dff;
-  --ge-primary-fg: #ffffff;
-  --ge-secondary-bg: #292524;
-  --ge-secondary-fg: #fafaf9;
-  --ge-outline-border: #44403c;
+  --ge-bg: rgb(12, 10, 9);
+  --ge-card-bg: rgb(28, 25, 23);
+  --ge-card-border: rgb(41, 37, 36);
+  --ge-fg: rgb(250, 250, 249);
+  --ge-muted: rgb(168, 162, 158);
+  --ge-surface: rgb(41, 37, 36);
+  --ge-primary-bg: rgb(91, 109, 255);
+  --ge-primary-fg: rgb(255, 255, 255);
+  --ge-secondary-bg: rgb(41, 37, 36);
+  --ge-secondary-fg: rgb(250, 250, 249);
+  --ge-outline-border: rgb(68, 64, 60);
   --ge-outline-bg: transparent;
-  --ge-accent-ok: #34d399;
+  --ge-accent-ok: rgb(52, 211, 153);
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body {

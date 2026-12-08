@@ -4588,8 +4588,6 @@
     "resendSubmit": "फेरि पठाउनुहोस्",
     "resendCertified": "बीजक प्रमाणित भयो",
     "resendNotCertified": "बीजक अझै प्रमाणित भएको छैन। यसको स्थिति जाँच गर्नुहोस्।",
-    "markExternal": "बाहिर बिल गरिएको भनी चिन्ह लगाउनुहोस्",
-    "markExternalDone": "बिक्रीलाई बाहिर बिल गरिएको भनी चिन्ह लगाइयो",
     "invoiceInFloCafe": "FloCafe मा बिल बनाउनुहोस्",
     "invoiceInFloCafeHint": "बाहिर बिलको चिन्ह हटाइन्छ र बिल यो NIT सहित प्रमाणकर्तालाई पठाइन्छ। Consumidor Final का लागि खाली छोड्नुहोस्।",
     "markFailedTitle": "बिक्रीलाई बाहिर बिल गरिएको भनी चिन्ह लगाउन सकिएन",

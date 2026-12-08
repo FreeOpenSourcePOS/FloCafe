@@ -4588,8 +4588,6 @@
     "resendSubmit": "Opnieuw verzenden",
     "resendCertified": "Factuur gecertificeerd",
     "resendNotCertified": "De factuur is nog niet gecertificeerd. Controleer de status.",
-    "markExternal": "Markeren als extern gefactureerd",
-    "markExternalDone": "Verkoop gemarkeerd als extern gefactureerd",
     "invoiceInFloCafe": "Factureren in FloCafe",
     "invoiceInFloCafeHint": "De markering extern gefactureerd wordt verwijderd en de factuur wordt met dit NIT naar de certificeerder gestuurd. Laat leeg voor Consumidor Final.",
     "markFailedTitle": "De verkoop kon niet als extern gefactureerd worden gemarkeerd",

@@ -4588,8 +4588,6 @@
     "resendSubmit": "Renvoyer",
     "resendCertified": "Facture certifiée",
     "resendNotCertified": "La facture n'est pas encore certifiée. Vérifiez son statut.",
-    "markExternal": "Marquer comme facturée à l'extérieur",
-    "markExternalDone": "Vente marquée comme facturée à l'extérieur",
     "invoiceInFloCafe": "Facturer dans FloCafe",
     "invoiceInFloCafeHint": "La marque de facturation externe est retirée et la facture est envoyée au certificateur avec ce NIT. Laissez vide pour Consumidor Final.",
     "markFailedTitle": "La vente n'a pas pu être marquée comme facturée à l'extérieur",

@@ -4588,8 +4588,6 @@
     "resendSubmit": "다시 보내기",
     "resendCertified": "청구서가 인증되었습니다",
     "resendNotCertified": "청구서가 아직 인증되지 않았습니다. 상태를 확인하세요.",
-    "markExternal": "외부에서 청구됨으로 표시",
-    "markExternalDone": "판매가 외부에서 청구됨으로 표시되었습니다",
     "invoiceInFloCafe": "FloCafe에서 청구서 발행",
     "invoiceInFloCafeHint": "외부 청구 표시가 제거되고 이 NIT로 청구서가 인증 기관에 전송됩니다. Consumidor Final의 경우 비워 두세요.",
     "markFailedTitle": "판매를 외부에서 청구됨으로 표시하지 못했습니다",

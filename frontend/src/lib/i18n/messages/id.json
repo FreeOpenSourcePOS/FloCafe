@@ -4588,8 +4588,6 @@
     "resendSubmit": "Kirim ulang",
     "resendCertified": "Faktur tersertifikasi",
     "resendNotCertified": "Faktur belum tersertifikasi. Periksa statusnya.",
-    "markExternal": "Tandai sebagai ditagih di luar",
-    "markExternalDone": "Penjualan ditandai sebagai ditagih di luar",
     "invoiceInFloCafe": "Tagih di FloCafe",
     "invoiceInFloCafeHint": "Tanda tagihan luar dihapus dan faktur dikirim ke pemberi sertifikasi dengan NIT ini. Kosongkan untuk Consumidor Final.",
     "markFailedTitle": "Penjualan tidak dapat ditandai sebagai ditagih di luar",

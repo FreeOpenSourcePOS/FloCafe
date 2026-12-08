@@ -4588,8 +4588,6 @@
     "resendSubmit": "Gửi lại",
     "resendCertified": "Hóa đơn đã được chứng nhận",
     "resendNotCertified": "Hóa đơn chưa được chứng nhận. Hãy kiểm tra trạng thái.",
-    "markExternal": "Đánh dấu đã xuất hóa đơn bên ngoài",
-    "markExternalDone": "Giao dịch đã được đánh dấu xuất hóa đơn bên ngoài",
     "invoiceInFloCafe": "Xuất hóa đơn trong FloCafe",
     "invoiceInFloCafeHint": "Dấu xuất hóa đơn bên ngoài được gỡ bỏ và hóa đơn được gửi đến đơn vị xác thực với NIT này. Để trống cho Consumidor Final.",
     "markFailedTitle": "Không thể đánh dấu giao dịch là đã xuất hóa đơn bên ngoài",

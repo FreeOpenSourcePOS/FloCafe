@@ -4588,8 +4588,6 @@
     "resendSubmit": "Erneut senden",
     "resendCertified": "Rechnung zertifiziert",
     "resendNotCertified": "Die Rechnung ist noch nicht zertifiziert. Prüfen Sie ihren Status.",
-    "markExternal": "Als extern fakturiert markieren",
-    "markExternalDone": "Verkauf als extern fakturiert markiert",
     "invoiceInFloCafe": "In FloCafe fakturieren",
     "invoiceInFloCafeHint": "Die Markierung „extern fakturiert“ wird entfernt und die Rechnung mit dieser NIT an den Zertifizierer gesendet. Für Consumidor Final leer lassen.",
     "markFailedTitle": "Der Verkauf konnte nicht als extern fakturiert markiert werden",

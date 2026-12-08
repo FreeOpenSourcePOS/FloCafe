@@ -4588,8 +4588,6 @@
     "resendSubmit": "Ridërgo",
     "resendCertified": "Fatura u certifikua",
     "resendNotCertified": "Fatura ende nuk është certifikuar. Kontrolloni statusin e saj.",
-    "markExternal": "Shëno si të faturuar jashtë",
-    "markExternalDone": "Shitja u shënua si e faturuar jashtë",
     "invoiceInFloCafe": "Fato në FloCafe",
     "invoiceInFloCafeHint": "Shenja e faturimit jashtë hiqet dhe fatura dërgohet te certifikuesi me këtë NIT. Lëre bosh për Consumidor Final.",
     "markFailedTitle": "Shitja nuk u shënua dot si e faturuar jashtë",

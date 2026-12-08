@@ -4588,8 +4588,6 @@
     "resendSubmit": "Reenviar",
     "resendCertified": "Fatura certificada",
     "resendNotCertified": "A fatura ainda não foi certificada. Verifique o status.",
-    "markExternal": "Marcar como faturada fora",
-    "markExternalDone": "Venda marcada como faturada fora",
     "invoiceInFloCafe": "Faturar no FloCafe",
     "invoiceInFloCafeHint": "A marca de faturada fora é removida e a fatura é enviada ao certificador com este NIT. Deixe vazio para Consumidor Final.",
     "markFailedTitle": "Não foi possível marcar a venda como faturada fora",

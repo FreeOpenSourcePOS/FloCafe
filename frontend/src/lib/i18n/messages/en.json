@@ -4588,8 +4588,6 @@
     "resendSubmit": "Resend",
     "resendCertified": "Invoice certified",
     "resendNotCertified": "The invoice is not certified yet. Check its status.",
-    "markExternal": "Mark as invoiced outside",
-    "markExternalDone": "Sale marked as invoiced outside",
     "invoiceInFloCafe": "Invoice in FloCafe",
     "invoiceInFloCafeHint": "The outside mark is removed and the invoice is sent to the certifier with this NIT. Leave it empty for Consumidor Final.",
     "markFailedTitle": "The sale could not be marked as invoiced outside",

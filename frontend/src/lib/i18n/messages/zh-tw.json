@@ -4588,8 +4588,6 @@
     "resendSubmit": "重新傳送",
     "resendCertified": "發票已認證",
     "resendNotCertified": "發票尚未認證。請查看其狀態。",
-    "markExternal": "標記為已在外部開立發票",
-    "markExternalDone": "已將銷售標記為在外部開立發票",
     "invoiceInFloCafe": "在 FloCafe 中開立發票",
     "invoiceInFloCafeHint": "將移除外部開立發票標記，並使用此 NIT 將發票傳送給認證方。Consumidor Final 請留空。",
     "markFailedTitle": "無法將銷售標記為已在外部開立發票",

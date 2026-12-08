@@ -4588,8 +4588,6 @@
     "resendSubmit": "फिर से भेजें",
     "resendCertified": "चालान प्रमाणित हुआ",
     "resendNotCertified": "चालान अभी प्रमाणित नहीं हुआ है। उसकी स्थिति जाँचें।",
-    "markExternal": "बाहर बिल किया गया चिह्नित करें",
-    "markExternalDone": "बिक्री को बाहर बिल किया गया चिह्नित किया गया",
     "invoiceInFloCafe": "FloCafe में बिल बनाएँ",
     "invoiceInFloCafeHint": "बाहर बिल का चिह्न हटा दिया जाता है और इनवॉइस इस NIT के साथ प्रमाणक को भेजा जाता है। Consumidor Final के लिए खाली छोड़ें।",
     "markFailedTitle": "बिक्री को बाहर बिल किया गया चिह्नित नहीं किया जा सका",

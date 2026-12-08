@@ -4588,8 +4588,6 @@
     "resendSubmit": "إعادة الإرسال",
     "resendCertified": "تم تصديق الفاتورة",
     "resendNotCertified": "لم يتم تصديق الفاتورة بعد. تحقق من حالتها.",
-    "markExternal": "وضع علامة كمفوترة خارجيًا",
-    "markExternalDone": "تم وضع علامة على البيعة كمفوترة خارجيًا",
     "invoiceInFloCafe": "إصدار الفاتورة في FloCafe",
     "invoiceInFloCafeHint": "تُزال علامة الفوترة الخارجية وتُرسل الفاتورة إلى جهة الاعتماد بهذا الـ NIT. اتركه فارغًا لـ Consumidor Final.",
     "markFailedTitle": "تعذّر وضع علامة على البيعة كمفوترة خارجيًا",

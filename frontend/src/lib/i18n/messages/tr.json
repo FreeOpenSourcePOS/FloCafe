@@ -4588,8 +4588,6 @@
     "resendSubmit": "Yeniden gönder",
     "resendCertified": "Fatura sertifikalandı",
     "resendNotCertified": "Fatura henüz sertifikalanmadı. Durumunu kontrol edin.",
-    "markExternal": "Dışarıda faturalandı olarak işaretle",
-    "markExternalDone": "Satış dışarıda faturalandı olarak işaretlendi",
     "invoiceInFloCafe": "FloCafe'de faturala",
     "invoiceInFloCafeHint": "Dışarıda faturalandı işareti kaldırılır ve fatura bu NIT ile onaylayıcıya gönderilir. Consumidor Final için boş bırakın.",
     "markFailedTitle": "Satış dışarıda faturalandı olarak işaretlenemedi",

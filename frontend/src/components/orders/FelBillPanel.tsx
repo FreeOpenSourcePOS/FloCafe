@@ -27,7 +27,7 @@ const STATUS_KEYS = {
 
 /**
  * FEL state of an order's paid bills, with receiver correction (certified), resend (rejected),
- * and the outside-invoice mark (set on an uncertified bill, removed to certify it here).
+ * and certification of a bill marked as invoiced outside at checkout.
  */
 export function FelBillPanel({ bills, canCorrect }: { bills: Bill[]; canCorrect: boolean }) {
   const enabled = useFelEnabled();
@@ -77,25 +77,6 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
   }, [bill.id]);
 
   if (!view || view.status === 'not_required') return null;
-
-  const canMarkExternal =
-    canResend &&
-    view.numeroAcceso === null &&
-    (view.status === 'none' || view.status === 'pending' || view.status === 'rejected');
-
-  const markExternal = async () => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      const { data } = await api.post(`/fel/bills/${bill.id}/external`);
-      setView(data as FelBillView);
-      toast.success(tFel('markExternalDone'));
-    } catch (error) {
-      toast.error(errorText(felErrorCode(error)));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const submit = async () => {
     if (saving || !editing) return;
@@ -181,18 +162,6 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
             onClick={() => setEditing('invoice')}
           >
             {tFel('invoiceInFloCafe')}
-          </Button>
-        )}
-        {canMarkExternal && !editing && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 shrink-0 text-xs"
-            data-testid="fel-mark-external"
-            disabled={saving}
-            onClick={() => void markExternal()}
-          >
-            {tFel('markExternal')}
           </Button>
         )}
         {canResend && view.status === 'rejected' && !editing && (

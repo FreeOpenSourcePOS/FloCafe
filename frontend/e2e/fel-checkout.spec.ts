@@ -932,22 +932,20 @@ test.describe('FEL checkout', () => {
     expect(certify.bodies).toEqual([{ receptor: '1000002K' }]);
   });
 
-  test('order panel marks an uncertified sale as invoiced outside', async ({ page, request }) => {
-    const order = await createOrder(request, productId, 'FEL panel mark');
+  test('order panel never offers to mark a sale invoiced here as outside', async ({
+    page,
+    request,
+  }) => {
+    const order = await createOrder(request, productId, 'FEL panel no mark');
     await payViaApi(request, order.id);
     await simulateFel(page, true);
     felStateReads(page, [pendingView]);
-    const external = felEndpoint(page, 'external', [externalView]);
 
     await login(page);
     await openOrder(page, order.order_number);
     const row = page.getByTestId('fel-bill-row');
     await expect(row).toContainText('Pending');
-    await row.getByTestId('fel-mark-external').click();
-
-    await expect(row).toContainText('Invoiced outside');
-    expect(external.bodies).toHaveLength(1);
-    await expect(row.getByTestId('fel-invoice-in-flocafe')).toBeVisible();
+    await expect(row.getByTestId('fel-mark-external')).toHaveCount(0);
   });
 
   test('NIT field hidden when FEL disabled', async ({ page, request }) => {

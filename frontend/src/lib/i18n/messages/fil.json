@@ -4588,8 +4588,6 @@
     "resendSubmit": "Ipadala muli",
     "resendCertified": "Na-certify ang invoice",
     "resendNotCertified": "Hindi pa na-certify ang invoice. Tingnan ang status nito.",
-    "markExternal": "Markahan bilang na-invoice sa labas",
-    "markExternalDone": "Minarkahan ang benta bilang na-invoice sa labas",
     "invoiceInFloCafe": "Mag-invoice sa FloCafe",
     "invoiceInFloCafeHint": "Inaalis ang marka ng invoice sa labas at ipinapadala ang invoice sa certifier gamit ang NIT na ito. Iwanang blangko para sa Consumidor Final.",
     "markFailedTitle": "Hindi namarkahan ang benta bilang na-invoice sa labas",

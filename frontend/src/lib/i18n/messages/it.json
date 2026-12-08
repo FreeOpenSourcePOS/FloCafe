@@ -4588,8 +4588,6 @@
     "resendSubmit": "Reinvia",
     "resendCertified": "Fattura certificata",
     "resendNotCertified": "La fattura non è ancora certificata. Controlla il suo stato.",
-    "markExternal": "Segna come fatturata esternamente",
-    "markExternalDone": "Vendita segnata come fatturata esternamente",
     "invoiceInFloCafe": "Fattura in FloCafe",
     "invoiceInFloCafeHint": "Il segno di fatturazione esterna viene rimosso e la fattura viene inviata al certificatore con questo NIT. Lascia vuoto per Consumidor Final.",
     "markFailedTitle": "Impossibile segnare la vendita come fatturata esternamente",

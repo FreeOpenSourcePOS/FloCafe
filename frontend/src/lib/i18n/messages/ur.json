@@ -4588,8 +4588,6 @@
     "resendSubmit": "دوبارہ بھیجیں",
     "resendCertified": "انوائس کی تصدیق ہو گئی",
     "resendNotCertified": "انوائس کی ابھی تصدیق نہیں ہوئی۔ اس کی حیثیت چیک کریں۔",
-    "markExternal": "باہر انوائس شدہ کے طور پر نشان لگائیں",
-    "markExternalDone": "فروخت پر باہر انوائس شدہ کا نشان لگ گیا",
     "invoiceInFloCafe": "FloCafe میں انوائس بنائیں",
     "invoiceInFloCafeHint": "باہر انوائس کا نشان ہٹا دیا جاتا ہے اور انوائس اس NIT کے ساتھ تصدیق کنندہ کو بھیجی جاتی ہے۔ Consumidor Final کے لیے خالی چھوڑیں۔",
     "markFailedTitle": "فروخت پر باہر انوائس شدہ کا نشان نہیں لگ سکا",

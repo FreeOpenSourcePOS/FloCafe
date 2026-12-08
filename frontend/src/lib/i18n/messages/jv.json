@@ -4588,8 +4588,6 @@
     "resendSubmit": "Kirim maneh",
     "resendCertified": "Faktur wis disertifikasi",
     "resendNotCertified": "Faktur durung disertifikasi. Priksa statuse.",
-    "markExternal": "Tandhani minangka ditagih ing njaba",
-    "markExternalDone": "Dodolan ditandhani minangka ditagih ing njaba",
     "invoiceInFloCafe": "Tagih ing FloCafe",
     "invoiceInFloCafeHint": "Tandha tagihan njaba dibusak lan faktur dikirim menyang pemberi sertifikasi nganggo NIT iki. Kosongna kanggo Consumidor Final.",
     "markFailedTitle": "Dodolan ora bisa ditandhani minangka ditagih ing njaba",

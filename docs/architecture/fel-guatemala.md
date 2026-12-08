@@ -193,11 +193,12 @@ FEL dialog at once, which warns that the sweeper will certify the sale if it sta
 offers to retry the mark, invoice the sale in FloCafe, or close without printing; it never certifies
 on its own. If an earlier mark did go through, **Invoice in FloCafe** gets the `external` view back
 and the dialog says the sale was already marked before printing the non-fiscal receipt. The order
-detail panel offers **Mark as invoiced outside** on an uncertified bill and **Invoice in FloCafe**
-on a marked one, which removes the mark and certifies with the NIT entered; when that certification
-fails, the panel says the mark was removed and the sweeper will certify the sale. Settings lists
-marked bills under the **Invoiced outside** filter (`GET /api/fel/documents?status=external`, newest
-first, up to 500).
+detail panel offers **Invoice in FloCafe** on a marked bill, which removes the mark and certifies
+with the NIT entered; when that certification fails, the panel says the mark was removed and the
+sweeper will certify the sale. The panel never offers to mark a bill: the choice to invoice outside
+is made only at checkout, and a sale charged with **Invoice here** is always certified by FloCafe.
+Settings lists marked bills under the **Invoiced outside** filter
+(`GET /api/fel/documents?status=external`, newest first, up to 500).
 
 Marks live in the database. Restoring a backup taken before a mark loses that mark, and the sweeper
 then certifies a sale that was already invoiced on the SAT portal. After a restore, the owner should

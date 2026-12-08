@@ -4588,8 +4588,6 @@
     "resendSubmit": "再送信",
     "resendCertified": "請求書が認証されました",
     "resendNotCertified": "請求書はまだ認証されていません。状態を確認してください。",
-    "markExternal": "外部で請求済みとしてマーク",
-    "markExternalDone": "販売を外部で請求済みとしてマークしました",
     "invoiceInFloCafe": "FloCafeで請求書を発行",
     "invoiceInFloCafeHint": "外部請求のマークを外し、このNITで請求書を認証機関に送信します。Consumidor Finalの場合は空欄のままにしてください。",
     "markFailedTitle": "販売を外部で請求済みとしてマークできませんでした",

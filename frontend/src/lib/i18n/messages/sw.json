@@ -4588,8 +4588,6 @@
     "resendSubmit": "Tuma tena",
     "resendCertified": "Ankara imethibitishwa",
     "resendNotCertified": "Ankara bado haijathibitishwa. Angalia hali yake.",
-    "markExternal": "Weka alama kuwa ankara imetolewa nje",
-    "markExternalDone": "Mauzo yamewekwa alama kuwa ankara imetolewa nje",
     "invoiceInFloCafe": "Toa ankara katika FloCafe",
     "invoiceInFloCafeHint": "Alama ya ankara ya nje inaondolewa na ankara inatumwa kwa mthibitishaji kwa NIT hii. Acha wazi kwa Consumidor Final.",
     "markFailedTitle": "Mauzo hayakuweza kuwekwa alama kuwa ankara imetolewa nje",

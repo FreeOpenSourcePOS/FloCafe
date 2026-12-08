@@ -4588,8 +4588,6 @@
     "resendSubmit": "ਮੁੜ ਭੇਜੋ",
     "resendCertified": "ਇਨਵੌਇਸ ਪ੍ਰਮਾਣਿਤ ਹੋਇਆ",
     "resendNotCertified": "ਇਨਵੌਇਸ ਅਜੇ ਪ੍ਰਮਾਣਿਤ ਨਹੀਂ ਹੋਇਆ। ਇਸਦੀ ਸਥਿਤੀ ਜਾਂਚੋ।",
-    "markExternal": "ਬਾਹਰ ਬਿੱਲ ਕੀਤਾ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ",
-    "markExternalDone": "ਵਿਕਰੀ ਨੂੰ ਬਾਹਰ ਬਿੱਲ ਕੀਤਾ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਇਆ ਗਿਆ",
     "invoiceInFloCafe": "FloCafe ਵਿੱਚ ਬਿੱਲ ਬਣਾਓ",
     "invoiceInFloCafeHint": "ਬਾਹਰ ਬਿੱਲ ਦਾ ਨਿਸ਼ਾਨ ਹਟਾਇਆ ਜਾਂਦਾ ਹੈ ਅਤੇ ਬਿੱਲ ਇਸ NIT ਨਾਲ ਪ੍ਰਮਾਣਕ ਨੂੰ ਭੇਜਿਆ ਜਾਂਦਾ ਹੈ। Consumidor Final ਲਈ ਖਾਲੀ ਛੱਡੋ।",
     "markFailedTitle": "ਵਿਕਰੀ ਨੂੰ ਬਾਹਰ ਬਿੱਲ ਕੀਤਾ ਵਜੋਂ ਨਿਸ਼ਾਨ ਨਹੀਂ ਲਗਾਇਆ ਜਾ ਸਕਿਆ",

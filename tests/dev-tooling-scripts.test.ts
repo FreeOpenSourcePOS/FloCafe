@@ -963,6 +963,94 @@ process.on('SIGINT', shutdown);
         ['start', 'stop'],
         'Shared e2e-server must shut down cleanly after --mode=all finishes',
       );
+
+      const startupSignalEventsPath = path.join(pwFixtureDir, 'server-startup-signal.jsonl');
+      fs.writeFileSync(
+        mockServerScript,
+        `const fs = require('node:fs');
+const logPath = process.env.PW_SERVER_LOG;
+fs.appendFileSync(logPath, 'start\\n');
+const safetyTimer = setTimeout(() => process.exit(2), 10000);
+function shutdown() {
+  clearTimeout(safetyTimer);
+  fs.appendFileSync(logPath, 'stop\\n');
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+`,
+      );
+      const signalDriver = spawnSync(
+        process.execPath,
+        [
+          '-e',
+          `const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const logPath = process.env.PW_SERVER_LOG;
+const child = spawn(process.execPath, [process.env.PW_FIXTURE_SCRIPT, '--mode=all'], {
+  cwd: process.env.PW_FIXTURE_DIR,
+  stdio: ['ignore', 'ignore', 'inherit'],
+  env: { ...process.env },
+});
+const deadline = Date.now() + 5000;
+const poll = setInterval(() => {
+  if (fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('start')) {
+    clearInterval(poll);
+    child.kill('SIGTERM');
+  } else if (Date.now() > deadline) {
+    clearInterval(poll);
+    child.kill('SIGKILL');
+    process.exit(99);
+  }
+}, 25);
+child.once('exit', (code, signal) => {
+  clearInterval(poll);
+  process.stdout.write(JSON.stringify({ code, signal }));
+  process.exit(0);
+});`,
+        ],
+        {
+          cwd: pwFixtureDir,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            CI: 'true',
+            SHARD_TOTAL: '1',
+            SHARD_INDEX: '1',
+            PW_FIXTURE_SCRIPT: pwFixtureScript,
+            PW_FIXTURE_DIR: pwFixtureDir,
+            PW_MULTI_LOG: pwMultiLogPath,
+            PW_SERVER_LOG: startupSignalEventsPath,
+            PW_LIST_COUNT: '1',
+            PLAYWRIGHT_SKIP_WEBSERVER: '',
+            PLAYWRIGHT_MOCKED_WORKERS: '2',
+            E2E_SERVER_APP_BASE_URL: `http://127.0.0.1:${freePort}`,
+          },
+        },
+      );
+      assert.strictEqual(
+        signalDriver.status,
+        0,
+        `Startup-signal driver failed: ${signalDriver.stderr}`,
+      );
+      const signalResult = JSON.parse(signalDriver.stdout.trim()) as {
+        code: number | null;
+        signal: string | null;
+      };
+      assert.strictEqual(
+        signalResult.code,
+        143,
+        `Shard runner must exit with 143 on SIGTERM during startup, got ${JSON.stringify(signalResult)}`,
+      );
+      const startupSignalEvents = fs
+        .readFileSync(startupSignalEventsPath, 'utf8')
+        .trim()
+        .split('\n');
+      assert.deepStrictEqual(
+        startupSignalEvents,
+        ['start', 'stop'],
+        'Shared e2e-server must be terminated when SIGTERM arrives before health readiness',
+      );
     }
   } finally {
     fs.rmSync(pwFixtureDir, { recursive: true, force: true });

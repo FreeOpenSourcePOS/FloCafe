@@ -487,22 +487,40 @@ test('standalone KDS and Server App render and operate in Persian RTL without re
           data: { status: 'cancelled' },
         });
         if (!cancelRes.ok()) {
-          const ownerToken = getE2eToken('e2e-owner', 'owner@flo.local', 'owner');
-          await page.request.put(`${BASE}/api/staff/e2e-owner`, {
-            headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+          const freshOwnerHeaders = () => ({
+            Authorization: `Bearer ${getE2eToken('e2e-owner', 'owner@flo.local', 'owner')}`,
+            'Content-Type': 'application/json',
+          });
+          const ownerUpdateRes = await page.request.put(`${BASE}/api/staff/e2e-owner`, {
+            headers: freshOwnerHeaders(),
             data: { pin: '1111' },
           });
-          await page.request.patch(`${BASE}/api/orders/${order.id}/status`, {
-            headers: {
-              Authorization: `Bearer ${ownerToken}`,
-              'Content-Type': 'application/json',
-            },
-            data: { status: 'cancelled', override_pin: '1111', approver_id: 'e2e-owner' },
-          });
-          await page.request.put(`${BASE}/api/staff/e2e-owner`, {
-            headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
-            data: { pin: null },
-          });
+          expect(
+            ownerUpdateRes.ok(),
+            `owner update should succeed (status ${ownerUpdateRes.status()})`,
+          ).toBeTruthy();
+          try {
+            const ownerCancelRes = await page.request.patch(
+              `${BASE}/api/orders/${order.id}/status`,
+              {
+                headers: freshOwnerHeaders(),
+                data: { status: 'cancelled', override_pin: '1111', approver_id: 'e2e-owner' },
+              },
+            );
+            expect(
+              ownerCancelRes.ok(),
+              `owner cancellation should succeed (status ${ownerCancelRes.status()})`,
+            ).toBeTruthy();
+          } finally {
+            const clearPinRes = await page.request.put(`${BASE}/api/staff/e2e-owner`, {
+              headers: freshOwnerHeaders(),
+              data: { pin: null },
+            });
+            expect(
+              clearPinRes.ok(),
+              `owner PIN clear should succeed (status ${clearPinRes.status()})`,
+            ).toBeTruthy();
+          }
         }
       }
     } catch (error) {

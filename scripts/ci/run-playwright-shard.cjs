@@ -265,7 +265,7 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function startSharedE2eServer() {
+async function startSharedE2eServer({ onSpawn } = {}) {
   const { baseUrl, kdsBaseUrl, serverAppBaseUrl } = resolveServerUrls();
   const healthUrl = `${serverAppBaseUrl}/api/health`;
   const allowReuse = !process.env.CI || process.env.PLAYWRIGHT_REUSE_SERVER === '1';
@@ -310,24 +310,41 @@ async function startSharedE2eServer() {
     });
   });
 
-  const stop = async () => {
-    if (exited) return;
-    try {
-      child.kill(process.platform === 'win32' ? undefined : 'SIGTERM');
-    } catch {
-      return;
-    }
-    const timeout = sleep(SERVER_STOP_TIMEOUT_MS).then(() => 'timeout');
-    const outcome = await Promise.race([exitPromise.then(() => 'exited'), timeout]);
-    if (outcome === 'timeout' && !exited) {
+  let stopPromise = null;
+  const stop = () => {
+    if (stopPromise) return stopPromise;
+    stopPromise = (async () => {
+      if (exited) return;
       try {
-        child.kill('SIGKILL');
+        child.kill(process.platform === 'win32' ? undefined : 'SIGTERM');
       } catch {
-        // Ignore if already dead.
+        return;
       }
-      await exitPromise;
-    }
+      let timer = null;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), SERVER_STOP_TIMEOUT_MS);
+      });
+      try {
+        const outcome = await Promise.race([exitPromise.then(() => 'exited'), timeout]);
+        if (outcome === 'timeout' && !exited) {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // Ignore if already dead.
+          }
+          await exitPromise;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    return stopPromise;
   };
+
+  const handle = { child, stop };
+  if (typeof onSpawn === 'function') {
+    onSpawn(handle);
+  }
 
   const deadline = Date.now() + SERVER_READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -339,7 +356,7 @@ async function startSharedE2eServer() {
     }
     if (await probeHealth(healthUrl)) {
       console.log(`[playwright-shard] Shared E2E server healthy at ${healthUrl}`);
-      return { child, stop };
+      return handle;
     }
     await sleep(SERVER_POLL_INTERVAL_MS);
   }
@@ -350,7 +367,7 @@ async function startSharedE2eServer() {
   );
 }
 
-function runPlaywrightAsync(playwrightCli, args, env) {
+function runPlaywrightAsync(playwrightCli, args, env, { onSpawn } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [playwrightCli, ...args], {
       cwd: FRONTEND_DIR,
@@ -358,6 +375,9 @@ function runPlaywrightAsync(playwrightCli, args, env) {
       env,
       shell: false,
     });
+    if (typeof onSpawn === 'function') {
+      onSpawn(child);
+    }
     child.once('error', reject);
     child.once('exit', (code, signal) => {
       if (signal) {
@@ -512,10 +532,18 @@ async function main() {
     fs.existsSync(E2E_SERVER_SCRIPT);
 
   let managedServer = null;
+  let activePlaywright = null;
   let signalStopPromise = null;
   const onSignal = (sig) => {
     if (!signalStopPromise) {
       signalStopPromise = (async () => {
+        if (activePlaywright) {
+          try {
+            activePlaywright.kill(process.platform === 'win32' ? undefined : sig);
+          } catch {
+            // Ignore if already exited.
+          }
+        }
         if (managedServer) await managedServer.stop();
         process.exit(sig === 'SIGINT' ? 130 : 143);
       })();
@@ -530,28 +558,50 @@ async function main() {
   let exitStatus = 0;
   try {
     if (shouldManageSharedServer) {
-      managedServer = await startSharedE2eServer();
+      managedServer = await startSharedE2eServer({
+        onSpawn: (server) => {
+          managedServer = server;
+        },
+      });
     }
 
     for (const run of runs) {
+      if (signalStopPromise) break;
       console.log(`[playwright-shard] Running shard ${index1}/${total} stage: ${run.label}`);
       const env = {
         ...process.env,
         PLAYWRIGHT_HTML_OUTPUT_DIR: run.htmlDir,
         ...(shouldManageSharedServer ? { PLAYWRIGHT_SKIP_WEBSERVER: '1' } : {}),
       };
-      const status = await runPlaywrightAsync(playwrightCli, run.args, env);
+      let status;
+      try {
+        status = await runPlaywrightAsync(playwrightCli, run.args, env, {
+          onSpawn: (child) => {
+            activePlaywright = child;
+          },
+        });
+      } finally {
+        activePlaywright = null;
+      }
       if (status !== 0) {
         exitStatus = status;
         break;
       }
     }
+  } catch (error) {
+    if (signalStopPromise) {
+      await signalStopPromise;
+      return;
+    }
+    throw error;
   } finally {
     if (shouldManageSharedServer) {
       process.removeListener('SIGINT', onSignal);
       process.removeListener('SIGTERM', onSignal);
     }
-    if (managedServer) {
+    if (signalStopPromise) {
+      await signalStopPromise;
+    } else if (managedServer) {
       await managedServer.stop();
     }
   }

@@ -228,7 +228,7 @@ export function CashCloseModal({
                   </div>
                 )}
                 {xError && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+                  <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-300">
                     <AlertTriangle size={16} className="shrink-0 mt-0.5" />
                     <span>{xError}</span>
                   </div>
@@ -292,7 +292,7 @@ export function CashCloseModal({
                     )}
                     <div className="flex justify-end">{exportMenu('x')}</div>
                     {(xReport.alreadyClosed || alreadyClosedOverride) && (
-                      <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+                      <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200">
                         <AlertTriangle size={16} className="shrink-0 mt-0.5" />
                         <span>{t('alreadyClosed')}</span>
                       </div>
@@ -301,12 +301,15 @@ export function CashCloseModal({
                       <div
                         role="alert"
                         data-testid="day-close-open-shift-blocker"
-                        className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                        className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200"
                       >
-                        <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-700" />
+                        <AlertTriangle
+                          size={16}
+                          className="shrink-0 mt-0.5 text-amber-700 dark:text-amber-400"
+                        />
                         <div className="space-y-1">
                           <p className="font-medium">{tPos('dayCloseBlockedByOpenShiftTitle')}</p>
-                          <p className="text-xs text-amber-800">
+                          <p className="text-xs text-amber-800 dark:text-amber-200/80">
                             {tPos('dayCloseBlockedByOpenShiftHint', {
                               id: blockingOpenShift.id,
                               name: blockingOpenShift.opened_by_name,
@@ -424,12 +427,15 @@ export function CashCloseModal({
                   <div
                     role="alert"
                     data-testid="day-close-open-shift-blocker"
-                    className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                    className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200"
                   >
-                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-700" />
+                    <AlertTriangle
+                      size={16}
+                      className="shrink-0 mt-0.5 text-amber-700 dark:text-amber-400"
+                    />
                     <div className="space-y-1">
                       <p className="font-medium">{tPos('dayCloseBlockedByOpenShiftTitle')}</p>
-                      <p className="text-xs text-amber-800">
+                      <p className="text-xs text-amber-800 dark:text-amber-200/80">
                         {tPos('dayCloseBlockedByOpenShiftHint', {
                           id: blockingOpenShift.id,
                           name: blockingOpenShift.opened_by_name,

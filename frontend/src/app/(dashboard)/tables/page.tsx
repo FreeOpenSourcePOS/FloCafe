@@ -271,19 +271,19 @@ function ReserveModal({ table, onClose, onDone }: ReserveModalProps) {
 
 const itemStatusColors: Record<string, { bg: string; text: string; dot: string }> = {
   pending: {
-    bg: 'bg-yellow-50 dark:bg-yellow-950',
-    text: 'text-yellow-700 dark:text-yellow-300',
-    dot: 'bg-yellow-400',
+    bg: 'bg-yellow-50 dark:bg-amber-500/12',
+    text: 'text-yellow-700 dark:text-amber-300',
+    dot: 'bg-yellow-400 dark:bg-amber-400',
   },
   preparing: {
-    bg: 'bg-blue-50 dark:bg-blue-950',
+    bg: 'bg-blue-50 dark:bg-blue-500/12',
     text: 'text-blue-700 dark:text-blue-300',
     dot: 'bg-blue-500 dark:bg-blue-400',
   },
   ready: {
-    bg: 'bg-green-50 dark:bg-green-950',
-    text: 'text-green-700 dark:text-green-300',
-    dot: 'bg-green-500 dark:bg-green-400',
+    bg: 'bg-green-50 dark:bg-emerald-500/12',
+    text: 'text-green-700 dark:text-emerald-300',
+    dot: 'bg-green-500 dark:bg-emerald-400',
   },
   served: {
     bg: 'bg-purple-50 dark:bg-purple-950',
@@ -965,7 +965,7 @@ export default function TablesPage() {
                       <div
                         key={table.id}
                         data-testid={`table-card-${table.id}`}
-                        className={`bg-card rounded-xl border border-border flex flex-col justify-between hover:shadow-md transition-shadow ${
+                        className={`bg-card rounded-2xl border border-border flex flex-col justify-between hover:shadow-md transition-shadow ${
                           hasOrders ? 'border-s-4 border-s-brand' : ''
                         } ${!table.is_active ? 'opacity-60' : ''}`}
                       >
@@ -1057,7 +1057,10 @@ export default function TablesPage() {
                                     activeItems.length - visibleItems.length,
                                   );
                                   return (
-                                    <div key={order.id} className="bg-muted/60 rounded-lg p-3">
+                                    <div
+                                      key={order.id}
+                                      className="bg-muted/60 dark:bg-muted/45 rounded-xl p-3"
+                                    >
                                       <div className="flex items-center justify-between gap-2 mb-1.5">
                                         <div className="flex items-center gap-1.5 min-w-0">
                                           <span className="text-sm font-semibold text-foreground">
@@ -1076,13 +1079,13 @@ export default function TablesPage() {
                                           <span
                                             className={`text-xs px-2 py-0.5 rounded-full ${
                                               order.status === 'pending'
-                                                ? 'bg-yellow-100 dark:bg-yellow-900 text-yellow-700 dark:text-yellow-300'
+                                                ? 'bg-yellow-100 dark:bg-amber-500/15 text-yellow-700 dark:text-amber-300'
                                                 : order.status === 'preparing'
-                                                  ? 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300'
+                                                  ? 'bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300'
                                                   : order.status === 'ready'
-                                                    ? 'bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300'
+                                                    ? 'bg-green-100 dark:bg-emerald-500/15 text-green-700 dark:text-emerald-300'
                                                     : order.status === 'served'
-                                                      ? 'bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300'
+                                                      ? 'bg-purple-100 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300'
                                                       : 'bg-muted text-muted-foreground'
                                             }`}
                                           >
@@ -1099,7 +1102,7 @@ export default function TablesPage() {
                                             return (
                                               <div
                                                 key={item.id}
-                                                className={`flex items-center gap-2 px-2 py-1 rounded text-xs ${sc.bg}`}
+                                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs ${sc.bg}`}
                                               >
                                                 <div
                                                   className={`w-1.5 h-1.5 rounded-full ${sc.dot} flex-shrink-0`}

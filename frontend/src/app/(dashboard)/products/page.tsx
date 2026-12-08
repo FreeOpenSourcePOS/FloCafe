@@ -1435,7 +1435,7 @@ export default function ProductsPage() {
                           <span>{product.category?.name || '—'}</span>
                           {isCategoryInactive && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 w-fit"
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/25 rounded-md px-1.5 py-0.5 w-fit"
                               title="Parent category is inactive; product is hidden on POS"
                             >
                               <AlertTriangle size={11} className="shrink-0" />{' '}
@@ -1446,7 +1446,7 @@ export default function ProductsPage() {
                       </td>
                       <td className="p-4 text-center">
                         {product.addon_groups && product.addon_groups.length > 0 ? (
-                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25">
                             {t('addonGroupCount', { count: product.addon_groups.length })}
                           </span>
                         ) : (
@@ -1466,7 +1466,7 @@ export default function ProductsPage() {
                           <span>{taxLabel}</span>
                           {!product.tax_category_id && taxCategories.length > 0 && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 w-fit"
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/25 rounded-md px-1.5 py-0.5 w-fit"
                               title={t('notTaxedTooltip')}
                             >
                               <AlertTriangle size={11} className="shrink-0" /> {t('notTaxedBadge')}
@@ -1507,7 +1507,7 @@ export default function ProductsPage() {
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-medium ${
                             product.is_active
-                              ? 'bg-green-100 text-green-800'
+                              ? 'bg-green-100 text-green-800 dark:bg-emerald-500/15 dark:text-emerald-300'
                               : 'bg-muted text-muted-foreground'
                           }`}
                         >
@@ -1564,7 +1564,7 @@ export default function ProductsPage() {
           {/* Product Form Modal */}
           {showForm && (
             <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-card rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+              <div className="bg-card dark:bg-popover border border-border rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
                 <div className="flex justify-between items-center p-6 border-b border-border shrink-0">
                   <h2 className="text-lg font-bold">
                     {editingProduct ? t('editProductTitle') : t('addProductTitle')}
@@ -2220,12 +2220,12 @@ export default function ProductsPage() {
                                     {group.is_active ? '' : ` (${tCommon('inactive')})`}
                                   </span>
                                   {isInherited && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
                                       {t('inheritedFromCategory')}
                                     </span>
                                   )}
                                   <span
-                                    className={`text-[10px] px-1.5 py-0.5 rounded ${group.is_required ? 'bg-red-100 text-red-700' : 'bg-muted text-muted-foreground'}`}
+                                    className={`text-[10px] px-1.5 py-0.5 rounded-md ${group.is_required ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-muted text-muted-foreground'}`}
                                   >
                                     {group.is_required ? t('required') : t('optional')}
                                   </span>
@@ -2415,7 +2415,7 @@ export default function ProductsPage() {
                       </td>
                       <td className="p-4 text-center">
                         <span
-                          className={`px-2 py-1 rounded-full text-xs font-medium ${cat.is_active ? 'bg-green-100 text-green-800' : 'bg-muted text-muted-foreground'}`}
+                          className={`px-2 py-1 rounded-full text-xs font-medium ${cat.is_active ? 'bg-green-100 text-green-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-muted text-muted-foreground'}`}
                         >
                           {cat.is_active ? tCommon('active') : tCommon('inactive')}
                         </span>
@@ -2658,7 +2658,7 @@ export default function ProductsPage() {
                     <td className="p-4 font-medium text-foreground">{group.name}</td>
                     <td className="p-4 text-center">
                       <span
-                        className={`px-2 py-1 rounded-full text-xs font-medium ${group.is_required ? 'bg-red-100 text-red-700' : 'bg-muted text-muted-foreground'}`}
+                        className={`px-2 py-1 rounded-full text-xs font-medium ${group.is_required ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-muted text-muted-foreground'}`}
                       >
                         {group.is_required ? tCommon('yes') : tCommon('no')}
                       </span>
@@ -3137,7 +3137,7 @@ export default function ProductsPage() {
               {/* Result */}
               {csvResult && (
                 <div className="rounded-xl border border-border overflow-hidden">
-                  <div className="flex items-center gap-2 px-4 py-3 bg-green-50 border-b border-border">
+                  <div className="flex items-center gap-2 px-4 py-3 bg-green-50 dark:bg-emerald-950/35 border-b border-border">
                     <CheckCircle size={15} className="text-green-600" />
                     <span className="text-sm font-medium text-green-800">
                       {t('importComplete')}
@@ -3191,7 +3191,7 @@ export default function ProductsPage() {
                   </div>
                   {Array.isArray(csvResult.warnings) &&
                     (csvResult.warnings as string[]).length > 0 && (
-                      <div className="px-4 py-3 border-t border-border bg-amber-50">
+                      <div className="px-4 py-3 border-t border-border bg-amber-50 dark:bg-amber-950/35">
                         <div className="flex items-center gap-2 mb-2">
                           <AlertCircle size={14} className="text-amber-500" />
                           <span className="text-xs font-medium text-amber-700">

@@ -38,9 +38,9 @@ export function CheckoutHeaderChips({
               variant === 'brand' &&
                 'border-brand/25 bg-brand-light text-brand dark:border-indigo-400/35 dark:bg-[var(--color-brand-light)] dark:text-indigo-300',
               variant === 'customer' &&
-                'border-border/80 bg-card text-foreground shadow-2xs dark:border-white/10 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
+                'border-border/80 bg-card text-foreground shadow-2xs dark:border-border',
               variant === 'neutral' &&
-                'border-border/75 bg-muted/50 text-muted-foreground dark:border-white/10 dark:bg-muted/30',
+                'border-border/75 bg-muted/50 text-muted-foreground dark:border-border dark:bg-muted/50',
             )}
           >
             {variant === 'customer' ? (
@@ -64,7 +64,7 @@ export function CheckoutQtyBadge({
   return (
     <span
       className={cn(
-        'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md border border-border/80 bg-muted/65 px-1.5 text-[11px] font-semibold tabular-nums text-foreground dark:border-white/10 dark:bg-muted/35',
+        'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md border border-border/80 bg-muted/65 px-1.5 text-[11px] font-semibold tabular-nums text-foreground dark:border-border dark:bg-muted/60',
         className,
       )}
     >
@@ -115,9 +115,8 @@ export function getTenderRowClasses({
 
   return {
     buttonClass:
-      'border-border bg-card text-foreground shadow-2xs hover:border-brand/30 hover:bg-muted/55 dark:border-white/10 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
-    inputBoxClass:
-      'border-border bg-card shadow-2xs hover:border-brand/25 dark:border-white/10 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]',
+      'border-border bg-card text-foreground shadow-2xs hover:border-brand/30 hover:bg-muted/55',
+    inputBoxClass: 'border-border bg-card shadow-2xs hover:border-brand/25',
     currencyClass: 'text-muted-foreground font-medium',
     inputClass: 'text-foreground font-medium placeholder:text-muted-foreground/55',
   };

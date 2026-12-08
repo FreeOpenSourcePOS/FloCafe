@@ -46,7 +46,7 @@ export default function AutoUpdateCheckToggle({ disabled = false }: { disabled?:
             />
             <span
               className={`relative w-9 h-5 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-brand ${
-                enabled ? 'bg-brand' : 'bg-gray-300 dark:bg-zinc-500'
+                enabled ? 'bg-brand' : 'bg-gray-300 dark:bg-white/20'
               } ${!isDisabled ? '' : 'opacity-40 cursor-not-allowed'}`}
             >
               <span

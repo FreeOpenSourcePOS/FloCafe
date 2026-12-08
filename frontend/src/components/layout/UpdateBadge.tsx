@@ -81,7 +81,7 @@ export default function UpdateBadge() {
               <p className="text-gray-700">
                 {t('downloadingDetail', { version: updateStatus?.version || '' })}
               </p>
-              <div className="w-full bg-gray-200 rounded-full h-1.5 mt-2">
+              <div className="w-full bg-muted rounded-full h-1.5 mt-2">
                 <div
                   className="bg-brand h-1.5 rounded-full transition-all"
                   style={{ width: `${updateStatus?.percent || 0}%` }}

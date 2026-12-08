@@ -614,7 +614,7 @@ export function GeneralSettingsTab({
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                 {form.receiptLogo ? (
                   <div className="flex flex-wrap items-center gap-4">
-                    <div className="p-2 border border-border rounded-lg bg-white dark:bg-zinc-900 shadow-sm">
+                    <div className="p-2 border border-border rounded-lg bg-white dark:bg-card shadow-sm">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={form.receiptLogo}
@@ -683,7 +683,7 @@ export function GeneralSettingsTab({
                 )}
               </div>
             ) : form.receiptLogo ? (
-              <div className="p-2 border border-border rounded-lg bg-white dark:bg-zinc-900 max-w-[200px]">
+              <div className="p-2 border border-border rounded-lg bg-white dark:bg-card max-w-[200px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={form.receiptLogo}

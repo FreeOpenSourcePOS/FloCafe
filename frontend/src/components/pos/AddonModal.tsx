@@ -310,7 +310,7 @@ export default function AddonModal({
     >
       <div
         data-tour="pos-addon-modal"
-        className="bg-card rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col"
+        className="bg-card dark:bg-popover border border-border rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl"
       >
         <div className="flex justify-between items-center p-5 border-b border-border">
           <div>
@@ -400,7 +400,7 @@ export default function AddonModal({
                 {group.description && (
                   <p className="text-xs text-muted-foreground mb-2">{group.description}</p>
                 )}
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   {activeAddons.map((addon) => {
                     const addonQty = getAddonQuantity(group.id, addon.id);
                     const isSel = addonQty > 0;
@@ -440,7 +440,7 @@ export default function AddonModal({
                       return (
                         <div
                           key={addon.id}
-                          className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border text-sm transition-colors ${addonRowClassName(isSel, soldOut)}`}
+                          className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-sm transition-colors ${addonRowClassName(isSel, soldOut)}`}
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-medium text-foreground">

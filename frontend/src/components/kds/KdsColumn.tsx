@@ -24,7 +24,7 @@ export function KdsColumn({ status, count, children }: KdsColumnProps) {
   return (
     <div
       data-tour="kds-column"
-      className="rounded-2xl bg-muted/40 dark:bg-muted/25 flex-1 min-w-[260px] flex flex-col overflow-hidden"
+      className="rounded-2xl bg-muted/40 dark:bg-muted/25 border border-border/70 flex-1 min-w-[260px] flex flex-col overflow-hidden"
     >
       <div className={`flex items-center gap-2 px-3.5 py-2.5 ${config.bg}`}>
         <div className={`w-2.5 h-2.5 rounded-full ${config.color}`} />

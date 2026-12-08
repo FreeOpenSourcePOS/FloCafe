@@ -664,16 +664,17 @@ export default function DashboardPage() {
             value: fmtFinancial(financialSummary?.netCollected ?? 0),
             icon: Banknote,
             color:
-              'border-emerald-200 bg-emerald-50/80 dark:border-emerald-800/50 dark:bg-emerald-950/30',
-            iconBg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300',
+              'border-emerald-200 bg-emerald-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            iconBg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
             href: '/orders',
           },
           {
             label: t('grossCollections'),
             value: fmtFinancial(financialSummary?.grossCollected ?? 0),
             icon: TrendingUp,
-            color: 'border-blue-200 bg-blue-50/80 dark:border-blue-800/50 dark:bg-blue-950/30',
-            iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300',
+            color:
+              'border-blue-200 bg-blue-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
             href: '/orders',
           },
           {
@@ -681,16 +682,17 @@ export default function DashboardPage() {
             value: numFinancial(financialSummary?.billCount ?? 0),
             icon: ReceiptText,
             color:
-              'border-violet-200 bg-violet-50/80 dark:border-violet-800/50 dark:bg-violet-950/30',
-            iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300',
+              'border-violet-200 bg-violet-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
             href: '/orders',
           },
           {
             label: t('refunds'),
             value: fmtFinancial(financialSummary?.refunded ?? 0),
             icon: RotateCcw,
-            color: 'border-red-200 bg-red-50/80 dark:border-red-800/50 dark:bg-red-950/30',
-            iconBg: 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300',
+            color:
+              'border-red-200 bg-red-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            iconBg: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
             href: '/orders',
           },
         ]
@@ -702,9 +704,9 @@ export default function DashboardPage() {
               comparison: salesComparison,
               icon: Banknote,
               color:
-                'border-emerald-200 bg-emerald-50/80 dark:border-emerald-800/50 dark:bg-emerald-950/30',
+                'border-emerald-200 bg-emerald-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
               iconBg:
-                'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300',
+                'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
               href: '/orders',
             },
             {
@@ -712,8 +714,9 @@ export default function DashboardPage() {
               value: stats?.runningOrders ?? 0,
               meta: t('liveNow'),
               icon: ChefHat,
-              color: 'border-blue-200 bg-blue-50/80 dark:border-blue-800/50 dark:bg-blue-950/30',
-              iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300',
+              color:
+                'border-blue-200 bg-blue-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
               href: '/orders',
             },
             {
@@ -722,8 +725,8 @@ export default function DashboardPage() {
               meta: t('liveNow'),
               icon: Clock,
               color:
-                'border-amber-200 bg-amber-50/80 dark:border-amber-800/50 dark:bg-amber-950/30',
-              iconBg: 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300',
+                'border-amber-200 bg-amber-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              iconBg: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
               href: '/orders',
             },
             {
@@ -732,8 +735,8 @@ export default function DashboardPage() {
               meta: t('liveNow'),
               icon: LayoutGrid,
               color:
-                'border-violet-200 bg-violet-50/80 dark:border-violet-800/50 dark:bg-violet-950/30',
-              iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300',
+                'border-violet-200 bg-violet-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
               href: '/tables',
             },
           ]
@@ -744,17 +747,18 @@ export default function DashboardPage() {
               comparison: salesComparison,
               icon: Banknote,
               color:
-                'border-emerald-200 bg-emerald-50/80 dark:border-emerald-800/50 dark:bg-emerald-950/30',
+                'border-emerald-200 bg-emerald-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
               iconBg:
-                'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300',
+                'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
               href: '/orders',
             },
             {
               label: t('orders'),
               value: daySummary?.orders.count ?? 0,
               icon: ClipboardList,
-              color: 'border-blue-200 bg-blue-50/80 dark:border-blue-800/50 dark:bg-blue-950/30',
-              iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300',
+              color:
+                'border-blue-200 bg-blue-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
               href: '/orders',
             },
             {
@@ -762,8 +766,8 @@ export default function DashboardPage() {
               value: daySummary?.customers.new ?? 0,
               icon: Trophy,
               color:
-                'border-amber-200 bg-amber-50/80 dark:border-amber-800/50 dark:bg-amber-950/30',
-              iconBg: 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300',
+                'border-amber-200 bg-amber-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              iconBg: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
               href: '/customers',
             },
             {
@@ -771,8 +775,8 @@ export default function DashboardPage() {
               value: numFinancial(financialSummary?.billCount ?? 0),
               icon: ReceiptText,
               color:
-                'border-violet-200 bg-violet-50/80 dark:border-violet-800/50 dark:bg-violet-950/30',
-              iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300',
+                'border-violet-200 bg-violet-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
               href: '/orders',
             },
           ];
@@ -893,7 +897,7 @@ export default function DashboardPage() {
                 key={mode}
                 type="button"
                 onClick={() => setPeriodMode(mode)}
-                className={`min-w-16 rounded-lg px-3 text-sm font-medium transition-colors ${periodMode === mode ? 'bg-foreground text-background shadow-sm' : 'text-muted-foreground hover:bg-muted'}`}
+                className={`min-w-16 rounded-lg px-3 text-sm font-medium transition-colors ${periodMode === mode ? 'bg-foreground text-background shadow-sm dark:bg-secondary dark:text-foreground dark:ring-1 dark:ring-white/10' : 'text-muted-foreground hover:bg-muted'}`}
                 aria-pressed={periodMode === mode}
               >
                 {t(mode)}

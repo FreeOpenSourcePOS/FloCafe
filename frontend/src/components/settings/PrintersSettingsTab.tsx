@@ -635,7 +635,9 @@ export function PrintersSettingsTab({
             <div
               key={p.id}
               className={`flex items-center gap-3 rounded-xl border p-4 ${
-                p.is_default ? 'border-brand bg-brand/5' : 'border-border'
+                p.is_default
+                  ? 'border-brand bg-brand/5 dark:border-indigo-400/40 dark:bg-brand-light/45'
+                  : 'border-border'
               }`}
             >
               <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-muted shrink-0">
@@ -651,7 +653,7 @@ export function PrintersSettingsTab({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-foreground text-sm">{p.name}</span>
                   {p.is_default === 1 && (
-                    <span className="text-[10px] bg-brand/10 text-brand px-2 py-0.5 rounded-full font-medium">
+                    <span className="text-[10px] bg-brand/10 dark:bg-brand/20 text-brand px-2 py-0.5 rounded-full font-medium">
                       {t('defaultPrinter')}
                     </span>
                   )}
@@ -920,7 +922,7 @@ export function PrintersSettingsTab({
         )}
       </SettingsSectionCard>
 
-      <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 rounded-xl p-4 text-sm text-amber-800 dark:text-amber-300">
+      <div className="bg-amber-50 dark:bg-amber-500/8 border border-amber-200 dark:border-amber-500/20 rounded-2xl p-4 text-sm text-amber-800 dark:text-amber-200/90">
         <strong>{t('defaultPrinterTipTitle')}</strong> {t('defaultPrinterTipBody')}
       </div>
 

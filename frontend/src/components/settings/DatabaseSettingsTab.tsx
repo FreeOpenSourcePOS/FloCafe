@@ -370,7 +370,7 @@ export function DatabaseSettingsTab({
       {/* Database Backup */}
       <SettingsSectionCard
         data-setting-section="database-backup"
-        className="border-blue-200/80 bg-blue-50/30 dark:border-blue-900/60 dark:bg-blue-950/20"
+        className="border-blue-200/80 bg-blue-50/30 dark:border-border dark:bg-card"
       >
         <SettingsSectionHeader
           icon={<Database size={20} className="text-blue-600 dark:text-blue-400" />}
@@ -381,7 +381,7 @@ export function DatabaseSettingsTab({
         <div className="flex flex-wrap gap-2">
           <button
             onClick={onCreateBackup}
-            className="px-5 py-2 text-sm bg-gray-600 text-white rounded-lg hover:opacity-90 font-medium"
+            className="px-5 py-2 text-sm bg-gray-600 text-white dark:bg-secondary dark:text-secondary-foreground dark:border dark:border-border rounded-lg hover:opacity-90 font-medium"
           >
             {t('createBackup')}
           </button>

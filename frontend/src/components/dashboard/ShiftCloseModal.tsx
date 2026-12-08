@@ -81,7 +81,7 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
         </DialogHeader>
         <div className="flex-1 overflow-y-auto -mx-1 px-1 py-0.5 space-y-4">
           {submitError && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+            <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-300">
               <AlertTriangle size={16} className="shrink-0 mt-0.5" />
               <span>{submitError}</span>
             </div>
@@ -121,15 +121,18 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
                 <div
                   role="status"
                   data-testid="shift-close-unpaid-warning"
-                  className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 space-y-2"
+                  className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200 space-y-2"
                 >
                   <div className="flex items-start gap-2">
-                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-700" />
+                    <AlertTriangle
+                      size={16}
+                      className="shrink-0 mt-0.5 text-amber-700 dark:text-amber-400"
+                    />
                     <div className="space-y-1">
                       <p className="font-medium">
                         {tPos('shiftCloseUnpaidWarningTitle', { count: unpaidInShiftCount })}
                       </p>
-                      <p className="text-xs text-amber-800">
+                      <p className="text-xs text-amber-800 dark:text-amber-200/80">
                         {tPos('shiftCloseUnpaidWarningHint')}{' '}
                         <span className="font-semibold">
                           <Ltr>{fmt(unpaidPendingCents / minorFactor)}</Ltr>

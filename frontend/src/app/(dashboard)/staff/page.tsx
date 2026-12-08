@@ -23,11 +23,11 @@ const VALID_ROLES = ROLE_KEYS;
 type StaffKey = keyof AppConfig['Messages']['staff'];
 
 const roleColors: Record<string, string> = {
-  owner: 'bg-red-100 text-red-800',
-  manager: 'bg-purple-100 text-purple-800',
-  cashier: 'bg-blue-100 text-blue-800',
-  server: 'bg-green-100 text-green-800',
-  chef: 'bg-orange-100 text-orange-800',
+  owner: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300',
+  manager: 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300',
+  cashier: 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300',
+  server: 'bg-green-100 text-green-800 dark:bg-emerald-500/15 dark:text-emerald-300',
+  chef: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300',
 };
 
 function roleLabel(role: string, t: (key: StaffKey) => string): string {
@@ -392,8 +392,8 @@ export default function StaffPage() {
                     onClick={() => toggleActive(s)}
                     className={
                       s.is_active
-                        ? 'text-red-500 hover:text-red-700 hover:bg-red-50'
-                        : 'text-green-500 hover:text-green-700 hover:bg-green-50'
+                        ? 'text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-950/40'
+                        : 'text-green-500 hover:text-green-700 hover:bg-green-50 dark:text-emerald-400 dark:hover:text-emerald-300 dark:hover:bg-emerald-950/40'
                     }
                   >
                     {s.is_active ? t('deactivate') : t('reactivate')}
@@ -402,7 +402,7 @@ export default function StaffPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                      className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-950/40"
                       onClick={() => setRemoval({ entity: 'staff', id: s.id })}
                     >
                       {tCommon('delete')}

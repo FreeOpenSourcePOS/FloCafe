@@ -3978,7 +3978,8 @@
       "table_assist": "Permintaan pelanggan",
       "online_payment": "Pembayaran online",
       "dropbox": "Cadangan Dropbox",
-      "connect": "Laporan langsung FloConnect"
+      "connect": "Laporan langsung FloConnect",
+      "ai_mcp": "Server MCP lokal"
     },
     "verb": {
       "created": "Dibuat",
@@ -4056,7 +4057,8 @@
       "disabled": "Dinonaktifkan",
       "server_changed": "Server diubah",
       "device_paired": "Ponsel dihubungkan",
-      "device_revoked": "Akses ponsel dicabut"
+      "device_revoked": "Akses ponsel dicabut",
+      "tool_called": "Alat dipanggil"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Verifikasi klaim alergen dan diet terhadap catatan toko.",
     "discernmentCheckCopy": "Periksa nama yang dihasilkan dan teks yang tampil ke pelanggan.",
     "discernmentCheckImage": "Pastikan gambar yang diusulkan menggambarkan item menu secara akurat.",
-    "messageTooLong": "Pesan melebihi batas {max} karakter ({count} karakter). Persingkat teks atau lampirkan file sebagai gantinya."
+    "messageTooLong": "Pesan melebihi batas {max} karakter ({count} karakter). Persingkat teks atau lampirkan file sebagai gantinya.",
+    "mcpTitle": "Server MCP lokal (opsional)",
+    "mcpHint": "Izinkan alat AI lokal pada komputer POS yang menjalankan FloCafe (khusus 127.0.0.1) memanggil alat baca-saja FloCafe dengan token bearer. Nonaktif secara bawaan dan tidak pernah terbuka ke jaringan lokal.",
+    "mcpEnable": "Aktifkan server MCP lokal",
+    "mcpEnabledBadge": "Aktif",
+    "mcpDisabledBadge": "Nonaktif",
+    "mcpRotateToken": "Putar token",
+    "mcpCopyToken": "Salin token",
+    "mcpCopyConfig": "Salin konfigurasi klien",
+    "mcpCopied": "Disalin ke papan klip",
+    "mcpTokenOnceNotice": "Salin token bearer ini sekarang. Demi keamanan Anda, token tidak akan ditampilkan lagi.",
+    "mcpEndpointLabel": "Endpoint lokal",
+    "mcpTokenHintLabel": "Awalan token aktif",
+    "mcpToolsLabel": "Alat baca-saja yang diizinkan ({count})",
+    "mcpClientConfigLabel": "Konfigurasi klien (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Mulai tur",

@@ -3978,7 +3978,8 @@
       "table_assist": "Müşteri isteği",
       "online_payment": "Çevrimiçi ödemeler",
       "dropbox": "Dropbox yedeği",
-      "connect": "FloConnect canlı raporlar"
+      "connect": "FloConnect canlı raporlar",
+      "ai_mcp": "Yerel MCP sunucusu"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -4056,7 +4057,8 @@
       "disabled": "Kapatıldı",
       "server_changed": "Sunucu değiştirildi",
       "device_paired": "Telefon eşleştirildi",
-      "device_revoked": "Telefon erişimi iptal edildi"
+      "device_revoked": "Telefon erişimi iptal edildi",
+      "tool_called": "Araç çağrıldı"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Alerjen ve beslenme ifadelerini işletme kayıtlarıyla karşılaştırın.",
     "discernmentCheckCopy": "Oluşturulan adları ve müşteriye görünen metinleri kontrol edin.",
     "discernmentCheckImage": "Önerilen görselin menü ürününü doğru yansıttığını doğrulayın.",
-    "messageTooLong": "Mesaj {max} karakter sınırını aşıyor ({count} karakter). Metni kısaltın veya bunun yerine bir dosya ekleyin."
+    "messageTooLong": "Mesaj {max} karakter sınırını aşıyor ({count} karakter). Metni kısaltın veya bunun yerine bir dosya ekleyin.",
+    "mcpTitle": "Yerel MCP sunucusu (isteğe bağlı)",
+    "mcpHint": "FloCafe çalıştıran POS bilgisayarındaki yerel yapay zeka araçlarının (yalnızca 127.0.0.1) bir taşıyıcı belirteçle salt okunur FloCafe araçlarını çağırmasına izin verir. Varsayılan olarak kapalıdır ve yerel ağa asla açılmaz.",
+    "mcpEnable": "Yerel MCP sunucusunu etkinleştir",
+    "mcpEnabledBadge": "Etkin",
+    "mcpDisabledBadge": "Devre dışı",
+    "mcpRotateToken": "Belirteci yenile",
+    "mcpCopyToken": "Belirteci kopyala",
+    "mcpCopyConfig": "İstemci yapılandırmasını kopyala",
+    "mcpCopied": "Panoya kopyalandı",
+    "mcpTokenOnceNotice": "Bu taşıyıcı belirteci şimdi kopyalayın. Güvenliğiniz için bir daha gösterilmeyecektir.",
+    "mcpEndpointLabel": "Yerel uç nokta",
+    "mcpTokenHintLabel": "Etkin belirteç ön eki",
+    "mcpToolsLabel": "İzin verilen salt okunur araçlar ({count})",
+    "mcpClientConfigLabel": "İstemci yapılandırması (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Turu başlat",

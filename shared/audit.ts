@@ -300,6 +300,10 @@ export const AUDIT_ACTIONS = {
   'webhook.replayed': action('integrations'),
   'audit.exported': action('security', 'critical'),
   'audit.pruned': action('security', 'critical'),
+  'ai_mcp.enabled': action('security', 'critical'),
+  'ai_mcp.disabled': action('security', 'notable'),
+  'ai_mcp.rotated': action('security', 'critical'),
+  'ai_mcp.tool_called': action('integrations', 'info'),
 
   // System
   'database.repaired': action('system', 'notable'),

@@ -3978,7 +3978,8 @@
       "table_assist": "Solicitud de cliente",
       "online_payment": "Pagos en línea",
       "dropbox": "Copia en Dropbox",
-      "connect": "Informes en vivo de FloConnect"
+      "connect": "Informes en vivo de FloConnect",
+      "ai_mcp": "Servidor MCP local"
     },
     "verb": {
       "created": "Creada",
@@ -4056,7 +4057,8 @@
       "disabled": "Desactivado",
       "server_changed": "Servidor cambiado",
       "device_paired": "Teléfono vinculado",
-      "device_revoked": "Acceso del teléfono revocado"
+      "device_revoked": "Acceso del teléfono revocado",
+      "tool_called": "Herramienta invocada"
     },
     "title": "Registro de auditoría",
     "subtitle": "Quién hizo qué, cuándo y desde dónde.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Verifica los datos de alérgenos y dieta con los registros del local.",
     "discernmentCheckCopy": "Revisa los nombres generados y el texto visible para clientes.",
     "discernmentCheckImage": "Confirma que la imagen propuesta representa fielmente el artículo del menú.",
-    "messageTooLong": "El mensaje supera el límite de {max} caracteres ({count} caracteres). Acorta el texto o adjunta un archivo en su lugar."
+    "messageTooLong": "El mensaje supera el límite de {max} caracteres ({count} caracteres). Acorta el texto o adjunta un archivo en su lugar.",
+    "mcpTitle": "Servidor MCP local (opcional)",
+    "mcpHint": "Permite que herramientas de IA en la computadora POS donde se ejecuta FloCafe (solo 127.0.0.1) consulten herramientas de solo lectura de FloCafe con un token portador. Desactivado por defecto y nunca expuesto a la red local.",
+    "mcpEnable": "Activar servidor MCP local",
+    "mcpEnabledBadge": "Activado",
+    "mcpDisabledBadge": "Desactivado",
+    "mcpRotateToken": "Rotar token",
+    "mcpCopyToken": "Copiar token",
+    "mcpCopyConfig": "Copiar configuración de cliente",
+    "mcpCopied": "Copiado al portapapeles",
+    "mcpTokenOnceNotice": "Copia este token portador ahora. Por seguridad, no volverá a mostrarse.",
+    "mcpEndpointLabel": "Punto de conexión local",
+    "mcpTokenHintLabel": "Prefijo del token activo",
+    "mcpToolsLabel": "Herramientas de solo lectura permitidas ({count})",
+    "mcpClientConfigLabel": "Configuración de cliente (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Iniciar recorrido",

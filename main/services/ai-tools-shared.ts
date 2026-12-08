@@ -11,6 +11,7 @@ import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countr
 import { getDatabase, tenantBusinessDayStartTime } from '../db';
 import { AiError } from './ai-error';
 import type { PreparedAiProposal } from './ai-proposals';
+import { hasPermission } from './authorization';
 import { getTenantCurrency } from './refund';
 import { resolveStoreTimezone } from './scheduled-orders';
 
@@ -19,7 +20,16 @@ export type AiToolExecutionContext = {
   modelId: string;
   runId: string;
   stagedProposals?: PreparedAiProposal[];
+  allowedPermissions?: ReadonlySet<PermissionId>;
 };
+
+export function hasToolPermission(ctx: AiToolExecutionContext, permission: PermissionId): boolean {
+  if (!ctx.userId) return false;
+  if (ctx.allowedPermissions && !ctx.allowedPermissions.has(permission)) {
+    return false;
+  }
+  return hasPermission(ctx.userId, permission);
+}
 
 export type AiToolExecutionResult =
   | {
@@ -44,6 +54,7 @@ export type SemanticToolSpec = {
   toolId: AiToolId;
   mode: 'read' | 'propose';
   permissions: readonly PermissionId[];
+  optionalPermissions?: readonly PermissionId[];
   description: string;
   parameters: Record<string, unknown>;
   execute: SemanticToolHandler;

@@ -68,7 +68,7 @@ itself, the full permission catalog rendered as a matrix, and the owner-only man
 
 The AI assistant follows the same resolver twice: `ai.use` admits the assistant route, then each
 tool registry entry requires the caller's ordinary feature permission. `ai.manage` is owner-only
-and protects provider and credential settings. The assistant therefore cannot turn a catalog,
+and protects provider, credential, and local MCP settings. The assistant therefore cannot turn a catalog,
 report, inventory, settings, or audit request into authority the staff member does not already
 have. See [AI assistant](ai-assistant.md#surfaces-and-permissions).
 

@@ -3978,7 +3978,8 @@
       "table_assist": "Ombi la mteja",
       "online_payment": "Malipo ya mtandaoni",
       "dropbox": "Nakala ya Dropbox",
-      "connect": "Ripoti za moja kwa moja za FloConnect"
+      "connect": "Ripoti za moja kwa moja za FloConnect",
+      "ai_mcp": "Seva ya MCP ya ndani"
     },
     "verb": {
       "created": "Imeundwa",
@@ -4056,7 +4057,8 @@
       "disabled": "Imezimwa",
       "server_changed": "Seva imebadilishwa",
       "device_paired": "Simu imeoanishwa",
-      "device_revoked": "Ufikiaji wa simu umebatilishwa"
+      "device_revoked": "Ufikiaji wa simu umebatilishwa",
+      "tool_called": "Zana iliitwa"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Hakikisha madai ya vizio na lishe dhidi ya kumbukumbu za duka.",
     "discernmentCheckCopy": "Kagua majina yaliyotengenezwa na maandishi yanayoonekana na wateja.",
     "discernmentCheckImage": "Thibitisha kuwa picha iliyopendekezwa inaonyesha bidhaa ya menyu kwa usahihi.",
-    "messageTooLong": "Ujumbe umezidi kikomo cha herufi {max} (herufi {count}). Fupisha maandishi au ambatisha faili badala yake."
+    "messageTooLong": "Ujumbe umezidi kikomo cha herufi {max} (herufi {count}). Fupisha maandishi au ambatisha faili badala yake.",
+    "mcpTitle": "Seva ya MCP ya ndani (hiari)",
+    "mcpHint": "Ruhusu zana za AI za ndani kwenye kompyuta ya POS inayoendesha FloCafe (127.0.0.1 pekee) kutumia zana za kusoma tu za FloCafe kwa tokeni ya bearer. Imezimwa kwa chaguo-msingi na haifunguliwi kamwe kwenye mtandao wa ndani.",
+    "mcpEnable": "Washa seva ya MCP ya ndani",
+    "mcpEnabledBadge": "Imewashwa",
+    "mcpDisabledBadge": "Imezimwa",
+    "mcpRotateToken": "Badilisha tokeni",
+    "mcpCopyToken": "Nakili tokeni",
+    "mcpCopyConfig": "Nakili usanidi wa mteja",
+    "mcpCopied": "Imenakiliwa kwenye ubao wa kunakili",
+    "mcpTokenOnceNotice": "Nakili tokeni hii ya bearer sasa. Kwa usalama wako, haitaonyeshwa tena.",
+    "mcpEndpointLabel": "Anwani ya ndani",
+    "mcpTokenHintLabel": "Kiambishi awali cha tokeni hai",
+    "mcpToolsLabel": "Zana za kusoma tu zilizoruhusiwa ({count})",
+    "mcpClientConfigLabel": "Usanidi wa mteja (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Anza ziara",

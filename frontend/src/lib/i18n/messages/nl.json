@@ -3978,7 +3978,8 @@
       "table_assist": "Verzoek van gast",
       "online_payment": "Online betalingen",
       "dropbox": "Back-up in Dropbox",
-      "connect": "FloConnect live rapporten"
+      "connect": "FloConnect live rapporten",
+      "ai_mcp": "Lokale MCP-server"
     },
     "verb": {
       "created": "Gemaakt",
@@ -4056,7 +4057,8 @@
       "disabled": "Uitgeschakeld",
       "server_changed": "Server gewijzigd",
       "device_paired": "Telefoon gekoppeld",
-      "device_revoked": "Telefoontoegang ingetrokken"
+      "device_revoked": "Telefoontoegang ingetrokken",
+      "tool_called": "Hulpmiddel aangeroepen"
     },
     "title": "Controlelogboek",
     "subtitle": "Wie deed wat, wanneer en vanaf waar.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Controleer allergenen- en dieetclaims aan de hand van winkelgegevens.",
     "discernmentCheckCopy": "Controleer gegenereerde namen en teksten voor klanten.",
     "discernmentCheckImage": "Bevestig dat de voorgestelde afbeelding het menu-item nauwkeurig weergeeft.",
-    "messageTooLong": "Het bericht overschrijdt de limiet van {max} tekens ({count} tekens). Kort de tekst in of voeg in plaats daarvan een bestand toe."
+    "messageTooLong": "Het bericht overschrijdt de limiet van {max} tekens ({count} tekens). Kort de tekst in of voeg in plaats daarvan een bestand toe.",
+    "mcpTitle": "Lokale MCP-server (optioneel)",
+    "mcpHint": "Sta lokale AI-tools op de POS-computer waarop FloCafe draait (alleen 127.0.0.1) toe om alleen-lezen FloCafe-tools aan te roepen met een bearer-token. Standaard uitgeschakeld en nooit blootgesteld aan het lokale netwerk.",
+    "mcpEnable": "Lokale MCP-server inschakelen",
+    "mcpEnabledBadge": "Ingeschakeld",
+    "mcpDisabledBadge": "Uitgeschakeld",
+    "mcpRotateToken": "Token vernieuwen",
+    "mcpCopyToken": "Token kopiëren",
+    "mcpCopyConfig": "Clientconfiguratie kopiëren",
+    "mcpCopied": "Gekopieerd naar klembord",
+    "mcpTokenOnceNotice": "Kopieer dit bearer-token nu. Voor uw veiligheid wordt het niet opnieuw getoond.",
+    "mcpEndpointLabel": "Lokaal eindpunt",
+    "mcpTokenHintLabel": "Actief tokenvoorvoegsel",
+    "mcpToolsLabel": "Toegestane alleen-lezen tools ({count})",
+    "mcpClientConfigLabel": "Clientconfiguratie (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Rondleiding starten",

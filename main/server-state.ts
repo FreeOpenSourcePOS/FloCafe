@@ -24,6 +24,8 @@ export function setKdsPort(port: number): void {
 let activeHttpsPort: number | null = null;
 let activeKdsHttpsPort: number | null = null;
 let activeServerAppHttpsPort: number | null = null;
+let activeAiMcpPort: number | null = null;
+let activeAiMcpBindError: string | null = null;
 
 /** Live HTTPS port of the main surface, or null while Secure Network is off or not bound. */
 export function getHttpsPort(): number | null {
@@ -48,6 +50,22 @@ export function getServerAppHttpsPort(): number | null {
 
 export function setServerAppHttpsPort(port: number | null): void {
   activeServerAppHttpsPort = port;
+}
+
+export function getAiMcpPort(): number | null {
+  return activeAiMcpPort;
+}
+
+export function setAiMcpPort(port: number | null): void {
+  activeAiMcpPort = port;
+}
+
+export function getAiMcpBindError(): string | null {
+  return activeAiMcpBindError;
+}
+
+export function setAiMcpBindError(error: string | null): void {
+  activeAiMcpBindError = error;
 }
 
 /** Helper to check if an IPv4 address is active and valid (excludes loopback & 169.254.x.x link-local APIPA). */

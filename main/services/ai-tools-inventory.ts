@@ -1,7 +1,7 @@
 import { getDatabase } from '../db';
 import { AiError } from './ai-error';
-import { hasPermission } from './authorization';
 import {
+  hasToolPermission,
   parseBoundedLimit,
   parseOptionalString,
   roundMoney,
@@ -36,7 +36,7 @@ function allocateFairLimits(counts: readonly number[], totalLimit: number): numb
 
 export function executeInventoryStatus(ctx: AiToolExecutionContext, args: Record<string, unknown>) {
   const db = getDatabase();
-  const canManageSupplies = hasPermission(ctx.userId, 'supplies.manage');
+  const canManageSupplies = hasToolPermission(ctx, 'supplies.manage');
   const search = parseOptionalString(args.search, 'search', 100);
   const limit = parseBoundedLimit(args.limit, 30);
 

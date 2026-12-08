@@ -3978,7 +3978,8 @@
       "table_assist": "درخواست مشتری",
       "online_payment": "پرداخت آنلاین",
       "dropbox": "پشتیبان Dropbox",
-      "connect": "گزارش‌های زندهٔ FloConnect"
+      "connect": "گزارش‌های زندهٔ FloConnect",
+      "ai_mcp": "سرور MCP محلی"
     },
     "verb": {
       "created": "ساخته‌شده",
@@ -4056,7 +4057,8 @@
       "disabled": "خاموش شد",
       "server_changed": "سرور تغییر کرد",
       "device_paired": "تلفن جفت شد",
-      "device_revoked": "دسترسی تلفن لغو شد"
+      "device_revoked": "دسترسی تلفن لغو شد",
+      "tool_called": "ابزار فراخوانی شد"
     },
     "title": "گزارش حسابرسی",
     "subtitle": "چه کسی چه کاری را، کی و از کجا انجام داد.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "ادعاهای آلرژن و رژیم غذایی را با سوابق فروشگاه تطبیق دهید.",
     "discernmentCheckCopy": "نام‌ها و متن‌های نمایش‌داده‌شده به مشتری را بررسی کنید.",
     "discernmentCheckImage": "تأیید کنید که تصویر پیشنهادی آیتم منو را به‌دقت نشان می‌دهد.",
-    "messageTooLong": "پیام از سقف {max} نویسه بیشتر است ({count} نویسه). متن را کوتاه کنید یا به‌جای آن فایل پیوست کنید."
+    "messageTooLong": "پیام از سقف {max} نویسه بیشتر است ({count} نویسه). متن را کوتاه کنید یا به‌جای آن فایل پیوست کنید.",
+    "mcpTitle": "سرور MCP محلی (اختیاری)",
+    "mcpHint": "به ابزارهای هوش مصنوعی محلی روی رایانه صندوق فروش که FloCafe روی آن اجرا میشود (فقط 127.0.0.1) اجازه میدهد ابزارهای فقطخواندنی FloCafe را با توکن حامل فراخوانی کنند. بهطور پیشفرض غیرفعال است و هرگز در شبکه محلی در دسترس قرار نمیگیرد.",
+    "mcpEnable": "فعال‌سازی سرور MCP محلی",
+    "mcpEnabledBadge": "فعال",
+    "mcpDisabledBadge": "غیرفعال",
+    "mcpRotateToken": "چرخش توکن",
+    "mcpCopyToken": "کپی توکن",
+    "mcpCopyConfig": "کپی پیکربندی کلاینت",
+    "mcpCopied": "در حافظه موقت کپی شد",
+    "mcpTokenOnceNotice": "این توکن حامل را همین حالا کپی کنید. برای امنیت شما دیگر نمایش داده نخواهد شد.",
+    "mcpEndpointLabel": "نشانی محلی",
+    "mcpTokenHintLabel": "پیشوند توکن فعال",
+    "mcpToolsLabel": "ابزارهای فقط‌خواندنی مجاز ({count})",
+    "mcpClientConfigLabel": "پیکربندی کلاینت (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "شروع تور",

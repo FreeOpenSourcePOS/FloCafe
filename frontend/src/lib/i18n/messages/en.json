@@ -4048,7 +4048,8 @@
       "table_assist": "Customer request",
       "online_payment": "Online payments",
       "dropbox": "Dropbox backup",
-      "connect": "FloConnect live reports"
+      "connect": "FloConnect live reports",
+      "ai_mcp": "Local MCP server"
     },
     "verb": {
       "created": "Created",
@@ -4126,7 +4127,8 @@
       "disabled": "Turned off",
       "server_changed": "Server changed",
       "device_paired": "Phone paired",
-      "device_revoked": "Phone access revoked"
+      "device_revoked": "Phone access revoked",
+      "tool_called": "Tool called"
     }
   },
   "sounds": {
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Verify allergen and dietary claims against store records.",
     "discernmentCheckCopy": "Check generated names and customer-facing copy.",
     "discernmentCheckImage": "Confirm the proposed image accurately depicts the menu item.",
-    "messageTooLong": "Message exceeds the {max} character limit ({count} characters). Trim the text or attach a file instead."
+    "messageTooLong": "Message exceeds the {max} character limit ({count} characters). Trim the text or attach a file instead.",
+    "mcpTitle": "Local MCP server (opt-in)",
+    "mcpHint": "Allow local AI tools on the POS computer running FloCafe (127.0.0.1 only) to call read-only FloCafe tools using a bearer token. Disabled by default and never exposed to the local network.",
+    "mcpEnable": "Enable local MCP server",
+    "mcpEnabledBadge": "Enabled",
+    "mcpDisabledBadge": "Disabled",
+    "mcpRotateToken": "Rotate token",
+    "mcpCopyToken": "Copy token",
+    "mcpCopyConfig": "Copy client config",
+    "mcpCopied": "Copied to clipboard",
+    "mcpTokenOnceNotice": "Copy this bearer token now. For your security, it will not be shown again.",
+    "mcpEndpointLabel": "Local endpoint",
+    "mcpTokenHintLabel": "Active token prefix",
+    "mcpToolsLabel": "Permitted read-only tools ({count})",
+    "mcpClientConfigLabel": "Client configuration (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Start tour",

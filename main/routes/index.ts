@@ -64,6 +64,7 @@ import { integrationApiRoutes } from './integration-api';
 import { channelOrderRoutes } from './channel-orders';
 import { integrationRoutes } from './integrations';
 import { aiRoutes } from './ai';
+import { aiMcpRoutes } from './ai-mcp';
 import { onlinePaymentRoutes } from './online-payments';
 
 const inlineCustomerLookupRateLimit = expressRateLimit({
@@ -163,6 +164,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/integrations/v1', integrationApiRoutes);
   app.use('/api/integrations', integrationRoutes);
   app.use('/api/channel-orders', channelOrderRoutes);
+  app.use('/api/ai/mcp', aiMcpRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/online-payments', onlinePaymentRoutes);
 

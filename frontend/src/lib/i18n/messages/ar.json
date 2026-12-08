@@ -3978,7 +3978,8 @@
       "table_assist": "طلب زبون",
       "online_payment": "المدفوعات عبر الإنترنت",
       "dropbox": "نسخة Dropbox الاحتياطية",
-      "connect": "تقارير FloConnect المباشرة"
+      "connect": "تقارير FloConnect المباشرة",
+      "ai_mcp": "خادم MCP المحلي"
     },
     "verb": {
       "created": "تم إنشاؤه",
@@ -4056,7 +4057,8 @@
       "disabled": "تم الإيقاف",
       "server_changed": "تم تغيير الخادم",
       "device_paired": "تم إقران الهاتف",
-      "device_revoked": "تم إلغاء وصول الهاتف"
+      "device_revoked": "تم إلغاء وصول الهاتف",
+      "tool_called": "تم استدعاء الأداة"
     },
     "title": "سجل التدقيق",
     "subtitle": "من فعل ماذا ومتى ومن أين.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "تحقق من بيانات مسببات الحساسية والنظام الغذائي مقابل سجلات المتجر.",
     "discernmentCheckCopy": "راجع الأسماء والنصوص الموجهة للعملاء.",
     "discernmentCheckImage": "تأكد من أن الصورة المقترحة تمثل صنف القائمة بدقة.",
-    "messageTooLong": "تتجاوز الرسالة الحد الأقصى البالغ {max} حرفاً ({count} حرفاً). اختصر النص أو أرفق ملفاً بدلاً من ذلك."
+    "messageTooLong": "تتجاوز الرسالة الحد الأقصى البالغ {max} حرفاً ({count} حرفاً). اختصر النص أو أرفق ملفاً بدلاً من ذلك.",
+    "mcpTitle": "خادم MCP المحلي (اختياري)",
+    "mcpHint": "يسمح لأدوات الذكاء الاصطناعي المحلية على جهاز نقطة البيع الذي يشغّل FloCafe (127.0.0.1 فقط) باستدعاء أدوات FloCafe للقراءة فقط باستخدام رمز وصول. معطّل افتراضياً ولا يُكشف أبداً على الشبكة المحلية.",
+    "mcpEnable": "تفعيل خادم MCP المحلي",
+    "mcpEnabledBadge": "مفعّل",
+    "mcpDisabledBadge": "معطّل",
+    "mcpRotateToken": "تدوير الرمز",
+    "mcpCopyToken": "نسخ الرمز",
+    "mcpCopyConfig": "نسخ إعدادات العميل",
+    "mcpCopied": "تم النسخ إلى الحافظة",
+    "mcpTokenOnceNotice": "انسخ رمز الوصول هذا الآن. حفاظاً على أمانك، لن يُعرض مرة أخرى.",
+    "mcpEndpointLabel": "نقطة النهاية المحلية",
+    "mcpTokenHintLabel": "بادئة الرمز النشط",
+    "mcpToolsLabel": "أدوات القراءة فقط المسموح بها ({count})",
+    "mcpClientConfigLabel": "إعدادات العميل (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "ابدأ الجولة",

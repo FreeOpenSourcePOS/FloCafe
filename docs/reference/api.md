@@ -142,7 +142,7 @@ on `429`.
 
 ## Main API (`:3001`)
 
-`registerRoutes` in [`main/routes/index.ts`](../../main/routes/index.ts) mounts 54 routers under 55
+`registerRoutes` in [`main/routes/index.ts`](../../main/routes/index.ts) mounts 55 routers under 56
 paths. `staffRoutes` is the same router mounted at both `/api/staff` and `/api/users`, so the two
 prefixes expose an identical surface. Four further endpoints are registered inline on `app` in that
 same file, outside any router, and are listed under

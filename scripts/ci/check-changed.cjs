@@ -326,8 +326,10 @@ function isTsSource(file) {
 
 function isExistingFile(repoRoot, relPath) {
   try {
-    const realRoot = fs.realpathSync(repoRoot);
-    const realTarget = fs.realpathSync(path.join(repoRoot, relPath));
+    const realpath =
+      typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
+    const realRoot = realpath(repoRoot);
+    const realTarget = realpath(path.join(repoRoot, relPath));
     const rel = path.relative(realRoot, realTarget);
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
     return fs.statSync(realTarget).isFile();

@@ -220,14 +220,41 @@ function gitCommitExists(ref, cwd) {
   return !res.error && res.status === 0;
 }
 
+function resolveNativeRealpath(targetPath) {
+  const realpath =
+    typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
+  try {
+    return realpath(targetPath);
+  } catch {
+    return path.resolve(targetPath);
+  }
+}
+
+function normalizePathForComparison(
+  targetPath,
+  { platform = process.platform, resolve = resolveNativeRealpath } = {},
+) {
+  const resolved = resolve(targetPath);
+  if (platform === 'win32') {
+    const unprefixed = resolved.startsWith('\\\\?\\UNC\\')
+      ? `\\\\${resolved.slice(8)}`
+      : resolved.replace(/^\\\\\?\\/, '');
+    const normalized = unprefixed.replace(/\//g, '\\').replace(/\\+$/, '');
+    const withRootSlash = /^[A-Za-z]:$/.test(normalized) ? `${normalized}\\` : normalized;
+    return withRootSlash.toLowerCase();
+  }
+  const trimmed = resolved.replace(/\/+$/, '');
+  return trimmed || '/';
+}
+
 function loadBaseBaseline({ rootDir, baselinePath, explicitBase = null, env = process.env }) {
-  const realRoot = fs.realpathSync(rootDir);
+  const realRoot = resolveNativeRealpath(rootDir);
   const topRes = runGit(['rev-parse', '--show-toplevel'], rootDir);
+  const gitTopDir = !topRes.error && topRes.status === 0 ? topRes.stdout.trim() : '';
   const isGitRoot =
-    !topRes.error &&
-    topRes.status === 0 &&
-    fs.existsSync(topRes.stdout.trim()) &&
-    fs.realpathSync(topRes.stdout.trim()) === realRoot;
+    Boolean(gitTopDir) &&
+    fs.existsSync(gitTopDir) &&
+    normalizePathForComparison(gitTopDir) === normalizePathForComparison(realRoot);
 
   if (!isGitRoot) {
     if (explicitBase) {
@@ -238,7 +265,7 @@ function loadBaseBaseline({ rootDir, baselinePath, explicitBase = null, env = pr
     return { checked: false, reason: 'not-git-repo', baseRef: null, baseline: null };
   }
 
-  const realBaseline = fs.realpathSync(baselinePath);
+  const realBaseline = resolveNativeRealpath(baselinePath);
   const relBaseline = toPosix(path.relative(realRoot, realBaseline));
   if (!relBaseline || relBaseline.startsWith('..') || path.isAbsolute(relBaseline)) {
     if (explicitBase) {
@@ -492,6 +519,8 @@ module.exports = {
   parseBaselineData,
   loadBaseline,
   compareBaselines,
+  resolveNativeRealpath,
+  normalizePathForComparison,
   loadBaseBaseline,
   evaluateRatchets,
 };

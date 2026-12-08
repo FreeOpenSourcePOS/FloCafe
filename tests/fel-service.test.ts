@@ -286,7 +286,10 @@ async function main() {
       'print rows',
     );
     assertEqualOrThrow(print.legend, null, 'no legend when certified');
-    assertOrThrow(print.phrases.includes('Certificador: Ainnova / GuateFacturas'), 'certifier');
+    assertOrThrow(
+      print.phrases.includes('Certificador: AINNOVA, SOCIEDAD ANONIMA NIT: 56407734'),
+      'certifier',
+    );
     const audit = db
       .prepare("SELECT * FROM audit_log WHERE action = 'fel.certified' AND entity_id = ?")
       .get(String(certified.data.documentId));

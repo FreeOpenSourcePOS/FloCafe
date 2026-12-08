@@ -305,8 +305,8 @@ print route attaches it. `buildBillDocument` turns it into a `fel` block
 ([Printing](printing.md#document-models)).
 
 - Certified title: `FACTURA`, or `FACTURA PEQUEÑO CONTRIBUYENTE` for `TipoDoc` 3. Rows: serie, number,
-  authorization, certification date, receiver NIT and name. Phrases: the regime phrase and the
-  certifier phrase.
+  authorization, certification date, receiver NIT and name. Phrases: the regime phrases and the
+  certifier's name and NIT, as Ainnova's certified XML gives them.
 - Contingency title: `DOCUMENTO EN CONTINGENCIA`. Rows: access number, issue date, receiver NIT
   and name. The configured legend is printed after the phrases.
 - External title: `COMPROBANTE NO FISCAL`, with no rows, phrases, or legend, for a bill invoiced

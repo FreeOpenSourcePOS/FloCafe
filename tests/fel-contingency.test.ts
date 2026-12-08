@@ -263,7 +263,10 @@ async function main() {
       'no serie or authorization',
     );
     assertOrThrow(String(print.legend).includes('verificador-integrado'), 'default legend');
-    assertOrThrow(print.phrases.includes('Certificador: Ainnova / GuateFacturas'), 'certifier');
+    assertOrThrow(
+      print.phrases.includes('Certificador: AINNOVA, SOCIEDAD ANONIMA NIT: 56407734'),
+      'certifier',
+    );
     assertEqualOrThrow(print.emitter.nit, '1234567K', 'emitter nit');
     const row1 = docOf(bill1);
     assertEqualOrThrow(

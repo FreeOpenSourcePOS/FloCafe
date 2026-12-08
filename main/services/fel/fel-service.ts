@@ -89,7 +89,7 @@ export const FEL_STATUSES: readonly FelDocStatus[] = [
 
 const CF_NAME = 'Consumidor Final';
 const CF_ADDRESS = 'Ciudad';
-const CERTIFIER_PHRASE = 'Certificador: Ainnova / GuateFacturas';
+const CERTIFIER_PHRASE = 'Certificador: AINNOVA, SOCIEDAD ANONIMA NIT: 56407734';
 const REGIME_PHRASES: Record<number, string[]> = {
   1: ['Sujeto a pagos trimestrales ISR'],
   3: ['Sujeto a régimen de pequeño contribuyente', 'No genera derecho a crédito fiscal'],

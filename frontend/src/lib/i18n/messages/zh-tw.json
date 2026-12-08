@@ -4832,5 +4832,25 @@
       "cause": "發生未預期的錯誤，導致此操作中斷。",
       "nextStep": "請重試。若問題持續發生，請開啟診斷檢視詳細資訊。"
     }
+  },
+  "errorBoundary": {
+    "title": "發生了一些問題",
+    "autoRetrying": "此畫面遇到異常，正在自動恢復...",
+    "description": "此畫面遇到問題。您的資料很安全，此問題僅影響目前頁面。",
+    "globalTitle": "Flo 需要重新啟動",
+    "globalDescription": "載入 Flo 時發生問題。您的資料很安全。",
+    "tryAgain": "重試",
+    "goToPos": "前往收銀台",
+    "reloadFlo": "重新載入 Flo",
+    "referenceIdLabel": "參考編號",
+    "copyReferenceId": "複製參考編號",
+    "copied": "已複製",
+    "copyFailed": "複製失敗",
+    "reportPending": "正在傳送診斷報告以協助我們修復此問題...",
+    "reportSent": "已自動傳送診斷報告以協助我們修復此問題。",
+    "reportFailed": "無法自動傳送診斷報告。診斷功能可能已在「設定 > 隱私」中關閉，或目前沒有網路連線。",
+    "globalReportPending": "正在傳送診斷報告...",
+    "globalReportSent": "已自動傳送診斷報告。",
+    "globalReportFailed": "無法自動傳送診斷報告。"
   }
 }

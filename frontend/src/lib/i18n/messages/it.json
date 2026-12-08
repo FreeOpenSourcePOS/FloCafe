@@ -4832,5 +4832,25 @@
       "cause": "Un errore imprevisto ha interrotto questa operazione.",
       "nextStep": "Riprova. Se il problema continua, apri la Diagnostica per i dettagli."
     }
+  },
+  "errorBoundary": {
+    "title": "Qualcosa è andato storto",
+    "autoRetrying": "Questa schermata ha riscontrato un problema. Ripristino automatico...",
+    "description": "Questa schermata ha riscontrato un problema. I tuoi dati sono al sicuro; riguarda solo la pagina corrente.",
+    "globalTitle": "Flo deve essere riavviato",
+    "globalDescription": "Si è verificato un problema durante il caricamento di Flo. I tuoi dati sono al sicuro.",
+    "tryAgain": "Riprova",
+    "goToPos": "Vai al POS",
+    "reloadFlo": "Ricarica Flo",
+    "referenceIdLabel": "ID di riferimento",
+    "copyReferenceId": "Copia ID di riferimento",
+    "copied": "Copiato",
+    "copyFailed": "Copia non riuscita",
+    "reportPending": "Invio di un rapporto diagnostico per aiutarci a risolvere il problema...",
+    "reportSent": "Un rapporto diagnostico è stato inviato automaticamente per aiutarci a risolvere il problema.",
+    "reportFailed": "Impossibile inviare automaticamente il rapporto diagnostico. La diagnostica potrebbe essere disattivata in Impostazioni > Privacy oppure non c’è connessione.",
+    "globalReportPending": "Invio di un rapporto diagnostico...",
+    "globalReportSent": "Un rapporto diagnostico è stato inviato automaticamente.",
+    "globalReportFailed": "Impossibile inviare automaticamente il rapporto diagnostico."
   }
 }

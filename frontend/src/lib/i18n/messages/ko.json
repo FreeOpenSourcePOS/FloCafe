@@ -4832,5 +4832,25 @@
       "cause": "예기치 않은 오류로 인해 이 작업이 중단되었습니다.",
       "nextStep": "다시 시도하세요. 문제가 계속되면 진단을 열어 세부 정보를 확인하세요."
     }
+  },
+  "errorBoundary": {
+    "title": "문제가 발생했습니다",
+    "autoRetrying": "이 화면에서 오류가 발생했습니다. 자동으로 복구하는 중...",
+    "description": "이 화면에서 문제가 발생했습니다. 데이터는 안전하며 현재 페이지에만 영향을 줍니다.",
+    "globalTitle": "Flo를 다시 시작해야 합니다",
+    "globalDescription": "Flo를 불러오는 중 문제가 발생했습니다. 데이터는 안전합니다.",
+    "tryAgain": "다시 시도",
+    "goToPos": "POS로 이동",
+    "reloadFlo": "Flo 새로고침",
+    "referenceIdLabel": "참조 ID",
+    "copyReferenceId": "참조 ID 복사",
+    "copied": "복사됨",
+    "copyFailed": "복사 실패",
+    "reportPending": "문제 해결을 돕기 위해 진단 보고서를 보내는 중...",
+    "reportSent": "문제 해결을 돕기 위해 진단 보고서가 자동으로 전송되었습니다.",
+    "reportFailed": "진단 보고서를 자동으로 보내지 못했습니다. 설정 > 개인정보에서 진단이 꺼져 있거나 연결이 없을 수 있습니다.",
+    "globalReportPending": "진단 보고서를 보내는 중...",
+    "globalReportSent": "진단 보고서가 자동으로 전송되었습니다.",
+    "globalReportFailed": "진단 보고서를 자동으로 보내지 못했습니다."
   }
 }

@@ -1,11 +1,16 @@
 import { capturePostHogBoundaryError } from '@/lib/posthog-client';
 
+export interface ReportRendererErrorResult {
+  readonly sent: boolean;
+  readonly correlationId?: string;
+}
+
 /** Forwards caught render exceptions to anonymous telemetry via Electron IPC;
- * returns boolean success without rejecting. */
+ * returns delivery status and the authoritative main-process correlationId without rejecting. */
 export async function reportRendererError(
   error: Error & { digest?: string },
   route?: string,
-): Promise<boolean> {
+): Promise<ReportRendererErrorResult> {
   capturePostHogBoundaryError(error);
   try {
     const result = await window.electronAPI?.reportRendererError?.({
@@ -14,8 +19,13 @@ export async function reportRendererError(
       digest: error.digest,
       route: route ?? (typeof window !== 'undefined' ? window.location.pathname : undefined),
     });
-    return result?.success ?? false;
+    return {
+      sent: result?.success ?? false,
+      ...(typeof result?.correlationId === 'string' && result.correlationId.length > 0
+        ? { correlationId: result.correlationId }
+        : {}),
+    };
   } catch {
-    return false;
+    return { sent: false };
   }
 }

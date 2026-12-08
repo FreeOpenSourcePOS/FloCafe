@@ -4832,5 +4832,25 @@
       "cause": "Wani kuskure da ba a zata ba ya katse wannan aiki.",
       "nextStep": "Sake gwadawa. Idan matsalar ta ci gaba, buɗe Bincike don ƙarin bayani."
     }
+  },
+  "errorBoundary": {
+    "title": "Wani abu ya yi kuskure",
+    "autoRetrying": "Wannan allon ya sami matsala. Ana gyarawa ta atomatik...",
+    "description": "Wannan allon ya fuskanci matsala. Bayananka suna lafiya; wannan yana shafar shafin yanzu ne kawai.",
+    "globalTitle": "Flo yana buƙatar sake kunnawa",
+    "globalDescription": "Wani abu ya yi kuskure yayin loda Flo. Bayananka suna lafiya.",
+    "tryAgain": "Sake Gwadawa",
+    "goToPos": "Je zuwa POS",
+    "reloadFlo": "Sake Loda Flo",
+    "referenceIdLabel": "Lambar Tunani",
+    "copyReferenceId": "Kwafi lambar tunani",
+    "copied": "An kwafi",
+    "copyFailed": "Kwafin ya gaza",
+    "reportPending": "Ana aika rahoton bincike don taimaka mana mu gyara wannan...",
+    "reportSent": "An aika rahoton bincike ta atomatik don taimaka mana mu gyara wannan.",
+    "reportFailed": "Ba a iya aika rahoton bincike ta atomatik ba. Wataƙila an kashe bincike a Saituna > Sirri, ko babu haɗin yanar gizo.",
+    "globalReportPending": "Ana aika rahoton bincike...",
+    "globalReportSent": "An aika rahoton bincike ta atomatik.",
+    "globalReportFailed": "Ba a iya aika rahoton bincike ta atomatik ba."
   }
 }

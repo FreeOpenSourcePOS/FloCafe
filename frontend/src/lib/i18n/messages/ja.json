@@ -4832,5 +4832,25 @@
       "cause": "予期しないエラーによりこの処理が中断されました。",
       "nextStep": "もう一度お試しください。問題が続く場合は診断を開いて詳細を確認してください。"
     }
+  },
+  "errorBoundary": {
+    "title": "問題が発生しました",
+    "autoRetrying": "この画面でエラーが発生しました。自動的に復旧しています...",
+    "description": "この画面で問題が発生しました。データは安全です。影響は現在のページのみに限られます。",
+    "globalTitle": "Flo を再起動する必要があります",
+    "globalDescription": "Flo の読み込み中に問題が発生しました。データは安全です。",
+    "tryAgain": "再試行",
+    "goToPos": "POS へ移動",
+    "reloadFlo": "Flo を再読み込み",
+    "referenceIdLabel": "参照 ID",
+    "copyReferenceId": "参照 ID をコピー",
+    "copied": "コピーしました",
+    "copyFailed": "コピーに失敗しました",
+    "reportPending": "問題解決のため診断レポートを送信しています...",
+    "reportSent": "問題解決のため診断レポートが自動送信されました。",
+    "reportFailed": "診断レポートを自動送信できませんでした。設定 > プライバシーで診断が無効になっているか、接続がありません。",
+    "globalReportPending": "診断レポートを送信しています...",
+    "globalReportSent": "診断レポートが自動送信されました。",
+    "globalReportFailed": "診断レポートを自動送信できませんでした。"
   }
 }

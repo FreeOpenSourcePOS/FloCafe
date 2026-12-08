@@ -4832,5 +4832,25 @@
       "cause": "Një gabim i papritur e ndërpreu këtë veprim.",
       "nextStep": "Provoni përsëri. Nëse problemi vazhdon, hapni Diagnostikën për hollësi."
     }
+  },
+  "errorBoundary": {
+    "title": "Diçka shkoi gabim",
+    "autoRetrying": "Ky ekran hasi një problem. Po rikuperohet automatikisht...",
+    "description": "Ky ekran hasi një problem. Të dhënat tuaja janë të sigurta; kjo prek vetëm faqen aktuale.",
+    "globalTitle": "Flo duhet të riniset",
+    "globalDescription": "Diçka shkoi gabim gjatë ngarkimit të Flo. Të dhënat tuaja janë të sigurta.",
+    "tryAgain": "Provo përsëri",
+    "goToPos": "Shko te POS",
+    "reloadFlo": "Ringarko Flo",
+    "referenceIdLabel": "ID e referencës",
+    "copyReferenceId": "Kopjo ID-në e referencës",
+    "copied": "U kopjua",
+    "copyFailed": "Kopjimi dështoi",
+    "reportPending": "Po dërgohet një raport diagnostik për të na ndihmuar ta rregullojmë...",
+    "reportSent": "Një raport diagnostik u dërgua automatikisht për të na ndihmuar ta rregullojmë.",
+    "reportFailed": "Nuk u dërgua dot raporti diagnostik automatikisht. Diagnostika mund të jetë çaktivizuar te Cilësimet > Privatësia, ose nuk ka lidhje.",
+    "globalReportPending": "Po dërgohet një raport diagnostik...",
+    "globalReportSent": "Një raport diagnostik u dërgua automatikisht.",
+    "globalReportFailed": "Nuk u dërgua dot raporti diagnostik automatikisht."
   }
 }

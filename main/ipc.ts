@@ -801,15 +801,16 @@ export function registerIpcHandlers(
     }
   });
 
-  // Renderer failures are classified locally; message, stack, digest and route
-  // can contain business data and are never sent automatically.
+  // Renderer failures are classified locally; message, stack, digest, route, and any
+  // renderer-supplied identifier are never trusted or persisted as diagnostic metadata.
   handle('report-renderer-error', async () => {
+    const correlationId = randomUUID();
     cloudSync.captureOperationFailure({
       capture_point: 'fc.electron.renderer.exception',
       outcome: 'unknown',
-      correlation_id: randomUUID(),
+      correlation_id: correlationId,
     });
-    return { success: true };
+    return { success: true, correlationId };
   });
 
   handle('get-posthog-bootstrap', async () => {

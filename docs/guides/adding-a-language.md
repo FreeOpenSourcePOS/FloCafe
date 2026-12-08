@@ -99,7 +99,7 @@ copied from another script fails the run rather than shipping as a plausible-loo
 The expected scripts are derived from the registry through `Intl.Locale`, so a new language is
 covered without an edit here.
 
-## 6. Add startup and shutdown status messages
+## 6. Add native status and recovery messages
 
 [`main/status-messages.ts`](../../main/status-messages.ts) holds the localized strings for the
 native startup and shutdown status window in `TABLES`. Add an entry for `<lang>` covering all eight
@@ -107,6 +107,13 @@ native startup and shutdown status window in `TABLES`. Add an entry for `<lang>`
 `shutdownBackup`, and `saved`). If the language is right-to-left, also add it to
 `RTL_STATUS_LANGUAGES` in the same file. `tests/status-messages.test.ts` verifies that every
 registered language in `frontend/src/lib/i18n/languages.ts` has a complete entry in `TABLES`.
+
+[`main/recovery-messages.ts`](../../main/recovery-messages.ts) holds the localized strings for the
+native renderer-unresponsive and crash recovery dialogs in `TABLES`. Add an entry for `<lang>`
+covering all nine `RecoveryMessages` fields (`unresponsiveTitle`, `unresponsiveMessage`,
+`unresponsiveDetail`, `waitButton`, `reloadScreenButton`, `crashTitle`, `crashMessage`,
+`crashDetailLabel`, and `crashOkButton`). `tests/window-unresponsive-recovery.test.ts` verifies
+bidirectional parity between `RECOVERY_LANGUAGES` and `LANGUAGES`.
 
 ## 7. Regenerate the print labels
 

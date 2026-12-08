@@ -4832,5 +4832,25 @@
       "cause": "Kesalahan sing ora dikarepake ngganggu operasi iki.",
       "nextStep": "Coba maneh. Yen masalah terus kedadeyan, bukak Diagnostik kanggo rinciane."
     }
+  },
+  "errorBoundary": {
+    "title": "Ana sing salah",
+    "autoRetrying": "Layar iki ngalami alangan. Mulihake kanthi otomatis...",
+    "description": "Layar iki ngalami masalah. Data sampeyan aman; iki mung mengaruhi kaca saiki.",
+    "globalTitle": "Flo kudu diwiwiti maneh",
+    "globalDescription": "Ana sing salah nalika muat Flo. Data sampeyan aman.",
+    "tryAgain": "Coba Maneh",
+    "goToPos": "Menyang POS",
+    "reloadFlo": "Muat Ulang Flo",
+    "referenceIdLabel": "ID Referensi",
+    "copyReferenceId": "Salin ID referensi",
+    "copied": "Disalin",
+    "copyFailed": "Gagal nyalin",
+    "reportPending": "Ngirim laporan diagnostik kanggo mbantu kita ndandani iki...",
+    "reportSent": "Laporan diagnostik wis dikirim otomatis kanggo mbantu kita ndandani iki.",
+    "reportFailed": "Ora bisa ngirim laporan diagnostik kanthi otomatis. Diagnostik bisa uga mati ing Setelan > Privasi, utawa ora ana sambungan.",
+    "globalReportPending": "Ngirim laporan diagnostik...",
+    "globalReportSent": "Laporan diagnostik wis dikirim otomatis.",
+    "globalReportFailed": "Ora bisa ngirim laporan diagnostik kanthi otomatis."
   }
 }

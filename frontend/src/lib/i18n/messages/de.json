@@ -4832,5 +4832,25 @@
       "cause": "Ein unerwarteter Fehler hat diesen Vorgang unterbrochen.",
       "nextStep": "Versuchen Sie es erneut. Öffnen Sie bei anhaltendem Problem die Diagnose."
     }
+  },
+  "errorBoundary": {
+    "title": "Etwas ist schiefgelaufen",
+    "autoRetrying": "Auf diesem Bildschirm ist ein Fehler aufgetreten. Automatische Wiederherstellung...",
+    "description": "Auf diesem Bildschirm ist ein Problem aufgetreten. Ihre Daten sind sicher; dies betrifft nur die aktuelle Seite.",
+    "globalTitle": "Flo muss neu gestartet werden",
+    "globalDescription": "Beim Laden von Flo ist ein Fehler aufgetreten. Ihre Daten sind sicher.",
+    "tryAgain": "Erneut versuchen",
+    "goToPos": "Zur Kasse",
+    "reloadFlo": "Flo neu laden",
+    "referenceIdLabel": "Referenz-ID",
+    "copyReferenceId": "Referenz-ID kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen",
+    "reportPending": "Ein Diagnosebericht wird gesendet, um das Problem zu beheben...",
+    "reportSent": "Ein Diagnosebericht wurde automatisch gesendet, um das Problem zu beheben.",
+    "reportFailed": "Der Diagnosebericht konnte nicht automatisch gesendet werden. Diagnose ist möglicherweise unter Einstellungen > Datenschutz deaktiviert oder es besteht keine Verbindung.",
+    "globalReportPending": "Diagnosebericht wird gesendet...",
+    "globalReportSent": "Ein Diagnosebericht wurde automatisch gesendet.",
+    "globalReportFailed": "Der Diagnosebericht konnte nicht automatisch gesendet werden."
   }
 }

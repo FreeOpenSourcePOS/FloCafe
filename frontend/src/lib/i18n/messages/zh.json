@@ -4832,5 +4832,25 @@
       "cause": "发生意外错误，操作已中断。",
       "nextStep": "请重试。如果问题持续，请打开诊断查看详情。"
     }
+  },
+  "errorBoundary": {
+    "title": "出现了一些问题",
+    "autoRetrying": "此页面遇到异常，正在自动恢复...",
+    "description": "此页面遇到问题。您的数据是安全的，此问题仅影响当前页面。",
+    "globalTitle": "Flo 需要重新启动",
+    "globalDescription": "加载 Flo 时出现问题。您的数据是安全的。",
+    "tryAgain": "重试",
+    "goToPos": "前往收银台",
+    "reloadFlo": "重新加载 Flo",
+    "referenceIdLabel": "参考编号",
+    "copyReferenceId": "复制参考编号",
+    "copied": "已复制",
+    "copyFailed": "复制失败",
+    "reportPending": "正在发送诊断报告以帮助我们修复此问题...",
+    "reportSent": "已自动发送诊断报告以帮助我们修复此问题。",
+    "reportFailed": "无法自动发送诊断报告。诊断功能可能在“设置 > 隐私”中已关闭，或者当前没有网络连接。",
+    "globalReportPending": "正在发送诊断报告...",
+    "globalReportSent": "已自动发送诊断报告。",
+    "globalReportFailed": "无法自动发送诊断报告。"
   }
 }

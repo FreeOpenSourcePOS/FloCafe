@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check ఉత్తీర్ణమైంది మరియు స్కీమా v{version} సరిపోయింది.",
     "summaryDbOk": "SQLite quick_check ఉత్తీర్ణమైంది.",
     "summaryDiskNotApplicable": "ఇన్-మెమరీ డేటాబేస్ (డిస్క్ తనిఖీ వర్తించదు).",
+    "summaryDiskUnreadable": "డేటాబేస్ వాల్యూమ్లో ఖాళీ డిస్క్ స్థలాన్ని చదవలేకపోయింది.",
     "summaryDiskCritical": "డేటాబేస్ వాల్యూమ్లో డిస్క్ స్థలం చాలా తక్కువగా ఉంది ({free} ఖాళీ).",
     "summaryDiskLow": "డేటాబేస్ వాల్యూమ్లో డిస్క్ స్థలం తక్కువగా ఉంది ({free} ఖాళీ).",
     "summaryDiskOk": "డేటాబేస్ వాల్యూమ్లో {free} ఖాళీగా ఉంది.",

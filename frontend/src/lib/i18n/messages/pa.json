@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check ਸਫਲ ਰਿਹਾ ਅਤੇ ਸਕੀਮਾ v{version} ਮੇਲ ਖਾਂਦਾ ਹੈ।",
     "summaryDbOk": "SQLite quick_check ਸਫਲ ਰਿਹਾ।",
     "summaryDiskNotApplicable": "ਇਨ-ਮੈਮੋਰੀ ਡਾਟਾਬੇਸ (ਡਿਸਕ ਜਾਂਚ ਲਾਗੂ ਨਹੀਂ)।",
+    "summaryDiskUnreadable": "ਡਾਟਾਬੇਸ ਵਾਲੀਅਮ ਲਈ ਖਾਲੀ ਡਿਸਕ ਸਪੇਸ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ।",
     "summaryDiskCritical": "ਡਾਟਾਬੇਸ ਵਾਲੀਅਮ 'ਤੇ ਡਿਸਕ ਸਪੇਸ ਬਹੁਤ ਘੱਟ ਹੈ ({free} ਖਾਲੀ)।",
     "summaryDiskLow": "ਡਾਟਾਬੇਸ ਵਾਲੀਅਮ 'ਤੇ ਡਿਸਕ ਸਪੇਸ ਘੱਟ ਹੈ ({free} ਖਾਲੀ)।",
     "summaryDiskOk": "ਡਾਟਾਬੇਸ ਵਾਲੀਅਮ 'ਤੇ {free} ਖਾਲੀ ਹੈ।",

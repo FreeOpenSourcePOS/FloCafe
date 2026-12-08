@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check lulus lan skema v{version} cocog.",
     "summaryDbOk": "SQLite quick_check lulus.",
     "summaryDiskNotApplicable": "Database ing memori (pamariksan disk ora berlaku).",
+    "summaryDiskUnreadable": "Ora bisa maca ruang disk kosong kanggo volume database.",
     "summaryDiskCritical": "Ruang disk kurang banget ing volume database ({free} sisa).",
     "summaryDiskLow": "Ruang disk kurang ing volume database ({free} sisa).",
     "summaryDiskOk": "{free} ruang kosong ing volume database.",

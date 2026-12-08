@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check सफल रहा और स्कीमा v{version} मेल खाता है।",
     "summaryDbOk": "SQLite quick_check सफल रहा।",
     "summaryDiskNotApplicable": "इन-मेमोरी डेटाबेस (डिस्क जांच लागू नहीं)।",
+    "summaryDiskUnreadable": "डेटाबेस वॉल्यूम पर खाली डिस्क स्थान पढ़ा नहीं जा सका।",
     "summaryDiskCritical": "डेटाबेस वॉल्यूम पर डिस्क स्थान अत्यंत कम है ({free} खाली)।",
     "summaryDiskLow": "डेटाबेस वॉल्यूम पर डिस्क स्थान कम है ({free} खाली)।",
     "summaryDiskOk": "डेटाबेस वॉल्यूम पर {free} खाली है।",

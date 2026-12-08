@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check imefaulu na muundo v{version} unalingana.",
     "summaryDbOk": "SQLite quick_check imefaulu.",
     "summaryDiskNotApplicable": "Hifadhidata ya kumbukumbu (ukaguzi wa diski hautumiki).",
+    "summaryDiskUnreadable": "Haikuweza kusoma nafasi huru ya diski kwa hifadhidata.",
     "summaryDiskCritical": "Nafasi ya diski ni ndogo sana kwenye hifadhidata ({free} huru).",
     "summaryDiskLow": "Nafasi ya diski ni ndogo kwenye hifadhidata ({free} huru).",
     "summaryDiskOk": "{free} huru kwenye diski ya hifadhidata.",

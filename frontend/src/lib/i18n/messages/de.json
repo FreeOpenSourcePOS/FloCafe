@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check bestanden und Schema v{version} passt.",
     "summaryDbOk": "SQLite quick_check bestanden.",
     "summaryDiskNotApplicable": "In-Memory-Datenbank (Speicherprüfung nicht anwendbar).",
+    "summaryDiskUnreadable": "Der freie Speicherplatz auf dem Datenbank-Laufwerk konnte nicht gelesen werden.",
     "summaryDiskCritical": "Kritisch wenig Speicherplatz auf dem Datenbank-Laufwerk ({free} frei).",
     "summaryDiskLow": "Wenig Speicherplatz auf dem Datenbank-Laufwerk ({free} frei).",
     "summaryDiskOk": "{free} frei auf dem Datenbank-Laufwerk.",

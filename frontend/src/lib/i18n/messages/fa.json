@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "بررسی SQLite quick_check موفق بود و طرح v{version} منطبق است.",
     "summaryDbOk": "بررسی SQLite quick_check موفق بود.",
     "summaryDiskNotApplicable": "پایگاه داده در حافظه (بررسی دیسک اعمال نمیشود).",
+    "summaryDiskUnreadable": "خواندن فضای آزاد دیسک برای درایو پایگاه داده ممکن نشد.",
     "summaryDiskCritical": "فضای دیسک در درایو پایگاه داده بحرانی است ({free} آزاد).",
     "summaryDiskLow": "فضای دیسک در درایو پایگاه داده کم است ({free} آزاد).",
     "summaryDiskOk": "{free} فضای آزاد در درایو پایگاه داده.",

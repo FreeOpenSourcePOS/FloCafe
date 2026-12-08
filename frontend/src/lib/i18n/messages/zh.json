@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check 通过且结构 v{version} 匹配。",
     "summaryDbOk": "SQLite quick_check 已通过。",
     "summaryDiskNotApplicable": "内存数据库（不适用磁盘检查）。",
+    "summaryDiskUnreadable": "无法读取数据库所在卷的可用磁盘空间。",
     "summaryDiskCritical": "数据库所在卷磁盘空间严重不足（剩余 {free}）。",
     "summaryDiskLow": "数据库所在卷磁盘空间不足（剩余 {free}）。",
     "summaryDiskOk": "数据库所在卷剩余空间 {free}。",

@@ -481,6 +481,52 @@ async function main() {
     db.prepare(`DELETE FROM settings WHERE key = 'dropbox_enabled'`).run();
   }
 
+  // Disk space check distinguishes in-memory DB (pass) from statfs/unreadable failure (warn)
+  const inMemoryDiskReport = await runStoreDoctor({
+    deps: {
+      ...healthyDeps,
+      getDbPath: () => ':memory:',
+      getDiskSpace: () => null,
+    },
+  });
+  const inMemoryDiskCheck = inMemoryDiskReport.checks.find(
+    (c: any) => c.id === 'database.disk_space',
+  );
+  assert.equal(inMemoryDiskCheck?.status, 'pass', 'in-memory DB disk check stays pass');
+  assert.equal(inMemoryDiskCheck?.summaryKey, 'summaryDiskNotApplicable');
+
+  const unreadableDiskReport = await runStoreDoctor({
+    deps: {
+      ...healthyDeps,
+      getDbPath: () => path.join(testDir, 'flo.db'),
+      getDiskSpace: () => null,
+    },
+  });
+  const unreadableDiskCheck = unreadableDiskReport.checks.find(
+    (c: any) => c.id === 'database.disk_space',
+  );
+  assert.equal(
+    unreadableDiskCheck?.status,
+    'warn',
+    'failed disk space probe on file-backed DB must warn instead of passing as in-memory',
+  );
+  assert.equal(unreadableDiskCheck?.summaryKey, 'summaryDiskUnreadable');
+  assert.equal(unreadableDiskCheck?.remediation?.id, 'open_database_settings');
+
+  // Real readDiskSpace statfsSync failure on nonexistent parent directory also warns cleanly
+  const { getDiskSpace: _omittedDiskOverride, ...depsUsingRealDiskProbe } = healthyDeps;
+  const missingDirDiskReport = await runStoreDoctor({
+    deps: {
+      ...depsUsingRealDiskProbe,
+      getDbPath: () => path.join(testDir, 'nonexistent-volume-dir', 'flo.db'),
+    },
+  });
+  const missingDirDiskCheck = missingDirDiskReport.checks.find(
+    (c: any) => c.id === 'database.disk_space',
+  );
+  assert.equal(missingDirDiskCheck?.status, 'warn');
+  assert.equal(missingDirDiskCheck?.summaryKey, 'summaryDiskUnreadable');
+
   // quick_check(1) TTL cache deduplicates repeated checks and invalidateQuickCheckCache clears it
   invalidateQuickCheckCache();
   let quickCheckCalls = 0;

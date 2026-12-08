@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check passed and schema v{version} matches.",
     "summaryDbOk": "SQLite quick_check passed.",
     "summaryDiskNotApplicable": "In-memory database (disk check not applicable).",
+    "summaryDiskUnreadable": "Could not read free disk space for the database volume.",
     "summaryDiskCritical": "Critically low disk space on database volume ({free} free).",
     "summaryDiskLow": "Low disk space on database volume ({free} free).",
     "summaryDiskOk": "{free} free on database volume.",

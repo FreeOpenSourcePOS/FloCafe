@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check 通過且結構 v{version} 相符。",
     "summaryDbOk": "SQLite quick_check 已通過。",
     "summaryDiskNotApplicable": "記憶體資料庫（不適用磁碟檢查）。",
+    "summaryDiskUnreadable": "無法讀取資料庫磁碟區的可用空間。",
     "summaryDiskCritical": "資料庫磁碟區空間嚴重不足（剩餘 {free}）。",
     "summaryDiskLow": "資料庫磁碟區空間偏低（剩餘 {free}）。",
     "summaryDiskOk": "資料庫磁碟區剩餘空間 {free}。",

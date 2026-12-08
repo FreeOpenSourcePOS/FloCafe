@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "نجح فحص SQLite quick_check والمخطط v{version} مطابق.",
     "summaryDbOk": "نجح فحص SQLite quick_check.",
     "summaryDiskNotApplicable": "قاعدة بيانات في الذاكرة (فحص القرص غير مطبّق).",
+    "summaryDiskUnreadable": "تعذر قراءة مساحة القرص الحرة لوحدة قاعدة البيانات.",
     "summaryDiskCritical": "مساحة القرص منخفضة جدًا على وحدة قاعدة البيانات ({free} متاح).",
     "summaryDiskLow": "مساحة القرص منخفضة على وحدة قاعدة البيانات ({free} متاح).",
     "summaryDiskOk": "{free} متاح على وحدة قاعدة البيانات.",

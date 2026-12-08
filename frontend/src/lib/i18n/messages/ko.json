@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check 통과 및 스키마 v{version} 일치.",
     "summaryDbOk": "SQLite quick_check를 통과했습니다.",
     "summaryDiskNotApplicable": "메모리 내 데이터베이스(디스크 검사 해당 없음).",
+    "summaryDiskUnreadable": "데이터베이스 볼륨의 남은 디스크 공간을 읽을 수 없습니다.",
     "summaryDiskCritical": "데이터베이스 볼륨의 디스크 공간이 매우 부족합니다({free} 남음).",
     "summaryDiskLow": "데이터베이스 볼륨의 디스크 공간이 부족합니다({free} 남음).",
     "summaryDiskOk": "데이터베이스 볼륨에 {free} 여유 공간이 있습니다.",

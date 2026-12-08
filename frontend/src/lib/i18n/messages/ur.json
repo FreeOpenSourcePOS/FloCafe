@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check کامیاب رہا اور اسکیما v{version} مطابقت رکھتا ہے۔",
     "summaryDbOk": "SQLite quick_check کامیاب رہا۔",
     "summaryDiskNotApplicable": "ان میموری ڈیٹابیس (ڈسک جانچ لاگو نہیں)۔",
+    "summaryDiskUnreadable": "ڈیٹابیس والیوم کے لیے خالی ڈسک اسپیس پڑھی نہیں جا سکی۔",
     "summaryDiskCritical": "ڈیٹابیس والیوم پر ڈسک کی جگہ انتہائی کم ہے ({free} خالی)۔",
     "summaryDiskLow": "ڈیٹابیس والیوم پر ڈسک کی جگہ کم ہے ({free} خالی)۔",
     "summaryDiskOk": "ڈیٹابیس والیوم پر {free} جگہ خالی ہے۔",

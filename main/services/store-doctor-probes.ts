@@ -588,8 +588,10 @@ export function buildDatabaseChecks(
     });
   }
 
-  const disk = d.getDiskSpace(d.getDbPath());
-  if (!disk) {
+  const dbPath = d.getDbPath();
+  const isInMemoryDb = !dbPath || dbPath === ':memory:';
+  const disk = isInMemoryDb ? null : d.getDiskSpace(dbPath);
+  if (isInMemoryDb) {
     checks.push({
       id: 'database.disk_space',
       group: 'database',
@@ -598,6 +600,24 @@ export function buildDatabaseChecks(
       titleKey: 'checkTitleDiskSpace',
       summary: 'Free disk space check is not applicable for this storage mode.',
       summaryKey: 'summaryDiskNotApplicable',
+    });
+  } else if (!disk) {
+    checks.push({
+      id: 'database.disk_space',
+      group: 'database',
+      status: 'warn',
+      title: 'Disk space',
+      titleKey: 'checkTitleDiskSpace',
+      summary: 'Could not read free disk space for the database volume.',
+      summaryKey: 'summaryDiskUnreadable',
+      remediation: {
+        id: 'open_database_settings',
+        label: 'Open Database settings',
+        labelKey: 'remediateOpenDatabase',
+        kind: 'navigate',
+        target: '/settings?tab=data',
+        permission: 'database.manage',
+      },
     });
   } else if (disk.freeBytes < LOW_DISK_FAIL_BYTES) {
     const free = formatSize(disk.freeBytes);

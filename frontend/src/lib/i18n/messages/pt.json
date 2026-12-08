@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check aprovado e esquema v{version} compatível.",
     "summaryDbOk": "SQLite quick_check aprovado.",
     "summaryDiskNotApplicable": "Banco em memória (verificação de disco não aplicável).",
+    "summaryDiskUnreadable": "Não foi possível ler o espaço livre em disco no volume do banco de dados.",
     "summaryDiskCritical": "Espaço em disco criticamente baixo no volume do banco ({free} livres).",
     "summaryDiskLow": "Pouco espaço em disco no volume do banco ({free} livres).",
     "summaryDiskOk": "{free} livres no volume do banco de dados.",

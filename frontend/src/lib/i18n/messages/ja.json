@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_checkに合格し、スキーマ v{version} が一致しています。",
     "summaryDbOk": "SQLite quick_checkに合格しました。",
     "summaryDiskNotApplicable": "インメモリデータベースのためディスク確認は不要です。",
+    "summaryDiskUnreadable": "データベースドライブの空き容量を読み取れませんでした。",
     "summaryDiskCritical": "データベースドライブの空き容量が極めて不足しています（残り {free}）。",
     "summaryDiskLow": "データベースドライブの空き容量が少なくなっています（残り {free}）。",
     "summaryDiskOk": "データベースドライブの空き容量は {free} です。",

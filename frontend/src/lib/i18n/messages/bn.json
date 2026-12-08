@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check সফল এবং স্কিমা v{version} মিলেছে।",
     "summaryDbOk": "SQLite quick_check সফল হয়েছে।",
     "summaryDiskNotApplicable": "ইন-মেমরি ডাটাবেস (ডিস্ক যাচাই প্রযোজ্য নয়)।",
+    "summaryDiskUnreadable": "ডাটাবেস ভলিউমের খালি ডিস্ক স্পেস পড়া যায়নি।",
     "summaryDiskCritical": "ডাটাবেস ভলিউমে ডিস্ক স্পেস অত্যন্ত কম ({free} খালি)।",
     "summaryDiskLow": "ডাটাবেস ভলিউমে ডিস্ক স্পেস কম ({free} খালি)।",
     "summaryDiskOk": "ডাটাবেস ভলিউমে {free} খালি আছে।",

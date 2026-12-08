@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check தேர்ச்சி பெற்றது மற்றும் திட்டம் v{version} பொருந்துகிறது.",
     "summaryDbOk": "SQLite quick_check தேர்ச்சி பெற்றது.",
     "summaryDiskNotApplicable": "நினைவகத் தரவுத்தளம் (வட்டு சோதனை பொருந்தாது).",
+    "summaryDiskUnreadable": "தரவுத்தள வட்டின் காலியான இடத்தைப் படிக்க முடியவில்லை.",
     "summaryDiskCritical": "தரவுத்தள வட்டில் இடம் மிகக் குறைவாக உள்ளது ({free} மீதம்).",
     "summaryDiskLow": "தரவுத்தள வட்டில் இடம் குறைவாக உள்ளது ({free} மீதம்).",
     "summaryDiskOk": "தரவுத்தள வட்டில் {free} இடம் காலியாக உள்ளது.",

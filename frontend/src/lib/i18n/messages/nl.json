@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check geslaagd en schema v{version} komt overeen.",
     "summaryDbOk": "SQLite quick_check geslaagd.",
     "summaryDiskNotApplicable": "Database in geheugen (schijfcontrole niet van toepassing).",
+    "summaryDiskUnreadable": "Kan vrije schijfruimte voor het databasevolume niet lezen.",
     "summaryDiskCritical": "Kritiek weinig schijfruimte op databasevolume ({free} vrij).",
     "summaryDiskLow": "Weinig schijfruimte op databasevolume ({free} vrij).",
     "summaryDiskOk": "{free} vrij op databasevolume.",

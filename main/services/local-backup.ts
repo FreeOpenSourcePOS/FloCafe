@@ -210,6 +210,7 @@ class LocalBackupService {
   private timer: ReturnType<typeof setInterval> | null = null;
   private startupTimer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
+  private runningKind: 'auto' | 'manual' | null = null;
   private sessionRun: Promise<boolean> | null = null;
   private sessionController: AbortController | null = null;
   private abortController: AbortController | null = null;
@@ -241,14 +242,34 @@ class LocalBackupService {
   }
 
   runIfDue(): Promise<void> {
-    if (this.running || this.stopping) return this.running ?? Promise.resolve();
-    this.running = this.backupIfDue()
+    if (this.stopping) return Promise.resolve();
+    if (this.running) {
+      if (this.runningKind === 'auto') return this.running;
+      const inFlight = this.running;
+      return inFlight
+        .catch(() => {})
+        .then(() => {
+          if (this.stopping) return undefined;
+          if (this.running) return this.running;
+          return this.startAutoBackupIfDue();
+        });
+    }
+    return this.startAutoBackupIfDue();
+  }
+
+  private startAutoBackupIfDue(): Promise<void> {
+    this.runningKind = 'auto';
+    const run = this.backupIfDue()
       .catch((error) => console.warn('[LocalBackup] Backup skipped:', error))
       .finally(() => {
-        this.running = null;
+        if (this.running === run) {
+          this.running = null;
+          this.runningKind = null;
+        }
         this.abortController = null;
       });
-    return this.running;
+    this.running = run;
+    return run;
   }
 
   /** True when a startup/shutdown backup would actually be written. */
@@ -294,6 +315,8 @@ class LocalBackupService {
   }
 
   private async backupIfDue(): Promise<void> {
+    await this.sessionRun?.catch(() => {});
+    if (this.stopping) return;
     if (!isLocalBackupEnabled()) return;
     if (!isLocalBackupDue(listLocalBackups(getLocalBackupDir())[0])) return;
     if (!hasBusinessData()) return;
@@ -304,9 +327,16 @@ class LocalBackupService {
 
   /**
    * Writes a manual local backup immediately, even if automatic local backups are disabled.
-   * Refuses empty databases and rapid repeat clicks so real recovery points cannot be evicted.
+   * Serializes with any in-flight automatic/session/manual backup and refuses empty databases
+   * or rapid repeat clicks so real recovery points cannot be evicted.
    */
   async createManualBackup(signal?: AbortSignal): Promise<{ fileName: string }> {
+    while (this.running || this.sessionRun) {
+      await Promise.allSettled([this.running, this.sessionRun].filter(Boolean));
+      if (signal?.aborted) {
+        throw new Error('Backup cancelled');
+      }
+    }
     if (!hasBusinessData()) {
       throw Object.assign(new Error('Cannot create a local backup from an empty database.'), {
         code: 'backup_empty_database',
@@ -324,24 +354,42 @@ class LocalBackupService {
         code: 'backup_too_recent',
       });
     }
-    fs.mkdirSync(dir, { recursive: true });
-    const staged = stagingPath(dir);
-    let name: string;
-    try {
-      await createBackup(staged, signal);
-      if (signal?.aborted) {
+
+    const manualRun = (async (): Promise<{ fileName: string }> => {
+      fs.mkdirSync(dir, { recursive: true });
+      const staged = stagingPath(dir);
+      let name: string;
+      try {
+        await createBackup(staged, signal);
+        if (signal?.aborted) {
+          removeQuietly(staged);
+          throw new Error('Backup cancelled');
+        }
+        name = publishBackup(staged, dir);
+      } catch (error) {
         removeQuietly(staged);
-        throw new Error('Backup cancelled');
+        if (!signal?.aborted) recordLocalBackup('backup.failed', undefined, 'manual');
+        throw error;
       }
-      name = publishBackup(staged, dir);
-    } catch (error) {
-      removeQuietly(staged);
-      if (!signal?.aborted) recordLocalBackup('backup.failed', undefined, 'manual');
-      throw error;
-    }
-    recordLocalBackup('backup.created', name, 'manual');
-    pruneLocalBackups(dir, LOCAL_BACKUP_RETENTION, name);
-    return { fileName: name };
+      recordLocalBackup('backup.created', name, 'manual');
+      pruneLocalBackups(dir, LOCAL_BACKUP_RETENTION, name);
+      return { fileName: name };
+    })();
+
+    this.runningKind = 'manual';
+    const tracked: Promise<void> = manualRun
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        if (this.running === tracked) {
+          this.running = null;
+          this.runningKind = null;
+        }
+      });
+    this.running = tracked;
+    return manualRun;
   }
 
   private async writeBackup(signal: AbortSignal, isCancelled: () => boolean): Promise<boolean> {

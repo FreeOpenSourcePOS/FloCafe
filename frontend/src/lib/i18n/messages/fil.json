@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "Pumasa ang SQLite quick_check at tugma ang schema v{version}.",
     "summaryDbOk": "Pumasa ang SQLite quick_check.",
     "summaryDiskNotApplicable": "In-memory na database (hindi kailangan ang disk check).",
+    "summaryDiskUnreadable": "Hindi mabasa ang libreng espasyo sa disk para sa volume ng database.",
     "summaryDiskCritical": "Lubhang mababa ang espasyo sa disk ng database ({free} ang natitira).",
     "summaryDiskLow": "Mababa ang espasyo sa disk ng database ({free} ang natitira).",
     "summaryDiskOk": "{free} ang libreng espasyo sa volume ng database.",

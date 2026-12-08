@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check kaloi dhe skema v{version} përputhet.",
     "summaryDbOk": "SQLite quick_check kaloi me sukses.",
     "summaryDiskNotApplicable": "Bazë të dhënash në memorie (kontrolli i diskut nuk zbatohet).",
+    "summaryDiskUnreadable": "Nuk u arrit leximi i hapësirës së lirë të diskut për bazën e të dhënave.",
     "summaryDiskCritical": "Hapësirë kritike e ulët në diskun e bazës ({free} të lira).",
     "summaryDiskLow": "Hapësirë e ulët në diskun e bazës ({free} të lira).",
     "summaryDiskOk": "{free} të lira në diskun e bazës së të dhënave.",

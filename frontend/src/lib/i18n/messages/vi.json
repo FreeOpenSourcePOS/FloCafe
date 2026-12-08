@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check đạt và lược đồ v{version} khớp.",
     "summaryDbOk": "SQLite quick_check đạt.",
     "summaryDiskNotApplicable": "Cơ sở dữ liệu trong bộ nhớ (không áp dụng kiểm tra đĩa).",
+    "summaryDiskUnreadable": "Không thể đọc dung lượng đĩa trống của ổ đĩa cơ sở dữ liệu.",
     "summaryDiskCritical": "Dung lượng đĩa lưu cơ sở dữ liệu cực thấp (còn {free}).",
     "summaryDiskLow": "Dung lượng đĩa lưu cơ sở dữ liệu thấp (còn {free}).",
     "summaryDiskOk": "Còn trống {free} trên ổ đĩa cơ sở dữ liệu.",

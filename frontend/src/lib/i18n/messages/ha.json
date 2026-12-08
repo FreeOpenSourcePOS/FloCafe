@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "Binciken SQLite quick_check ya yi nasara kuma tsari v{version} ya dace.",
     "summaryDbOk": "Binciken SQLite quick_check ya yi nasara.",
     "summaryDiskNotApplicable": "Bayanan da ke cikin ƙwaƙwalwa (ba a bincika faifai ba).",
+    "summaryDiskUnreadable": "Ba a iya karanta sararin faifai na wurin ajiyar bayanai ba.",
     "summaryDiskCritical": "Wurin ajiyar faifai ya yi ƙaranci sosai ({free} saura).",
     "summaryDiskLow": "Wurin ajiyar faifai ya ragu ({free} saura).",
     "summaryDiskOk": "{free} sarari ya rage a wurin ajiyar bayanai.",

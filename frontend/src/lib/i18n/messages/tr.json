@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check geçti ve v{version} şeması uyumlu.",
     "summaryDbOk": "SQLite quick_check geçti.",
     "summaryDiskNotApplicable": "Bellek içi veritabanı (disk kontrolü geçerli değil).",
+    "summaryDiskUnreadable": "Veritabanı birimi için boş disk alanı okunamadı.",
     "summaryDiskCritical": "Veritabanı biriminde disk alanı kritik derecede düşük ({free} boş).",
     "summaryDiskLow": "Veritabanı biriminde disk alanı düşük ({free} boş).",
     "summaryDiskOk": "Veritabanı biriminde {free} boş alan var.",

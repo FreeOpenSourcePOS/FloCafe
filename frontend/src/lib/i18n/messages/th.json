@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check ผ่านและสคีมา v{version} ตรงกัน",
     "summaryDbOk": "SQLite quick_check ผ่านแล้ว",
     "summaryDiskNotApplicable": "ฐานข้อมูลในหน่วยความจำ (ไม่ต้องตรวจดิสก์)",
+    "summaryDiskUnreadable": "ไม่สามารถอ่านพื้นที่ดิสก์ว่างสำหรับไดรฟ์ฐานข้อมูลได้",
     "summaryDiskCritical": "พื้นที่ดิสก์ฐานข้อมูลเหลือน้อยมาก (ว่าง {free})",
     "summaryDiskLow": "พื้นที่ดิสก์ฐานข้อมูลเหลือน้อย (ว่าง {free})",
     "summaryDiskOk": "พื้นที่ดิสก์ฐานข้อมูลว่าง {free}",

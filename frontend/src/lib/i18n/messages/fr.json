@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check réussi et schéma v{version} conforme.",
     "summaryDbOk": "SQLite quick_check réussi.",
     "summaryDiskNotApplicable": "Base en mémoire (vérification disque non applicable).",
+    "summaryDiskUnreadable": "Impossible de lire l'espace disque libre du volume de la base de données.",
     "summaryDiskCritical": "Espace disque critique sur le volume de la base ({free} libre).",
     "summaryDiskLow": "Espace disque faible sur le volume de la base ({free} libre).",
     "summaryDiskOk": "{free} libre sur le volume de la base.",

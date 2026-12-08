@@ -4996,6 +4996,7 @@
     "summaryDbOkVersion": "SQLite quick_check пройдено, схема v{version} відповідає.",
     "summaryDbOk": "Перевірку SQLite quick_check пройдено.",
     "summaryDiskNotApplicable": "База даних у пам'яті (перевірка диска не застосовується).",
+    "summaryDiskUnreadable": "Не вдалося прочитати вільне місце на диску з базою даних.",
     "summaryDiskCritical": "Критично мало місця на диску з базою даних (вільно {free}).",
     "summaryDiskLow": "Мало місця на диску з базою даних (вільно {free}).",
     "summaryDiskOk": "На диску з базою даних вільно {free}.",

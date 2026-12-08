@@ -58,7 +58,7 @@ import {
   peekRestoreFileSelection,
 } from '../services/restore-file-selection';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
-import { AI_PRIVATE_SETTING_KEYS, tryClearAiCredential } from '../services/ai-credentials';
+import { tryClearAiCredential } from '../services/ai-credentials';
 import { isSecretKey } from '../lib/audit-redaction';
 import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
@@ -94,9 +94,8 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'online_payment_credential_id',
   // Token used to poll pending cloud account-deletion requests.
   'cloud_deletion_status_token',
-  // Redact legacy error strings, cloud/AI private settings.
+  // Redact legacy error strings from exported settings.
   'cloud_last_error',
-  ...AI_PRIVATE_SETTING_KEYS,
   ...GOOGLE_DRIVE_PRIVATE_SETTING_KEYS,
   ...DROPBOX_PRIVATE_SETTING_KEYS,
 ]);

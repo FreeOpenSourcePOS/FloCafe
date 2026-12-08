@@ -19,20 +19,6 @@ export function isValidAiApiKeyFormat(value: string): boolean {
   );
 }
 
-export const AI_PRIVATE_SETTING_KEYS = [
-  'ai_provider',
-  'ai_base_url',
-  'ai_chat_model',
-  'ai_vision_model',
-  'ai_image_model',
-  'ai_transcription_model',
-  'ai_monthly_budget_micros',
-  'ai_request_budget_micros',
-  'ai_history_limit',
-  'ai_consent',
-  'ai_features',
-] as const;
-
 export type StoredAiCredential = { provider: string; baseUrl: string; apiKey: string };
 
 let deleteCleanupPending = false;

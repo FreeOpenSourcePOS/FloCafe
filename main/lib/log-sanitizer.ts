@@ -2,11 +2,6 @@ import { redactApiSecrets } from '../../shared/secret-redaction';
 
 const JWT_TOKEN_RE = /\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 
-const AUTH_HEADER_RE =
-  /(\bauthorization["']?\s*[:=]\s*["']?(?:bearer|basic)\s+)(?!\[REDACTED\])[^\s"',;}\]]+/gi;
-
-const BEARER_TOKEN_RE = /\b(Bearer\s+)(?!\[REDACTED\])[A-Za-z0-9._~+/=-]{8,}/gi;
-
 const GOOGLE_OAUTH_ACCESS_TOKEN_RE = /\bya29\.[A-Za-z0-9._-]+/g;
 const GOOGLE_OAUTH_REFRESH_TOKEN_RE = /\b1\/\/[A-Za-z0-9._-]{10,}/g;
 
@@ -52,8 +47,6 @@ export function sanitizeLogTail(text: string): string {
     .replace(GATEWAY_CREDENTIAL_RE, 'flo_gw_[REDACTED]')
     .replace(PAYMENT_PROVIDER_SECRET_RE, '[REDACTED]')
     .replace(CUSTOMER_PAGE_TOKEN_RE, '$1[REDACTED]')
-    .replace(AUTH_HEADER_RE, '$1[REDACTED]')
-    .replace(BEARER_TOKEN_RE, '$1[REDACTED]')
     .replace(CONNECT_CREDENTIAL_RE, '$1[REDACTED]')
     .replace(CONNECT_PAIR_QR_SECRET_RE, '$1[REDACTED]')
     .replace(GOOGLE_OAUTH_ACCESS_TOKEN_RE, '[REDACTED]')

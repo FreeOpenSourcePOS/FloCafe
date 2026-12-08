@@ -3978,7 +3978,8 @@
       "table_assist": "Kundenanfrage",
       "online_payment": "Online-Zahlungen",
       "dropbox": "Dropbox-Sicherung",
-      "connect": "FloConnect-Liveberichte"
+      "connect": "FloConnect-Liveberichte",
+      "ai_mcp": "Lokaler MCP-Server"
     },
     "verb": {
       "created": "Erstellt",
@@ -4056,7 +4057,8 @@
       "disabled": "Ausgeschaltet",
       "server_changed": "Server geändert",
       "device_paired": "Telefon gekoppelt",
-      "device_revoked": "Telefonzugriff widerrufen"
+      "device_revoked": "Telefonzugriff widerrufen",
+      "tool_called": "Werkzeug aufgerufen"
     },
     "title": "Prüfprotokoll",
     "subtitle": "Wer hat was getan, wann und von wo.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Allergen- und Ernährungsangaben mit den Betriebsdaten abgleichen.",
     "discernmentCheckCopy": "Generierte Namen und kundenseitige Texte prüfen.",
     "discernmentCheckImage": "Prüfen Sie, ob das vorgeschlagene Bild den Menüartikel genau darstellt.",
-    "messageTooLong": "Die Nachricht überschreitet das Limit von {max} Zeichen ({count} Zeichen). Kürzen Sie den Text oder hängen Sie stattdessen eine Datei an."
+    "messageTooLong": "Die Nachricht überschreitet das Limit von {max} Zeichen ({count} Zeichen). Kürzen Sie den Text oder hängen Sie stattdessen eine Datei an.",
+    "mcpTitle": "Lokaler MCP-Server (optional)",
+    "mcpHint": "Erlaubt lokalen KI-Werkzeugen auf dem POS-Computer mit FloCafe (nur 127.0.0.1), schreibgeschützte FloCafe-Werkzeuge mit einem Bearer-Token aufzurufen. Standardmäßig deaktiviert und niemals im lokalen Netzwerk freigegeben.",
+    "mcpEnable": "Lokalen MCP-Server aktivieren",
+    "mcpEnabledBadge": "Aktiviert",
+    "mcpDisabledBadge": "Deaktiviert",
+    "mcpRotateToken": "Token erneuern",
+    "mcpCopyToken": "Token kopieren",
+    "mcpCopyConfig": "Client-Konfiguration kopieren",
+    "mcpCopied": "In die Zwischenablage kopiert",
+    "mcpTokenOnceNotice": "Kopieren Sie dieses Bearer-Token jetzt. Aus Sicherheitsgründen wird es nicht erneut angezeigt.",
+    "mcpEndpointLabel": "Lokaler Endpunkt",
+    "mcpTokenHintLabel": "Aktives Token-Präfix",
+    "mcpToolsLabel": "Erlaubte schreibgeschützte Werkzeuge ({count})",
+    "mcpClientConfigLabel": "Client-Konfiguration (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Rundgang starten",

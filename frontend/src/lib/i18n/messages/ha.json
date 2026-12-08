@@ -3978,7 +3978,8 @@
       "table_assist": "Buƙatar abokin ciniki",
       "online_payment": "Biyan kuɗi ta intanet",
       "dropbox": "Ajiyar Dropbox",
-      "connect": "Rahotannin FloConnect kai tsaye"
+      "connect": "Rahotannin FloConnect kai tsaye",
+      "ai_mcp": "Sabar MCP ta gida"
     },
     "verb": {
       "created": "An ƙirƙira",
@@ -4056,7 +4057,8 @@
       "disabled": "An kashe",
       "server_changed": "An canza sabar",
       "device_paired": "An haɗa waya",
-      "device_revoked": "An soke damar wayar"
+      "device_revoked": "An soke damar wayar",
+      "tool_called": "An kira kayan aiki"
     },
     "title": "Rajistar bincike",
     "subtitle": "Wane ne ya yi me, yaushe, kuma daga ina.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Tabbatar da bayanan allergi da abinci tare da bayanan shago.",
     "discernmentCheckCopy": "Duba sunayen da aka ƙirƙira da rubutun da abokan ciniki za su gani.",
     "discernmentCheckImage": "Tabbatar hoton da aka ba da shawara yana nuna kayan menu daidai.",
-    "messageTooLong": "Saƙon ya wuce iyakar haruffa {max} (haruffa {count}). Rage rubutun ko haɗa fayil a madadin haka."
+    "messageTooLong": "Saƙon ya wuce iyakar haruffa {max} (haruffa {count}). Rage rubutun ko haɗa fayil a madadin haka.",
+    "mcpTitle": "Sabar MCP ta gida (zaɓi)",
+    "mcpHint": "Ba wa kayan aikin AI na cikin kwamfutar POS da ke gudanar da FloCafe (127.0.0.1 kawai) damar kiran kayan aikin karatu kawai na FloCafe da alamar bearer. A kashe take ta asali kuma ba a buɗe ta ga hanyar sadarwar gida.",
+    "mcpEnable": "Kunna sabar MCP ta gida",
+    "mcpEnabledBadge": "A kunne",
+    "mcpDisabledBadge": "A kashe",
+    "mcpRotateToken": "Sabunta alama",
+    "mcpCopyToken": "Kwafi alama",
+    "mcpCopyConfig": "Kwafi saitin abokin ciniki",
+    "mcpCopied": "An kwafa zuwa allon kwafi",
+    "mcpTokenOnceNotice": "Kwafi wannan alamar bearer yanzu. Don tsaro, ba za a sake nuna ta ba.",
+    "mcpEndpointLabel": "Adireshin gida",
+    "mcpTokenHintLabel": "Farkon alamar mai aiki",
+    "mcpToolsLabel": "Kayan aikin karatu kawai da aka yarda ({count})",
+    "mcpClientConfigLabel": "Saitin abokin ciniki (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Fara rangadin",

@@ -3,10 +3,10 @@ import { businessDateForInstant } from '../../shared/business-date';
 import { getDatabase, now, parseDbTimestamp } from '../db';
 import { sessionExpectedCash } from '../routes/cash-closures';
 import { AiError } from './ai-error';
-import { hasPermission } from './authorization';
 import { paymentMethodBreakdown } from './payment-method-breakdown';
 import {
   currencyMeta,
+  hasToolPermission,
   parseBoundedLimit,
   parseOptionalBoolean,
   parseOptionalString,
@@ -445,7 +445,7 @@ export function executeShiftsSummary(ctx: AiToolExecutionContext, args: Record<s
     | undefined;
   const callerRole = String(callerRow?.role || '');
   const isOwnerOrManager = callerRole === 'owner' || callerRole === 'manager';
-  const canViewShifts = hasPermission(ctx.userId, 'cash.shifts.view');
+  const canViewShifts = hasToolPermission(ctx, 'cash.shifts.view');
 
   type ClosureRow = {
     id: number;

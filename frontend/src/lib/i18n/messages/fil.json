@@ -3978,7 +3978,8 @@
       "table_assist": "Kahilingan ng customer",
       "online_payment": "Mga online na bayad",
       "dropbox": "Backup sa Dropbox",
-      "connect": "Mga live na ulat ng FloConnect"
+      "connect": "Mga live na ulat ng FloConnect",
+      "ai_mcp": "Lokal na MCP server"
     },
     "verb": {
       "created": "Nagawa",
@@ -4056,7 +4057,8 @@
       "disabled": "Na-off",
       "server_changed": "Napalitan ang server",
       "device_paired": "Naipares ang telepono",
-      "device_revoked": "Na-revoke ang access ng telepono"
+      "device_revoked": "Na-revoke ang access ng telepono",
+      "tool_called": "Tinawag ang tool"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Tiyakin ang impormasyon sa allergen at diyeta batay sa talaan ng tindahan.",
     "discernmentCheckCopy": "Suriin ang mga nabuong pangalan at tekstong makikita ng customer.",
     "discernmentCheckImage": "Kumpirmahin na tumpak na inilalarawan ng iminungkahing larawan ang item sa menu.",
-    "messageTooLong": "Lumampas ang mensahe sa limitasyong {max} character ({count} character). Paikliin ang teksto o maglakip na lang ng file."
+    "messageTooLong": "Lumampas ang mensahe sa limitasyong {max} character ({count} character). Paikliin ang teksto o maglakip na lang ng file.",
+    "mcpTitle": "Lokal na MCP server (opsyonal)",
+    "mcpHint": "Payagan ang mga lokal na AI tool sa POS computer na nagpapatakbo ng FloCafe (127.0.0.1 lamang) na tumawag ng mga read-only na tool ng FloCafe gamit ang bearer token. Naka-off bilang default at hindi inilalantad sa lokal na network.",
+    "mcpEnable": "I-enable ang lokal na MCP server",
+    "mcpEnabledBadge": "Naka-enable",
+    "mcpDisabledBadge": "Naka-disable",
+    "mcpRotateToken": "Palitan ang token",
+    "mcpCopyToken": "Kopyahin ang token",
+    "mcpCopyConfig": "Kopyahin ang config ng kliyente",
+    "mcpCopied": "Nakopya sa clipboard",
+    "mcpTokenOnceNotice": "Kopyahin ang bearer token na ito ngayon. Para sa iyong seguridad, hindi na ito ipapakita muli.",
+    "mcpEndpointLabel": "Lokal na endpoint",
+    "mcpTokenHintLabel": "Aktibong prefix ng token",
+    "mcpToolsLabel": "Pinapayagang read-only na tool ({count})",
+    "mcpClientConfigLabel": "Konpigurasyon ng kliyente (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Simulan ang tour",

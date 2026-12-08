@@ -9,8 +9,8 @@ import { getDatabase } from '../db';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
 import { queryAudit, type AuditFilters } from './audit-query';
-import { hasPermission } from './authorization';
 import {
+  hasToolPermission,
   parseBoundedLimit,
   parseOptionalString,
   resolveBoundedDateRange,
@@ -149,7 +149,7 @@ export function executeAuditFilter(ctx: AiToolExecutionContext, args: Record<str
     order: 'newest',
   };
 
-  const canViewSecurity = hasPermission(ctx.userId, 'audit.security.view');
+  const canViewSecurity = hasToolPermission(ctx, 'audit.security.view');
   const page = queryAudit(filters, { canViewSecurity }, { limit }, db);
 
   // Strictly project non-PII fields using operational allowlists for entity IDs and names.

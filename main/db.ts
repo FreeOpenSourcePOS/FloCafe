@@ -363,37 +363,40 @@ export function getActiveDatabaseRequestsCount(): number {
   return activeDatabaseRequests;
 }
 
-export function databaseMaintenanceMiddleware(
+/** Acquires a refcounted DB admission reservation for async work that may outlive an HTTP socket. */
+export function acquireDatabaseRequestReservation(): DatabaseAdmissionReservation | null {
+  if (databaseShutdownRequested || databaseMaintenanceActive) return null;
+  activeDatabaseRequests += 1;
+  return new DatabaseAdmissionReservationImpl();
+}
+
+export function admitDatabaseHttpRequest(
   req: Request,
   res: Response,
   next: NextFunction,
+  options?: { allowMaintenanceRoutesAndHandoff?: boolean },
 ): void {
-  const fullPath = ((req.baseUrl || '') + req.path).toLowerCase();
-  if (!fullPath.startsWith('/api')) {
-    next();
-    return;
-  }
-
   if (databaseShutdownRequested) {
     res.status(503).json({ error: 'Database is shutting down' });
     return;
   }
 
-  // Trusted internal loopback handoff from Server App (:3003) to Main API (:3001)
-  const rawHandoffHeader = req.headers?.['x-flo-maintenance-handoff'];
+  const allowMaintenanceRoutesAndHandoff = options?.allowMaintenanceRoutesAndHandoff === true;
+
   let handoffReservation: DatabaseAdmissionReservation | null = null;
-  if (typeof rawHandoffHeader === 'string' && isLoopbackAddress(req.socket?.remoteAddress)) {
-    handoffReservation = consumeDatabaseMaintenanceHandoff(rawHandoffHeader);
+  if (allowMaintenanceRoutesAndHandoff) {
+    const rawHandoffHeader = req.headers?.['x-flo-maintenance-handoff'];
+    if (typeof rawHandoffHeader === 'string' && isLoopbackAddress(req.socket?.remoteAddress)) {
+      handoffReservation = consumeDatabaseMaintenanceHandoff(rawHandoffHeader);
+    }
   }
 
-  // Reject requests while maintenance is active unless already admitted via trusted handoff.
   if (!handoffReservation && databaseMaintenanceActive) {
     res.status(503).json({ error: 'Database maintenance in progress' });
     return;
   }
 
-  // Maintenance route handlers acquire the FIFO lock themselves; exclude from active count.
-  if (isDatabaseMaintenanceRoute(req)) {
+  if (allowMaintenanceRoutesAndHandoff && isDatabaseMaintenanceRoute(req)) {
     if (handoffReservation) {
       handoffReservation.release();
     }
@@ -403,7 +406,6 @@ export function databaseMaintenanceMiddleware(
 
   let reservation: DatabaseAdmissionReservation;
   if (handoffReservation) {
-    // Ticket hold transferred to this inner request — no extra retain or activeDatabaseRequests increment needed.
     reservation = handoffReservation;
   } else {
     activeDatabaseRequests += 1;
@@ -421,6 +423,19 @@ export function databaseMaintenanceMiddleware(
   res.once('finish', release);
   res.once('close', release);
   next();
+}
+
+export function databaseMaintenanceMiddleware(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const fullPath = ((req.baseUrl || '') + req.path).toLowerCase();
+  if (!fullPath.startsWith('/api')) {
+    next();
+    return;
+  }
+  admitDatabaseHttpRequest(req, res, next, { allowMaintenanceRoutesAndHandoff: true });
 }
 
 export function withDatabaseMaintenanceLock<T>(
@@ -3035,16 +3050,27 @@ export function clearAiPrivateDataForBackup(backupDb: Database.Database): void {
   const present = ordered.filter((table) => tables.has(table));
   const hasSettings = tables.has('settings');
   if (present.length === 0 && !hasSettings) return;
+  if (present.length === 0) {
+    const hasAiSetting = backupDb
+      .prepare("SELECT 1 FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\' LIMIT 1")
+      .get();
+    if (!hasAiSetting) return;
+  }
   backupDb.pragma('secure_delete = ON');
+  let deletedRows = 0;
   backupDb.transaction(() => {
     for (const table of present) {
-      backupDb.prepare(`DELETE FROM ${table}`).run();
+      deletedRows += backupDb.prepare(`DELETE FROM ${table}`).run().changes;
     }
     if (hasSettings) {
-      backupDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
+      deletedRows += backupDb
+        .prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'")
+        .run().changes;
     }
   })();
-  backupDb.exec('VACUUM');
+  if (deletedRows > 0) {
+    backupDb.exec('VACUUM');
+  }
 }
 
 /** Backups are never allowed to carry schema drift, whatever state the live file was in. */
@@ -11041,6 +11067,7 @@ export function invalidateIntegrationCredentials(target: Database.Database): voi
         "INSERT INTO settings (key, value, updated_at) VALUES (?, '', ?) ON CONFLICT(key) DO UPDATE SET value = '', updated_at = excluded.updated_at",
       )
       .run(AI_CREDENTIAL_ID_SETTING_KEY, now());
+    target.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_mcp\\_%' ESCAPE '\\'").run();
   }
   for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {
     if (tables.has(table)) target.prepare(`DELETE FROM ${table}`).run();

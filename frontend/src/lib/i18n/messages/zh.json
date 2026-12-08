@@ -3978,7 +3978,8 @@
       "table_assist": "顾客请求",
       "online_payment": "在线支付",
       "dropbox": "Dropbox 备份",
-      "connect": "FloConnect 实时报表"
+      "connect": "FloConnect 实时报表",
+      "ai_mcp": "本地 MCP 服务器"
     },
     "verb": {
       "created": "已创建",
@@ -4056,7 +4057,8 @@
       "disabled": "已关闭",
       "server_changed": "服务器已更改",
       "device_paired": "手机已配对",
-      "device_revoked": "已撤销手机的访问权限"
+      "device_revoked": "已撤销手机的访问权限",
+      "tool_called": "调用了工具"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "对照门店记录核实过敏原和饮食说明。",
     "discernmentCheckCopy": "检查生成的名称及面向顾客的文案。",
     "discernmentCheckImage": "确认建议的图片准确呈现该菜单项。",
-    "messageTooLong": "消息超出 {max} 个字符上限（当前 {count} 个字符）。请精简文字或改为上传附件。"
+    "messageTooLong": "消息超出 {max} 个字符上限（当前 {count} 个字符）。请精简文字或改为上传附件。",
+    "mcpTitle": "本地 MCP 服务器（可选）",
+    "mcpHint": "允许运行 FloCafe 的收银电脑上的本地 AI 工具（仅限 127.0.0.1）使用持有者令牌调用 FloCafe 只读工具。默认关闭，且绝不暴露到局域网。",
+    "mcpEnable": "启用本地 MCP 服务器",
+    "mcpEnabledBadge": "已启用",
+    "mcpDisabledBadge": "已禁用",
+    "mcpRotateToken": "轮换令牌",
+    "mcpCopyToken": "复制令牌",
+    "mcpCopyConfig": "复制客户端配置",
+    "mcpCopied": "已复制到剪贴板",
+    "mcpTokenOnceNotice": "请立即复制此持有者令牌。为保障安全，关闭后将不再显示。",
+    "mcpEndpointLabel": "本地端点",
+    "mcpTokenHintLabel": "当前令牌前缀",
+    "mcpToolsLabel": "允许的只读工具（{count}）",
+    "mcpClientConfigLabel": "客户端配置（Claude Desktop / Cursor / VS Code）"
   },
   "tour": {
     "startTour": "开始导览",

@@ -88,6 +88,7 @@ Read the live port from the accessor, never from a literal:
 | KDS | `getKdsPort()` |
 | Server App | `getServerAppPort()` from [`main/server-app-state.ts`](../../main/server-app-state.ts) |
 | HTTPS fronts | `getHttpsPort()`, `getKdsHttpsPort()`, `getServerAppHttpsPort()` from `main/server-state.ts`; each is `null` while Secure Network is off or not bound |
+| Local MCP server (opt-in) | `getAiMcpPort()` from `main/server-state.ts`; `null` while disabled or not bound (strict `127.0.0.1` listener, default `3004`; see [AI assistant](ai-assistant.md#local-mcp-server-opt-in)) |
 
 Defaults come from the `PORT`, `KDS_PORT`, and `SERVER_APP_PORT` environment variables.
 

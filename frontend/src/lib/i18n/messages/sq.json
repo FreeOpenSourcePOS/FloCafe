@@ -3978,7 +3978,8 @@
       "table_assist": "Kërkesë e klientit",
       "online_payment": "Pagesat online",
       "dropbox": "Kopja në Dropbox",
-      "connect": "Raportet live të FloConnect"
+      "connect": "Raportet live të FloConnect",
+      "ai_mcp": "Serveri lokal MCP"
     },
     "verb": {
       "created": "Krijuar",
@@ -4056,7 +4057,8 @@
       "disabled": "U çaktivizua",
       "server_changed": "Serveri u ndryshua",
       "device_paired": "Telefoni u çiftua",
-      "device_revoked": "Qasja e telefonit u revokua"
+      "device_revoked": "Qasja e telefonit u revokua",
+      "tool_called": "Mjeti u thirr"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Verifiko të dhënat e alergjenëve dhe dietës me regjistrat e dyqanit.",
     "discernmentCheckCopy": "Kontrollo emrat e gjeneruar dhe tekstin për klientët.",
     "discernmentCheckImage": "Konfirmo që imazhi i propozuar paraqet saktë artikullin e menusë.",
-    "messageTooLong": "Mesazhi tejkalon kufirin prej {max} karakteresh ({count} karaktere). Shkurto tekstin ose bashkëngjit një skedar në vend të tij."
+    "messageTooLong": "Mesazhi tejkalon kufirin prej {max} karakteresh ({count} karaktere). Shkurto tekstin ose bashkëngjit një skedar në vend të tij.",
+    "mcpTitle": "Serveri lokal MCP (opsional)",
+    "mcpHint": "Lejon mjetet lokale të AI në kompjuterin POS ku ekzekutohet FloCafe (vetëm 127.0.0.1) të thërrasin mjete vetëm-lexim të FloCafe me token mbajtës. I çaktivizuar si parazgjedhje dhe nuk ekspozohet kurrë në rrjetin lokal.",
+    "mcpEnable": "Aktivizo serverin lokal MCP",
+    "mcpEnabledBadge": "Aktiv",
+    "mcpDisabledBadge": "Joaktiv",
+    "mcpRotateToken": "Rikrijo tokenin",
+    "mcpCopyToken": "Kopjo tokenin",
+    "mcpCopyConfig": "Kopjo konfigurimin e klientit",
+    "mcpCopied": "U kopjua në kujtesë",
+    "mcpTokenOnceNotice": "Kopjojeni këtë token mbajtës tani. Për sigurinë tuaj, nuk do të shfaqet më.",
+    "mcpEndpointLabel": "Pika lokale e qasjes",
+    "mcpTokenHintLabel": "Parashtesa e tokenit aktiv",
+    "mcpToolsLabel": "Mjetet e lejuara vetëm-lexim ({count})",
+    "mcpClientConfigLabel": "Konfigurimi i klientit (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Nis turin",

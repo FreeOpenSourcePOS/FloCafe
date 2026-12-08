@@ -3978,7 +3978,8 @@
       "table_assist": "고객 요청",
       "online_payment": "온라인 결제",
       "dropbox": "Dropbox 백업",
-      "connect": "FloConnect 실시간 보고서"
+      "connect": "FloConnect 실시간 보고서",
+      "ai_mcp": "로컬 MCP 서버"
     },
     "verb": {
       "created": "생성됨",
@@ -4056,7 +4057,8 @@
       "disabled": "꺼짐",
       "server_changed": "서버 변경됨",
       "device_paired": "휴대폰 페어링됨",
-      "device_revoked": "휴대폰 접근이 해제되었습니다"
+      "device_revoked": "휴대폰 접근이 해제되었습니다",
+      "tool_called": "도구 호출됨"
     },
     "title": "감사 로그",
     "subtitle": "누가, 무엇을, 언제, 어디에서 했는지.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "알레르기 및 식단 표기를 매장 기록과 대조해 확인하세요.",
     "discernmentCheckCopy": "생성된 이름과 고객 노출 문구를 검토하세요.",
     "discernmentCheckImage": "제안된 이미지가 메뉴 항목을 정확히 나타내는지 확인하세요.",
-    "messageTooLong": "메시지가 최대 {max}자 제한을 초과했습니다({count}자). 텍스트를 줄이거나 대신 파일을 첨부하세요."
+    "messageTooLong": "메시지가 최대 {max}자 제한을 초과했습니다({count}자). 텍스트를 줄이거나 대신 파일을 첨부하세요.",
+    "mcpTitle": "로컬 MCP 서버 (선택 사항)",
+    "mcpHint": "FloCafe가 실행 중인 POS 컴퓨터의 로컬 AI 도구(127.0.0.1 전용)가 베어러 토큰으로 FloCafe 읽기 전용 도구를 호출할 수 있도록 허용합니다. 기본적으로 비활성화되어 있으며 로컬 네트워크에 노출되지 않습니다.",
+    "mcpEnable": "로컬 MCP 서버 활성화",
+    "mcpEnabledBadge": "활성화됨",
+    "mcpDisabledBadge": "비활성화됨",
+    "mcpRotateToken": "토큰 교체",
+    "mcpCopyToken": "토큰 복사",
+    "mcpCopyConfig": "클라이언트 구성 복사",
+    "mcpCopied": "클립보드에 복사되었습니다",
+    "mcpTokenOnceNotice": "지금 이 베어러 토큰을 복사하세요. 보안을 위해 다시 표시되지 않습니다.",
+    "mcpEndpointLabel": "로컬 엔드포인트",
+    "mcpTokenHintLabel": "활성 토큰 접두사",
+    "mcpToolsLabel": "허용된 읽기 전용 도구 ({count})",
+    "mcpClientConfigLabel": "클라이언트 구성 (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "둘러보기 시작",

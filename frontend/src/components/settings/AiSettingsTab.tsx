@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 import { SettingsTabShell } from './SettingsTabShell';
+import { AiMcpSettingsCard } from './AiMcpSettingsCard';
 
 type AiSettingsForm = {
   ai_provider: string;
@@ -390,6 +391,8 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           </div>
         )}
       </SettingsSectionCard>
+
+      <AiMcpSettingsCard isActive={isActive} />
     </SettingsTabShell>
   );
 }

@@ -3978,7 +3978,8 @@
       "table_assist": "お客様のリクエスト",
       "online_payment": "オンライン決済",
       "dropbox": "Dropbox のバックアップ",
-      "connect": "FloConnect ライブレポート"
+      "connect": "FloConnect ライブレポート",
+      "ai_mcp": "ローカルMCPサーバー"
     },
     "verb": {
       "created": "作成済み",
@@ -4056,7 +4057,8 @@
       "disabled": "オフにしました",
       "server_changed": "サーバーを変更しました",
       "device_paired": "スマートフォンをペアリングしました",
-      "device_revoked": "スマートフォンのアクセスを取り消しました"
+      "device_revoked": "スマートフォンのアクセスを取り消しました",
+      "tool_called": "ツール呼び出し"
     },
     "title": "監査ログ",
     "subtitle": "誰が、何を、いつ、どこから行ったか。",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "アレルゲンや食事制限の表記を店舗記録と照合してください。",
     "discernmentCheckCopy": "生成された商品名やお客様向けの文面を確認してください。",
     "discernmentCheckImage": "提案された画像がメニュー商品を正確に表しているか確認してください。",
-    "messageTooLong": "メッセージが上限の{max}文字を超えています（{count}文字）。文章を短くするか、代わりにファイルを添付してください。"
+    "messageTooLong": "メッセージが上限の{max}文字を超えています（{count}文字）。文章を短くするか、代わりにファイルを添付してください。",
+    "mcpTitle": "ローカルMCPサーバー（任意）",
+    "mcpHint": "FloCafeを実行しているPOSコンピューター上のローカルAIツール（127.0.0.1のみ）がBearerトークンでFloCafeの読み取り専用ツールを呼び出せるようにします。既定では無効で、ローカルネットワークには公開されません。",
+    "mcpEnable": "ローカルMCPサーバーを有効にする",
+    "mcpEnabledBadge": "有効",
+    "mcpDisabledBadge": "無効",
+    "mcpRotateToken": "トークンを更新",
+    "mcpCopyToken": "トークンをコピー",
+    "mcpCopyConfig": "クライアント設定をコピー",
+    "mcpCopied": "クリップボードにコピーしました",
+    "mcpTokenOnceNotice": "このBearerトークンを今すぐコピーしてください。セキュリティのため再表示されません。",
+    "mcpEndpointLabel": "ローカルエンドポイント",
+    "mcpTokenHintLabel": "有効なトークン接頭辞",
+    "mcpToolsLabel": "許可された読み取り専用ツール（{count}）",
+    "mcpClientConfigLabel": "クライアント設定（Claude Desktop / Cursor / VS Code）"
   },
   "tour": {
     "startTour": "ツアーを開始",

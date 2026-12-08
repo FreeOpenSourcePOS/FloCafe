@@ -148,7 +148,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | System       | Start Demo mode and delete demo data                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Manage mobile access (FloConnect device pairing)           |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Use the optional AI assistant                              |   ✓   |    ✓    |    —    |   —    |  —   |
-| System       | Configure AI assistant provider, credentials, and budgets  |   ✓   |    —    |    —    |   —    |  —   |
+| System       | Configure AI assistant provider, credentials, budgets, and local MCP |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
 | Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |

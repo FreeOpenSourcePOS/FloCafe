@@ -11,6 +11,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import jwt from 'jsonwebtoken';
 import { registerRoutes } from './routes';
+import { stopAiMcpServer, syncAiMcpServerState } from './ai-mcp-http-server';
 import { integrationErrorHandler, isIntegrationApiRoute } from './routes/integration-api';
 import { malformedOrderBodyPayload } from './routes/orders';
 import { getJWTSecret } from './security/jwt-secret';
@@ -19,6 +20,7 @@ import {
   getDbHealth,
   isDatabaseMaintenanceActive,
   isKdsEnabled,
+  onDatabaseReplaced,
 } from './db';
 import { checkKdsWebSocketAdmission, setupKdsWebSocket } from './services/kds';
 import expressRateLimit from 'express-rate-limit';
@@ -49,6 +51,7 @@ let app: Express;
 let wss: WebSocketServer | null = null;
 let stopPromise: Promise<void> | null = null;
 let startReject: ((error: Error) => void) | null = null;
+let unsubscribeAiMcpDbReplaced: (() => void) | null = null;
 let stopping = false;
 
 /** JWT verification middleware protecting API routes from unauthenticated LAN access. Exported so tests can assert its path exemptions. */
@@ -466,6 +469,16 @@ export function startServer(): Promise<void> {
 
         startScheduledOrderSweep();
 
+        unsubscribeAiMcpDbReplaced?.();
+        unsubscribeAiMcpDbReplaced = onDatabaseReplaced(() => {
+          void syncAiMcpServerState().catch((error) => {
+            console.error('[Server] Local MCP database-replace sync failed:', error);
+          });
+        });
+        void syncAiMcpServerState().catch((error) => {
+          console.error('[Server] Local MCP startup initialization failed:', error);
+        });
+
         resolve();
       };
 
@@ -504,6 +517,8 @@ export function stopServer(): Promise<void> {
 
   stopping = true;
   stopScheduledOrderSweep();
+  unsubscribeAiMcpDbReplaced?.();
+  unsubscribeAiMcpDbReplaced = null;
   const rejectStart = startReject;
   startReject = null;
   rejectStart?.(createShutdownCancellationError('Main server'));
@@ -514,7 +529,10 @@ export function stopServer(): Promise<void> {
   server = null;
   wss = null;
 
-  stopPromise = closeServerResources(serverToClose, wssToClose, 'Main server').then(() => {
+  stopPromise = Promise.all([
+    closeServerResources(serverToClose, wssToClose, 'Main server'),
+    stopAiMcpServer(),
+  ]).then(() => {
     console.log('[Server] HTTP/WebSocket server stopped');
   });
   return stopPromise;

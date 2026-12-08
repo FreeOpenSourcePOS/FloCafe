@@ -3978,7 +3978,8 @@
       "table_assist": "Panyuwunan pelanggan",
       "online_payment": "Pembayaran online",
       "dropbox": "Serep Dropbox",
-      "connect": "Laporan langsung FloConnect"
+      "connect": "Laporan langsung FloConnect",
+      "ai_mcp": "Server MCP lokal"
     },
     "verb": {
       "created": "Digawe",
@@ -4056,7 +4057,8 @@
       "disabled": "Dipateni",
       "server_changed": "Server diowahi",
       "device_paired": "Telpon disambungake",
-      "device_revoked": "Akses telpon dicabut"
+      "device_revoked": "Akses telpon dicabut",
+      "tool_called": "Piranti diceluk"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Verifikasi pratelan alergen lan panganan karo cathetan toko.",
     "discernmentCheckCopy": "Priksa jeneng sing digawe lan teks sing katon pelanggan.",
     "discernmentCheckImage": "Pasthekna gambar sing diusulake nggambarake item menu kanthi akurat.",
-    "messageTooLong": "Pesen ngluwihi wates {max} karakter ({count} karakter). Cekakna teks utawa lampirna berkas minangka gantine."
+    "messageTooLong": "Pesen ngluwihi wates {max} karakter ({count} karakter). Cekakna teks utawa lampirna berkas minangka gantine.",
+    "mcpTitle": "Server MCP lokal (opsional)",
+    "mcpHint": "Ngidini piranti AI lokal ing komputer POS sing nglakokake FloCafe (mung 127.0.0.1) nyeluk piranti mung-waca FloCafe nganggo token bearer. Pateni kanthi gawan lan ora tau dibukak menyang jaringan lokal.",
+    "mcpEnable": "Aktifake server MCP lokal",
+    "mcpEnabledBadge": "Aktif",
+    "mcpDisabledBadge": "Nonaktif",
+    "mcpRotateToken": "Ganti token",
+    "mcpCopyToken": "Salin token",
+    "mcpCopyConfig": "Salin setelan klien",
+    "mcpCopied": "Disalin menyang clipboard",
+    "mcpTokenOnceNotice": "Salin token bearer iki saiki. Kanggo keamanan, token iki ora bakal ditampilake maneh.",
+    "mcpEndpointLabel": "Titik pungkasan lokal",
+    "mcpTokenHintLabel": "Ater-ater token aktif",
+    "mcpToolsLabel": "Piranti mung-waca sing diidini ({count})",
+    "mcpClientConfigLabel": "Konfigurasi klien (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Miwiti tur",

@@ -3978,7 +3978,8 @@
       "table_assist": "ਗਾਹਕ ਦੀ ਬੇਨਤੀ",
       "online_payment": "ਔਨਲਾਈਨ ਭੁਗਤਾਨ",
       "dropbox": "Dropbox ਬੈਕਅੱਪ",
-      "connect": "FloConnect ਲਾਈਵ ਰਿਪੋਰਟਾਂ"
+      "connect": "FloConnect ਲਾਈਵ ਰਿਪੋਰਟਾਂ",
+      "ai_mcp": "ਸਥਾਨਕ MCP ਸਰਵਰ"
     },
     "verb": {
       "created": "ਬਣਾਇਆ ਗਿਆ",
@@ -4056,7 +4057,8 @@
       "disabled": "ਬੰਦ ਕੀਤਾ ਗਿਆ",
       "server_changed": "ਸਰਵਰ ਬਦਲਿਆ ਗਿਆ",
       "device_paired": "ਫ਼ੋਨ ਜੋੜਿਆ ਗਿਆ",
-      "device_revoked": "ਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਰੱਦ ਕੀਤੀ ਗਈ"
+      "device_revoked": "ਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਰੱਦ ਕੀਤੀ ਗਈ",
+      "tool_called": "ਟੂਲ ਕਾਲ ਕੀਤਾ ਗਿਆ"
     },
     "title": "ਆਡਿਟ ਲੌਗ",
     "subtitle": "ਕਿਸ ਨੇ ਕੀ ਕੀਤਾ, ਕਦੋਂ ਅਤੇ ਕਿੱਥੋਂ।",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "ਸਟੋਰ ਦੇ ਰਿਕਾਰਡ ਨਾਲ ਐਲਰਜਨ ਅਤੇ ਖੁਰਾਕ ਦਾਅਵਿਆਂ ਦੀ ਜਾਂਚ ਕਰੋ।",
     "discernmentCheckCopy": "ਤਿਆਰ ਕੀਤੇ ਨਾਮ ਅਤੇ ਗਾਹਕ ਨੂੰ ਦਿਸਣ ਵਾਲੀ ਲਿਖਤ ਦੀ ਜਾਂਚ ਕਰੋ।",
     "discernmentCheckImage": "ਪੁਸ਼ਟੀ ਕਰੋ ਕਿ ਪ੍ਰਸਤਾਵਿਤ ਤਸਵੀਰ ਮੀਨੂ ਆਈਟਮ ਨੂੰ ਸਹੀ ਢੰਗ ਨਾਲ ਦਰਸਾਉਂਦੀ ਹੈ।",
-    "messageTooLong": "ਸੁਨੇਹਾ {max} ਅੱਖਰਾਂ ਦੀ ਸੀਮਾ ਤੋਂ ਵੱਧ ਹੈ ({count} ਅੱਖਰ)। ਪਾਠ ਛੋਟਾ ਕਰੋ ਜਾਂ ਇਸ ਦੀ ਬਜਾਏ ਫ਼ਾਈਲ ਨੱਥੀ ਕਰੋ।"
+    "messageTooLong": "ਸੁਨੇਹਾ {max} ਅੱਖਰਾਂ ਦੀ ਸੀਮਾ ਤੋਂ ਵੱਧ ਹੈ ({count} ਅੱਖਰ)। ਪਾਠ ਛੋਟਾ ਕਰੋ ਜਾਂ ਇਸ ਦੀ ਬਜਾਏ ਫ਼ਾਈਲ ਨੱਥੀ ਕਰੋ।",
+    "mcpTitle": "ਸਥਾਨਕ MCP ਸਰਵਰ (ਵਿਕਲਪਿਕ)",
+    "mcpHint": "FloCafe ਚਲਾਉਣ ਵਾਲੇ POS ਕੰਪਿਊਟਰ ਉੱਤੇ ਸਥਾਨਕ AI ਟੂਲਾਂ (ਸਿਰਫ਼ 127.0.0.1) ਨੂੰ ਬੀਅਰਰ ਟੋਕਨ ਨਾਲ ਸਿਰਫ਼-ਪੜ੍ਹਨ ਵਾਲੇ FloCafe ਟੂਲ ਵਰਤਣ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ। ਡਿਫੌਲਟ ਤੌਰ ਉੱਤੇ ਬੰਦ ਹੁੰਦਾ ਹੈ ਅਤੇ ਸਥਾਨਕ ਨੈੱਟਵਰਕ ਉੱਤੇ ਕਦੇ ਨਹੀਂ ਖੁੱਲ੍ਹਦਾ।",
+    "mcpEnable": "ਸਥਾਨਕ MCP ਸਰਵਰ ਚਾਲੂ ਕਰੋ",
+    "mcpEnabledBadge": "ਚਾਲੂ",
+    "mcpDisabledBadge": "ਬੰਦ",
+    "mcpRotateToken": "ਟੋਕਨ ਬਦਲੋ",
+    "mcpCopyToken": "ਟੋਕਨ ਕਾਪੀ ਕਰੋ",
+    "mcpCopyConfig": "ਕਲਾਇੰਟ ਕੌਨਫਿਗ ਕਾਪੀ ਕਰੋ",
+    "mcpCopied": "ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਕਾਪੀ ਹੋ ਗਿਆ",
+    "mcpTokenOnceNotice": "ਇਸ ਬੀਅਰਰ ਟੋਕਨ ਨੂੰ ਹੁਣੇ ਕਾਪੀ ਕਰੋ। ਤੁਹਾਡੀ ਸੁਰੱਖਿਆ ਲਈ ਇਹ ਦੁਬਾਰਾ ਨਹੀਂ ਦਿਖਾਇਆ ਜਾਵੇਗਾ।",
+    "mcpEndpointLabel": "ਸਥਾਨਕ ਐਂਡਪੁਆਇੰਟ",
+    "mcpTokenHintLabel": "ਸਰਗਰਮ ਟੋਕਨ ਅਗੇਤਰ",
+    "mcpToolsLabel": "ਇਜਾਜ਼ਤ ਪ੍ਰਾਪਤ ਸਿਰਫ਼-ਪੜ੍ਹਨ ਵਾਲੇ ਟੂਲ ({count})",
+    "mcpClientConfigLabel": "ਕਲਾਇੰਟ ਕੌਨਫਿਗਰੇਸ਼ਨ (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "ਟੂਰ ਸ਼ੁਰੂ ਕਰੋ",

@@ -3978,7 +3978,8 @@
       "table_assist": "ग्राहक का अनुरोध",
       "online_payment": "ऑनलाइन भुगतान",
       "dropbox": "Dropbox बैकअप",
-      "connect": "FloConnect लाइव रिपोर्ट"
+      "connect": "FloConnect लाइव रिपोर्ट",
+      "ai_mcp": "लोकल MCP सर्वर"
     },
     "verb": {
       "created": "बनाया गया",
@@ -4056,7 +4057,8 @@
       "disabled": "बंद किया गया",
       "server_changed": "सर्वर बदला गया",
       "device_paired": "फ़ोन जोड़ा गया",
-      "device_revoked": "फ़ोन की पहुँच रद्द की गई"
+      "device_revoked": "फ़ोन की पहुँच रद्द की गई",
+      "tool_called": "टूल कॉल किया गया"
     },
     "title": "ऑडिट लॉग",
     "subtitle": "किसने क्या किया, कब और कहाँ से।",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "स्टोर रिकॉर्ड से एलर्जेन और आहार दावों की पुष्टि करें।",
     "discernmentCheckCopy": "बनाए गए नाम और ग्राहक-दिखने वाला पाठ जाँचें।",
     "discernmentCheckImage": "सुनिश्चित करें कि प्रस्तावित छवि मेनू आइटम को सटीक रूप से दर्शाती है।",
-    "messageTooLong": "संदेश {max} वर्णों की सीमा से अधिक है ({count} वर्ण)। पाठ छोटा करें या इसके बजाय फ़ाइल संलग्न करें।"
+    "messageTooLong": "संदेश {max} वर्णों की सीमा से अधिक है ({count} वर्ण)। पाठ छोटा करें या इसके बजाय फ़ाइल संलग्न करें।",
+    "mcpTitle": "लोकल MCP सर्वर (वैकल्पिक)",
+    "mcpHint": "FloCafe चलाने वाले POS कंप्यूटर पर लोकल AI टूल (केवल 127.0.0.1) को बियरर टोकन के साथ केवल-पढ़ने वाले FloCafe टूल कॉल करने दें। डिफ़ॉल्ट रूप से बंद है और लोकल नेटवर्क पर कभी नहीं खुलता।",
+    "mcpEnable": "लोकल MCP सर्वर सक्षम करें",
+    "mcpEnabledBadge": "सक्षम",
+    "mcpDisabledBadge": "अक्षम",
+    "mcpRotateToken": "टोकन बदलें",
+    "mcpCopyToken": "टोकन कॉपी करें",
+    "mcpCopyConfig": "क्लाइंट कॉन्फ़िग कॉपी करें",
+    "mcpCopied": "क्लिपबोर्ड पर कॉपी हो गया",
+    "mcpTokenOnceNotice": "इस बियरर टोकन को अभी कॉपी करें। आपकी सुरक्षा के लिए यह दोबारा नहीं दिखाया जाएगा।",
+    "mcpEndpointLabel": "लोकल एंडपॉइंट",
+    "mcpTokenHintLabel": "सक्रिय टोकन उपसर्ग",
+    "mcpToolsLabel": "अनुमत केवल-पढ़ने वाले टूल ({count})",
+    "mcpClientConfigLabel": "क्लाइंट कॉन्फ़िगरेशन (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "टूर शुरू करें",

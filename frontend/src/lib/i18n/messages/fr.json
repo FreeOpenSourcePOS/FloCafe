@@ -3978,7 +3978,8 @@
       "table_assist": "Demande client",
       "online_payment": "Paiements en ligne",
       "dropbox": "Sauvegarde Dropbox",
-      "connect": "Rapports en direct FloConnect"
+      "connect": "Rapports en direct FloConnect",
+      "ai_mcp": "Serveur MCP local"
     },
     "verb": {
       "created": "Créé",
@@ -4056,7 +4057,8 @@
       "disabled": "Désactivé",
       "server_changed": "Serveur modifié",
       "device_paired": "Téléphone associé",
-      "device_revoked": "Accès du téléphone révoqué"
+      "device_revoked": "Accès du téléphone révoqué",
+      "tool_called": "Outil appelé"
     },
     "title": "Journal d’audit",
     "subtitle": "Qui a fait quoi, quand et d’où.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Vérifiez les mentions d’allergènes et de régime selon les fiches du commerce.",
     "discernmentCheckCopy": "Relisez les noms générés et les textes destinés aux clients.",
     "discernmentCheckImage": "Confirmez que l’image proposée représente fidèlement l’article du menu.",
-    "messageTooLong": "Le message dépasse la limite de {max} caractères ({count} caractères). Raccourcissez le texte ou joignez un fichier à la place."
+    "messageTooLong": "Le message dépasse la limite de {max} caractères ({count} caractères). Raccourcissez le texte ou joignez un fichier à la place.",
+    "mcpTitle": "Serveur MCP local (optionnel)",
+    "mcpHint": "Autorise les outils IA locaux sur l’ordinateur de caisse exécutant FloCafe (127.0.0.1 uniquement) à appeler les outils FloCafe en lecture seule avec un jeton porteur. Désactivé par défaut et jamais exposé sur le réseau local.",
+    "mcpEnable": "Activer le serveur MCP local",
+    "mcpEnabledBadge": "Activé",
+    "mcpDisabledBadge": "Désactivé",
+    "mcpRotateToken": "Renouveler le jeton",
+    "mcpCopyToken": "Copier le jeton",
+    "mcpCopyConfig": "Copier la configuration client",
+    "mcpCopied": "Copié dans le presse-papiers",
+    "mcpTokenOnceNotice": "Copiez ce jeton porteur maintenant. Pour votre sécurité, il ne sera plus affiché.",
+    "mcpEndpointLabel": "Point de terminaison local",
+    "mcpTokenHintLabel": "Préfixe du jeton actif",
+    "mcpToolsLabel": "Outils en lecture seule autorisés ({count})",
+    "mcpClientConfigLabel": "Configuration client (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Démarrer la visite",

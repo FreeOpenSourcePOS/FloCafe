@@ -3978,7 +3978,8 @@
       "table_assist": "ग्राहकाची विनंती",
       "online_payment": "ऑनलाइन पेमेंट",
       "dropbox": "Dropbox बॅकअप",
-      "connect": "FloConnect थेट अहवाल"
+      "connect": "FloConnect थेट अहवाल",
+      "ai_mcp": "स्थानिक MCP सर्व्हर"
     },
     "verb": {
       "created": "तयार केलेले",
@@ -4056,7 +4057,8 @@
       "disabled": "बंद केले",
       "server_changed": "सर्व्हर बदलला",
       "device_paired": "फोन जोडला",
-      "device_revoked": "फोनचा प्रवेश रद्द केला"
+      "device_revoked": "फोनचा प्रवेश रद्द केला",
+      "tool_called": "टूल कॉल केले"
     },
     "title": "ऑडिट नोंद",
     "subtitle": "कोणी काय केले, कधी आणि कुठून.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "दुकानातील नोंदींशी ॲलर्जेन व आहार दावे पडताळून पहा.",
     "discernmentCheckCopy": "तयार केलेली नावे आणि ग्राहकांना दिसणारा मजकूर तपासा.",
     "discernmentCheckImage": "प्रस्तावित प्रतिमा मेनू आयटमचे अचूक चित्रण करते याची खात्री करा.",
-    "messageTooLong": "संदेश {max} वर्णांच्या मर्यादेपेक्षा जास्त आहे ({count} वर्ण). मजकूर लहान करा किंवा त्याऐवजी फाइल संलग्न करा."
+    "messageTooLong": "संदेश {max} वर्णांच्या मर्यादेपेक्षा जास्त आहे ({count} वर्ण). मजकूर लहान करा किंवा त्याऐवजी फाइल संलग्न करा.",
+    "mcpTitle": "स्थानिक MCP सर्व्हर (ऐच्छिक)",
+    "mcpHint": "FloCafe चालवणाऱ्या POS संगणकावरील स्थानिक AI साधनांना (फक्त 127.0.0.1) बिअरर टोकन वापरून केवळ-वाचन FloCafe साधने कॉल करण्याची परवानगी द्या. डीफॉल्टनुसार बंद असते आणि स्थानिक नेटवर्कवर कधीही उघड होत नाही.",
+    "mcpEnable": "स्थानिक MCP सर्व्हर सक्षम करा",
+    "mcpEnabledBadge": "सक्षम",
+    "mcpDisabledBadge": "अक्षम",
+    "mcpRotateToken": "टोकन बदला",
+    "mcpCopyToken": "टोकन कॉपी करा",
+    "mcpCopyConfig": "क्लायंट कॉन्फिग कॉपी करा",
+    "mcpCopied": "क्लिपबोर्डवर कॉपी केले",
+    "mcpTokenOnceNotice": "हे बिअरर टोकन आत्ताच कॉपी करा. तुमच्या सुरक्षिततेसाठी ते पुन्हा दाखवले जाणार नाही.",
+    "mcpEndpointLabel": "स्थानिक एंडपॉइंट",
+    "mcpTokenHintLabel": "सक्रिय टोकन उपसर्ग",
+    "mcpToolsLabel": "परवानगी असलेली केवळ-वाचन साधने ({count})",
+    "mcpClientConfigLabel": "क्लायंट कॉन्फिगरेशन (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "टूर सुरू करा",

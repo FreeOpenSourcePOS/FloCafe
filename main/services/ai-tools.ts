@@ -25,6 +25,7 @@ import {
 } from './ai-tools-reports';
 import {
   assertAllowedObjectKeys,
+  hasToolPermission,
   type AiToolExecutionContext,
   type AiToolExecutionResult,
   type SemanticToolSpec,
@@ -105,6 +106,7 @@ const SEMANTIC_TOOLS: readonly SemanticToolSpec[] = [
     toolId: 'reports.read',
     mode: 'read',
     permissions: ['ai.use', 'reports.view', 'cash.day-close'],
+    optionalPermissions: ['cash.shifts.view'],
     description:
       'Read shift and day-close cash summaries: expected vs counted cash, variance, open sessions, and void/refund counts and totals over a bounded date range up to 90 days (no staff PII or PINs).',
     parameters: {
@@ -178,6 +180,7 @@ const SEMANTIC_TOOLS: readonly SemanticToolSpec[] = [
     toolId: 'inventory.propose',
     mode: 'read',
     permissions: ['ai.use', 'inventory.manage'],
+    optionalPermissions: ['supplies.manage'],
     description:
       'Read tracked inventory stock levels for products, supplies, and add-ons, including low-stock and out-of-stock status.',
     parameters: {
@@ -208,6 +211,7 @@ const SEMANTIC_TOOLS: readonly SemanticToolSpec[] = [
     toolId: 'audit.filter',
     mode: 'read',
     permissions: ['ai.use', 'audit.view'],
+    optionalPermissions: ['audit.security.view'],
     description:
       'Read PII-scrubbed store audit events filtered by bounded date range (max 90 days), entity type, action, category, or outcome.',
     parameters: {
@@ -378,6 +382,104 @@ export function listPermittedAiTools(userId: string): {
   );
 }
 
+export type ReadOnlyAiToolDescriptor = {
+  name: AiSemanticToolName;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  permissions: readonly PermissionId[];
+};
+
+export type ReadOnlyAiToolExecutionResult =
+  | {
+      ok: true;
+      toolName: AiSemanticToolName;
+      data: Record<string, unknown>;
+    }
+  | {
+      ok: false;
+      toolName: string;
+      error: string;
+      reasonCode: 'unknown_tool' | 'permission_denied' | 'execution_error';
+    };
+
+export function getReadOnlyAiToolPermissionIds(): readonly PermissionId[] {
+  const unique = new Set<PermissionId>();
+  for (const spec of SEMANTIC_TOOLS) {
+    if (spec.mode !== 'read') continue;
+    for (const perm of spec.permissions) {
+      unique.add(perm);
+    }
+    for (const perm of spec.optionalPermissions ?? []) {
+      unique.add(perm);
+    }
+  }
+  return [...unique];
+}
+
+export function getPermittedReadOnlyAiTools(
+  userId: string,
+  allowedPermissions?: ReadonlySet<PermissionId>,
+): ReadOnlyAiToolDescriptor[] {
+  if (!userId || !hasPermission(userId, 'ai.use')) return [];
+  if (allowedPermissions && !allowedPermissions.has('ai.use')) return [];
+  return SEMANTIC_TOOLS.filter(
+    (spec) =>
+      spec.mode === 'read' &&
+      userHasAllPermissions(userId, spec.permissions) &&
+      (!allowedPermissions || spec.permissions.every((perm) => allowedPermissions.has(perm))),
+  ).map((spec) => ({
+    name: spec.name,
+    description: spec.description,
+    inputSchema: spec.parameters,
+    permissions: spec.permissions,
+  }));
+}
+
+export function executeReadOnlyAiTool(
+  ctx: AiToolExecutionContext,
+  toolName: string,
+  rawArgs: string | Record<string, unknown>,
+  allowedPermissions?: ReadonlySet<PermissionId>,
+): ReadOnlyAiToolExecutionResult {
+  const normalizedName = typeof toolName === 'string' ? toolName.trim() : '';
+  const spec = SEMANTIC_TOOLS_BY_NAME.get(normalizedName);
+  if (!spec || spec.mode !== 'read') {
+    return {
+      ok: false,
+      toolName: sanitizeToolName(normalizedName, 'unknown'),
+      error: 'Unknown or prohibited tool',
+      reasonCode: 'unknown_tool',
+    };
+  }
+  const effectiveAllowedPermissions =
+    ctx.allowedPermissions && allowedPermissions
+      ? new Set<PermissionId>(
+          [...allowedPermissions].filter((perm) => ctx.allowedPermissions!.has(perm)),
+        )
+      : (allowedPermissions ?? ctx.allowedPermissions);
+  const scopedCtx: AiToolExecutionContext = effectiveAllowedPermissions
+    ? { ...ctx, allowedPermissions: effectiveAllowedPermissions }
+    : ctx;
+  if (!spec.permissions.every((perm) => hasToolPermission(scopedCtx, perm))) {
+    return {
+      ok: false,
+      toolName: spec.name,
+      error: 'Permission denied for this tool',
+      reasonCode: 'permission_denied',
+    };
+  }
+  const result = executeAiTool(scopedCtx, spec.name, rawArgs);
+  if (result.ok) {
+    return { ok: true, toolName: result.toolName, data: result.data };
+  }
+  return {
+    ok: false,
+    toolName: result.toolName,
+    error: result.error,
+    reasonCode: 'execution_error',
+  };
+}
+
 export function getPermittedAiToolDefinitions(userId: string): AiToolDefinition[] {
   if (!userId || !hasPermission(userId, 'ai.use')) return [];
   return SEMANTIC_TOOLS.filter((spec) => userHasAllPermissions(userId, spec.permissions)).map(
@@ -413,7 +515,7 @@ function parseToolArgs(rawArgs: string | Record<string, unknown>): Record<string
   return rawArgs;
 }
 
-function sanitizeToolName(raw: unknown, fallback = 'unknown'): string {
+export function sanitizeToolName(raw: unknown, fallback = 'unknown'): string {
   if (typeof raw !== 'string') return fallback;
   return raw.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64) || fallback;
 }
@@ -432,7 +534,7 @@ export function executeAiTool(
       error: 'Unknown or prohibited tool',
     };
   }
-  if (!userHasAllPermissions(ctx.userId, spec.permissions)) {
+  if (!spec.permissions.every((perm) => hasToolPermission(ctx, perm))) {
     return {
       ok: false,
       toolName: spec.name,
@@ -482,6 +584,46 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return buf.toString('utf8').replace(/\uFFFD+$/, '');
 }
 
+export function serializeBoundedJsonPayload(
+  payload: Record<string, unknown>,
+  truncatedFields: Record<string, unknown>,
+  maxBytes = AI_TOOL_RESULT_MAX_BYTES,
+  transform?: (serialized: string) => string,
+): string {
+  const applyTransform = (raw: string): string => (transform ? transform(raw) : raw);
+  const serialized = applyTransform(JSON.stringify(payload));
+  if (Buffer.byteLength(serialized, 'utf8') <= maxBytes) {
+    return serialized;
+  }
+
+  const buildTruncated = (previewBytes: number): string =>
+    applyTransform(
+      JSON.stringify({
+        ...truncatedFields,
+        truncated: true,
+        maxBytes,
+        preview: previewBytes > 0 ? truncateUtf8(serialized, previewBytes) : '',
+      }),
+    );
+
+  let low = 0;
+  let high = Math.min(Buffer.byteLength(serialized, 'utf8'), maxBytes);
+  let best = buildTruncated(0);
+  if (Buffer.byteLength(best, 'utf8') <= maxBytes) {
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      const candidate = buildTruncated(mid);
+      if (Buffer.byteLength(candidate, 'utf8') <= maxBytes) {
+        best = candidate;
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+  }
+  return best;
+}
+
 export function formatUntrustedToolResult(
   toolName: string,
   result: AiToolExecutionResult,
@@ -493,38 +635,13 @@ export function formatUntrustedToolResult(
   const payload = result.ok
     ? { ok: true, tool: safeName, data: result.data }
     : { ok: false, tool: safeName, error: result.error };
-
-  let serialized = JSON.stringify(payload);
   const tagPattern = new RegExp(`untrusted_tool_result_${nonce}`, 'gi');
-  serialized = serialized.replace(tagPattern, 'untrusted_tool_result');
-
-  if (Buffer.byteLength(serialized, 'utf8') > maxBytes) {
-    const buildTruncated = (previewBytes: number): string =>
-      JSON.stringify({
-        ok: result.ok,
-        tool: safeName,
-        truncated: true,
-        maxBytes,
-        preview: previewBytes > 0 ? truncateUtf8(serialized, previewBytes) : '',
-      }).replace(tagPattern, 'untrusted_tool_result');
-
-    let low = 0;
-    let high = Math.min(Buffer.byteLength(serialized, 'utf8'), maxBytes);
-    let best = buildTruncated(0);
-    if (Buffer.byteLength(best, 'utf8') <= maxBytes) {
-      while (low < high) {
-        const mid = Math.ceil((low + high) / 2);
-        const candidate = buildTruncated(mid);
-        if (Buffer.byteLength(candidate, 'utf8') <= maxBytes) {
-          best = candidate;
-          low = mid;
-        } else {
-          high = mid - 1;
-        }
-      }
-    }
-    serialized = best;
-  }
+  const serialized = serializeBoundedJsonPayload(
+    payload,
+    { ok: result.ok, tool: safeName },
+    maxBytes,
+    (raw) => raw.replace(tagPattern, 'untrusted_tool_result'),
+  );
 
   return `<${tagName} tool=${JSON.stringify(safeName)}>\n${serialized}\n</${tagName}>`;
 }

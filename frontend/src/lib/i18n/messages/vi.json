@@ -3978,7 +3978,8 @@
       "table_assist": "Yêu cầu của khách",
       "online_payment": "Thanh toán trực tuyến",
       "dropbox": "Sao lưu Dropbox",
-      "connect": "Báo cáo trực tiếp FloConnect"
+      "connect": "Báo cáo trực tiếp FloConnect",
+      "ai_mcp": "Máy chủ MCP cục bộ"
     },
     "verb": {
       "created": "Đã tạo",
@@ -4056,7 +4057,8 @@
       "disabled": "Đã tắt",
       "server_changed": "Đã đổi máy chủ",
       "device_paired": "Đã ghép nối điện thoại",
-      "device_revoked": "Đã thu hồi quyền truy cập của điện thoại"
+      "device_revoked": "Đã thu hồi quyền truy cập của điện thoại",
+      "tool_called": "Đã gọi công cụ"
     },
     "title": "Nhật ký kiểm tra",
     "subtitle": "Ai đã làm gì, khi nào và từ đâu.",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "Đối chiếu thông tin dị ứng và chế độ ăn với hồ sơ cửa hàng.",
     "discernmentCheckCopy": "Kiểm tra tên món và nội dung hiển thị cho khách hàng.",
     "discernmentCheckImage": "Xác nhận hình ảnh đề xuất mô tả chính xác món trong thực đơn.",
-    "messageTooLong": "Tin nhắn vượt quá giới hạn {max} ký tự ({count} ký tự). Hãy rút gọn văn bản hoặc đính kèm tệp thay thế."
+    "messageTooLong": "Tin nhắn vượt quá giới hạn {max} ký tự ({count} ký tự). Hãy rút gọn văn bản hoặc đính kèm tệp thay thế.",
+    "mcpTitle": "Máy chủ MCP cục bộ (tùy chọn)",
+    "mcpHint": "Cho phép công cụ AI cục bộ trên máy tính POS đang chạy FloCafe (chỉ 127.0.0.1) gọi các công cụ chỉ đọc của FloCafe bằng mã bearer. Mặc định tắt và không bao giờ mở ra mạng nội bộ.",
+    "mcpEnable": "Bật máy chủ MCP cục bộ",
+    "mcpEnabledBadge": "Đã bật",
+    "mcpDisabledBadge": "Đã tắt",
+    "mcpRotateToken": "Đổi mã thông báo",
+    "mcpCopyToken": "Sao chép mã",
+    "mcpCopyConfig": "Sao chép cấu hình máy khách",
+    "mcpCopied": "Đã sao chép vào bảng tạm",
+    "mcpTokenOnceNotice": "Hãy sao chép mã bearer này ngay bây giờ. Vì bảo mật, mã sẽ không hiển thị lại.",
+    "mcpEndpointLabel": "Điểm cuối cục bộ",
+    "mcpTokenHintLabel": "Tiền tố mã đang hoạt động",
+    "mcpToolsLabel": "Công cụ chỉ đọc được phép ({count})",
+    "mcpClientConfigLabel": "Cấu hình máy khách (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

@@ -3978,7 +3978,8 @@
       "table_assist": "گاہک کی درخواست",
       "online_payment": "آن لائن ادائیگیاں",
       "dropbox": "Dropbox بیک اپ",
-      "connect": "FloConnect لائیو رپورٹس"
+      "connect": "FloConnect لائیو رپورٹس",
+      "ai_mcp": "مقامی MCP سرور"
     },
     "verb": {
       "created": "بنایا گیا",
@@ -4056,7 +4057,8 @@
       "disabled": "بند کیا گیا",
       "server_changed": "سرور تبدیل کیا گیا",
       "device_paired": "فون جوڑا گیا",
-      "device_revoked": "فون کی رسائی منسوخ کر دی گئی"
+      "device_revoked": "فون کی رسائی منسوخ کر دی گئی",
+      "tool_called": "ٹول کال کیا گیا"
     },
     "title": "آڈٹ لاگ",
     "subtitle": "کس نے کیا کیا، کب اور کہاں سے۔",
@@ -4669,7 +4671,21 @@
     "discernmentCheckAllergens": "اسٹور ریکارڈ کے مطابق الرجین اور غذائی دعووں کی تصدیق کریں۔",
     "discernmentCheckCopy": "تیار کردہ نام اور صارفین کو نظر آنے والا متن چیک کریں۔",
     "discernmentCheckImage": "تصدیق کریں کہ تجویز کردہ تصویر مینو آئٹم کی درست عکاسی کرتی ہے۔",
-    "messageTooLong": "پیغام {max} حروف کی حد سے تجاوز کر گیا ہے ({count} حروف)۔ متن مختصر کریں یا اس کے بجائے فائل منسلک کریں۔"
+    "messageTooLong": "پیغام {max} حروف کی حد سے تجاوز کر گیا ہے ({count} حروف)۔ متن مختصر کریں یا اس کے بجائے فائل منسلک کریں۔",
+    "mcpTitle": "مقامی MCP سرور (اختیاری)",
+    "mcpHint": "FloCafe چلانے والے POS کمپیوٹر پر موجود مقامی AI ٹولز (صرف 127.0.0.1) کو بیئرر ٹوکن کے ذریعے FloCafe کے صرف پڑھنے والے ٹولز استعمال کرنے کی اجازت دیتا ہے۔ پہلے سے غیر فعال ہے اور کبھی مقامی نیٹ ورک پر ظاہر نہیں ہوتا۔",
+    "mcpEnable": "مقامی MCP سرور فعال کریں",
+    "mcpEnabledBadge": "فعال",
+    "mcpDisabledBadge": "غیر فعال",
+    "mcpRotateToken": "ٹوکن تبدیل کریں",
+    "mcpCopyToken": "ٹوکن کاپی کریں",
+    "mcpCopyConfig": "کلائنٹ کنفیگ کاپی کریں",
+    "mcpCopied": "کلپ بورڈ پر کاپی ہو گیا",
+    "mcpTokenOnceNotice": "اس بیئرر ٹوکن کو ابھی کاپی کر لیں۔ آپ کی سیکیورٹی کے لیے یہ دوبارہ نہیں دکھایا جائے گا۔",
+    "mcpEndpointLabel": "مقامی اینڈ پوائنٹ",
+    "mcpTokenHintLabel": "فعال ٹوکن کا سابقہ",
+    "mcpToolsLabel": "اجازت یافتہ صرف پڑھنے والے ٹولز ({count})",
+    "mcpClientConfigLabel": "کلائنٹ کنفیگریشن (Claude Desktop / Cursor / VS Code)"
   },
   "tour": {
     "startTour": "ٹور شروع کریں",

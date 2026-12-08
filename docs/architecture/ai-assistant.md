@@ -16,7 +16,8 @@ search entry only with `ai.manage`.
 - `ai.use` is configurable and ships to owners and managers. It permits chat, per-user history, and
   proposal review operations.
 - `ai.manage` is owner-only and not configurable. It permits provider, model, consent, history
-  limit, and budget settings and write-only credential changes.
+  limit, budget, and local MCP server settings, write-only credential changes, and MCP token
+  rotation.
 
 Only explicitly bound write tools in `main/services/ai-proposals.ts` (`catalog.describe`,
 `catalog.propose`, `images.propose`, and `settings.text.propose`) have allowed
@@ -48,7 +49,7 @@ ignore active IME composition.
 
 `main/services/ai-tools.ts` provides a closed catalogue of strictly typed, parameterized semantic
 tools that `POST /api/ai/chat` exposes to OpenAI-compatible providers through a bounded
-tool-calling loop (raw SQL generation and external MCP servers are not used):
+tool-calling loop (raw SQL generation is never used):
 
 | Tool name | Mode | Required permissions | Scope |
 | --- | --- | --- | --- |
@@ -200,12 +201,58 @@ and Google Drive backups, pre-restore safety copies, and pre-migration auto-back
 files retain no plaintext AI prompts, responses, or `ai_*` settings. Prompts, attachments, and
 transcripts are not telemetry fields.
 
+## Local MCP server (opt-in)
+
+`main/ai-mcp-http-server.ts`, `main/services/ai-mcp-server.ts`, and `main/routes/ai-mcp.ts` expose
+an optional, disabled-by-default JSON-RPC 2.0 Streamable HTTP MCP endpoint (`2025-06-18` default,
+`2025-03-26` supported with bounded batch arrays up to 10 requests; legacy `2024-11-05` SSE is not
+advertised) at `POST http://127.0.0.1:<port>/mcp` that wraps the read-only subset of
+`main/services/ai-tools.ts` (`mode === 'read'`) with zero duplicate tool definitions:
+
+- **Fail-closed default and deterministic `127.0.0.1`-only listener:** `ai_mcp_enabled` defaults to
+  `'false'`; while disabled, no MCP listener runs and the protocol endpoint is never mounted on the
+  LAN-facing `0.0.0.0:3001` API server or HTTPS front (zero LAN or CORS reachability). On first
+  enable, a dedicated `http.Server` binds strictly on `127.0.0.1` within the bounded port range
+  `3004`-`3013` (never ephemeral port `0`) and persists `ai_mcp_port` so subsequent restarts bind
+  the same port deterministically or surface `bindError` in status and `AiMcpSettingsCard` if that
+  port is occupied. The listener closes cleanly on disable, database restore/import, and server
+  shutdown, enforces a `127.0.0.1` socket address, `Host`, and optional `Origin`, buffers the
+  64 KB-capped JSON body before database maintenance admission so slow uploads cannot stall restore
+  drains, and returns `202` with no body for JSON-RPC 2.0 notifications.
+- **Rotatable salted bearer token and live RBAC:** Enabling or rotating mints a 256-bit bearer token
+  (`flo_mcp_<id>_<secret>`) shown once, accepted with case-insensitive RFC 6750 `Bearer` scheme
+  parsing while preserving exact token casing. Re-enabling under a different staff principal
+  automatically rotates the token so an existing secret is never rebound to another account. SQLite
+  stores only a per-token salted SHA-256 hash verified with `crypto.timingSafeEqual`, bound to the
+  store's `ai_mcp_tenant_id`, the active staff account, and a validated read-only permission subset
+  (including optional secondary read permissions `audit.security.view`, `supplies.manage`, and
+  `cash.shifts.view`). Every `tools/list` and `tools/call` re-evaluates live account status and
+  permissions (deactivating the staff account or revoking a permission takes effect immediately),
+  optional `X-FloCafe-Tenant-Id` mismatches fail closed with `403`, tool outputs are strictly
+  bounded to 32 KB UTF-8, and write or proposal tools are never exposed.
+- **Management, redaction, and auditability:** Management routes on the main API router
+  (`GET /api/ai/mcp/status`, `PUT /api/ai/mcp/config`, and `POST /api/ai/mcp/rotate`) require staff
+  authentication and owner-only `ai.manage` (surfaced in the AI settings tab via
+  `AiMcpSettingsCard`, which enables client config copying only when bound and reuses
+  `copyTextToClipboard` for non-HTTPS LAN dashboards). All `ai_mcp_*` setting keys are hidden from
+  `/api/settings`, redacted from database exports, blocked from JSON imports, invalidated on
+  restore/import, and scrubbed from backups (skipping `VACUUM` when zero AI tables or rows are
+  touched). A database-free coarse outer loopback limiter runs ahead of body parsing so malformed or
+  oversized payloads cannot bypass throttling, failed auth attempts throttle after 20/min without
+  locking out valid bearer tokens, authenticated HTTP requests and per-item `tools/call` invocations
+  inside JSON-RPC batches both enforce the 60/min per-token call budget, rate-limit auditing is
+  bounded to at most one row per window, and every enable, disable, rotation, and MCP tool
+  invocation (`success`, `denied`, `failure`, `rate_limited`) writes an `audit_log` entry with zero
+  token material or PII. Management config transitions retain a database admission reservation until
+  lifecycle settlement so disconnected clients cannot overlap database restore or import.
+
 ## Verification
 
 ```sh
 npm run test:ai-assistant
 npm run test:ai-semantic-tools
 npm run test:ai-security-hardening
+npm run test:ai-local-mcp
 npm run lint
 npm run build
 npm run build:frontend

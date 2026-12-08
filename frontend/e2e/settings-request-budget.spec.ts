@@ -66,9 +66,24 @@ async function startMockedSettingsSession(
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
+  const initialCharges = page
+    .waitForResponse((res) => new URL(res.url()).pathname === '/api/settings/charges', {
+      timeout: 5_000,
+    })
+    .catch(() => null);
   await page.goto(`${BASE}/auth/login`);
   await page.waitForURL(/\/pos(?:\/|$)/, { timeout: 20000 });
-  await page.waitForTimeout(300);
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+  await initialCharges;
+}
+
+async function flushUiTicks(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))),
+      ),
+  );
 }
 
 function collectApiPaths(page: Page): string[] {
@@ -87,7 +102,8 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/?$/);
   await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
-  await page.waitForTimeout(500);
+  await expect.poll(() => apiPaths.includes('/api/settings/business')).toBe(true);
+  await flushUiTicks(page);
 
   const inactiveTabRequests = apiPaths.filter((path) =>
     [
@@ -124,7 +140,6 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
   await expect(page).toHaveURL(/tab=mobile-access/);
-  await page.waitForTimeout(300);
   await expect.poll(() => apiPaths.includes('/api/connect/status')).toBe(true);
 });
 
@@ -239,7 +254,8 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
 
   await page.goto(`${BASE}/settings?tab=store`);
   await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
-  await page.waitForTimeout(300);
+  await expect.poll(() => apiPaths.includes('/api/settings/business')).toBe(true);
+  await flushUiTicks(page);
   expect(apiPaths).not.toContain('/api/connect/status');
   expect(apiPaths).not.toContain('/api/connect/devices');
   apiPaths.length = 0;
@@ -247,7 +263,15 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
   await expect(page).toHaveURL(/tab=mobile-access/);
   await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await page.waitForTimeout(300);
+  await expect
+    .poll(
+      () =>
+        apiPaths.includes('/api/more-apps/revflo') &&
+        apiPaths.includes('/api/settings/cloud') &&
+        apiPaths.includes('/api/connect/status'),
+    )
+    .toBe(true);
+  await flushUiTicks(page);
 
   expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
   expect(apiPaths.filter((path) => path === '/api/connect/status')).toHaveLength(1);
@@ -258,7 +282,8 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await expect(page).toHaveURL(/\/settings\/?$/);
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
   await expect(page).toHaveURL(/tab=mobile-access/);
-  await page.waitForTimeout(300);
+  await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
+  await flushUiTicks(page);
 
   expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
   expect(apiPaths.filter((path) => path === '/api/connect/devices')).toHaveLength(0);
@@ -281,11 +306,13 @@ test('Mobile Access caches an unavailable cloud status without navigation retrie
   await page.goto(`${BASE}/settings?tab=mobile-access`);
   await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
   await expect.poll(() => cloudAttempts).toBeGreaterThan(0);
-  await page.waitForTimeout(300);
+  await flushUiTicks(page);
   const initialCloudAttempts = cloudAttempts;
   await page.getByRole('button', { name: 'Store Details', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/?$/);
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await page.waitForTimeout(200);
+  await expect(page).toHaveURL(/tab=mobile-access/);
+  await flushUiTicks(page);
 
   expect(cloudAttempts).toBe(initialCloudAttempts);
 });
@@ -412,8 +439,10 @@ test('Data hydration caches before optional Google Drive status resolves', async
   );
   await expect.poll(() => googleDriveAttempts).toBe(1);
   await page.getByRole('button', { name: 'Store Details', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/?$/);
   await page.getByRole('button', { name: 'Backup & Data', exact: true }).click();
-  await page.waitForTimeout(200);
+  await expect(page).toHaveURL(/tab=data/);
+  await flushUiTicks(page);
 
   expect(googleDriveAttempts).toBe(1);
 });
@@ -615,6 +644,15 @@ test('Save All does not cache partial Mobile Access hydration', async ({ page })
 test('Leaving Kitchen Stations cancels station-user hydration', async ({ page }) => {
   await startMockedSettingsSession(page);
   const apiPaths = collectApiPaths(page);
+  let stationUserCalls = 0;
+  let releaseFirstCall!: () => void;
+  let markFirstFinished!: () => void;
+  const firstCallGate = new Promise<void>((resolve) => {
+    releaseFirstCall = resolve;
+  });
+  const firstCallFinished = new Promise<void>((resolve) => {
+    markFirstFinished = resolve;
+  });
   await page.route('**/api/kitchen-stations', async (route) => {
     await route.fulfill({
       status: 200,
@@ -625,7 +663,11 @@ test('Leaving Kitchen Stations cancels station-user hydration', async ({ page })
     });
   });
   await page.route('**/api/kitchen-stations/station-1', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    stationUserCalls += 1;
+    const isFirst = stationUserCalls === 1;
+    if (isFirst) {
+      await firstCallGate;
+    }
     try {
       await route.fulfill({
         status: 200,
@@ -634,50 +676,86 @@ test('Leaving Kitchen Stations cancels station-user hydration', async ({ page })
           kitchenStation: { users: [{ id: 'staff-1', name: 'Chef', role: 'staff' }] },
         }),
       });
-    } catch {}
+    } catch {
+      // Aborted when leaving Kitchen Stations.
+    } finally {
+      if (isFirst) markFirstFinished();
+    }
   });
 
-  await page.goto(`${BASE}/settings?tab=kitchen-stations`);
-  await expect(page.getByRole('heading', { name: 'Kitchen Stations', exact: true })).toBeVisible();
-  await expect
-    .poll(() => apiPaths.filter((path) => path === '/api/kitchen-stations/station-1').length)
-    .toBe(1);
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/?$/);
-  await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Kitchen Stations', exact: true }).click();
-  await expect
-    .poll(() => apiPaths.filter((path) => path === '/api/kitchen-stations/station-1').length)
-    .toBe(2);
+  try {
+    await page.goto(`${BASE}/settings?tab=kitchen-stations`);
+    await expect(
+      page.getByRole('heading', { name: 'Kitchen Stations', exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => apiPaths.filter((path) => path === '/api/kitchen-stations/station-1').length)
+      .toBe(1);
+    await page.getByRole('button', { name: 'Store Details', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/?$/);
+    releaseFirstCall();
+    await firstCallFinished;
+    await flushUiTicks(page);
+    await page.getByRole('button', { name: 'Kitchen Stations', exact: true }).click();
+    await expect
+      .poll(() => apiPaths.filter((path) => path === '/api/kitchen-stations/station-1').length)
+      .toBe(2);
+  } finally {
+    releaseFirstCall();
+  }
 });
 
 test('Changing tabs aborts an in-flight page loader', async ({ page }) => {
   await startMockedSettingsSession(page);
-  await page.waitForTimeout(1000);
   let navigationStarted = false;
+  let markStaleStarted!: () => void;
+  let releaseStale!: () => void;
+  let markStaleFinished!: () => void;
+  const staleStarted = new Promise<void>((resolve) => {
+    markStaleStarted = resolve;
+  });
+  const staleGate = new Promise<void>((resolve) => {
+    releaseStale = resolve;
+  });
+  const staleFinished = new Promise<void>((resolve) => {
+    markStaleFinished = resolve;
+  });
   await page.route('**/api/settings/business', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, navigationStarted ? 50 : 1000));
+    const isStale = !navigationStarted;
+    if (isStale) {
+      markStaleStarted();
+      await staleGate;
+    }
     try {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ business_name: navigationStarted ? 'active' : 'stale' }),
+        body: JSON.stringify({ business_name: isStale ? 'stale' : 'active' }),
       });
     } catch {
       // The page-owned AbortController should cancel this response.
+    } finally {
+      if (isStale) markStaleFinished();
     }
   });
 
-  await page.goto(`${BASE}/settings?tab=store`);
-  await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
-  navigationStarted = true;
-  await page.getByRole('button', { name: 'Printers', exact: true }).click();
-  await expect(page).toHaveURL(/tab=receipts-printers/);
-  await page.waitForTimeout(1200);
+  try {
+    await page.goto(`${BASE}/settings?tab=store`);
+    await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
+    await staleStarted;
+    navigationStarted = true;
+    await page.getByRole('button', { name: 'Printers', exact: true }).click();
+    await expect(page).toHaveURL(/tab=receipts-printers/);
+    releaseStale();
+    await staleFinished;
+    await flushUiTicks(page);
 
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/?$/);
-  await expect(page.locator('input[type="text"]').first()).toHaveValue('active');
+    await page.getByRole('button', { name: 'Store Details', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/?$/);
+    await expect(page.locator('input[type="text"]').first()).toHaveValue('active');
+  } finally {
+    releaseStale();
+  }
 });
 
 test('Save All preserves edits made during business hydration', async ({ page }) => {
@@ -1014,7 +1092,9 @@ test('Rapid Settings navigation stays below the read rate limit', async ({ page 
   ]) {
     await page.getByRole('button', { name: tab, exact: true }).click();
   }
-  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/tab=receipts-printers/);
+  await expect(page.getByRole('heading', { name: 'Printers', exact: true })).toBeVisible();
+  await flushUiTicks(page);
 
   expect(apiPaths.length).toBeLessThan(MOCK_API_RATE_LIMIT);
   expect(responseStatuses).not.toContain(429);

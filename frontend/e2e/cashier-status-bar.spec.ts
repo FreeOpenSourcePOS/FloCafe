@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { injectElectronFixture } from './helpers/electron-fixture';
 
@@ -165,7 +166,7 @@ test.describe('Clean Cashier Status Bar & Telemetry Drawer', () => {
     await expect(kickDrawerBtn).toHaveCount(1);
 
     // 6. Capture screenshot of clean frontline bar
-    await page.screenshot({ path: 'test-results/clean-frontline-status-bar.png' });
+    await captureEvidenceScreenshot(page, 'clean-frontline-status-bar.png');
 
     // 7. Test Slide-Up Telemetry Drawer
     const drawerToggleBtn = page.getByTestId('btn-toggle-telemetry-drawer');
@@ -218,7 +219,7 @@ test.describe('Clean Cashier Status Bar & Telemetry Drawer', () => {
     await drawer.evaluate((element) =>
       Promise.all(element.getAnimations().map((animation) => animation.finished)),
     );
-    await page.screenshot({ path: 'test-results/open-telemetry-drawer.png' });
+    await captureEvidenceScreenshot(page, 'open-telemetry-drawer.png');
 
     // 9. Drive both hardware actions through their API requests.
     await testPrintBtn.click();

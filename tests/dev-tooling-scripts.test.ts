@@ -845,6 +845,294 @@ fs.writeFileSync(
     });
     assert.strictEqual(rejectedPrintFlag.status, 2);
     assert.match(rejectedPrintFlag.stderr, /Unknown argument: --print/);
+
+    // Verify `--mode=all` splits 100%-mocked specs into the parallel `chromium-mocked`
+    // project and boots `tests/e2e-server.cjs` ONCE across standard, mocked, and tier runs.
+    fs.writeFileSync(
+      path.join(pwFixtureFrontend, 'e2e/settings-request-budget.spec.ts'),
+      "test('mocked', async () => {});\n",
+    );
+    const pwMultiLogPath = path.join(pwFixtureDir, 'playwright-invocations.jsonl');
+    const serverEventsPath = path.join(pwFixtureDir, 'server-events.jsonl');
+    const mockServerScript = path.join(pwFixtureDir, 'tests/e2e-server.cjs');
+    mkdirp(path.dirname(mockServerScript));
+    fs.writeFileSync(
+      pwFixtureCli,
+      `const fs = require('node:fs');
+const argv = process.argv.slice(2);
+if (argv.includes('--list')) {
+  const count = process.env.PW_LIST_COUNT || '1';
+  console.log('Listing tests:');
+  console.log('Total: ' + count + ' ' + (count === '1' ? 'test' : 'tests') + ' in ' + (count === '0' ? '0 files' : '1 file'));
+  process.exit(0);
+}
+fs.appendFileSync(
+  process.env.PW_MULTI_LOG,
+  JSON.stringify({
+    argv,
+    htmlDir: process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,
+    skipWebServer: process.env.PLAYWRIGHT_SKIP_WEBSERVER,
+  }) + '\\n',
+);
+`,
+    );
+    fs.writeFileSync(
+      mockServerScript,
+      `const fs = require('node:fs');
+const http = require('node:http');
+const port = Number(new URL(process.env.E2E_SERVER_APP_BASE_URL).port);
+const logPath = process.env.PW_SERVER_LOG;
+fs.appendFileSync(logPath, 'start\\n');
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ status: 'ok' }));
+});
+server.listen(port, '127.0.0.1');
+function shutdown() {
+  fs.appendFileSync(logPath, 'stop\\n');
+  server.close(() => process.exit(0));
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+`,
+    );
+    const freePortResult = spawnSync(
+      process.execPath,
+      [
+        '-e',
+        "const s = require('node:net').createServer(); s.listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); });",
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.strictEqual(freePortResult.status, 0, 'Failed to allocate ephemeral test port');
+    const freePort = Number(freePortResult.stdout.trim());
+    assert.ok(Number.isInteger(freePort) && freePort > 0, `Invalid free port: ${freePort}`);
+
+    const allRun = spawnSync(process.execPath, [pwFixtureScript, '--mode=all'], {
+      cwd: pwFixtureDir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        CI: 'true',
+        SHARD_TOTAL: '1',
+        SHARD_INDEX: '1',
+        PW_MULTI_LOG: pwMultiLogPath,
+        PW_SERVER_LOG: serverEventsPath,
+        PW_LIST_COUNT: '1',
+        PLAYWRIGHT_SKIP_WEBSERVER: '',
+        E2E_SERVER_APP_BASE_URL: `http://127.0.0.1:${freePort}`,
+      },
+    });
+    assert.strictEqual(allRun.status, 0, `Playwright shard --mode=all failed: ${allRun.stderr}`);
+
+    const allInvocations = fs
+      .readFileSync(pwMultiLogPath, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.strictEqual(
+      allInvocations.length,
+      3,
+      `Expected 3 stages (standard, standard-mocked, tier), got ${allInvocations.length}`,
+    );
+    assert.strictEqual(allInvocations[0].htmlDir, 'playwright-report/standard');
+    assert.strictEqual(allInvocations[0].skipWebServer, '1');
+    assert.ok(allInvocations[0].argv.includes('--project=chromium'));
+    assert.ok(!allInvocations[0].argv.some((a: string) => a.includes('settings-request-budget')));
+
+    assert.strictEqual(allInvocations[1].htmlDir, 'playwright-report/standard-mocked');
+    assert.strictEqual(allInvocations[1].skipWebServer, '1');
+    assert.ok(allInvocations[1].argv.includes('--project=chromium-mocked'));
+    assert.ok(allInvocations[1].argv.includes('--workers=2'));
+    assert.ok(allInvocations[1].argv.some((a: string) => a.includes('settings-request-budget')));
+
+    assert.strictEqual(allInvocations[2].htmlDir, 'playwright-report/tier');
+    assert.strictEqual(allInvocations[2].skipWebServer, '1');
+    assert.ok(allInvocations[2].argv.includes('--retries=0'));
+
+    const serverEvents = fs.readFileSync(serverEventsPath, 'utf8').trim().split('\n');
+    assert.strictEqual(
+      serverEvents.filter((e) => e === 'start').length,
+      1,
+      `Shared e2e-server must boot exactly once across all stages, got: ${serverEvents.join(', ')}`,
+    );
+    if (process.platform !== 'win32') {
+      assert.deepStrictEqual(
+        serverEvents,
+        ['start', 'stop'],
+        'Shared e2e-server must shut down cleanly after --mode=all finishes',
+      );
+
+      const startupSignalEventsPath = path.join(pwFixtureDir, 'server-startup-signal.jsonl');
+      fs.writeFileSync(
+        mockServerScript,
+        `const fs = require('node:fs');
+const logPath = process.env.PW_SERVER_LOG;
+const safetyTimer = setTimeout(() => process.exit(2), 10000);
+function shutdown() {
+  clearTimeout(safetyTimer);
+  fs.appendFileSync(logPath, 'stop\\n');
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+fs.appendFileSync(logPath, 'start\\n');
+`,
+      );
+      const signalDriver = spawnSync(
+        process.execPath,
+        [
+          '-e',
+          `const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const logPath = process.env.PW_SERVER_LOG;
+const child = spawn(process.execPath, [process.env.PW_FIXTURE_SCRIPT, '--mode=all'], {
+  cwd: process.env.PW_FIXTURE_DIR,
+  stdio: ['ignore', 'ignore', 'inherit'],
+  env: { ...process.env },
+});
+const deadline = Date.now() + 5000;
+const poll = setInterval(() => {
+  if (fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('start')) {
+    clearInterval(poll);
+    child.kill('SIGTERM');
+  } else if (Date.now() > deadline) {
+    clearInterval(poll);
+    child.kill('SIGKILL');
+    process.exit(99);
+  }
+}, 25);
+child.once('exit', (code, signal) => {
+  clearInterval(poll);
+  process.stdout.write(JSON.stringify({ code, signal }));
+  process.exit(0);
+});`,
+        ],
+        {
+          cwd: pwFixtureDir,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            CI: 'true',
+            SHARD_TOTAL: '1',
+            SHARD_INDEX: '1',
+            PW_FIXTURE_SCRIPT: pwFixtureScript,
+            PW_FIXTURE_DIR: pwFixtureDir,
+            PW_MULTI_LOG: pwMultiLogPath,
+            PW_SERVER_LOG: startupSignalEventsPath,
+            PW_LIST_COUNT: '1',
+            PLAYWRIGHT_SKIP_WEBSERVER: '',
+            E2E_SERVER_APP_BASE_URL: `http://127.0.0.1:${freePort}`,
+          },
+        },
+      );
+      assert.strictEqual(
+        signalDriver.status,
+        0,
+        `Startup-signal driver failed: ${signalDriver.stderr}`,
+      );
+      const signalResult = JSON.parse(signalDriver.stdout.trim()) as {
+        code: number | null;
+        signal: string | null;
+      };
+      assert.strictEqual(
+        signalResult.code,
+        143,
+        `Shard runner must exit with 143 on SIGTERM during startup, got ${JSON.stringify(signalResult)}`,
+      );
+      const startupSignalEvents = fs
+        .readFileSync(startupSignalEventsPath, 'utf8')
+        .trim()
+        .split('\n');
+      assert.deepStrictEqual(
+        startupSignalEvents,
+        ['start', 'stop'],
+        'Shared e2e-server must be terminated when SIGTERM arrives before health readiness',
+      );
+    }
+
+    // Verify `CI=true` fails fast when a pre-existing listener already answers `/api/health`,
+    // instead of letting `probeHealth` accept an unowned server before the child binds.
+    const occupiedPlaywrightLog = path.join(pwFixtureDir, 'occupied-playwright.jsonl');
+    const occupiedServerLog = path.join(pwFixtureDir, 'occupied-server.jsonl');
+    const occupiedDriver = spawnSync(
+      process.execPath,
+      [
+        '-e',
+        `const http = require('node:http');
+const { spawn } = require('node:child_process');
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ status: 'ok', stale: true }));
+});
+server.listen(0, '127.0.0.1', () => {
+  const { port } = server.address();
+  const child = spawn(process.execPath, [process.env.PW_FIXTURE_SCRIPT, '--mode=all'], {
+    cwd: process.env.PW_FIXTURE_DIR,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: {
+      ...process.env,
+      CI: 'true',
+      SHARD_TOTAL: '1',
+      SHARD_INDEX: '1',
+      PW_MULTI_LOG: process.env.PW_OCCUPIED_LOG,
+      PW_SERVER_LOG: process.env.PW_OCCUPIED_SERVER_LOG,
+      PW_LIST_COUNT: '1',
+      PLAYWRIGHT_SKIP_WEBSERVER: '',
+      E2E_SERVER_APP_BASE_URL: 'http://127.0.0.1:' + port,
+    },
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  child.once('exit', (status) => {
+    server.close(() => {
+      process.stdout.write(JSON.stringify({ status, stderr }));
+      process.exit(0);
+    });
+  });
+});`,
+      ],
+      {
+        cwd: pwFixtureDir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PW_FIXTURE_SCRIPT: pwFixtureScript,
+          PW_FIXTURE_DIR: pwFixtureDir,
+          PW_OCCUPIED_LOG: occupiedPlaywrightLog,
+          PW_OCCUPIED_SERVER_LOG: occupiedServerLog,
+        },
+      },
+    );
+    assert.strictEqual(
+      occupiedDriver.status,
+      0,
+      `Pre-existing listener driver failed: ${occupiedDriver.stderr}`,
+    );
+    const occupiedResult = JSON.parse(occupiedDriver.stdout.trim()) as {
+      status: number | null;
+      stderr: string;
+    };
+    assert.notStrictEqual(
+      occupiedResult.status,
+      0,
+      'Shard runner must fail fast when a pre-existing listener answers /api/health under CI=true',
+    );
+    assert.match(
+      occupiedResult.stderr,
+      /Pre-existing listener already responds healthy/,
+      `Expected pre-existing listener refusal error, got: ${occupiedResult.stderr}`,
+    );
+    assert.strictEqual(
+      fs.existsSync(occupiedPlaywrightLog),
+      false,
+      'Shard runner must never invoke Playwright against an unowned pre-existing server in CI',
+    );
+    assert.strictEqual(
+      fs.existsSync(occupiedServerLog),
+      false,
+      'Shard runner must fail fast before spawning e2e-server.cjs when CI port is already healthy',
+    );
   } finally {
     fs.rmSync(pwFixtureDir, { recursive: true, force: true });
   }

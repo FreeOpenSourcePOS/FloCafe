@@ -1,21 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL, E2E_KDS_BASE_URL, E2E_SERVER_APP_BASE_URL } from './helpers/urls';
 import { E2E_PASSWORD, getE2eToken } from './helpers/test-auth';
-
-const DEFAULT_LOCAL_EVIDENCE =
-  '/Users/gurkiratkhaira/.no-mistakes/evidence/01M71NAA3AJKJCX81VZ1YA2HZ7';
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR ||
-  (fs.existsSync(path.dirname(DEFAULT_LOCAL_EVIDENCE))
-    ? DEFAULT_LOCAL_EVIDENCE
-    : path.join(os.tmpdir(), 'no-mistakes-evidence', '01M71NAA3AJKJCX81VZ1YA2HZ7'));
-
-if (!fs.existsSync(EVIDENCE_DIR)) {
-  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-}
 
 function ownerHeaders() {
   return {
@@ -154,9 +140,7 @@ test.describe
     await page.getByTestId('self-confirm-password').fill(updatedPassword);
 
     // Capture visual evidence of filled form
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-1-password-change-modal.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-1-password-change-modal.png');
 
     // 6. Submit
     await page.getByTestId('self-password-submit').click();
@@ -168,9 +152,7 @@ test.describe
     await page.goto(`${E2E_BASE_URL}/orders`);
     expect(page.url()).toContain('/orders');
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-1-authenticated-session-preserved.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-1-authenticated-session-preserved.png');
 
     // 8. Verify old password rejected and new password accepted via API
     const oldLogin = await request.post(`${E2E_BASE_URL}/api/auth/login`, {
@@ -234,9 +216,7 @@ test.describe
     await page.getByTestId('self-new-pin').fill(initialPin);
     await page.getByTestId('self-confirm-pin').fill(initialPin);
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-2-first-time-pin-setup.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-2-first-time-pin-setup.png');
 
     await page.getByTestId('self-pin-submit').click();
     await expect(dialog).toBeHidden({ timeout: 10_000 });
@@ -257,9 +237,7 @@ test.describe
     await page.getByTestId('self-new-pin').fill(rotatedPin);
     await page.getByTestId('self-confirm-pin').fill(rotatedPin);
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-2-pin-change-modal.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-2-pin-change-modal.png');
 
     await page.getByTestId('self-pin-submit').click();
     await expect(dialog).toBeHidden({ timeout: 10_000 });
@@ -345,9 +323,7 @@ test.describe
     await page.getByTestId('self-password-submit').click();
     await expect(page.getByTestId('self-password-error')).toBeVisible();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-3-credential-validation-errors.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-3-credential-validation-errors.png');
 
     // 5. Test PIN adversarial cases:
     await page.getByTestId('credentials-tab-pin').click();
@@ -368,9 +344,7 @@ test.describe
     await page.getByTestId('self-pin-submit').click();
     await expect(page.getByTestId('self-pin-error')).toBeVisible();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-3-lockout-rate-limit.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-3-lockout-rate-limit.png');
 
     // 6. Verify other users on the terminal are unaffected
     const otherUserLogin = await request.post(`${E2E_BASE_URL}/api/auth/login`, {
@@ -422,9 +396,7 @@ test.describe
     const kdsDialog = page.getByTestId('account-credentials-dialog');
     await expect(kdsDialog).toBeVisible();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-4-kds-credentials-dialog.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-4-kds-credentials-dialog.png');
 
     // Chef sets initial PIN on KDS
     await page.getByTestId('credentials-tab-pin').click();
@@ -458,17 +430,13 @@ test.describe
     const saCredButton = page.getByTestId('server-app-change-credentials-button');
     await expect(saCredButton).toBeVisible();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-4-server-app-header.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-4-server-app-header.png');
 
     await saCredButton.click();
     const saDialog = page.getByTestId('account-credentials-dialog');
     await expect(saDialog).toBeVisible();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-4-server-app-credentials-dialog.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-4-server-app-credentials-dialog.png');
 
     // Waiter changes password on Server App
     const updatedWaiterPassword = 'UpdatedWaiterPass1!';
@@ -524,9 +492,7 @@ test.describe
     await resetPwModal.locator('input').first().fill(ownerResetPassword);
     await resetPwModal.locator('input').nth(1).fill(ownerResetPassword);
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-5-owner-reset-password-modal.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-5-owner-reset-password-modal.png');
 
     await resetPwModal.getByRole('button', { name: 'Reset Password' }).click();
     await expect(page.locator('#reset-password-modal-title')).toBeHidden({ timeout: 10_000 });
@@ -542,9 +508,7 @@ test.describe
     await resetPinModal.locator('input').first().fill(ownerResetPin);
     await resetPinModal.locator('input').nth(1).fill(ownerResetPin);
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-5-owner-reset-pin-modal.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-5-owner-reset-pin-modal.png');
 
     await resetPinModal.getByRole('button', { name: 'Reset PIN' }).click();
     await expect(page.locator('#reset-pin-modal-title')).toBeHidden({ timeout: 10_000 });
@@ -592,9 +556,7 @@ test.describe
     const resetPwButtons = opStaffCard.getByRole('button', { name: 'Reset PW' });
     expect(await resetPwButtons.count()).toBe(0);
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-6-manager-default-no-credential-reset.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-6-manager-default-no-credential-reset.png');
 
     // Manager API attempt to reset credentials returns 403 staff.credentials.reset
     const mgrToken = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
@@ -632,9 +594,7 @@ test.describe
     const enabledResetPw = updatedCard.getByRole('button', { name: 'Reset PW' });
     await expect(enabledResetPw).toBeVisible();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-6-manager-permission-granted-reset.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-6-manager-permission-granted-reset.png');
 
     // 5. Manager resets operational staff credentials -> SUT accepts it
     const mgrResetRes = await request.put(`${E2E_BASE_URL}/api/staff/${opStaff.id}`, {

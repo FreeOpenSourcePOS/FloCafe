@@ -1,12 +1,8 @@
 import { test, expect, request as playwrightRequest } from '@playwright/test';
-import path from 'node:path';
-import fs from 'node:fs';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_PASSWORD, getE2eToken, setLanguage } from './helpers/test-auth';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 
-const SCREENSHOTS_DIR =
-  process.env.E2E_EVIDENCE_DIR ||
-  path.resolve(__dirname, '../../data/flocafe-pos-keyboard-shortcuts-r1/screenshots');
 const managerHeaders = {
   Authorization: `Bearer ${getE2eToken('e2e-manager', 'manager@flo.local', 'manager')}`,
 };
@@ -16,8 +12,6 @@ let createdTableId: string | null = null;
 
 test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
   test.beforeAll(async () => {
-    fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
-
     const req = await playwrightRequest.newContext();
     const res = await req.get(`${BASE}/api/settings/business`, { headers: managerHeaders });
     if (res.ok()) {
@@ -90,7 +84,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
     expect(clippedDescriptions).toEqual([]);
 
     // Take screenshot of modal
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, 'keyboard-shortcuts-modal.png') });
+    await captureEvidenceScreenshot(page, 'keyboard-shortcuts-modal.png');
 
     // Press Escape to dismiss
     await page.keyboard.press('Escape');
@@ -147,7 +141,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
     await expect(qtySpan).toHaveText('5');
 
     // Take screenshot of multiplier cart
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, 'keyboard-multiplier-cart.png') });
+    await captureEvidenceScreenshot(page, 'keyboard-multiplier-cart.png');
 
     // Blur search input by clicking body
     await page.locator('body').click({ position: { x: 10, y: 10 } });
@@ -336,9 +330,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
     await expect(checkoutModal).not.toBeVisible({ timeout: 10_000 });
 
     // Take screenshot of completed state
-    await page.screenshot({
-      path: path.join(SCREENSHOTS_DIR, 'keyboard-flow-order-completed.png'),
-    });
+    await captureEvidenceScreenshot(page, 'keyboard-flow-order-completed.png');
   });
 
   test('F4 is suspended while the cart price override dialog is open', async ({ page }) => {
@@ -682,9 +674,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
     const cartItem = page.getByTestId('cart-item').first();
     await expect(cartItem).toBeVisible({ timeout: 5_000 });
     await expect(cartItem.getByTestId('cart-item-qty')).toHaveText('3');
-    await page.screenshot({
-      path: path.join(SCREENSHOTS_DIR, 'pos-trailing-asterisk-quantity-search.png'),
-    });
+    await captureEvidenceScreenshot(page, 'pos-trailing-asterisk-quantity-search.png');
 
     // 2. F6 focuses customer search input when no customer is selected
     await page.locator('body').click({ position: { x: 10, y: 10 } });
@@ -731,9 +721,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
       has: page.getByRole('heading', { name: 'Edit Customer' }),
     });
     await expect(editModal).toBeVisible({ timeout: 5_000 });
-    await page.screenshot({
-      path: path.join(SCREENSHOTS_DIR, 'f6-customer-shortcut-edit-modal.png'),
-    });
+    await captureEvidenceScreenshot(page, 'f6-customer-shortcut-edit-modal.png');
 
     // Suppresses background POS shortcuts (including Ctrl/Cmd+K in modal inputs) while EditCustomerModal is open
     const editModalInput = editModal.locator('input').first();
@@ -754,9 +742,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
     await phoneInput.fill('123');
     await editModal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText(/Thailand/)).toBeVisible({ timeout: 5_000 });
-    await page.screenshot({
-      path: path.join(SCREENSHOTS_DIR, 'edit-customer-invalid-phone-country-name.png'),
-    });
+    await captureEvidenceScreenshot(page, 'edit-customer-invalid-phone-country-name.png');
 
     // Escape closes EditCustomerModal
     await page.keyboard.press('Escape');
@@ -1406,9 +1392,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
       // Modal stays open and no order was prematurely submitted
       await expect(checkoutModal).toBeVisible();
       expect(orderCreateRequests).toBe(0);
-      await page.screenshot({
-        path: path.join(SCREENSHOTS_DIR, 'prepaid-checkout-focused-button-guard.png'),
-      });
+      await captureEvidenceScreenshot(page, 'prepaid-checkout-focused-button-guard.png');
 
       // Focusing Close button and pressing Enter closes modal without submitting
       const closeBtn = checkoutModal.getByRole('button', { name: /Close|Cancel/i }).first();
@@ -1491,9 +1475,7 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
       const hazelnutPlus = hazelnutRow.locator('button').last();
       await expect(hazelnutPlus).toBeDisabled();
 
-      await page.screenshot({
-        path: path.join(SCREENSHOTS_DIR, 'addon-modal-max-selection-plus-disabled.png'),
-      });
+      await captureEvidenceScreenshot(page, 'addon-modal-max-selection-plus-disabled.png');
       await addonModal.getByRole('button', { name: 'Close' }).click();
     } finally {
       if (productId) {
@@ -1545,8 +1527,19 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
     await page.goto(`${BASE}/order-history-demo`);
     await page.waitForLoadState('networkidle');
     expect(new URL(page.url()).pathname).toMatch(/^\/order-history-demo\/?$/);
-    await page.screenshot({
-      path: path.join(SCREENSHOTS_DIR, 'authguard-role-redirect-and-access.png'),
-    });
+    await captureEvidenceScreenshot(page, 'authguard-role-redirect-and-access.png');
+  });
+
+  test('POS shortcuts stay suspended while the more-actions menu is open', async ({ page }) => {
+    await expect(page.getByTestId('pos-product-grid')).toBeVisible();
+
+    await page.getByTestId('pos-product-card').first().click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Space');
+
+    await expect(page.getByTestId('cart-item')).toHaveCount(1);
   });
 });

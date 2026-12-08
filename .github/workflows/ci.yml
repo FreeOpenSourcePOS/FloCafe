@@ -353,23 +353,16 @@ jobs:
           REQUIRE_VISUAL_EVIDENCE: '1'
           EVIDENCE_DIR: ${{ runner.temp }}/flocafe-release-regressions
 
-      - name: Run Playwright tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+      - name: Run Playwright tests and Tier 1/2 (shard ${{ matrix.shard }}/${{ strategy.job-total }})
         # This job is the browser-only layer. The Electron project has its own
         # config and dedicated native job with an explicit display server.
-        run: node scripts/ci/run-playwright-shard.cjs --mode=standard
+        # --mode=all boots tests/e2e-server.cjs once per shard across standard,
+        # parallel mocked-API, and tier suites.
+        run: node scripts/ci/run-playwright-shard.cjs --mode=all
         env:
           CI: true
           SHARD_TOTAL: ${{ strategy.job-total }}
           SHARD_INDEX: ${{ matrix.shard }}
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/standard
-
-      - name: Run verified browser E2E Tier 1 and Tier 2 (shard ${{ matrix.shard }}/${{ strategy.job-total }})
-        run: node scripts/ci/run-playwright-shard.cjs --mode=tier
-        env:
-          CI: true
-          SHARD_TOTAL: ${{ strategy.job-total }}
-          SHARD_INDEX: ${{ matrix.shard }}
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/tier
 
       - name: Run Demo-mode browser tests
         if: matrix.shard == 2

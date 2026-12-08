@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
-import fs from 'node:fs';
-import path from 'node:path';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import {
   E2E_PASSWORD,
@@ -8,8 +7,6 @@ import {
   setOrdersLayout,
   type E2EOrdersLayout,
 } from './helpers/test-auth';
-
-const EVIDENCE_DIR = process.env.EVIDENCE_DIR;
 
 const ADDRESS = 'Flat 4B, 123A-Anecacuilco 04330, Colonia Naucalpan';
 
@@ -87,13 +84,7 @@ test('A customer address typed once is saved, reloaded into the editor, and reac
   await modal.locator('input[type="tel"]').fill(customerPhone);
   await modal.getByLabel('Customer address').fill(ADDRESS);
 
-  if (EVIDENCE_DIR) {
-    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'customer-address-create.png'),
-      fullPage: true,
-    });
-  }
+  await captureEvidenceScreenshot(page, 'customer-address-create.png', { fullPage: true });
 
   const createdResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -126,12 +117,7 @@ test('A customer address typed once is saved, reloaded into the editor, and reac
     .filter({ has: page.getByRole('heading', { name: 'Edit Customer' }) });
   await expect(editModal).toBeVisible();
   await expect(editModal.getByLabel('Customer address')).toHaveValue(ADDRESS);
-  if (EVIDENCE_DIR) {
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'customer-address-edit.png'),
-      fullPage: true,
-    });
-  }
+  await captureEvidenceScreenshot(page, 'customer-address-edit.png', { fullPage: true });
 
   // An over-long address is refused by the tenant setting, and the refusal has to
   // be visible. A bare generic toast would pass the happy path and still lose the
@@ -172,7 +158,7 @@ test('A customer address typed once is saved, reloaded into the editor, and reac
 
 test('Customers page modal creates, edits, clears, preserves unchanged legacy address, validates changed address, resets state, and scrolls on short viewports', async ({
   page,
-}, testInfo) => {
+}) => {
   const loginResponse = await page.request.post(`${BASE}/api/auth/login`, {
     data: { email: 'manager@flo.local', password: E2E_PASSWORD },
   });
@@ -363,7 +349,7 @@ test('Customers page modal creates, edits, clears, preserves unchanged legacy ad
   const submitButton = addModal.getByRole('button', { name: 'Add Customer' });
   await submitButton.scrollIntoViewIfNeeded();
   await expect(submitButton).toBeInViewport();
-  await page.screenshot({ path: testInfo.outputPath('customers-modal-landscape.png') });
+  await captureEvidenceScreenshot(page, 'customers-modal-landscape.png');
 
   const afterVerify = await page.request.get(`${BASE}/api/customers/${created.id}`, {
     headers: auth,

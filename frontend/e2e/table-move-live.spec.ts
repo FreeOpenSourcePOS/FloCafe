@@ -1,24 +1,16 @@
 import { test, expect, type Page } from '@playwright/test';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
+import { captureEvidenceScreenshot, getEvidenceDir } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { getE2eToken } from './helpers/test-auth';
-
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR ||
-  path.join(os.tmpdir(), 'no-mistakes-evidence', '01M4KH9AEE64Z0DN12TWX2717P');
 
 async function captureScreenshot(
   page: Page,
   filename: string,
   testInfo?: { outputPath: (name: string) => string },
 ): Promise<void> {
+  if (!getEvidenceDir()) return;
   try {
-    if (!fs.existsSync(EVIDENCE_DIR)) {
-      fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    }
-    await page.screenshot({ path: path.join(EVIDENCE_DIR, filename), fullPage: true });
+    await captureEvidenceScreenshot(page, filename, { fullPage: true });
   } catch (err) {
     console.warn(`Could not save screenshot ${filename}:`, err);
   }

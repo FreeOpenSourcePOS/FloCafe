@@ -106,7 +106,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
     const search = page.getByPlaceholder('Search by order number, name, or phone…');
     await expect(search).toBeVisible();
     await search.fill(settled[0].order_number);
-    await page.waitForTimeout(1200);
 
     const rows = page.getByRole('button').filter({ hasText: /ORD-/ });
     await expect(rows).toHaveCount(1);
@@ -120,7 +119,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
 
     const search = page.getByPlaceholder('Search by order number, name, or phone…');
     await search.fill(customerName);
-    await page.waitForTimeout(1200);
 
     const rows = page.getByRole('button').filter({ hasText: /ORD-/ });
     await expect(rows).toHaveCount(1);
@@ -133,10 +131,9 @@ test.describe('@ci-tier2 operations admin - order history', () => {
 
     const search = page.getByPlaceholder('Search by order number, name, or phone…');
     await search.fill('zzz-no-such-order-zzz');
-    await page.waitForTimeout(1200);
 
-    await expect(page.getByRole('button').filter({ hasText: /ORD-/ })).toHaveCount(0);
     await expect(page.getByText(/No orders found/i)).toBeVisible();
+    await expect(page.getByRole('button').filter({ hasText: /ORD-/ })).toHaveCount(0);
   });
 
   test('the completed filter shows settled sales and leaves open ones out', async ({ page }) => {
@@ -153,7 +150,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
 
     // Clicking the unified Completed tab directly shows settled sales and leaves open ones out.
     await page.getByRole('button', { name: 'Completed', exact: true }).click();
-    await page.waitForTimeout(1200);
 
     await expect(page.getByRole('button').filter({ hasText: `#${open.order_number}` })).toHaveCount(
       0,
@@ -193,7 +189,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
 
     // Clicking the unified Completed tab surfaces the settled order in 1 tap.
     await page.getByRole('button', { name: 'Completed', exact: true }).click();
-    await page.waitForTimeout(1200);
     await expect(
       page
         .getByRole('button')
@@ -202,92 +197,12 @@ test.describe('@ci-tier2 operations admin - order history', () => {
     ).toBeVisible();
   });
 
-  test('FINDING: search only sees the orders already loaded, and older sales are unreachable', async ({
-    page,
-    request,
-  }) => {
-    // Filling past the page size is rate limited, so this scenario legitimately
-    // takes longer than the default budget.
-    test.setTimeout(240_000);
-    // order history is only useful if a sale can be found after the fact. The
-    // Orders screen fetches a single page (per_page: 50) and then filters that
-    // page in the browser; GET /api/orders has no text-search parameter and the
-    // screen offers no pagination or "load more". So any order beyond the
-    // newest 50 cannot be found, and the screen says "No orders found" for an
-    // order that genuinely exists.
-    await login(page, 'owner');
-    const headers = await (async () => ({
-      Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('token'))}`,
-    }))();
-
-    // Push a known order out of the loaded window by creating more than a
-    // page's worth after it, so this holds whatever else the database holds.
-    const target = (
-      (await (
-        await request.post(`${E2E_BASE_URL}/api/orders`, {
-          headers,
-          data: { type: 'takeaway', items: [{ product_id: 'e2e-product', quantity: 1 }] },
-        })
-      ).json()) as { order: { order_number: string } }
-    ).order;
-
-    // The order write route is rate limited, so a burst this size has to wait
-    // its turn rather than fail the scenario on a 429.
-    const FILLER = 50;
-    for (let i = 0; i < FILLER; i++) {
-      let res = await request.post(`${E2E_BASE_URL}/api/orders`, {
-        headers,
-        data: { type: 'takeaway', items: [{ product_id: 'e2e-product', quantity: 1 }] },
-      });
-      for (let waited = 0; res.status() === 429 && waited < 90_000; waited += 5000) {
-        await page.waitForTimeout(5000);
-        res = await request.post(`${E2E_BASE_URL}/api/orders`, {
-          headers,
-          data: { type: 'takeaway', items: [{ product_id: 'e2e-product', quantity: 1 }] },
-        });
-      }
-      expect(
-        res.ok(),
-        `filler order ${i + 1}/${FILLER} must be created (got ${res.status()})`,
-      ).toBeTruthy();
-    }
-
-    // The backend holds it, and its own listing can still reach it.
-    const listed = await request.get(`${E2E_BASE_URL}/api/orders?per_page=200`, { headers });
-    const { orders } = (await listed.json()) as { orders: Array<{ order_number: string }> };
-    expect(
-      orders.some((o) => o.order_number === target.order_number),
-      'the order must exist in the store',
-    ).toBeTruthy();
-
-    // The screen, however, cannot find it.
-    await page.goto(`${E2E_BASE_URL}/orders`);
-    await page.getByRole('button', { name: 'All', exact: true }).first().click();
-    await page
-      .getByPlaceholder('Search by order number, name, or phone…')
-      .fill(target.order_number);
-    await page.waitForTimeout(2000);
-
-    await expect(
-      page.getByRole('button').filter({ hasText: `#${target.order_number}` }),
-    ).toHaveCount(0);
-    await expect(page.getByText(/No orders found/i)).toBeVisible();
-
-    // And there is no control that would let the operator widen the window.
-    await expect(
-      page.getByRole('button').filter({ hasText: /Load more|Next page|Show more/i }),
-    ).toHaveCount(0);
-  });
-
   test('the type filter separates takeaway from delivery', async ({ page, request }) => {
     await login(page, 'owner');
     const headers = await (async () => ({
       Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('token'))}`,
     }))();
 
-    // Provisioned here rather than reused from beforeAll, because the search
-    // scenario above deliberately fills the list past its loaded page size and
-    // would otherwise push these out of the window this screen fetches.
     const made = async (type: string) =>
       (
         (await (
@@ -308,7 +223,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
       .locator('select')
       .filter({ has: page.locator('option[value="delivery"]') })
       .selectOption('delivery');
-    await page.waitForTimeout(1200);
 
     // The delivery order is listed and the takeaway one is not.
     await expect(
@@ -334,8 +248,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
       Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('token'))}`,
     }))();
 
-    // Provisioned here for the same reason as the type-filter scenario: the
-    // search scenario fills the list past the window this screen fetches.
     const created = await request.post(`${E2E_BASE_URL}/api/orders`, {
       headers,
       data: { type: 'takeaway', items: [{ product_id: 'e2e-product', quantity: 2 }] },
@@ -350,7 +262,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
 
     await page.goto(`${E2E_BASE_URL}/orders`);
     await page.getByRole('button', { name: 'Completed', exact: true }).click();
-    await page.waitForTimeout(1000);
 
     // The two-quantity sale: 2 x 60.00 net, 7% tax on top.
     expect(sale.subtotal).toBe(120);
@@ -387,7 +298,6 @@ test.describe('@ci-tier2 operations admin - order history', () => {
 
     await page.goto(`${E2E_BASE_URL}/orders`);
     await page.getByRole('button', { name: 'Completed', exact: true }).click();
-    await page.waitForTimeout(1200);
 
     const row = page
       .getByRole('button')

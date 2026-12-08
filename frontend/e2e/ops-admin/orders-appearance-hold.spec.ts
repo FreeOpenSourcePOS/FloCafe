@@ -159,7 +159,6 @@ test.describe('@ci-tier2 operations admin - orders appearance and hold', () => {
       .getByRole('button', { name: /Dine in/i })
       .first()
       .click();
-    await page.waitForTimeout(600);
 
     const selectTable = page.getByRole('button', { name: /Select Table|Table: /i }).first();
     await expect(selectTable, 'table service must offer the table picker').toBeVisible({
@@ -174,7 +173,7 @@ test.describe('@ci-tier2 operations admin - orders appearance and hold', () => {
       .filter({ hasText: new RegExp(number) })
       .first()
       .click();
-    await page.waitForTimeout(800);
+    await expect(picker).toBeHidden();
 
     await addToCart(page, 'E2E Coffee', 2);
 
@@ -183,23 +182,25 @@ test.describe('@ci-tier2 operations admin - orders appearance and hold', () => {
       timeout: 15_000,
     });
     await hold.click();
-    await page.waitForTimeout(2000);
 
     // Holding parks the cart: it is no longer in the till, and the table is held.
-    const tables = (await (
-      await page.request.get(`${E2E_BASE_URL}/api/tables`, { headers })
-    ).json()) as {
-      tables: Array<{ id: string; status: string }>;
-    };
-    expect(
-      tables.tables.find((t) => t.id === table.id)?.status,
-      'holding must mark the table held',
-    ).toBe('held');
+    await expect
+      .poll(
+        async () => {
+          const tables = (await (
+            await page.request.get(`${E2E_BASE_URL}/api/tables`, { headers })
+          ).json()) as {
+            tables: Array<{ id: string; status: string }>;
+          };
+          return tables.tables.find((t) => t.id === table.id)?.status;
+        },
+        { message: 'holding must mark the table held', timeout: 15_000 },
+      )
+      .toBe('held');
 
     // The Orders screen can see the parked order and offers to resume it.
     await page.goto(`${E2E_BASE_URL}/orders`);
     await page.getByRole('button', { name: 'Held', exact: true }).first().click();
-    await page.waitForTimeout(1200);
 
     const resume = page.getByRole('button', { name: /Resume in POS/i }).first();
     await expect(resume, 'a held order must offer a way back into the till').toBeVisible({
@@ -209,7 +210,6 @@ test.describe('@ci-tier2 operations admin - orders appearance and hold', () => {
 
     // Back in the till, with the parked items and the same table.
     await expect(page).toHaveURL(/\/pos/);
-    await page.waitForTimeout(1500);
     const cartItem = page.getByText('E2E Coffee', { exact: true }).last().locator('xpath=../..');
     await expect(cartItem).toBeVisible();
     await expect(cartItem.getByText('2', { exact: true })).toBeVisible();

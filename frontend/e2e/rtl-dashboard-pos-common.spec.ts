@@ -1,7 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import * as path from 'path';
-import * as fs from 'fs';
-import * as os from 'os';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 
 /**
@@ -17,7 +15,7 @@ import { E2E_BASE_URL as BASE } from './helpers/urls';
  *  - The POS customer-search phone input stays `dir="ltr"` inside RTL.
  *  - Directional arrows (dashboard "view all") mirror via `.rtl-flip`.
  *  - The screens do not overflow horizontally in RTL.
- *  - Screenshots are captured and written to the evidence directory.
+ *  - Screenshots are captured and written to E2E_EVIDENCE_DIR when set.
  *  - A live (in-page, no reload) direction flip with a toast on screen does
  *    not crash with a DOM insertBefore/NotFoundError (DirectionalToaster
  *    regression — see the settings-page segment at the end of the test).
@@ -39,16 +37,9 @@ import { E2E_BASE_URL as BASE } from './helpers/urls';
  * (tables_required=false) and one product ("E2E Coffee").
  */
 
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR ||
-  path.join(os.tmpdir(), 'no-mistakes-evidence', '01M06ZR8QPAYE8HF2XV90DDKGY');
-
 async function captureScreenshot(page: Page, filename: string): Promise<void> {
   try {
-    if (!fs.existsSync(EVIDENCE_DIR)) {
-      fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    }
-    await page.screenshot({ path: path.join(EVIDENCE_DIR, filename), fullPage: true });
+    await captureEvidenceScreenshot(page, filename, { fullPage: true });
   } catch (err) {
     console.warn(`Could not save screenshot ${filename}:`, err);
   }
@@ -164,7 +155,7 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // ── Persian (RTL) on the dashboard ─────────────────────────────────────
     await page.goto(`${BASE}/dashboard`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('پیشخوان');
 
     // The "view all" arrows carry the shared rtl-flip class so they point the
     // correct way in RTL.
@@ -177,35 +168,35 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // ── Persian (RTL) on the orders screen ─────────────────────────────────
     await page.goto(`${BASE}/orders`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('سفارش‌ها');
     await assertNoHorizontalOverflow(page, 'orders screen');
     await captureScreenshot(page, 'orders-rtl-fa.png');
 
     // ── Persian (RTL) on the products screen ───────────────────────────────
     await page.goto(`${BASE}/products`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('کالاها');
     await assertNoHorizontalOverflow(page, 'products screen');
     await captureScreenshot(page, 'products-rtl-fa.png');
 
     // ── Persian (RTL) on the customers screen ──────────────────────────────
     await page.goto(`${BASE}/customers`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('مشتریان');
     await assertNoHorizontalOverflow(page, 'customers screen');
     await captureScreenshot(page, 'customers-rtl-fa.png');
 
     // ── Persian (RTL) on the tables screen ─────────────────────────────────
     await page.goto(`${BASE}/tables`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('میزها');
     await assertNoHorizontalOverflow(page, 'tables screen');
     await captureScreenshot(page, 'tables-rtl-fa.png');
 
     // ── Persian (RTL) on the staff screen & modal ──────────────────────────
     await page.goto(`${BASE}/staff`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('کارمند');
     await assertNoHorizontalOverflow(page, 'staff screen');
     const addStaffBtn = page
       .locator('button', { has: page.locator('svg') })
@@ -240,16 +231,19 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // ── Persian (RTL) on addon-groups, print-test, support, customer-display ─
     await page.goto(`${BASE}/addon-groups`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('کالاها');
     await assertNoHorizontalOverflow(page, 'addon-groups screen');
     await captureScreenshot(page, 'addon-groups-rtl-fa.png');
 
     await page.goto(`${BASE}/print-test`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('صفحه آزمون چاپ');
     await assertNoHorizontalOverflow(page, 'print-test screen');
     await captureScreenshot(page, 'print-test-rtl-fa.png');
 
     await page.goto(`${BASE}/support`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('راهنما و پشتیبانی');
     await assertNoHorizontalOverflow(page, 'support screen');
     await captureScreenshot(page, 'support-rtl-fa.png');
 
@@ -257,6 +251,16 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await assertNoHorizontalOverflow(page, 'customer-display screen');
     await captureScreenshot(page, 'customer-display-rtl-fa.png');
+
+    await page.goto(`${BASE}/whatsapp`);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('واتساپ');
+    await assertNoHorizontalOverflow(page, 'whatsapp screen');
+
+    await page.goto(`${BASE}/order-history-demo`);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('پیشینه سفارش‌ها');
+    await assertNoHorizontalOverflow(page, 'order-history-demo screen');
 
     // ── Mobile layout & SidebarTrigger on Persian dashboard ─────────────────
     await page.setViewportSize({ width: 375, height: 667 });
@@ -299,6 +303,8 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // Persian, and reloading also matches the "correct-on-boot" case that
     // isn't affected by this bug (only a LIVE flip is).
     await setLanguage(page, 'en');
+    await page.clock.install();
+    await page.clock.resume();
     await page.goto(`${BASE}/settings`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
@@ -347,9 +353,9 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
       'DirectionalToaster must fully remount (not update position in place) on a live direction flip, or a showing toast can crash with a DOM insertBefore/NotFoundError — see frontend/src/components/layout/DirectionalToaster.tsx',
     ).toBe(true);
 
-    // Let react-hot-toast's timers (up to its 4s default duration) run past
-    // the flip, then confirm the app is still alive and interactive.
-    await page.waitForTimeout(4500);
+    // Advance react-hot-toast's timers past its 4s default duration, then confirm
+    // the app is still alive and interactive without crashing.
+    await page.clock.fastForward(4500);
     await expect(page.locator('h1')).toBeVisible();
 
     expect(

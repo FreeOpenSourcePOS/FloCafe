@@ -1,7 +1,4 @@
 import { test, expect } from '@playwright/test';
-import * as path from 'path';
-import * as fs from 'fs';
-import * as os from 'os';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import {
   setLanguage,
@@ -11,9 +8,7 @@ import {
   getE2eToken,
 } from './helpers/test-auth';
 import { captureSettings, restoreSettings } from './helpers/kitchen-fixture';
-
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR || path.join(os.tmpdir(), 'flocafe-approval-manager-selection-evidence');
+import { captureEvidenceScreenshot } from './helpers/evidence';
 
 const GATE_SETTINGS = [
   'billing_type',
@@ -31,13 +26,6 @@ test.describe('Explicit Manager Selection for Approvals and Kitchen Override', (
   let createdOrderIds: string[] = [];
 
   test.beforeAll(async ({ request }) => {
-    if (!fs.existsSync(EVIDENCE_DIR)) {
-      try {
-        fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-      } catch {
-        // Fall back gracefully
-      }
-    }
     settingsBefore = await captureSettings(request, GATE_SETTINGS);
   });
 
@@ -289,9 +277,7 @@ test.describe('Explicit Manager Selection for Approvals and Kitchen Override', (
 
     // Error alert should be visible in the modal
     await expect(page.getByText('Invalid Staff Approval PIN')).toBeVisible();
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-2-mismatched-manager-pin-rejected.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-2-mismatched-manager-pin-rejected.png');
 
     // --- Scenario 1: Correct manager selection and matching PIN ---
     await approverSelect.selectOption(managerBobId);
@@ -299,9 +285,7 @@ test.describe('Explicit Manager Selection for Approvals and Kitchen Override', (
     await expect(pinInput).toHaveValue('');
     await pinInput.fill('2222');
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-1-kitchen-override-select-manager.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-1-kitchen-override-select-manager.png');
 
     const successResponsePromise = page.waitForResponse(
       (res) => res.url().includes('/payments') && res.request().method() === 'POST',
@@ -312,9 +296,7 @@ test.describe('Explicit Manager Selection for Approvals and Kitchen Override', (
 
     // Modal should show Done / successful payment
     await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-1-payment-settled-success.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-1-payment-settled-success.png');
 
     // Verify audit log has kitchen_delivery_override with Bob's manager ID
     const auditRes = await page.request.get(`${BASE}/api/orders/${order.id}/audit-log`, {
@@ -412,9 +394,7 @@ test.describe('Explicit Manager Selection for Approvals and Kitchen Override', (
     // Button disabled when no approver chosen
     await expect(confirmVoidBtn).toBeDisabled();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-3-orders-void-item-approver-select.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-3-orders-void-item-approver-select.png');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     // 4. Open Cancel Order modal from Card action dropdown
@@ -433,9 +413,7 @@ test.describe('Explicit Manager Selection for Approvals and Kitchen Override', (
     const confirmCancelBtn = page.getByRole('button', { name: 'Confirm Cancel', exact: true });
     await expect(confirmCancelBtn).toBeDisabled();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-3-orders-cancel-order-approver-select.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-3-orders-cancel-order-approver-select.png');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   });
 
@@ -488,9 +466,7 @@ test.describe('Explicit Manager Selection for Approvals and Kitchen Override', (
     const emptyAlert = page.getByText('Approval is not configured');
     await expect(emptyAlert).toBeVisible();
 
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, 'scenario-4-approver-select-empty-state.png'),
-    });
+    await captureEvidenceScreenshot(page, 'scenario-4-approver-select-empty-state.png');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   });
 });

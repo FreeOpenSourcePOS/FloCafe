@@ -1,18 +1,9 @@
-import fs from 'fs';
-import path from 'path';
 import { test, expect, type Page } from '@playwright/test';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { E2E_PASSWORD, getE2eToken, setLanguage } from './helpers/test-auth';
 
 test.use({ timezoneId: 'UTC' });
-
-const DEFAULT_LOCAL_EVIDENCE =
-  '/Users/gurkiratkhaira/.no-mistakes/evidence/01M64ZVACDJJ8WG82NMYQVDPS5';
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR ||
-  (fs.existsSync(DEFAULT_LOCAL_EVIDENCE)
-    ? DEFAULT_LOCAL_EVIDENCE
-    : path.join('/tmp', 'no-mistakes-evidence', '01M64ZVACDJJ8WG82NMYQVDPS5'));
 
 function futureBangkokWallClock(minutesAhead: number): string {
   const target = new Date(Date.now() + minutesAhead * 60 * 1000);
@@ -34,10 +25,7 @@ function futureBangkokWallClock(minutesAhead: number): string {
 
 async function captureScreenshot(page: Page, filename: string): Promise<void> {
   try {
-    if (!fs.existsSync(EVIDENCE_DIR)) {
-      fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    }
-    await page.screenshot({ path: path.join(EVIDENCE_DIR, filename), fullPage: true });
+    await captureEvidenceScreenshot(page, filename, { fullPage: true });
   } catch (err) {
     console.warn(`Could not save screenshot ${filename}:`, err);
   }

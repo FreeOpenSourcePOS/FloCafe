@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Check, Mic, Paperclip, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
+import { Mic, Paperclip, Send, Square, Trash2, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import {
@@ -10,7 +10,6 @@ import {
   AI_ATTACHMENT_MAX_FILES,
   AI_ATTACHMENT_MAX_TOTAL_BYTES,
   AI_VOICE_MAX_SECONDS,
-  type AiProposalChange,
 } from '@shared/ai';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -33,87 +32,17 @@ import {
 } from './recipes';
 import { SlashRecipePopover } from './SlashRecipePopover';
 import { RouteStarterChips } from './RouteStarterChips';
-import { ProposalDiscernmentCue } from './ProposalDiscernmentCue';
-
-type Message = { id?: string; clientId?: number; role: 'user' | 'assistant'; content: string };
-
-type PendingProposal = {
-  id: string;
-  modelId: string;
-  status: string;
-  createdAt: string;
-  changes: AiProposalChange[];
-};
-
-type UndoableBatch = {
-  id: string;
-  proposalId: string;
-  modelId: string;
-  createdAt: string;
-  changes: AiProposalChange[];
-};
-
-function apiErrorMessage(error: unknown): string | undefined {
-  if (!error || typeof error !== 'object' || !('response' in error)) return undefined;
-  const response = (error as { response?: { data?: { error?: unknown } } }).response;
-  return typeof response?.data?.error === 'string' ? response.data.error : undefined;
-}
-
-function isCanceledError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const record = error as { code?: unknown; name?: unknown };
-  return (
-    record.code === 'ERR_CANCELED' ||
-    record.name === 'CanceledError' ||
-    record.name === 'AbortError'
-  );
-}
-
-function createClientConversationId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-  return `conv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function encodeFile(file: File): Promise<{ name: string; dataBase64: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error || new Error('Could not read file'));
-    reader.onload = () =>
-      resolve({ name: file.name, dataBase64: String(reader.result).split(',')[1] || '' });
-    reader.readAsDataURL(file);
-  });
-}
-
-function isImeComposing(event: {
-  isComposing?: boolean;
-  keyCode?: number;
-  nativeEvent?: { isComposing?: boolean; keyCode?: number };
-}): boolean {
-  return Boolean(
-    event.isComposing ||
-    event.nativeEvent?.isComposing ||
-    event.keyCode === 229 ||
-    event.nativeEvent?.keyCode === 229,
-  );
-}
-
-function formatChangeTarget(change: AiProposalChange): string {
-  if (change.entityType === 'product') {
-    const label = change.entityName ? `${change.entityName} (${change.entityId})` : change.entityId;
-    return `${label} · ${change.field}`;
-  }
-  return `${change.entityType}.${change.field}`;
-}
+import { AiProposalSection } from './AiProposalSection';
+import {
+  apiErrorMessage,
+  createClientConversationId,
+  encodeFile,
+  isCanceledError,
+  isImeComposing,
+  type AiPanelMessage,
+  type PendingProposal,
+  type UndoableBatch,
+} from './panel-helpers';
 
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
@@ -121,7 +50,6 @@ export default function AiAssistantPanel() {
   const tTour = useTranslations('tour');
   const pathname = usePathname();
   const tCommon = useTranslations('common');
-  const tPos = useTranslations('pos');
   const tSettings = useTranslations('settings');
 
   const tenant = useAuthStore((state) => state.currentTenant);
@@ -131,7 +59,7 @@ export default function AiAssistantPanel() {
   const [open, setOpen] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<AiPanelMessage[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [fileWarning, setFileWarning] = useState<string | null>(null);
   const [lengthWarning, setLengthWarning] = useState<string | null>(null);
@@ -827,78 +755,16 @@ export default function AiAssistantPanel() {
               </div>
             ))}
 
-            {proposals.map((proposal) => {
-              const selectedIds = selectedByProposal[proposal.id] || [];
-              const isProposalBusy = proposalBusy === proposal.id;
-              return (
-                <section
-                  key={proposal.id}
-                  data-testid="ai-proposal-card"
-                  className="space-y-2 rounded-xl border border-border bg-background p-3 text-xs"
-                >
-                  <div className="font-semibold">{proposal.modelId}</div>
-                  <ul className="space-y-1.5">
-                    {proposal.changes.map((change) => (
-                      <li key={change.id} className="flex items-start gap-2">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(change.id)}
-                          onChange={() => toggleProposalChange(proposal.id, change.id)}
-                          aria-label={formatChangeTarget(change)}
-                        />
-                        <div className="min-w-0 flex-1 break-words">
-                          <span className="font-medium">{formatChangeTarget(change)}</span>
-                          <div className="text-muted-foreground">
-                            {String(change.before ?? '—')} → {String(change.after ?? '—')}
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  <ProposalDiscernmentCue changes={proposal.changes} />
-                  <div className="flex gap-2 pt-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={isProposalBusy || selectedIds.length === 0}
-                      onClick={() => void handleApplyProposal(proposal.id)}
-                    >
-                      <Check size={14} className="me-1" />
-                      {tPos('applyCharge')}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isProposalBusy}
-                      onClick={() => void handleDiscardProposal(proposal.id)}
-                    >
-                      {tSettings('discard')}
-                    </Button>
-                  </div>
-                </section>
-              );
-            })}
-
-            {batches.map((batch) => (
-              <div
-                key={batch.id}
-                data-testid="ai-batch-undo-card"
-                className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 p-2.5 text-xs"
-              >
-                <span className="truncate">{batch.changes.map(formatChangeTarget).join(', ')}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={proposalBusy === batch.id}
-                  onClick={() => void handleUndoBatch(batch.id)}
-                >
-                  <RotateCcw size={13} className="me-1" />
-                  {tCommon('restore')}
-                </Button>
-              </div>
-            ))}
+            <AiProposalSection
+              proposals={proposals}
+              batches={batches}
+              selectedByProposal={selectedByProposal}
+              proposalBusy={proposalBusy}
+              onToggleChange={toggleProposalChange}
+              onApplyProposal={(id) => void handleApplyProposal(id)}
+              onDiscardProposal={(id) => void handleDiscardProposal(id)}
+              onUndoBatch={(id) => void handleUndoBatch(id)}
+            />
           </div>
 
           <div className="space-y-2 border-t border-border p-4">

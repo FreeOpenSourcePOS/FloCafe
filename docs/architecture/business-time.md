@@ -176,7 +176,7 @@ values such as elapsed KDS time and image cache keys.
 | Concern | Command |
 | --- | --- |
 | Day and reporting boundaries across zones | `npm run test:timezone-report-boundaries` |
-| Stored timezone override | `npm run test:issue-389-timezone-override` |
+| Stored timezone override | `npm run test:regional-settings-invariants` |
 | Regional resolution contract | `npm run test:currency`, `npm run test:country-provenance` |
 | Server-side rendering of dates | `npm run test:i18n-ssr-timezone` |
 | Scheduled order timezone and DST rules | `npm run test:scheduled-orders` |

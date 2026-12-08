@@ -37,6 +37,26 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+async function flushEventLoop(turns = 3): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+}
+
+async function raceWithTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function getFreeTcpPort(): Promise<number> {
   const probe = net.createServer();
   await new Promise<void>((resolve, reject) => {
@@ -298,9 +318,9 @@ async function testActiveHttpAndWebSocketDrain(): Promise<void> {
   const shutdown = closeServerResources(server, wss, 'lifecycle test').then(() => {
     shutdownSettled = true;
   });
-  await delay(50);
-  assert.equal(shutdownSettled, false, 'shutdown waits for the active HTTP request');
   if (wsClient.readyState !== WebSocket.CLOSED) await once(wsClient, 'close');
+  await flushEventLoop();
+  assert.equal(shutdownSettled, false, 'shutdown waits for the active HTTP request');
   assert.equal(
     wsClient.readyState,
     WebSocket.CLOSED,
@@ -317,37 +337,44 @@ async function testHttpStopsAcceptingBeforeSlowWebSocketDrain(): Promise<void> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
   let websocketDrainFinished = false;
+  let releaseWsClose: (() => void) | null = null;
+  let releaseWssClose: (() => void) | null = null;
   const slowWss = {
     clients: new Set([
       {
         readyState: WebSocket.OPEN,
         close: () => {},
         once: (event: string, listener: () => void) => {
-          if (event === 'close') setTimeout(listener, 100);
+          if (event === 'close') releaseWsClose = listener;
         },
         off: () => {},
         terminate: () => {},
       },
     ]),
     close: (callback: () => void) => {
-      setTimeout(() => {
+      releaseWssClose = () => {
         websocketDrainFinished = true;
         callback();
-      }, 100);
+      };
     },
   } as any;
 
   try {
     const shutdown = closeServerResources(server, slowWss, 'slow WebSocket test');
-    await delay(20);
+    await flushEventLoop();
     assert.equal(
       server.listening,
       false,
       'HTTP stops accepting before a slow WebSocket drain finishes',
     );
     assert.equal(websocketDrainFinished, false, 'the WebSocket drain is still pending');
+    releaseWsClose?.();
+    await flushEventLoop();
+    releaseWssClose?.();
     await shutdown;
   } finally {
+    releaseWsClose?.();
+    releaseWssClose?.();
     if (server.listening) server.close();
   }
 }
@@ -377,7 +404,7 @@ async function testTrackedHttpHandlerDrain(): Promise<void> {
   const shutdown = closeServerResources(server, null, 'tracked HTTP handler test').then(() => {
     settled = true;
   });
-  await delay(20);
+  await flushEventLoop();
   assert.equal(settled, false, 'shutdown waits for tracked handler work after listener close');
   releaseHandler?.();
   await shutdown;
@@ -574,7 +601,7 @@ async function testInFlightKeepAliveRequestClosesImmediatelyAfterDrain(): Promis
         `keep-alive drain (${sendHeadersEarly ? 'headers-sent' : 'headers-pending'})`,
         1_000,
       );
-      await delay(20);
+      await flushEventLoop();
       releaseResponse?.();
 
       await Promise.all([clientDone, shutdown]);
@@ -636,7 +663,7 @@ async function testInFlightKeepAliveRequestClosesImmediatelyAfterDrain(): Promis
         `half-open keep-alive drain (${sendHeadersEarly ? 'headers-sent' : 'headers-pending'})`,
         1_000,
       );
-      await delay(20);
+      await flushEventLoop();
       releaseResponse?.();
 
       await Promise.all([serverFin, shutdown]);
@@ -711,12 +738,16 @@ async function testUpgradeListenerCountPreservedWithoutUpgradeHandler(): Promise
         'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n' +
         'Sec-WebSocket-Version: 13\r\n\r\n',
     );
-    await Promise.race([
-      gotResponse,
-      delay(1_000).then(() => {
-        throw new Error('Upgrade request without a server upgrade handler was swallowed');
-      }),
-    ]);
+    const gotFallback = await raceWithTimeout(
+      gotResponse.then(() => true),
+      1_000,
+      false,
+    );
+    assert.equal(
+      gotFallback,
+      true,
+      'Upgrade request without a server upgrade handler was swallowed',
+    );
     assert.equal(
       receivedHttpRequest,
       true,
@@ -756,7 +787,7 @@ async function testPendingHttpListenIsCancelled(): Promise<void> {
   const server = http.createServer((_request, response) => response.end('ok'));
   server.listen(0, '127.0.0.1');
   await closeServerResources(server, null, 'pending HTTP listen test');
-  await delay(20);
+  await flushEventLoop();
   assert.equal(
     server.listening,
     false,
@@ -776,7 +807,7 @@ async function testEntrypointCoverage(): Promise<void> {
       process,
       cleanup: async () => {
         cleanupCalls++;
-        await delay(5);
+        await new Promise<void>((resolve) => setImmediate(resolve));
       },
       setQuitting: () => {
         quittingCalls++;
@@ -800,7 +831,7 @@ async function testEntrypointCoverage(): Promise<void> {
     process.emit(signal);
     process.emit(signal);
     await cleanupPromise;
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(cleanupCalls, 1, `${signal} runs cleanup once`);
     assert.deepEqual(process.exitCodes, [0], `${signal} exits once after repeated signals`);
     assert.equal(quittingCalls, 1, `${signal} marks the app as quitting`);
@@ -825,7 +856,7 @@ async function testEntrypointCoverage(): Promise<void> {
       process,
       cleanup: async () => {
         cleanupCalls++;
-        await delay(5);
+        await new Promise<void>((resolve) => setImmediate(resolve));
       },
       setQuitting: () => {
         quittingCalls++;
@@ -844,7 +875,7 @@ async function testEntrypointCoverage(): Promise<void> {
     if (trayQuit) quittingCalls++;
     app.emit('will-quit', firstWillQuit);
     await entrypoints.runCleanup();
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(firstWillQuit.prevented, true, `${label} waits for cleanup`);
     assert.deepEqual(app.exitCodes, [0], `${label} exits Electron cleanly after cleanup`);
     assert.equal(cleanupCalls, 1, `${label} runs cleanup once`);
@@ -887,12 +918,12 @@ async function testEntrypointCoverage(): Promise<void> {
     });
 
     process.emit('SIGTERM');
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(cleanupStarted, true, 'signal starts shared cleanup before updater handoff');
     isInstallingUpdate = true;
     releaseCleanup?.();
     await entrypoints.runCleanup();
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     assert.deepEqual(process.exitCodes, [], 'signal does not exit while updater handoff is active');
   }
@@ -918,11 +949,11 @@ async function testEntrypointCoverage(): Promise<void> {
     });
 
     process.emit('SIGTERM');
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     isInstallingUpdate = true;
     rejectCleanup?.(failure);
     await assert.rejects(entrypoints.runCleanup(), (error: unknown) => error === failure);
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     assert.deepEqual(
       process.exitCodes,
@@ -940,7 +971,7 @@ async function testEntrypointCoverage(): Promise<void> {
     app: new AppDouble(),
     process: startupFailureProcess,
     cleanup: async () => {
-      await delay(5);
+      await new Promise<void>((resolve) => setImmediate(resolve));
     },
     setQuitting: () => {},
     destroyWindow: () => {},
@@ -950,7 +981,7 @@ async function testEntrypointCoverage(): Promise<void> {
   startupFailureObserved = true;
   startupFailureProcess.emit('SIGTERM');
   await startupFailureCleanup;
-  await delay(0);
+  await new Promise<void>((resolve) => setImmediate(resolve));
   assert.deepEqual(
     startupFailureProcess.exitCodes,
     [1],
@@ -989,7 +1020,7 @@ async function testEntrypointCoverage(): Promise<void> {
   };
   startupFailureApp.emit('will-quit', startupFailureQuitEvent);
   await startupFailureQuit.runCleanup();
-  await delay(0);
+  await new Promise<void>((resolve) => setImmediate(resolve));
   assert.deepEqual(
     startupFailureApp.exitCodes,
     [1],
@@ -1241,14 +1272,14 @@ async function testOwnedServerStopEntrypoints(): Promise<void> {
     void maintenanceDrain.then(() => {
       maintenanceDrainSettled = true;
     });
-    await delay(10);
+    await flushEventLoop();
     assert.equal(
       maintenanceDrainSettled,
       false,
       'the database barrier waits for queued maintenance',
     );
     releaseFirstMaintenance?.();
-    await delay(10);
+    await flushEventLoop();
     assert.equal(
       maintenanceDrainSettled,
       false,
@@ -1270,7 +1301,9 @@ async function testOwnedServerStopEntrypoints(): Promise<void> {
           releaseQueuedMaintenance = resolve;
         }),
     );
-    for (let attempt = 0; attempt < 20 && !isDatabaseMaintenanceActive(); attempt++) await delay(1);
+    for (let attempt = 0; attempt < 20 && !isDatabaseMaintenanceActive(); attempt++) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     assert.equal(
       isDatabaseMaintenanceActive(),
       true,
@@ -1288,7 +1321,7 @@ async function testOwnedServerStopEntrypoints(): Promise<void> {
       },
       queuedRequest.signal,
     );
-    await delay(10);
+    await flushEventLoop();
     queuedRequest.abort();
     await assert.rejects(
       queuedCloudWork,
@@ -1297,10 +1330,11 @@ async function testOwnedServerStopEntrypoints(): Promise<void> {
     );
     try {
       const queuedCloudShutdown = queuedCloudSync.shutdown();
-      const queuedCloudShutdownSettled = await Promise.race([
+      const queuedCloudShutdownSettled = await raceWithTimeout(
         queuedCloudShutdown.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1_000)),
-      ]);
+        1_000,
+        false,
+      );
       assert.equal(
         queuedCloudShutdownSettled,
         true,
@@ -1337,7 +1371,7 @@ async function testOwnedServerStopEntrypoints(): Promise<void> {
     void cloudShutdown.then(() => {
       cloudShutdownSettled = true;
     });
-    await delay(10);
+    await flushEventLoop();
     assert.equal(
       cloudShutdownSettled,
       true,
@@ -1347,7 +1381,7 @@ async function testOwnedServerStopEntrypoints(): Promise<void> {
     void databaseDrain.then(() => {
       databaseDrainSettled = true;
     });
-    await delay(10);
+    await flushEventLoop();
     assert.equal(
       databaseDrainSettled,
       false,
@@ -1511,7 +1545,7 @@ async function testOwnedServerStopEntrypoints(): Promise<void> {
     );
     await startedMaintenance;
     beginDatabaseShutdown();
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(
       maintenanceAbortObserved,
       true,
@@ -1661,7 +1695,7 @@ async function testQuitAndInstallCleanupOrdering(): Promise<void> {
     });
 
     const installPromise = handler({}, '1234');
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(installCalls, 0, 'quitAndInstall waits for handler cleanup');
     assert.equal(cleanupFinished, false, 'handler cleanup is still pending');
 
@@ -1706,7 +1740,7 @@ async function testQuitAndInstallCleanupOrdering(): Promise<void> {
 
     releaseCleanup?.();
     await cleanupPromise;
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     assert.equal(app.quitCount, 0, 'normal quit does not preempt quitAndInstall after cleanup');
     assert.deepEqual(
@@ -1768,7 +1802,7 @@ async function testQuitAndInstallCleanupOrdering(): Promise<void> {
       },
     };
     app.emit('will-quit', willQuit);
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     assert.equal(
       willQuit.prevented,
@@ -1810,7 +1844,7 @@ async function testQuitAndInstallCleanupOrdering(): Promise<void> {
 
     // Let cleanup reject
     await assert.rejects(entrypoints.runCleanup(), (err: unknown) => err === failure);
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     assert.equal(reportedFailure, true, 'failure is reported');
     assert.deepEqual(
@@ -1851,7 +1885,7 @@ async function testQuitAndInstallCleanupOrdering(): Promise<void> {
     assert.equal(willQuit.prevented, true, 'concurrent quit waits for in-flight cleanup');
 
     await assert.rejects(entrypoints.runCleanup(), (err: unknown) => err === failure);
-    await delay(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     assert.equal(reportedFailure, true, 'failure is reported');
     assert.deepEqual(

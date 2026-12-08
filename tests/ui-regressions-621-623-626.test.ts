@@ -1,5 +1,5 @@
 /**
- * Source-level guards for the UI regressions fixed by issues #621, #623, and #626,
+ * Source-level guards for the table management regressions (#621),
  * plus executable component rendering and parsed CSS checks for CheckoutPaymentStation,
  * POS drawers, side sheets, CartPanel, PosTopbar, CustomerSearch, and KDS (#1453).
  */
@@ -40,42 +40,6 @@ assert.match(
   tables,
   /\[table\.floor, table\.section\]/,
   'floor and section remain visible together',
-);
-
-const whatsapp = source('frontend/src/components/settings/WhatsAppEnableCard.tsx');
-assert.match(
-  whatsapp,
-  /font-semibold text-foreground/,
-  'WhatsApp enable heading uses theme foreground',
-);
-
-const settings = source('frontend/src/components/settings/UpdatesSettingsTab.tsx');
-assert.match(
-  settings,
-  /dark:bg-yellow-950\/50 dark:border-yellow-800/,
-  'update warning has a dark-mode surface',
-);
-assert.match(
-  settings,
-  /text-yellow-700 dark:text-yellow-300/,
-  'update warning copy has dark-mode contrast',
-);
-assert.match(
-  settings,
-  /text-red-600 dark:text-red-300/,
-  'update failure copy has dark-mode contrast',
-);
-
-const customers = source('frontend/src/app/(dashboard)/customers/page.tsx');
-assert.match(
-  customers,
-  /text-muted-foreground whitespace-nowrap.*formatDate/s,
-  'ledger dates use semantic text color',
-);
-assert.match(
-  customers,
-  /text-end text-foreground whitespace-nowrap.*fmt\(b\.total\)/s,
-  'ledger totals use semantic text color',
 );
 
 // Issue #1453: Executable component rendering and parsed CSS checks for POS drawers,

@@ -2088,10 +2088,8 @@ async function run() {
   // Use Playwright to capture screenshots of each receipt
   let browser: any;
   try {
-    const playwright = require(
-      path.resolve(__dirname, '../frontend/node_modules/@playwright/test'),
-    );
-    browser = await playwright.chromium.launch({ headless: true });
+    const { acquireSharedChromium } = require('./helpers/shared-chromium');
+    browser = await acquireSharedChromium();
     const context = await browser.newContext({
       viewport: { width: 480, height: 900 },
       deviceScaleFactor: 2,

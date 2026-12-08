@@ -88,12 +88,17 @@ async function captureScreenshot(
   height = 900,
 ): Promise<void> {
   try {
-    const { chromium } = frontendRequire('playwright');
-    const browser = await chromium.launch({ headless: true });
+    const { acquireSharedChromium } = require('./helpers/shared-chromium');
+    const browser = await acquireSharedChromium();
     try {
-      const page = await browser.newPage({ viewport: { width, height } });
-      await page.setContent(html, { waitUntil: 'load' });
-      await page.screenshot({ path: outputPath, fullPage: true });
+      const context = await browser.newContext({ viewport: { width, height } });
+      try {
+        const page = await context.newPage();
+        await page.setContent(html, { waitUntil: 'load' });
+        await page.screenshot({ path: outputPath, fullPage: true });
+      } finally {
+        await context.close();
+      }
     } finally {
       await browser.close();
     }

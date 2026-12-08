@@ -64,16 +64,28 @@ function event(overrides: Record<string, unknown> = {}) {
   } as any;
 }
 
+const flushEventLoop = async (turns = 3): Promise<void> => {
+  for (let i = 0; i < turns; i++) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+};
+
 // A previous section's background writes can still be landing and evicting while
-// the next builds a fixture, so wait until the count stops moving.
+// the next builds a fixture, so wait until the count stays stable across consecutive ticks.
 async function drain(db: any, timeoutMs = 10000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let previous = -1;
+  let stableTicks = 0;
   while (Date.now() < deadline) {
     const current = countRows(db, 'store_diagnostics_outbox');
-    if (current === previous) return;
-    previous = current;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (current === previous) {
+      stableTicks += 1;
+      if (stableTicks >= 2) return;
+    } else {
+      previous = current;
+      stableTicks = 0;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 15));
   }
 }
 
@@ -100,7 +112,7 @@ const settle = async (predicate: () => boolean, timeoutMs = 5000) => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
   return predicate();
 };
@@ -1231,7 +1243,7 @@ async function main() {
     'a failure is still captured locally when telemetry is off',
   );
   cloudSync.reload();
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await flushEventLoop();
   assertEqualOrThrow(
     anonymousBodies.length,
     1,
@@ -1250,7 +1262,7 @@ async function main() {
     'a failure is still captured locally when diagnostics consent is off',
   );
   cloudSync.reload();
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await flushEventLoop();
   assertEqualOrThrow(
     anonymousBodies.length,
     1,
@@ -1274,7 +1286,7 @@ async function main() {
     'a failure is still captured locally while cloud deletion is pending',
   );
   cloudSync.reload();
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await flushEventLoop();
   assertEqualOrThrow(
     anonymousBodies.length,
     1,

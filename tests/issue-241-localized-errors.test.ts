@@ -218,10 +218,10 @@ async function renderScreenshotWithPlaywright(
   height = 480,
 ): Promise<boolean> {
   try {
-    const { chromium } = frontendRequire('playwright');
+    const { acquireSharedChromium } = require('./helpers/shared-chromium');
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!screenshotBrowser?.isConnected()) {
-        screenshotBrowser = await chromium.launch({ headless: true });
+        screenshotBrowser = await acquireSharedChromium();
       }
       const context = await screenshotBrowser.newContext({ viewport: { width, height } });
       let retryCapture = false;

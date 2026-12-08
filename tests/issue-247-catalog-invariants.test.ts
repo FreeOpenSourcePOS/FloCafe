@@ -1,5 +1,11 @@
 /**
- * Integration Test: Issue #247 — catalog tree and nullable-field invariants.
+ * Consolidated Catalog & Add-on Integration Test (#244, #245/#246, #247):
+ *   - Issue #244: product add-on link validation.
+ *   - Issues #245/#246: add-on group validation and child identity preservation.
+ *   - Issue #247: catalog tree and nullable-field invariants.
+ *
+ * Uses one Electron process and a cloned pre-migrated SQLite template DB so each section
+ * runs against a clean database without paying 3 cold process + migration startups.
  *
  * Usage: node tests/run-electron-node-test.cjs tests/issue-247-catalog-invariants.test.ts
  */
@@ -36,17 +42,330 @@ const {
   now,
 } = require('./helpers/test-setup');
 
+const { initDatabase, getDatabase } = require('../main/db');
 const { categoryRoutes } = require('../main/routes/categories');
 const { productRoutes } = require('../main/routes/products');
 const { addonGroupRoutes } = require('../main/routes/addon-groups');
 const { getCustomerTopItems } = require('../main/routes/customers');
 
-async function main() {
-  console.log('Integration Test: Issue #247 catalog invariants');
-  console.log('='.repeat(60));
+const templateDbPath = path.join(testDir, 'template-flo.db');
 
-  const db = initTestDb();
+function resetDbFromTemplate(): any {
+  try {
+    closeDatabase();
+  } catch {
+    /* first call */
+  }
+  const liveDbPath = path.join(testDir, 'flo.db');
+  for (const suffix of ['', '-wal', '-shm']) {
+    const file = `${liveDbPath}${suffix}`;
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  }
+  const marker = path.join(testDir, '.flo-db-initialized');
+  if (fs.existsSync(marker)) fs.unlinkSync(marker);
+
+  if (!fs.existsSync(templateDbPath)) {
+    const db = initTestDb();
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    closeDatabase();
+    fs.copyFileSync(liveDbPath, templateDbPath);
+    for (const suffix of ['-wal', '-shm']) {
+      const file = `${liveDbPath}${suffix}`;
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    }
+    initDatabase();
+    return getDatabase();
+  }
+
+  fs.copyFileSync(templateDbPath, liveDbPath);
+  initDatabase();
+  return getDatabase();
+}
+
+function seedAddonGroup(db: any, id: string, name: string, isActive = 1) {
+  db.prepare(`
+    INSERT INTO addon_groups (id, name, is_active, created_at, updated_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+  `).run(id, name, isActive);
+}
+
+function linkedGroupIds(db: any, productId: string) {
+  return db
+    .prepare(
+      'SELECT addon_group_id FROM addon_group_product WHERE product_id = ? ORDER BY addon_group_id',
+    )
+    .all(productId)
+    .map((row: any) => row.addon_group_id)
+    .join(',');
+}
+
+async function runIssue244(baseUrl: string) {
+  console.log('\n=== Section 1: Issue #244 — product add-on link validation ===');
+  const db = resetDbFromTemplate();
   const { authHeader } = seedOwnerUser(db);
+  seedCategory(db, 'cat-244', 'Coffee');
+  seedProduct(db, 'prod-244', 'cat-244', 'Latte', 100);
+  seedAddonGroup(db, 'ag-244-milk', 'Milk');
+  seedAddonGroup(db, 'ag-244-syrup', 'Syrup');
+  seedAddonGroup(db, 'ag-244-inactive', 'Inactive', 0);
+  db.prepare('INSERT INTO addon_group_product (product_id, addon_group_id) VALUES (?, ?)').run(
+    'prod-244',
+    'ag-244-milk',
+  );
+
+  console.log('\n─── Scenario A: create validates add-on link IDs before writing ───');
+  let res = await api(baseUrl, '/api/products', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      category_id: 'cat-244',
+      name: 'Bad Duplicate',
+      price: 50,
+      addon_group_ids: ['ag-244-milk', 'ag-244-milk'],
+    },
+  });
+  assertEqual(res.status, 400, 'A1: duplicate add-on group IDs are rejected');
+  assertEqual(
+    db.prepare("SELECT COUNT(*) as count FROM products WHERE name = 'Bad Duplicate'").get().count,
+    0,
+    'A1: rejected create does not insert product',
+  );
+
+  res = await api(baseUrl, '/api/products', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      category_id: 'cat-244',
+      name: 'Bad Unknown',
+      price: 50,
+      addon_group_ids: ['ag-244-missing'],
+    },
+  });
+  assertEqual(res.status, 400, 'A2: unknown add-on group ID is rejected');
+  assertEqual(
+    db.prepare("SELECT COUNT(*) as count FROM products WHERE name = 'Bad Unknown'").get().count,
+    0,
+    'A2: unknown ID create does not insert product',
+  );
+
+  res = await api(baseUrl, '/api/products', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      category_id: 'cat-244',
+      name: 'Bad Shape',
+      price: 50,
+      addon_group_ids: 'ag-244-milk',
+    },
+  });
+  assertEqual(res.status, 400, 'A3: non-array add-on group IDs are rejected');
+
+  console.log('\n─── Scenario B: create accepts valid active links ───');
+  res = await api(baseUrl, '/api/products', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      category_id: 'cat-244',
+      name: 'Valid Linked',
+      price: 75,
+      addon_group_ids: ['ag-244-syrup', 'ag-244-milk'],
+    },
+  });
+  assertEqual(res.status, 201, 'B: valid linked product is created');
+  assertEqual(
+    linkedGroupIds(db, res.data.product.id),
+    'ag-244-milk,ag-244-syrup',
+    'B: valid add-on links are persisted',
+  );
+
+  console.log(
+    '\n─── Scenario C: update validates links and preserves existing state on rejection ───',
+  );
+  res = await api(baseUrl, '/api/products/prod-244', {
+    method: 'PUT',
+    headers: authHeader,
+    body: { name: 'Should Not Stick', price: 125, addon_group_ids: ['ag-244-inactive'] },
+  });
+  assertEqual(res.status, 400, 'C1: inactive add-on group ID is rejected');
+  const unchanged = db
+    .prepare('SELECT name, price FROM products WHERE id = ?')
+    .get('prod-244') as any;
+  assertEqual(unchanged.name, 'Latte', 'C1: failed update preserves product name');
+  assertEqual(unchanged.price, 100, 'C1: failed update preserves product price');
+  assertEqual(
+    linkedGroupIds(db, 'prod-244'),
+    'ag-244-milk',
+    'C1: failed update preserves existing links',
+  );
+
+  res = await api(baseUrl, '/api/products/prod-244', {
+    method: 'PUT',
+    headers: authHeader,
+    body: { name: 'Linked Latte', addon_group_ids: ['ag-244-syrup'] },
+  });
+  assertEqual(res.status, 200, 'C2: valid update succeeds');
+  assertEqual(
+    db.prepare('SELECT name FROM products WHERE id = ?').get('prod-244').name,
+    'Linked Latte',
+    'C2: valid update changes product fields',
+  );
+  assertEqual(linkedGroupIds(db, 'prod-244'), 'ag-244-syrup', 'C2: valid update replaces links');
+
+  res = await api(baseUrl, '/api/products/prod-244', {
+    method: 'PUT',
+    headers: authHeader,
+    body: { addon_group_ids: [] },
+  });
+  assertEqual(res.status, 200, 'C3: empty add-on group list clears links');
+  assertEqual(linkedGroupIds(db, 'prod-244'), '', 'C3: links are cleared');
+}
+
+async function runIssue245And246(baseUrl: string) {
+  console.log('\n=== Section 2: Issues #245/#246 — add-on group invariants ===');
+  const db = resetDbFromTemplate();
+  const { authHeader } = seedOwnerUser(db);
+
+  console.log('\n─── Server-side validation ───');
+  let res = await api(baseUrl, '/api/addon-groups', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      name: 'Invalid Addons',
+      min_selection: 0,
+      max_selection: 1,
+      addons: [{ name: '   ', price: -1 }],
+    },
+  });
+  assertEqual(res.status, 400, 'blank add-on names and negative prices are rejected');
+  assert(res.data.errors['addons.0.name'], 'blank add-on name has a field error');
+  assert(res.data.errors['addons.0.price'], 'negative add-on price has a field error');
+
+  res = await api(baseUrl, '/api/addon-groups', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      name: 'Numeric Inactive Bounds',
+      min_selection: 1,
+      max_selection: 1,
+      addons: [{ name: 'Inactive Numeric Zero', price: 0, is_active: 0 }],
+    },
+  });
+  assertEqual(res.status, 400, 'numeric is_active: 0 is treated as inactive for selection bounds');
+
+  res = await api(baseUrl, '/api/addon-groups', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      name: 'Bulk Active State',
+      min_selection: 0,
+      max_selection: 2,
+      addons: [
+        { name: 'Shown', price: 1, is_active: true },
+        { name: 'Hidden', price: 2, is_active: 0 },
+      ],
+    },
+  });
+  assertEqual(res.status, 201, 'valid add-on group is created');
+  assertEqual(
+    res.data.addon_group.is_active,
+    true,
+    'group create defaults is_active to true when omitted',
+  );
+  const bulkGroupId = res.data.addon_group.id;
+  const bulkGroupRow = db
+    .prepare('SELECT is_active FROM addon_groups WHERE id = ?')
+    .get(bulkGroupId) as any;
+  assertEqual(bulkGroupRow.is_active, 1, 'omitted group is_active is stored as 1');
+  const hidden = db
+    .prepare('SELECT is_active FROM addons WHERE addon_group_id = ? AND name = ?')
+    .get(bulkGroupId, 'Hidden') as any;
+  assertEqual(hidden.is_active, 0, 'bulk create persists submitted inactive child state');
+
+  res = await api(baseUrl, '/api/addon-groups', {
+    method: 'POST',
+    headers: authHeader,
+    body: {
+      name: 'Created Inactive Group',
+      min_selection: 0,
+      max_selection: 1,
+      is_active: false,
+    },
+  });
+  assertEqual(res.status, 201, 'inactive add-on group is created');
+  assertEqual(
+    res.data.addon_group.is_active,
+    false,
+    'group create response reflects is_active: false',
+  );
+  const inactiveGroupRow = db
+    .prepare('SELECT is_active FROM addon_groups WHERE id = ?')
+    .get(res.data.addon_group.id) as any;
+  assertEqual(inactiveGroupRow.is_active, 0, 'group create persists is_active: false as 0');
+
+  console.log('\n─── Group edits preserve add-on identities ───');
+  const createdAt = '2026-08-09 10:00:00';
+  db.prepare(`
+    INSERT INTO addon_groups (id, name, min_selection, max_selection, is_active, created_at, updated_at)
+    VALUES (?, ?, 1, 2, 1, ?, ?)
+  `).run('group-246', 'Stable Extras', createdAt, createdAt);
+  db.prepare(`
+    INSERT INTO addons (id, addon_group_id, name, price, is_active, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, 0, ?, ?)
+  `).run('addon-246-keep', 'group-246', 'Old Name', 5, createdAt, createdAt);
+  db.prepare(`
+    INSERT INTO addons (id, addon_group_id, name, price, is_active, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, 1, ?, ?)
+  `).run('addon-246-omit', 'group-246', 'Omitted', 7, now(), now());
+
+  res = await api(baseUrl, '/api/addon-groups/group-246', {
+    method: 'PUT',
+    headers: authHeader,
+    body: {
+      name: 'Stable Extras Updated',
+      addons: [
+        { id: 'addon-246-keep', name: 'New Name', price: 6, is_active: true },
+        { name: 'Brand New', price: 8, is_active: true },
+      ],
+    },
+  });
+  assertEqual(res.status, 200, 'bulk group edit succeeds');
+  const kept = db
+    .prepare('SELECT id, name, price, created_at, is_active FROM addons WHERE id = ?')
+    .get('addon-246-keep') as any;
+  assertEqual(kept.name, 'New Name', 'existing add-on row is updated in place');
+  assertEqual(kept.price, 6, 'existing add-on price is updated');
+  assertEqual(kept.created_at, createdAt, 'existing add-on created_at is preserved');
+  assertEqual(kept.is_active, 1, 'existing add-on stays active');
+  const omitted = db
+    .prepare('SELECT is_active FROM addons WHERE id = ?')
+    .get('addon-246-omit') as any;
+  assertEqual(omitted.is_active, 0, 'omitted child is soft-deactivated instead of deleted');
+  const newAddon = db
+    .prepare('SELECT id FROM addons WHERE addon_group_id = ? AND name = ?')
+    .get('group-246', 'Brand New') as any;
+  assert(Boolean(newAddon?.id), 'new child is inserted when no id is supplied');
+
+  res = await api(baseUrl, '/api/addon-groups/group-246', {
+    method: 'PUT',
+    headers: authHeader,
+    body: { addons: [{ id: 'missing-addon', name: 'Nope', price: 1 }] },
+  });
+  assertEqual(res.status, 400, 'bulk group edit rejects foreign or unknown child ids');
+
+  console.log('\n─── Inactive group child policy ───');
+  db.prepare('UPDATE addon_groups SET is_active = 0 WHERE id = ?').run('group-246');
+  res = await api(baseUrl, '/api/addon-groups/group-246/addons', {
+    method: 'POST',
+    headers: authHeader,
+    body: { name: 'Should Not Mutate', price: 1 },
+  });
+  assertEqual(res.status, 400, 'child create is rejected for inactive groups');
+}
+
+async function main() {
+  console.log('Consolidated Catalog & Add-on Invariants (#244, #245/#246, #247)');
+  console.log('='.repeat(64));
+
   const app = createApp({
     '/api/categories': categoryRoutes,
     '/api/products': productRoutes,
@@ -55,6 +374,12 @@ async function main() {
   const { baseUrl, server } = await startServer(app);
 
   try {
+    await runIssue244(baseUrl);
+    await runIssue245And246(baseUrl);
+
+    console.log('\n=== Section 3: Issue #247 — catalog invariants ===');
+    const db = resetDbFromTemplate();
+    const { authHeader } = seedOwnerUser(db);
     console.log('\n─── Category create/update validation ───');
     let res = await api(baseUrl, '/api/categories', {
       method: 'POST',

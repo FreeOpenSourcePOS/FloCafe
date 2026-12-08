@@ -138,28 +138,11 @@ function run(): void {
     `  ✓ ${required.length} permission-matrix keys + settings.viewOnlyNotice resolve in all ${locales.length} locales`,
   );
 
-  // 4. A refusal renders localized copy, never the server's English error text.
+  // 4. The matrix handles the backend's refusal codes (rendered UX and 428 PIN
+  //    retry behavior are exercised live by frontend/e2e/staff-permission-editor.spec.ts).
   for (const code of ['administration_unreachable', 'self_privilege_change_requires_factor']) {
     assertOrThrow(source.includes(`'${code}'`), `the matrix handles the ${code} refusal`);
   }
-  assertOrThrow(
-    /administration_unreachable' && status === 400\) \{\s*const message = t\('administrationUnreachable'\)/.test(
-      source,
-    ),
-    'the 400 refusal renders the translated remedy rather than the server error string',
-  );
-  assertOrThrow(
-    /requires === 'pin' && !pinRetried\.current && actorHasPin/.test(source),
-    'the 428 path prompts for the PIN once and only when one is set',
-  );
-  assertOrThrow(
-    /pinRetried\.current = Boolean\(pin\)/.test(source),
-    'the PIN latch records whether this attempt presented a PIN, so a mistyped PIN stays correctable',
-  );
-  assertOrThrow(
-    (source.match(/useRef\(/g) || []).length === 1,
-    'the matrix declares exactly one latch, so there is no second attempt-scoped guard to drift',
-  );
 
   // 5. The PIN re-submission must use the request field this repository
   // actually reads. A staff PIN authorising a privileged write is

@@ -232,12 +232,17 @@ const one = (sql: string, ...params: unknown[]): any =>
     .prepare(sql)
     .get(...params);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const flushEventLoop = async (turns = 3) => {
+  for (let i = 0; i < turns; i++) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+};
 
 async function until(label: string, check: () => unknown, ms = 8000): Promise<void> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     if (await check()) return;
-    await sleep(25);
+    await sleep(5);
   }
   throw new Error(`Timed out waiting for: ${label}`);
 }
@@ -475,7 +480,7 @@ async function main() {
     'FloConnect is off until the owner turns it on',
   );
   connectConnector.start();
-  await sleep(300);
+  await flushEventLoop();
   assertEqualOrThrow(server.connections, 0, 'nothing dials out by default');
   assertEqualOrThrow(enrolCalls.length, 0, 'and nothing enrols');
 
@@ -559,7 +564,7 @@ async function main() {
   assertEqualOrThrow(result.body.connection, 'not_enrolled', 'but the store is not enrolled yet');
   assertEqualOrThrow(result.body.last_error, 'enrol_capped', 'with a clear reason');
   assertOrThrow(result.body.retry_at > Date.now() + 60_000, 'and a retry time');
-  await sleep(400);
+  await flushEventLoop();
   assertEqualOrThrow(enrolCalls.length, 1, 'the connector does not hammer the server');
   assertEqualOrThrow(server.connections, 0, 'and does not connect');
 
@@ -1109,7 +1114,15 @@ async function main() {
       kind: 'paired',
       device: { device_id: 'bbbbbbbbbbbbbbbb', name: 'Evil', platform: 'ios', key_id: 'toString' },
     });
-    await sleep(200);
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('pong barrier timed out')), 5000);
+      server.conn.once('pong', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      server.conn.ping();
+    });
+    await flushEventLoop();
     assertEqualOrThrow(
       JSON.stringify(credential.readKeys(storeId)),
       before,
@@ -1176,7 +1189,7 @@ async function main() {
     'the POS notices 4429',
     () => connectConnector.status().last_error === 'rate_limited',
   );
-  await sleep(500);
+  await flushEventLoop();
   assertEqualOrThrow(server.connections, connectionsBefore, 'after 4429 the POS holds off');
   assertOrThrow(connectConnector.status().retry_at > Date.now() + 30_000, 'for about a minute');
   connectConnector.resume();
@@ -1195,7 +1208,7 @@ async function main() {
   assertOrThrow(connectConnector.status().retry_at > Date.now() + 3_000_000, 'for an hour');
   const stopped = server.connections;
   connectConnector.resume();
-  await sleep(500);
+  await flushEventLoop();
   assertEqualOrThrow(server.connections, stopped, 'and waking up does not reconnect');
   assertOrThrow(
     JSON.parse(one(`SELECT value FROM settings WHERE key = 'connect_stop'`).value).code ===
@@ -1966,7 +1979,11 @@ async function main() {
     const connsBeforeLegacy = server.connections;
     enroll.clearEnrollFailure();
     connectConnector.settingsChanged();
-    await sleep(150);
+    await until(
+      'disallowed saved URL surfaces invalid_server_url',
+      () => connectConnector.status().last_error === 'invalid_server_url',
+    );
+    await flushEventLoop();
     const legacyStatus = connectConnector.status();
     assertEqualOrThrow(
       legacyStatus.connection,

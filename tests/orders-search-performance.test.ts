@@ -8,11 +8,13 @@
  *    before JS UDF verification.
  * 3. EXPLAIN QUERY PLAN demonstrates indexed search plan (MULTI-INDEX OR with orders_search_fts
  *    and customers_search_fts) instead of scanning the full orders table.
- * 4. Benchmarks at 100k and 300k rows demonstrating 0 UDF callbacks on no-match searches
- *    (down from 180,000 / 540,000) and bounded callbacks on selective searches.
+ * 4. Benchmarks (10k/25k rows on PR runs; 100k/300k rows when FLO_PERF_FULL=1) demonstrating 0 UDF
+ *    callbacks on no-match searches and bounded callbacks on selective searches.
  * 5. Full UDF fallback preserved for short queries (< 3 chars) and phone normalization.
  *
- * Usage: node tests/run-electron-node-test.cjs tests/orders-search-performance.test.ts
+ * Usage:
+ *   node tests/run-electron-node-test.cjs tests/orders-search-performance.test.ts
+ *   FLO_PERF_FULL=1 node tests/run-electron-node-test.cjs tests/orders-search-performance.test.ts
  */
 
 const Module = require('module');
@@ -43,6 +45,12 @@ const {
   closeDatabase,
 } = require('../main/db');
 
+const FULL_STRESS = process.env.FLO_PERF_FULL === '1';
+const STAGE1_ROWS = FULL_STRESS ? 100_000 : 10_000;
+const STAGE2_ROWS = FULL_STRESS ? 300_000 : 25_000;
+const STAGE1_TARGET_ORDER = `ORD-PERF-${String(Math.floor(STAGE1_ROWS / 2)).padStart(6, '0')}`;
+const STAGE2_TARGET_ORDER = `ORD-PERF-${String(FULL_STRESS ? 250_000 : 20_000).padStart(6, '0')}`;
+
 function calculatePercentile(values: number[], percentile: number): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -52,7 +60,9 @@ function calculatePercentile(values: number[], percentile: number): number {
 
 async function main() {
   console.log('='.repeat(65));
-  console.log('Order Search Scaling & Candidate Retrieval Tests (#1185 / ARCH-009b)');
+  console.log(
+    `Order Search Scaling & Candidate Retrieval Tests (#1185 / ARCH-009b, ${STAGE1_ROWS.toLocaleString()}/${STAGE2_ROWS.toLocaleString()} rows${FULL_STRESS ? ', FLO_PERF_FULL=1' : ''})`,
+  );
   console.log('='.repeat(65));
 
   try {
@@ -102,9 +112,9 @@ async function main() {
     console.log('✓ Connection reopen and idempotent registration verified');
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Section 2: 100,000 Rows Benchmark & Query Plan
+    // Section 2: Stage 1 Benchmark & Query Plan (10k PR / 100k FLO_PERF_FULL=1)
     // ─────────────────────────────────────────────────────────────────────────
-    console.log('\n--- 2. 100,000 Rows Benchmark & Query Plan ---');
+    console.log(`\n--- 2. ${STAGE1_ROWS.toLocaleString()} Rows Benchmark & Query Plan ---`);
 
     initDatabase();
     const db = getDatabase();
@@ -122,14 +132,14 @@ async function main() {
       insertCust.run(`cust-${c}`, `Customer Name ${c}`, `+1 555 000 ${String(c).padStart(4, '0')}`);
     }
 
-    console.log('Seeding 100,000 orders...');
+    console.log(`Seeding ${STAGE1_ROWS.toLocaleString()} orders...`);
     const insertOrder = db.prepare(`
       INSERT INTO orders (id, order_number, customer_id, type, status, subtotal, total, created_at, updated_at)
       VALUES (?, ?, ?, 'takeaway', 'completed', 100, 100, ?, ?)
     `);
 
     db.exec('BEGIN IMMEDIATE');
-    for (let i = 1; i <= 100000; i++) {
+    for (let i = 1; i <= STAGE1_ROWS; i++) {
       let custId: string | null = null;
       if (i === 1) custId = 'cust-zoe';
       else if (i === 2) custId = 'cust-oconnor';
@@ -140,7 +150,7 @@ async function main() {
       insertOrder.run(i, orderNum, custId, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
     }
     db.exec('COMMIT');
-    console.log('✓ Seeded 100,000 orders');
+    console.log(`✓ Seeded ${STAGE1_ROWS.toLocaleString()} orders`);
 
     // Callback counters
     let searchContainsCallbacks = 0;
@@ -155,7 +165,7 @@ async function main() {
       return typeof value === 'string' && value.replace(/\D/g, '').includes(digits) ? 1 : 0;
     });
 
-    // 2.1 Query Plan Verification on 100k rows
+    // 2.1 Query Plan Verification on Stage 1 rows
     const searchPlanSql = `
       EXPLAIN QUERY PLAN
       SELECT orders.id, orders.order_number
@@ -182,12 +192,15 @@ async function main() {
       LIMIT 50
     `;
 
+    const stage1FtsQuery = `"${STAGE1_TARGET_ORDER}"`;
     const planRows = db
       .prepare(searchPlanSql)
-      .all('"ORD-PERF-050000"', '"ORD-PERF-050000"', 'ORD-PERF-050000', 'ORD-PERF-050000') as any[];
+      .all(stage1FtsQuery, stage1FtsQuery, STAGE1_TARGET_ORDER, STAGE1_TARGET_ORDER) as any[];
 
     const planDetails = planRows.map((r) => r.detail).join('\n');
-    console.log('Query Plan for eligible search at 100k:\n' + planDetails);
+    console.log(
+      `Query Plan for eligible search at ${STAGE1_ROWS.toLocaleString()}:\n` + planDetails,
+    );
 
     assertOrThrow(
       planDetails.includes('orders_search_fts') || planDetails.includes('MULTI-INDEX OR'),
@@ -197,9 +210,9 @@ async function main() {
       !planDetails.includes('SCAN orders\n'),
       'Query plan does NOT perform an unindexed full scan of the orders table',
     );
-    console.log('✓ Query plan verified at 100k rows');
+    console.log(`✓ Query plan verified at ${STAGE1_ROWS.toLocaleString()} rows`);
 
-    // 2.2 Callback Count Verification at 100k rows
+    // 2.2 Callback Count Verification at Stage 1 rows
     const searchSql = `
       SELECT orders.id, orders.order_number
       FROM orders
@@ -238,22 +251,24 @@ async function main() {
     assertEqualOrThrow(
       searchContainsCallbacks,
       0,
-      'No-match search executes exactly 0 UDF callbacks at 100k rows (down from 180,000)',
+      `No-match search executes exactly 0 UDF callbacks at ${STAGE1_ROWS.toLocaleString()} rows`,
     );
-    console.log(`✓ No-match callback count at 100k: ${searchContainsCallbacks} (expected 0)`);
+    console.log(
+      `✓ No-match callback count at ${STAGE1_ROWS.toLocaleString()}: ${searchContainsCallbacks} (expected 0)`,
+    );
 
     // Selective search: candidate retrieval narrows to 1 candidate
     searchContainsCallbacks = 0;
     const matchRows = searchStmt.all(
-      '"ORD-PERF-050000"',
-      '"ORD-PERF-050000"',
-      'ORD-PERF-050000',
-      'ORD-PERF-050000',
+      stage1FtsQuery,
+      stage1FtsQuery,
+      STAGE1_TARGET_ORDER,
+      STAGE1_TARGET_ORDER,
     ) as any[];
     assertEqualOrThrow(matchRows.length, 1, 'Selective search returns 1 matching order');
     assertEqualOrThrow(
       matchRows[0].order_number,
-      'ORD-PERF-050000',
+      STAGE1_TARGET_ORDER,
       'Matching order number is correct',
     );
     assertOrThrow(
@@ -261,103 +276,116 @@ async function main() {
       `Selective search callback count is bounded (got ${searchContainsCallbacks}, expected <= 2)`,
     );
     console.log(
-      `✓ Selective search callback count at 100k: ${searchContainsCallbacks} (expected <= 2)`,
+      `✓ Selective search callback count at ${STAGE1_ROWS.toLocaleString()}: ${searchContainsCallbacks} (expected <= 2)`,
     );
 
-    // 2.3 Latency Benchmark at 100k rows
-    const latencies100k: number[] = [];
+    // 2.3 Latency Benchmark at Stage 1 rows
+    const latenciesStage1: number[] = [];
     for (let run = 0; run < 25; run++) {
       const t0 = performance.now();
       searchStmt.all('"nomatch99999"', '"nomatch99999"', 'nomatch99999', 'nomatch99999');
-      latencies100k.push(performance.now() - t0);
+      latenciesStage1.push(performance.now() - t0);
     }
-    const p50_100k = calculatePercentile(latencies100k, 50);
-    const p95_100k = calculatePercentile(latencies100k, 95);
+    const p50Stage1 = calculatePercentile(latenciesStage1, 50);
+    const p95Stage1 = calculatePercentile(latenciesStage1, 95);
     console.log(
-      `✓ Latency at 100k rows (no-match): p50 = ${p50_100k.toFixed(3)} ms, p95 = ${p95_100k.toFixed(3)} ms`,
+      `✓ Latency at ${STAGE1_ROWS.toLocaleString()} rows (no-match): p50 = ${p50Stage1.toFixed(3)} ms, p95 = ${p95Stage1.toFixed(3)} ms`,
     );
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Section 3: 300,000 Rows Scale Benchmark
+    // Section 3: Stage 2 Scale Benchmark (25k PR / 300k FLO_PERF_FULL=1)
     // ─────────────────────────────────────────────────────────────────────────
-    console.log('\n--- 3. 300,000 Rows Scale Benchmark ---');
+    console.log(`\n--- 3. ${STAGE2_ROWS.toLocaleString()} Rows Scale Benchmark ---`);
 
-    console.log('Seeding additional 200,000 orders to reach 300,000 orders...');
+    console.log(
+      `Seeding additional ${(STAGE2_ROWS - STAGE1_ROWS).toLocaleString()} orders to reach ${STAGE2_ROWS.toLocaleString()} orders...`,
+    );
     db.exec('BEGIN IMMEDIATE');
-    for (let i = 100001; i <= 300000; i++) {
-      const custId = i <= 101000 ? `cust-${(i % 200) + 1}` : null;
+    for (let i = STAGE1_ROWS + 1; i <= STAGE2_ROWS; i++) {
+      const custId = i <= STAGE1_ROWS + 1000 ? `cust-${(i % 200) + 1}` : null;
       const orderNum = `ORD-PERF-${String(i).padStart(6, '0')}`;
       insertOrder.run(i, orderNum, custId, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
     }
     db.exec('COMMIT');
-    console.log('✓ Seeded 300,000 orders total');
+    console.log(`✓ Seeded ${STAGE2_ROWS.toLocaleString()} orders total`);
 
-    // 3.1 Callback Count Verification at 300k rows
+    // 3.1 Callback Count Verification at Stage 2 rows
     searchContainsCallbacks = 0;
-    const noMatch300k = searchStmt.all(
+    const noMatchStage2 = searchStmt.all(
       '"nomatch99999"',
       '"nomatch99999"',
       'nomatch99999',
       'nomatch99999',
     );
-    assertEqualOrThrow(noMatch300k.length, 0, 'No-match search returns 0 rows at 300k');
+    assertEqualOrThrow(
+      noMatchStage2.length,
+      0,
+      `No-match search returns 0 rows at ${STAGE2_ROWS.toLocaleString()}`,
+    );
     assertEqualOrThrow(
       searchContainsCallbacks,
       0,
-      'No-match search executes exactly 0 UDF callbacks at 300k rows (down from 540,000)',
+      `No-match search executes exactly 0 UDF callbacks at ${STAGE2_ROWS.toLocaleString()} rows`,
     );
-    console.log(`✓ No-match callback count at 300k: ${searchContainsCallbacks} (expected 0)`);
+    console.log(
+      `✓ No-match callback count at ${STAGE2_ROWS.toLocaleString()}: ${searchContainsCallbacks} (expected 0)`,
+    );
 
-    // Selective search at 300k
+    // Selective search at Stage 2
+    const stage2FtsQuery = `"${STAGE2_TARGET_ORDER}"`;
     searchContainsCallbacks = 0;
-    const match300k = searchStmt.all(
-      '"ORD-PERF-250000"',
-      '"ORD-PERF-250000"',
-      'ORD-PERF-250000',
-      'ORD-PERF-250000',
+    const matchStage2 = searchStmt.all(
+      stage2FtsQuery,
+      stage2FtsQuery,
+      STAGE2_TARGET_ORDER,
+      STAGE2_TARGET_ORDER,
     ) as any[];
-    assertEqualOrThrow(match300k.length, 1, 'Selective search returns 1 matching order at 300k');
     assertEqualOrThrow(
-      match300k[0].order_number,
-      'ORD-PERF-250000',
+      matchStage2.length,
+      1,
+      `Selective search returns 1 matching order at ${STAGE2_ROWS.toLocaleString()}`,
+    );
+    assertEqualOrThrow(
+      matchStage2[0].order_number,
+      STAGE2_TARGET_ORDER,
       'Matching order number is correct',
     );
     assertOrThrow(
       searchContainsCallbacks <= 2,
-      `Selective search callback count at 300k is bounded (got ${searchContainsCallbacks}, expected <= 2)`,
+      `Selective search callback count at ${STAGE2_ROWS.toLocaleString()} is bounded (got ${searchContainsCallbacks}, expected <= 2)`,
     );
     console.log(
-      `✓ Selective search callback count at 300k: ${searchContainsCallbacks} (expected <= 2)`,
+      `✓ Selective search callback count at ${STAGE2_ROWS.toLocaleString()}: ${searchContainsCallbacks} (expected <= 2)`,
     );
 
-    // Customer name search at 300k
+    // Customer name search at Stage 2
     searchContainsCallbacks = 0;
-    const matchCust300k = searchStmt.all('"Zoë"', '"Zoë"', 'zoë', 'zoë') as any[];
-    assertEqualOrThrow(matchCust300k.length, 1, 'Customer name search returns matching order');
+    const matchCustStage2 = searchStmt.all('"Zoë"', '"Zoë"', 'zoë', 'zoë') as any[];
+    assertEqualOrThrow(matchCustStage2.length, 1, 'Customer name search returns matching order');
     assertEqualOrThrow(
-      matchCust300k[0].order_number,
+      matchCustStage2[0].order_number,
       'ORD-PERF-000001',
       'Found order for customer Zoë',
     );
     assertOrThrow(
       searchContainsCallbacks <= 5,
-      `Customer name callback count at 300k is bounded (got ${searchContainsCallbacks}, expected <= 5)`,
+      `Customer name callback count at ${STAGE2_ROWS.toLocaleString()} is bounded (got ${searchContainsCallbacks}, expected <= 5)`,
     );
     console.log(
-      `✓ Customer name callback count at 300k: ${searchContainsCallbacks} (expected <= 5)`,
+      `✓ Customer name callback count at ${STAGE2_ROWS.toLocaleString()}: ${searchContainsCallbacks} (expected <= 5)`,
     );
 
-    // 3.2 Latency Benchmark at 300k rows
-    const latencies300k: number[] = [];
+    // 3.2 Latency Benchmark at Stage 2 rows
+    const latenciesStage2: number[] = [];
     for (let run = 0; run < 25; run++) {
       const t0 = performance.now();
       searchStmt.all('"nomatch99999"', '"nomatch99999"', 'nomatch99999', 'nomatch99999');
-      latencies300k.push(performance.now() - t0);
+      latenciesStage2.push(performance.now() - t0);
     }
-    const p50_300k = calculatePercentile(latencies300k, 50);
-    const p95_300k = calculatePercentile(latencies300k, 95);
+    const p50Stage2 = calculatePercentile(latenciesStage2, 50);
+    const p95Stage2 = calculatePercentile(latenciesStage2, 95);
     console.log(
-      `✓ Latency at 300k rows (no-match): p50 = ${p50_300k.toFixed(3)} ms, p95 = ${p95_300k.toFixed(3)} ms`,
+      `✓ Latency at ${STAGE2_ROWS.toLocaleString()} rows (no-match): p50 = ${p50Stage2.toFixed(3)} ms, p95 = ${p95Stage2.toFixed(3)} ms`,
     );
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -411,7 +439,7 @@ async function main() {
     assertEqualOrThrow(
       phoneResults.length,
       1,
-      'Phone search finds target order across 300k orders',
+      `Phone search finds target order across ${STAGE2_ROWS.toLocaleString()} orders`,
     );
     assertEqualOrThrow(
       phoneResults[0].order_number,
@@ -420,10 +448,10 @@ async function main() {
     );
     assertOrThrow(
       searchDigitsCallbacks < 2000,
-      `Phone search examines customers table only, not 300,000 orders (callbacks = ${searchDigitsCallbacks})`,
+      `Phone search examines customers table only, not ${STAGE2_ROWS.toLocaleString()} orders (callbacks = ${searchDigitsCallbacks})`,
     );
     console.log(
-      `✓ Phone search verified at 300k rows: 1 match, ${searchDigitsCallbacks} digit callbacks across customers`,
+      `✓ Phone search verified at ${STAGE2_ROWS.toLocaleString()} rows: 1 match, ${searchDigitsCallbacks} digit callbacks across customers`,
     );
 
     // 4.1 Short Query Fallback (< 3 chars)

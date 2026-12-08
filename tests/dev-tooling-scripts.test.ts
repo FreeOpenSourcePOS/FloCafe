@@ -609,6 +609,10 @@ if (args[0] === 'ls') {
     typeof releaseRegressionScript === 'string' && releaseRegressionScript.length > 0,
     'package.json must define the release regression aggregate',
   );
+  const { extractExecutedTestScripts } = require(
+    path.resolve(__dirname, '../scripts/ci/validate-test-script-coverage.cjs'),
+  ) as { extractExecutedTestScripts: (command: string) => string[] };
+  const releaseRegressionSuites = extractExecutedTestScripts(releaseRegressionScript);
   for (const requiredSuite of [
     'test:browser-receipts',
     'test:decoupled-ui-locale',
@@ -619,7 +623,7 @@ if (args[0] === 'ls') {
     'test:printer-fallback-and-popup-verification',
   ]) {
     assert.ok(
-      releaseRegressionScript.includes(`npm run ${requiredSuite}`),
+      releaseRegressionSuites.includes(requiredSuite),
       `release regression aggregate must include ${requiredSuite}`,
     );
   }

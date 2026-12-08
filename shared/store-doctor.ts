@@ -33,7 +33,7 @@ export const STORE_DOCTOR_ACTION_PERMISSIONS: Readonly<Record<StoreDoctorActionI
     apply_safe_db_fixes: 'database.manage',
     reissue_lan_tls_cert: 'settings.manage',
     send_test_print: 'printing.execute',
-    create_local_backup: 'settings.manage',
+    create_local_backup: 'database.manage',
   };
 
 export function isStoreDoctorActionId(value: unknown): value is StoreDoctorActionId {
@@ -83,6 +83,7 @@ export interface StoreDoctorAttentionSummary {
   backupFailed: boolean;
   lanIpChanged: boolean;
   lanTlsAttention: boolean;
+  lanTlsSeverity?: 'warn' | 'fail' | null;
   servicesDegraded: boolean;
   integrationAttention: StoreDoctorIntegrationAttention[];
 }

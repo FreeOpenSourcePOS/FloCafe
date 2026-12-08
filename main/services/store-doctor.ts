@@ -201,6 +201,17 @@ function defaultDeps(): StoreDoctorDeps {
       const svc = getSecureNetwork();
       if (!svc) return false;
       await svc.repair();
+      const next = svc.getStatus();
+      if (
+        next.enabled &&
+        next.error_code === null &&
+        next.certificate.status !== 'missing' &&
+        next.certificate.status !== 'attention'
+      ) {
+        try {
+          svc.clearIpChangeNotice();
+        } catch {}
+      }
       return true;
     },
     getPrinterStatus: (printer, signal) => getPrinterStatus(printer, signal),
@@ -499,23 +510,14 @@ export function getRuntimeHealthSummary(
     backupFailed: backup.cloudBackupFailed,
     lanIpChanged: lan.ipChanged,
     lanTlsAttention: lan.needsAttention,
+    lanTlsSeverity: lan.severity === 'pass' ? null : lan.severity,
     servicesDegraded,
     integrationAttention,
   };
 
   const statuses: StoreDoctorStatus[] = [];
   if (servicesDegraded || backup.cloudBackupFailed) statuses.push('fail');
-  if (
-    lan.status &&
-    lan.enabled &&
-    (lan.status.state === 'unavailable' ||
-      lan.status.certificate.status === 'attention' ||
-      lan.status.certificate.status === 'missing')
-  ) {
-    statuses.push('fail');
-  } else if (lan.needsAttention) {
-    statuses.push('warn');
-  }
+  if (lan.severity !== 'pass') statuses.push(lan.severity);
   if (backup.overdue || offlineMode) statuses.push('warn');
   for (const item of integrationAttention) statuses.push(item.status);
 
@@ -566,6 +568,7 @@ export async function runStoreDoctor(options?: {
     backupFailed: backup.cloudBackupFailed,
     lanIpChanged: lan.ipChanged,
     lanTlsAttention: lan.needsAttention,
+    lanTlsSeverity: lan.severity === 'pass' ? null : lan.severity,
     servicesDegraded,
     integrationAttention: integrations.attention,
   };
@@ -589,6 +592,7 @@ export async function executeStoreDoctorAction(
   options?: {
     signal?: AbortSignal;
     deps?: Partial<StoreDoctorDeps>;
+    scheduleAfterResponse?: (task: () => Promise<void>) => void;
   },
 ): Promise<StoreDoctorActionResult> {
   const d: StoreDoctorDeps = { ...defaultDeps(), ...options?.deps };
@@ -621,6 +625,28 @@ export async function executeStoreDoctorAction(
     }
 
     case 'reissue_lan_tls_cert': {
+      if (options?.scheduleAfterResponse) {
+        if (!d.getSecureNetworkStatus()) {
+          return {
+            ok: false,
+            actionId,
+            code: 'secure_network_unavailable',
+            message: 'Secure Network is not available in this runtime.',
+          };
+        }
+        recordStandaloneAudit({
+          action: 'secure_network.updated',
+          details: { source: 'store_doctor', operation: 'reissue_leaf_certificate' },
+        });
+        options.scheduleAfterResponse(async () => {
+          await d.repairSecureNetwork();
+        });
+        return {
+          ok: true,
+          actionId,
+          message: 'LAN TLS leaf certificate reissue scheduled; HTTPS fronts are restarting.',
+        };
+      }
       const repaired = await d.repairSecureNetwork();
       if (!repaired) {
         return {

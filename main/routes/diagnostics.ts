@@ -300,6 +300,23 @@ router.get(
   }),
 );
 
+function afterResponse(res: Response, action: () => Promise<void>): void {
+  let ran = false;
+  const run = () => {
+    if (ran) return;
+    ran = true;
+    void action().catch((error) => {
+      console.error('[StoreDoctor] Deferred action failed:', error);
+    });
+  };
+  if (res.writableFinished) {
+    run();
+    return;
+  }
+  res.once('finish', run);
+  res.once('close', run);
+}
+
 // Safe one-click Store Doctor remediation actions, individually RBAC-gated.
 router.post(
   '/doctor/actions/:actionId',
@@ -324,10 +341,17 @@ router.post(
     }
 
     try {
+      const deferredTasks: Array<() => Promise<void>> = [];
       const result = await executeStoreDoctorAction(actionId, {
         signal: getHttpRequestSignal(req),
+        scheduleAfterResponse: (task) => {
+          deferredTasks.push(task);
+        },
       });
       res.status(result.ok ? 200 : 409).json(result);
+      for (const task of deferredTasks) {
+        afterResponse(res, task);
+      }
     } catch (error) {
       res.locals.postHogError = error;
       const failure = serializeOperationFailure({

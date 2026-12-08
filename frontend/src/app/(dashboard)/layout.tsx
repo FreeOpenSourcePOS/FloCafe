@@ -141,7 +141,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <DiagnosticsPromptCard />
         <ConnectPairingPrompt />
         <CommandPalette />
-        <StoreDoctorDialog />
+        <StoreDoctorDialog key={userId ?? 'anon'} />
         <TourHost />
       </SidebarProvider>
     </AuthGuard>

@@ -6,6 +6,7 @@
  */
 
 import type Database from 'better-sqlite3';
+import { parseDbTimestamp } from '../db';
 import { isLocalBackupDue } from './local-backup';
 import type { HealthCheckReport } from './schema-health';
 import type { CashSessionRow } from './shift-session-gate';
@@ -13,10 +14,11 @@ import type { SecureNetworkStatus } from '../security/lan-tls/secure-network';
 import type { getStatus as getWhatsAppStatus } from './whatsapp';
 import type { connectStatus } from './connect/service';
 import type { PrinterRow, PrinterStatusBody } from '../routes/printer-diagnostics';
-import type {
-  StoreDoctorCheck,
-  StoreDoctorServiceStatus,
-  StoreDoctorStatus,
+import {
+  STORE_DOCTOR_ACTION_PERMISSIONS,
+  type StoreDoctorCheck,
+  type StoreDoctorServiceStatus,
+  type StoreDoctorStatus,
 } from '../../shared/store-doctor';
 
 const LOW_DISK_FAIL_BYTES = 250 * 1024 * 1024;
@@ -197,6 +199,7 @@ export function evaluateLanTlsState(d: StoreDoctorProbeDeps) {
       enabled: false,
       ipChanged: false,
       needsAttention: false,
+      severity: 'pass' as StoreDoctorStatus,
       status: null as SecureNetworkStatus | null,
       certifiedIps: [] as string[],
     };
@@ -207,19 +210,28 @@ export function evaluateLanTlsState(d: StoreDoctorProbeDeps) {
     status.enabled &&
     (status.ip_change !== null ||
       (activeLanIps.length > 0 && !sameStringSet(activeLanIps, certifiedLanIps)));
-  const certProblem =
+  const certSevere =
     status.enabled &&
-    (status.certificate.status === 'attention' ||
-      status.certificate.status === 'missing' ||
-      status.certificate.status === 'expiring');
-  const serviceProblem =
-    status.enabled && (status.state === 'unavailable' || status.state === 'partial');
+    (status.certificate.status === 'attention' || status.certificate.status === 'missing');
+  const certExpiring = status.enabled && status.certificate.status === 'expiring';
+  const serviceSevere =
+    status.enabled &&
+    (status.error_code === 'secure_storage_unavailable' ||
+      status.state === 'unavailable' ||
+      status.state === 'partial');
   const caRegenerated = status.enabled && status.ca_regenerated !== null;
+  const severity: StoreDoctorStatus =
+    certSevere || serviceSevere
+      ? 'fail'
+      : ipDrifted || certExpiring || caRegenerated
+        ? 'warn'
+        : 'pass';
   return {
     available: true,
     enabled: status.enabled,
     ipChanged: ipDrifted,
-    needsAttention: ipDrifted || certProblem || serviceProblem || caRegenerated,
+    needsAttention: severity !== 'pass',
+    severity,
     status,
     certifiedIps: certifiedLanIps,
   };
@@ -351,7 +363,7 @@ export async function buildPrinterChecks(
           id: 'send_test_print',
           label: 'Send test print',
           kind: 'action',
-          permission: 'printing.execute',
+          permission: STORE_DOCTOR_ACTION_PERMISSIONS.send_test_print,
         },
       });
     } else if (probe.cause === null) {
@@ -368,7 +380,7 @@ export async function buildPrinterChecks(
           id: 'send_test_print',
           label: 'Send test print',
           kind: 'action',
-          permission: 'printing.execute',
+          permission: STORE_DOCTOR_ACTION_PERMISSIONS.send_test_print,
         },
       });
     } else {
@@ -390,8 +402,11 @@ export async function buildPrinterChecks(
   }
 
   const cashDrawerEnabled =
-    settings.cash_drawer_pulse_enabled === 'true' ||
-    Boolean(defaultPrinter?.cash_drawer_pulse_enabled);
+    settings.cash_drawer_pulse_enabled === 'true'
+      ? true
+      : settings.cash_drawer_pulse_enabled === 'false'
+        ? false
+        : Boolean(defaultPrinter?.cash_drawer_pulse_enabled);
   checks.push({
     id: 'printers.cash_drawer',
     group: 'printers',
@@ -461,7 +476,7 @@ export function buildDatabaseChecks(
         id: 'apply_safe_db_fixes',
         label: 'Apply safe DB fixes',
         kind: 'action',
-        permission: 'database.manage',
+        permission: STORE_DOCTOR_ACTION_PERMISSIONS.apply_safe_db_fixes,
       },
     });
   } else if (schemaReport && schemaReport.summary.manualReviewCount > 0) {
@@ -555,7 +570,7 @@ export function buildDatabaseChecks(
         id: 'create_local_backup',
         label: 'Create local backup now',
         kind: 'action',
-        permission: 'settings.manage',
+        permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
       },
     });
   } else if (!backup.localEnabled) {
@@ -569,7 +584,7 @@ export function buildDatabaseChecks(
         id: 'create_local_backup',
         label: 'Create local backup now',
         kind: 'action',
-        permission: 'settings.manage',
+        permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
       },
     });
   } else if (backup.overdue) {
@@ -586,7 +601,7 @@ export function buildDatabaseChecks(
         id: 'create_local_backup',
         label: 'Create local backup now',
         kind: 'action',
-        permission: 'settings.manage',
+        permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
       },
     });
   } else {
@@ -601,7 +616,7 @@ export function buildDatabaseChecks(
         id: 'create_local_backup',
         label: 'Create local backup now',
         kind: 'action',
-        permission: 'settings.manage',
+        permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
       },
     });
   }
@@ -629,7 +644,9 @@ export function buildDatabaseChecks(
     });
   } else {
     const oldestOpenedMs = Math.min(
-      ...openSessions.map((s) => Date.parse(s.opened_at)).filter((ms) => Number.isFinite(ms)),
+      ...openSessions
+        .map((s) => parseDbTimestamp(s.opened_at).getTime())
+        .filter((ms) => Number.isFinite(ms)),
     );
     const stale = Number.isFinite(oldestOpenedMs) && d.now() - oldestOpenedMs > STALE_SHIFT_MS;
     checks.push({
@@ -717,14 +734,10 @@ export function buildLanChecks(
         id: 'reissue_lan_tls_cert',
         label: 'Reissue LAN TLS certificate',
         kind: 'action',
-        permission: 'settings.manage',
+        permission: STORE_DOCTOR_ACTION_PERMISSIONS.reissue_lan_tls_cert,
       },
     });
-  } else if (
-    lan.ipChanged ||
-    lan.status.certificate.status === 'expiring' ||
-    lan.status.ca_regenerated
-  ) {
+  } else if (lan.ipChanged || lan.status.certificate.status === 'expiring') {
     checks.push({
       id: 'lan.tls',
       group: 'lan',
@@ -732,13 +745,27 @@ export function buildLanChecks(
       title: 'LAN HTTPS certificate',
       summary: lan.ipChanged
         ? 'Store LAN IP address changed since the last leaf certificate was issued.'
-        : lan.status.certificate.status === 'expiring'
-          ? 'LAN TLS leaf certificate is approaching expiration.'
-          : 'LAN certificate authority was regenerated; companion devices may need to re-trust it.',
+        : 'LAN TLS leaf certificate is approaching expiration.',
       remediation: {
         id: 'reissue_lan_tls_cert',
         label: 'Reissue LAN TLS certificate',
         kind: 'action',
+        permission: STORE_DOCTOR_ACTION_PERMISSIONS.reissue_lan_tls_cert,
+      },
+    });
+  } else if (lan.status.ca_regenerated) {
+    checks.push({
+      id: 'lan.tls',
+      group: 'lan',
+      status: 'warn',
+      title: 'LAN HTTPS certificate',
+      summary:
+        'LAN certificate authority was regenerated; companion devices may need to re-trust it.',
+      remediation: {
+        id: 'open_secure_network_settings',
+        label: 'Open Secure Network settings',
+        kind: 'navigate',
+        target: '/settings?tab=server-app',
         permission: 'settings.manage',
       },
     });

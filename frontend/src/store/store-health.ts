@@ -5,7 +5,6 @@ import type {
   StoreDoctorIntegrationAttention,
   StoreDoctorRuntimeSummary,
   StoreDoctorServiceStatus,
-  StoreDoctorStatus,
 } from '@shared/store-doctor';
 
 export const OPEN_STORE_DOCTOR_EVENT = 'flo:open-store-doctor';
@@ -274,11 +273,11 @@ export function deriveAttentionStripCandidates(input: {
       target: '/settings?tab=server-app',
     });
   } else if (att?.lanTlsAttention) {
-    const overall: StoreDoctorStatus = input.summary?.overallStatus ?? 'warn';
+    const severity: 'warn' | 'fail' = att.lanTlsSeverity === 'fail' ? 'fail' : 'warn';
     candidates.push({
       id: 'lan_tls_attention',
-      dismissKey: `lan_tls_attention:${overall}`,
-      severity: overall === 'fail' ? 'fail' : 'warn',
+      dismissKey: `lan_tls_attention:${severity}`,
+      severity,
       priority: 75,
       actionKind: 'doctor',
       target: '/settings?tab=server-app',
@@ -403,6 +402,7 @@ interface StoreHealthState {
 }
 
 let summaryInFlight: Promise<void> | null = null;
+let summaryGeneration = 0;
 let sessionBound = false;
 
 export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
@@ -413,10 +413,12 @@ export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
 
   fetchSummary: async () => {
     if (summaryInFlight) return summaryInFlight;
+    const generation = summaryGeneration;
     set({ loading: true });
-    summaryInFlight = api
+    const request = api
       .get<StoreDoctorRuntimeSummary>('/diagnostics/runtime-summary')
       .then((res) => {
+        if (generation !== summaryGeneration) return;
         if (res.data && typeof res.data === 'object' && Array.isArray(res.data.services)) {
           set({ summary: res.data, loading: false });
         } else {
@@ -424,12 +426,14 @@ export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
         }
       })
       .catch(() => {
+        if (generation !== summaryGeneration) return;
         set({ loading: false });
       })
       .finally(() => {
-        summaryInFlight = null;
+        if (summaryInFlight === request) summaryInFlight = null;
       });
-    return summaryInFlight;
+    summaryInFlight = request;
+    return request;
   },
 
   setSummary: (summary) => set({ summary }),
@@ -451,6 +455,8 @@ export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
   },
 
   reset: () => {
+    summaryGeneration += 1;
+    summaryInFlight = null;
     if (typeof window !== 'undefined') {
       try {
         window.sessionStorage.removeItem(DISMISSED_STORAGE_KEY);

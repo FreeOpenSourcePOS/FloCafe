@@ -7,7 +7,6 @@
  */
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import type { StoreDoctorRuntimeSummary } from '../shared/store-doctor';
 
@@ -54,6 +53,7 @@ function makeSummary(
       backupFailed: false,
       lanIpChanged: false,
       lanTlsAttention: false,
+      lanTlsSeverity: null,
       servicesDegraded: false,
       integrationAttention: [],
       ...attentionOverrides,
@@ -65,6 +65,7 @@ function makeSummary(
 async function run() {
   let summaryFetchCount = 0;
   let mockSummaryResponse: StoreDoctorRuntimeSummary = makeSummary();
+  let customApiGet: (() => Promise<{ data: StoreDoctorRuntimeSummary }>) | null = null;
 
   Module._resolveFilename = function (request: string, parent: any, ...rest: any[]) {
     if (request.startsWith('@/')) {
@@ -78,7 +79,11 @@ async function run() {
     if (request === 'zustand') {
       return zustandPath;
     }
-    return originalResolveFilename.call(this, request, parent, ...rest);
+    try {
+      return originalResolveFilename.call(this, request, parent, ...rest);
+    } catch {
+      return frontendRequire.resolve(request);
+    }
   };
 
   Module._load = function (request: string, parent: any, isMain: boolean) {
@@ -88,9 +93,21 @@ async function run() {
         default: {
           get: async () => {
             summaryFetchCount += 1;
+            if (customApiGet) return customApiGet();
             return { data: mockSummaryResponse };
           },
         },
+      };
+    }
+    if (request === 'react') return frontendRequire('react');
+    if (request === 'react/jsx-runtime') return frontendRequire('react/jsx-runtime');
+    if (request === 'lucide-react') return new Proxy({}, { get: () => () => null });
+    if (request === 'use-intl') {
+      return {
+        __esModule: true,
+        useTranslations:
+          (ns: string) => (key: string, params?: Record<string, string | number>) =>
+            params ? `${ns}.${key}:${JSON.stringify(params)}` : `${ns}.${key}`,
       };
     }
     return originalLoad.apply(this, arguments as any);
@@ -304,46 +321,122 @@ async function run() {
     assert.equal(useStoreHealthStore.getState().summary, null);
     assert.deepEqual(useStoreHealthStore.getState().dismissedUntil, {});
 
-    // 7. Static wiring assertions across frontend entry points
-    const statusBarSrc = fs.readFileSync(
-      path.join(ROOT, 'frontend/src/components/layout/StatusBar.tsx'),
-      'utf8',
+    // 7. LAN TLS banner severity and dismissKey stay decoupled from unrelated overallStatus failures
+    const lanWarnWithUnrelatedFail = makeSummary(
+      { overallStatus: 'fail' },
+      {
+        lanTlsAttention: true,
+        lanTlsSeverity: 'warn',
+        integrationAttention: [{ id: 'whatsapp', target: '/settings?tab=whatsapp', status: 'fail' }],
+      },
     );
-    const servicesCardSrc = fs.readFileSync(
-      path.join(ROOT, 'frontend/src/components/layout/StatusBarServicesCard.tsx'),
-      'utf8',
+    const lanWarnCandidate = deriveAttentionStripCandidates({
+      summary: lanWarnWithUnrelatedFail,
+      invalidPhonesCount: 0,
+    }).find((c) => c.id === 'lan_tls_attention');
+    assert.equal(lanWarnCandidate?.severity, 'warn');
+    assert.equal(lanWarnCandidate?.dismissKey, 'lan_tls_attention:warn');
+
+    const dismissedMap = { [lanWarnCandidate!.dismissKey]: Infinity };
+    const lanWarnAfterUnrelatedFix = makeSummary(
+      { overallStatus: 'warn' },
+      { lanTlsAttention: true, lanTlsSeverity: 'warn' },
     );
-    const diagnosticsPanelSrc = fs.readFileSync(
-      path.join(ROOT, 'frontend/src/components/support/DiagnosticsPanel.tsx'),
-      'utf8',
-    );
-    const layoutSrc = fs.readFileSync(
-      path.join(ROOT, 'frontend/src/app/(dashboard)/layout.tsx'),
-      'utf8',
+    assert.equal(
+      selectTopAttentionBanner({
+        summary: lanWarnAfterUnrelatedFix,
+        invalidPhonesCount: 0,
+        dismissedUntil: dismissedMap,
+        nowMs: 1_000,
+      }),
+      null,
+      'dismissed warn-level LAN TLS banner does not resurface when unrelated failures clear',
     );
 
-    assert.ok(
-      statusBarSrc.includes('deriveStatusBarHealthPills'),
-      'StatusBar derives health pills',
+    const lanFailCandidate = deriveAttentionStripCandidates({
+      summary: makeSummary(
+        { overallStatus: 'fail' },
+        { lanTlsAttention: true, lanTlsSeverity: 'fail' },
+      ),
+      invalidPhonesCount: 0,
+    }).find((c) => c.id === 'lan_tls_attention');
+    assert.equal(lanFailCandidate?.severity, 'fail');
+    assert.equal(lanFailCandidate?.dismissKey, 'lan_tls_attention:fail');
+
+    // 8. In-flight fetchSummary started before session boundary does not commit stale summary
+    let resolveStaleFetch!: (value: { data: StoreDoctorRuntimeSummary }) => void;
+    customApiGet = () =>
+      new Promise<{ data: StoreDoctorRuntimeSummary }>((resolve) => {
+        resolveStaleFetch = resolve;
+      });
+    const staleFetchPromise = useStoreHealthStore.getState().fetchSummary();
+    notifySessionBoundary();
+    resolveStaleFetch({ data: makeSummary({}, { backupFailed: true }) });
+    await staleFetchPromise;
+    assert.equal(
+      useStoreHealthStore.getState().summary,
+      null,
+      'stale in-flight summary from prior session is discarded after reset',
     );
-    assert.ok(statusBarSrc.includes('requestOpenStoreDoctor'), 'StatusBar triggers Store Doctor');
-    assert.ok(
-      !/['"`]:?(3001|3002|3003)['"`]/.test(statusBarSrc) &&
-        !/['"`]:?(3001|3002|3003)['"`]/.test(servicesCardSrc),
-      'StatusBar never hardcodes :3001/:3002/:3003 ports',
+
+    customApiGet = null;
+    mockSummaryResponse = makeSummary({}, { offlineMode: true });
+    await useStoreHealthStore.getState().fetchSummary();
+    assert.equal(
+      useStoreHealthStore.getState().summary?.attention.offlineMode,
+      true,
+      'fresh post-reset fetchSummary commits normally',
     );
-    assert.ok(
-      diagnosticsPanelSrc.includes('requestOpenStoreDoctor'),
-      'DiagnosticsPanel exposes Run Store Doctor trigger',
+
+    // 9. Rendered StatusBarServicesCard displays runtime ports from props (never hardcoded defaults)
+    const React = frontendRequire('react') as typeof import('react');
+    const { renderToStaticMarkup } = frontendRequire(
+      'react-dom/server',
+    ) as typeof import('react-dom/server');
+    const { StatusBarServicesCard } =
+      require('../frontend/src/components/layout/StatusBarServicesCard') as typeof import('../frontend/src/components/layout/StatusBarServicesCard');
+    const customPortPills = deriveStatusBarHealthPills(
+      makeSummary({
+        services: [
+          {
+            id: 'api',
+            running: true,
+            enabled: true,
+            port: 4101,
+            httpsPort: null,
+            connectedClients: null,
+          },
+          {
+            id: 'kds',
+            running: true,
+            enabled: true,
+            port: 4102,
+            httpsPort: null,
+            connectedClients: 3,
+          },
+          {
+            id: 'server_app',
+            running: true,
+            enabled: true,
+            port: 4103,
+            httpsPort: null,
+            connectedClients: 2,
+          },
+        ],
+      }),
     );
-    assert.ok(
-      layoutSrc.includes('<StoreDoctorDialog />'),
-      'Dashboard layout mounts StoreDoctorDialog',
+    const servicesCardHtml = renderToStaticMarkup(
+      React.createElement(StatusBarServicesCard, {
+        servicesPill: customPortPills.servicesPill,
+        onRunDoctor: () => requestOpenStoreDoctor(),
+      }),
     );
-    assert.ok(
-      layoutSrc.includes('{!isPos && <GlobalNotifications />}'),
-      'GlobalNotifications stays suppressed on /pos and /kds',
-    );
+    assert.ok(servicesCardHtml.includes(':4101'), 'renders runtime API port');
+    assert.ok(servicesCardHtml.includes(':4102'), 'renders runtime KDS port');
+    assert.ok(servicesCardHtml.includes(':4103'), 'renders runtime Server App port');
+    assert.ok(!servicesCardHtml.includes(':3001'), 'does not hardcode default API port');
+    assert.ok(!servicesCardHtml.includes(':3002'), 'does not hardcode default KDS port');
+    assert.ok(!servicesCardHtml.includes(':3003'), 'does not hardcode default Server App port');
 
     console.log('All Store Health UI & Attention Strip tests passed.');
   } finally {

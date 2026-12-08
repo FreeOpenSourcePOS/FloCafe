@@ -57,6 +57,7 @@ const {
   clearServerAppClientActivity,
 } = require('../main/server-app-state');
 const { createDirectUpdateIpcHandlers } = require('../main/update-ipc');
+const { SecureNetworkService } = require('../main/security/lan-tls/secure-network');
 const { STORE_DOCTOR_GROUPS } = require('../shared/store-doctor');
 
 function seedStaff(db: any, id: string, role: string, email: string) {
@@ -137,7 +138,10 @@ function makeHealthyDeps(db: any, fixedNow = Date.parse('2026-12-07T12:00:00.000
     listOpenCashSessions: () => [
       {
         id: 'shift-1',
-        opened_at: new Date(fixedNow - 2 * 60 * 60 * 1000).toISOString(),
+        opened_at: new Date(fixedNow - 2 * 60 * 60 * 1000)
+          .toISOString()
+          .replace('T', ' ')
+          .slice(0, 19),
         status: 'open',
       },
     ],
@@ -260,13 +264,152 @@ async function main() {
   assert.equal(byId.get('database.integrity').remediation?.id, 'apply_safe_db_fixes');
   assert.equal(byId.get('database.backups').status, 'warn');
   assert.equal(byId.get('database.backups').remediation?.id, 'create_local_backup');
+  assert.equal(byId.get('database.backups').remediation?.permission, 'database.manage');
   assert.equal(byId.get('lan.tls').status, 'warn');
   assert.equal(byId.get('lan.tls').remediation?.id, 'reissue_lan_tls_cert');
   assert.equal(byId.get('integrations.whatsapp').status, 'fail');
   assert.equal(degradedReport.attention.servicesDegraded, true);
   assert.equal(degradedReport.attention.lanIpChanged, true);
+  assert.equal(degradedReport.attention.lanTlsSeverity, 'warn');
   assert.equal(degradedReport.attention.backupOverdue, true);
   assert.ok(!JSON.stringify(degradedReport).includes('+15551234567'), 'WA phone never leaked');
+
+  // ── 2b. SQLite UTC shift timestamps, cash drawer false override, LAN TLS parity & ca_regenerated ──
+  console.log('\n2b. SQLite UTC timestamps, cash drawer false override, and LAN TLS edge cases');
+  const shift23hReport = await runStoreDoctor({
+    deps: {
+      ...healthyDeps,
+      listOpenCashSessions: () => [{ id: 'shift-23h', opened_at: '2026-12-06 13:00:00', status: 'open' }],
+    },
+  });
+  assert.equal(
+    shift23hReport.checks.find((c: any) => c.id === 'database.cash_shift')?.status,
+    'pass',
+    '23-hour SQLite UTC shift must not trigger stale warning',
+  );
+
+  const shift25hReport = await runStoreDoctor({
+    deps: {
+      ...healthyDeps,
+      listOpenCashSessions: () => [{ id: 'shift-25h', opened_at: '2026-12-06 11:00:00', status: 'open' }],
+    },
+  });
+  assert.equal(
+    shift25hReport.checks.find((c: any) => c.id === 'database.cash_shift')?.status,
+    'warn',
+    '25-hour SQLite UTC shift must trigger stale warning regardless of host timezone',
+  );
+
+  db.prepare(`UPDATE printers SET cash_drawer_pulse_enabled = 1 WHERE id = 'printer-net-1'`).run();
+  upsertSetting(db, 'cash_drawer_pulse_enabled', 'false');
+  try {
+    const drawerOverrideReport = await runStoreDoctor({ deps: healthyDeps });
+    const drawerCheck = drawerOverrideReport.checks.find((c: any) => c.id === 'printers.cash_drawer');
+    assert.equal(
+      drawerCheck?.summary,
+      'Cash drawer kick pulse is not enabled.',
+      'explicit global cash_drawer_pulse_enabled=false overrides legacy printer column',
+    );
+  } finally {
+    db.prepare(`UPDATE printers SET cash_drawer_pulse_enabled = 0 WHERE id = 'printer-net-1'`).run();
+    db.prepare(`DELETE FROM settings WHERE key = 'cash_drawer_pulse_enabled'`).run();
+  }
+
+  for (const lanFailureCase of [
+    { label: 'partial', patch: { state: 'partial' as const } },
+    {
+      label: 'secure_storage_unavailable',
+      patch: { state: 'running' as const, error_code: 'secure_storage_unavailable' as const },
+    },
+  ]) {
+    const lanFailDeps = {
+      ...healthyDeps,
+      getSecureNetworkStatus: () => ({
+        certifiedLanIps: ['192.168.1.50'],
+        status: {
+          ...healthyDeps.getSecureNetworkStatus().status,
+          ...lanFailureCase.patch,
+        },
+      }),
+    };
+    const lanSummary = getRuntimeHealthSummary(lanFailDeps);
+    const lanReport = await runStoreDoctor({ deps: lanFailDeps });
+    assert.equal(
+      lanSummary.overallStatus,
+      'fail',
+      `summary classifies ${lanFailureCase.label} as fail`,
+    );
+    assert.equal(
+      lanSummary.attention.lanTlsSeverity,
+      'fail',
+      `summary sets lanTlsSeverity=fail for ${lanFailureCase.label}`,
+    );
+    assert.equal(
+      lanReport.checks.find((c: any) => c.id === 'lan.tls')?.status,
+      'fail',
+      `doctor check classifies ${lanFailureCase.label} as fail`,
+    );
+    assert.equal(lanReport.attention.lanTlsSeverity, 'fail');
+  }
+
+  const caRegenReport = await runStoreDoctor({
+    deps: {
+      ...healthyDeps,
+      getSecureNetworkStatus: () => ({
+        certifiedLanIps: ['192.168.1.50'],
+        status: {
+          ...healthyDeps.getSecureNetworkStatus().status,
+          ca_regenerated: { reason: 'missing' as const, at: '2026-12-07T10:00:00.000Z' },
+        },
+      }),
+    },
+  });
+  const caRegenCheck = caRegenReport.checks.find((c: any) => c.id === 'lan.tls');
+  assert.equal(caRegenCheck?.status, 'warn');
+  assert.equal(caRegenCheck?.remediation?.kind, 'navigate');
+  assert.equal(caRegenCheck?.remediation?.target, '/settings?tab=server-app');
+  assert.equal(caRegenCheck?.remediation?.id, 'open_secure_network_settings');
+
+  const snDir = path.join(testDir, 'sn-notice-test');
+  fs.mkdirSync(snDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(snDir, 'config.json'),
+    JSON.stringify({
+      enabled: true,
+      lastLanIps: ['127.0.0.1', '192.168.1.50'],
+      ipChange: {
+        previous: ['127.0.0.1', '192.168.1.40'],
+        current: ['127.0.0.1', '192.168.1.50'],
+        at: '2026-12-07T11:30:00.000Z',
+      },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(snDir, 'ca-meta.json'),
+    JSON.stringify({
+      regeneratedAt: '2026-12-07T10:00:00.000Z',
+      regeneratedBecause: 'missing',
+    }),
+  );
+  const snSvc = new SecureNetworkService({
+    directory: snDir,
+    storage: {
+      isEncryptionAvailable: () => true,
+      encryptString: (v: string) => Buffer.from(v),
+      decryptString: (b: Buffer) => b.toString(),
+    },
+    getLanIPs: () => ['192.168.1.50'],
+    surfaces: [],
+    log: () => {},
+  });
+  assert.ok(snSvc.getStatus().ip_change !== null);
+  assert.ok(snSvc.getStatus().ca_regenerated !== null);
+  snSvc.clearIpChangeNotice();
+  assert.equal(snSvc.getStatus().ip_change, null, 'clearIpChangeNotice clears ip_change notice');
+  assert.ok(
+    snSvc.getStatus().ca_regenerated !== null,
+    'clearIpChangeNotice preserves ca_regenerated notice',
+  );
 
   // ── 3. Strict read-only & offline-mode zero-outbound-call guarantee ─────────
   console.log('\n3. Offline mode probe is strictly read-only with zero outbound network calls');
@@ -426,14 +569,22 @@ async function main() {
     assert.equal(ownerDbFix.status, 200);
     assert.equal(ownerDbFix.data.ok, true);
 
-    // create_local_backup requires settings.manage
+    // create_local_backup requires database.manage (owner only by default)
     const cashierBackup = await api(
       baseUrl,
       '/api/diagnostics/doctor/actions/create_local_backup',
       { method: 'POST', headers: cashier.authHeader },
     );
     assert.equal(cashierBackup.status, 403);
-    assert.equal(cashierBackup.data.permission, 'settings.manage');
+    assert.equal(cashierBackup.data.permission, 'database.manage');
+
+    const managerBackup = await api(
+      baseUrl,
+      '/api/diagnostics/doctor/actions/create_local_backup',
+      { method: 'POST', headers: manager.authHeader },
+    );
+    assert.equal(managerBackup.status, 403);
+    assert.equal(managerBackup.data.permission, 'database.manage');
 
     const ownerBackup = await api(baseUrl, '/api/diagnostics/doctor/actions/create_local_backup', {
       method: 'POST',
@@ -495,6 +646,31 @@ async function main() {
     });
     assert.equal(tlsAction.ok, true);
     assert.equal(repaired, true);
+
+    // Deferred HTTP path responds before restarting HTTPS fronts
+    let deferredRepairRan = false;
+    const scheduledTasks: Array<() => Promise<void>> = [];
+    const deferredTlsAction = await executeStoreDoctorAction('reissue_lan_tls_cert', {
+      deps: {
+        ...healthyDeps,
+        repairSecureNetwork: async () => {
+          deferredRepairRan = true;
+          return true;
+        },
+      },
+      scheduleAfterResponse: (task: () => Promise<void>) => {
+        scheduledTasks.push(task);
+      },
+    });
+    assert.equal(deferredTlsAction.ok, true);
+    assert.equal(
+      deferredRepairRan,
+      false,
+      'deferred reissue_lan_tls_cert does not restart fronts before response completes',
+    );
+    assert.equal(scheduledTasks.length, 1, 'deferred task was scheduled');
+    await scheduledTasks[0]();
+    assert.equal(deferredRepairRan, true, 'deferred task executes repair after response');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     closeDatabase();

@@ -372,8 +372,9 @@ telemetry or a cloud account), so with neither there is no `operation_failed`.
 An exception keeps its type, a redacted first line of the message, the mechanism, and stack frames
 with a project-relative file (`_next/static/...` for the packaged renderer), line, column, function
 name, and chunk id. The mechanism keeps `handled`, `synthetic`, `type`, the cause indexes
-`exception_id` and `parent_id`, and a short `source`. Message redaction replaces emails, URLs,
-quoted text, and digit runs. A chained `cause` is kept, scrubbed the same way, and a rejection
+`exception_id` and `parent_id`, and a short `source`. Message redaction replaces emails, API
+secrets (`redactApiSecrets()` in [`shared/secret-redaction.ts`](../../shared/secret-redaction.ts)),
+URLs, quoted text, and digit runs. A chained `cause` is kept, scrubbed the same way, and a rejection
 reason that is a plain string becomes the message. Renderer exceptions also carry `$pathname` and
 `$current_url` as a route pattern: no host, no query, and an all-digit segment is `:id`. An error
 captured through `capturePostHogBoundaryError` whose failure came from axios also carries
@@ -826,9 +827,14 @@ A ticket may carry a `log_tail` string holding the tail of the current session's
 - **Where it is persisted.** In the outbox row's `payload`, alongside the ticket's other fields,
   and sent by `queueSupportTicket()` as the `log_tail` property.
 - **Redaction.** Both the `get-log-tail` IPC handler and `POST /api/support-ticket` pass the tail
-  through `sanitizeLogTail()` in [`main/lib/log-sanitizer.ts`](../../main/lib/log-sanitizer.ts) to
-  redact bearer JWTs, `Authorization` headers, PIN/password/API-key/secret fields, and OAuth tokens
-  while preserving stack traces, timestamps, and error codes.
+  through `sanitizeLogTail()` in [`main/lib/log-sanitizer.ts`](../../main/lib/log-sanitizer.ts)
+  (which first runs `redactApiSecrets()` in
+  [`shared/secret-redaction.ts`](../../shared/secret-redaction.ts)) to redact AI provider API keys,
+  URL userinfo and query-string secrets, bearer JWTs, `Authorization` headers,
+  PIN/password/API-key/secret fields, and OAuth tokens while preserving stack traces, timestamps,
+  and error codes. `POST /api/support-ticket` also sanitizes `cloud_last_error` and recursively
+  sanitizes caller-supplied `diagnostics` (stripping `__proto__`/`constructor`/`prototype` keys,
+  redacting `isSecretKey()` fields, and passing string values through `sanitizeLogTail()`).
 
 ### Linking a ticket to a known operation failure
 

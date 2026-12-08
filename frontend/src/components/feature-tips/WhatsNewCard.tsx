@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { usePathname } from 'next/navigation';
 import { Bot, Command, Sparkles, Stethoscope, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
@@ -18,6 +25,7 @@ import {
 } from '@/lib/feature-tips';
 import {
   ONBOARDING_DEMO_STORAGE_KEY,
+  ONBOARDING_EVENT_STATE_CHANGED,
   ONBOARDING_LIVE_STORAGE_KEY,
   getServerDemoMode,
 } from '@/lib/onboarding';
@@ -100,7 +108,7 @@ export default function WhatsNewCard() {
     });
   }, []);
 
-  // Sync dismiss/onboarding updates written in other tabs or windows.
+  // Sync dismiss/onboarding updates written in this tab or other tabs/windows.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleStorage = (event: StorageEvent) => {
@@ -114,8 +122,15 @@ export default function WhatsNewCard() {
         setStorageRevision((rev) => rev + 1);
       }
     };
+    const handleOnboardingStateChanged = () => {
+      setStorageRevision((rev) => rev + 1);
+    };
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    window.addEventListener(ONBOARDING_EVENT_STATE_CHANGED, handleOnboardingStateChanged);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(ONBOARDING_EVENT_STATE_CHANGED, handleOnboardingStateChanged);
+    };
   }, []);
 
   const visibility = useMemo(() => {
@@ -185,26 +200,23 @@ export default function WhatsNewCard() {
   const visible = isCandidate && !overlayBlocked;
   const userId = user?.id ?? null;
 
-  const dismissCurrentRelease = useCallback(() => {
+  const dismissCurrentRelease = () => {
     if (userId !== null && releaseVersion) {
       dismissFeatureTipRelease(userId, releaseVersion);
       setSessionDismissedKey(`${userId}:${releaseVersion}`);
     }
     setStorageRevision((rev) => rev + 1);
-  }, [releaseVersion, userId]);
+  };
 
-  // Keyboard Escape dismiss while visible (yields if another surface already handled Escape).
-  useEffect(() => {
-    if (!visible) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      if (event.key === 'Escape') {
-        dismissCurrentRelease();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [dismissCurrentRelease, visible]);
+  // Scope Escape dismissal to keyboard focus inside the card so Escape in page fields or
+  // modals never dismisses What's New unexpectedly.
+  const handleCardKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      dismissCurrentRelease();
+    }
+  };
 
   const handleTryTip = (tip: FeatureTipDefinition) => {
     dismissCurrentRelease();
@@ -233,6 +245,7 @@ export default function WhatsNewCard() {
       data-feature-tips-ui="card"
       data-testid="whats-new-card"
       data-release-version={releaseVersion}
+      onKeyDown={handleCardKeyDown}
       className={`@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[35vh] overflow-y-auto overscroll-contain${endClearanceClass}`}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5">

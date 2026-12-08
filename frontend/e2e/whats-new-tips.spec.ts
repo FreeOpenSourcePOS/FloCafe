@@ -44,26 +44,35 @@ test.describe("What's New Feature Discovery Card", () => {
     await loginWithPassword(page, 'owner@flo.local', E2E_PASSWORD);
   });
 
-  test('yields on brand-new onboarding stores, appears on /dashboard post-onboarding, stays absent on /pos, and persists dismiss across reload', async ({
+  test('yields during onboarding, syncs same-tab onboarding dismiss, clears PageTourButton, stays absent on /pos, and persists dismiss across reload', async ({
     page,
   }) => {
     // 1. Fresh browser with incomplete initial onboarding must NOT auto-show What's New.
     await page.goto(`${BASE}/dashboard`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+    const onboardingUi = page
+      .locator('[data-testid="onboarding-pill"], [data-testid="onboarding-card"]')
+      .first();
+    await expect(onboardingUi).toBeVisible({ timeout: 10_000 });
     const card = page.getByTestId('whats-new-card');
     await expect(card).toHaveCount(0);
 
-    // 2. Post-onboarding store sees the quiet in-flow bottom dock on /dashboard.
-    await markPostOnboardingStore(page);
-    await page.reload();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+    // 2. Dismissing onboarding in the SAME tab immediately unlocks What's New without reload.
+    const onboardingPill = page.getByTestId('onboarding-pill');
+    if (await onboardingPill.isVisible()) {
+      await onboardingPill.click();
+    }
+    await expect(page.getByTestId('onboarding-card')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('onboarding-skip-btn').click();
+    await expect(page.getByTestId('onboarding-card')).toHaveCount(0);
     await expect(card).toBeVisible({ timeout: 10_000 });
 
     await expect(page.getByTestId('whats-new-tip-command-palette')).toBeVisible();
     await expect(page.getByTestId('whats-new-tip-store-doctor')).toBeVisible();
     await expect(page.getByTestId('whats-new-tip-ai-slash-recipes')).toBeVisible();
 
-    // Verify card docks cleanly below page-content inside the viewport without horizontal overflow.
+    // 3. Verify card docks cleanly below page-content inside the viewport without horizontal overflow,
+    // and leaves unobstructed clearance around PageTourButton.
     const geometry = await card.evaluate((el) => {
       const rect = el.getBoundingClientRect();
       const pageContent = document.querySelector('[data-tour="page-content"]');
@@ -87,13 +96,34 @@ test.describe("What's New Feature Discovery Card", () => {
     expect(geometry.pageBottom).not.toBeNull();
     expect(geometry.top).toBeGreaterThanOrEqual(geometry.pageBottom! - 1);
 
-    // 3. Strictly absent on /pos frontline route.
-    await page.goto(`${BASE}/pos`);
+    const pageTourBtn = page.locator('[data-tour="tour-page-button"]');
+    await expect(pageTourBtn).toBeVisible({ timeout: 10_000 });
+    const pageTourBox = await pageTourBtn.boundingBox();
+    const closeBtnBox = await page.getByTestId('whats-new-close-btn').boundingBox();
+    const trailingTipBox = await page.getByTestId('whats-new-tip-ai-slash-recipes').boundingBox();
+    expect(pageTourBox).not.toBeNull();
+    expect(closeBtnBox).not.toBeNull();
+    expect(trailingTipBox).not.toBeNull();
+    expect(closeBtnBox!.x + closeBtnBox!.width).toBeLessThanOrEqual(pageTourBox!.x + 1);
+    expect(trailingTipBox!.x + trailingTipBox!.width).toBeLessThanOrEqual(pageTourBox!.x + 1);
+
+    const tourBtnClickable = await pageTourBtn.evaluate((btn) => {
+      const rect = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return Boolean(hit && (hit === btn || btn.contains(hit)));
+    });
+    expect(tourBtnClickable).toBe(true);
+
+    // 4. Client-side navigate /dashboard -> /pos, wait for POS workspace readiness, confirm strictly absent.
+    await page.locator('[data-tour="nav-pos"]').click();
     await page.waitForURL(/\/pos/, { timeout: 15_000 });
+    await expect(page.locator('[data-tour="pos-cart"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('status-bar-cashier')).toBeVisible({ timeout: 15_000 });
     await expect(card).toHaveCount(0);
 
-    // 4. Returning to /dashboard still shows the undismissed card; dismissing persists across reload.
-    await page.goto(`${BASE}/dashboard`);
+    // 5. Client-side navigate /pos -> /dashboard; undismissed card reappears and dismiss persists across reload.
+    await page.locator('[data-tour="nav-dashboard"]').click();
+    await page.waitForURL(/\/dashboard/, { timeout: 15_000 });
     await expect(card).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('whats-new-dismiss-btn').click();
     await expect(card).toHaveCount(0);
@@ -103,7 +133,7 @@ test.describe("What's New Feature Discovery Card", () => {
     await expect(card).toHaveCount(0);
   });
 
-  test('Try it triggers Store Doctor and Command Palette cleanly, yields to open dialogs, and Escape dismisses', async ({
+  test('Try it triggers Store Doctor, Command Palette, and AI Assistant, yields to open dialogs, and scopes Escape to card focus', async ({
     page,
   }) => {
     await markPostOnboardingStore(page);
@@ -148,12 +178,39 @@ test.describe("What's New Feature Discovery Card", () => {
     await page.keyboard.press('Escape');
     await expect(paletteDialog).toHaveCount(0);
 
-    // 4. Reset dismissal and confirm Escape dismisses the card cleanly.
+    // 4. Reset dismissal to verify "Try it" on AI Slash Recipes opens AiAssistantPanel.
     await clearFeatureTipsDismissal(page);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(card).toBeVisible({ timeout: 10_000 });
+
+    await page.getByTestId('whats-new-try-ai-slash-recipes').click();
+    await expect(card).toHaveCount(0);
+    const aiDialog = page.getByRole('dialog', { name: /AI assistant/i });
+    await expect(aiDialog).toBeVisible({ timeout: 10_000 });
+
     await page.keyboard.press('Escape');
+    await expect(aiDialog).toHaveCount(0);
+
+    // 5. Reset dismissal and verify Escape in a page input does NOT dismiss the card,
+    // while focusing inside the card and pressing Escape DOES dismiss it.
+    await clearFeatureTipsDismissal(page);
+    await page.goto(`${BASE}/settings`);
+    const settingsSearch = page.getByTestId('settings-search-input');
+    await expect(settingsSearch).toBeVisible({ timeout: 15_000 });
+    await expect(card).toBeVisible({ timeout: 10_000 });
+
+    await settingsSearch.focus();
+    await settingsSearch.fill('printer');
+    await page.keyboard.press('Escape');
+    await expect(card).toBeVisible();
+
+    await page.getByTestId('whats-new-dismiss-btn').focus();
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+
+    await page.reload();
+    await expect(settingsSearch).toBeVisible({ timeout: 15_000 });
     await expect(card).toHaveCount(0);
   });
 });

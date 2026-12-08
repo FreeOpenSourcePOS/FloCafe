@@ -447,11 +447,12 @@ overlapping page controls across viewports.
 - **Actions and per-user dismissal.** Selecting **Try it** dismisses the release and invokes the
   matching surface (`requestOpenCommandPalette()`, `requestOpenStoreDoctor()`, or the
   `flo:open-ai-assistant` window event). Clicking **Got it**, clicking the close button, or pressing
-  `Escape` (when not prevented or composing) persists `'1'` in `localStorage` under
-  `flo:feature-tips-dismissed:v1:<userId>:<releaseVersion>` (`FEATURE_TIPS_STORAGE_PREFIX`),
-  isolating dismissal per user and release line while syncing across tabs via `storage` events and
-  resetting transient state on `onSessionBoundary`. Strings come from the `featureTips` message
-  namespace.
+  `Escape` while focus is inside the card (when not prevented or composing) persists `'1'` in
+  `localStorage` under `flo:feature-tips-dismissed:v1:<userId>:<releaseVersion>`
+  (`FEATURE_TIPS_STORAGE_PREFIX`), isolating dismissal per user and release line while syncing
+  same-tab onboarding updates via `ONBOARDING_EVENT_STATE_CHANGED`, cross-tab updates via `storage`
+  events, and resetting transient state on `onSessionBoundary`. Strings come from the `featureTips`
+  message namespace.
 
 ## The permission model
 

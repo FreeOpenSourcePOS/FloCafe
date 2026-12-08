@@ -55,14 +55,14 @@ function createFakeStorage(): FakeStorage {
   };
 }
 
-const dispatchedEvents: string[] = [];
+const dispatchedEvents: Array<{ type: string; detail?: unknown }> = [];
 const globalStorage = createFakeStorage();
 
 Object.assign(globalThis, {
   window: {
     localStorage: globalStorage,
-    dispatchEvent: (evt: { type: string }) => {
-      dispatchedEvents.push(evt.type);
+    dispatchEvent: (evt: { type: string; detail?: unknown }) => {
+      dispatchedEvents.push({ type: evt.type, detail: evt.detail });
       return true;
     },
   },
@@ -546,10 +546,29 @@ function run(): void {
   assert.equal(userAOnFutureRelease.visible, true);
   assert.equal(userAOnFutureRelease.releaseVersion, '3.18');
 
-  // 6. Command Palette open event dispatch helper for "Try it" action
+  // 6. Command Palette open event and same-tab onboarding state change event dispatch helpers
   dispatchedEvents.length = 0;
   shortcuts.requestOpenCommandPalette();
-  assert.deepEqual(dispatchedEvents, [shortcuts.COMMAND_PALETTE_OPEN_EVENT]);
+  assert.deepEqual(
+    dispatchedEvents.map((evt) => evt.type),
+    [shortcuts.COMMAND_PALETTE_OPEN_EVENT],
+  );
+
+  dispatchedEvents.length = 0;
+  const onboardingSyncStorage = createFakeStorage();
+  assert.equal(
+    onboarding.writeOnboardingState(
+      'live',
+      { dismissed: true, collapsed: false, completedSteps: [] },
+      onboardingSyncStorage,
+    ),
+    true,
+  );
+  onboarding.clearDemoOnboardingState(onboardingSyncStorage);
+  assert.deepEqual(dispatchedEvents, [
+    { type: onboarding.ONBOARDING_EVENT_STATE_CHANGED, detail: { mode: 'live' } },
+    { type: onboarding.ONBOARDING_EVENT_STATE_CHANGED, detail: { mode: 'demo' } },
+  ]);
 
   // 7. i18n key parity for all tip definitions
   const enBundle = JSON.parse(

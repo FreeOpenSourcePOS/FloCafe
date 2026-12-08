@@ -41,6 +41,7 @@ export const ONBOARDING_DEMO_STORAGE_KEY = DEMO_ONBOARDING_KEY;
 export const ONBOARDING_GUIDED_TOUR_ID = 'pos';
 
 export const ONBOARDING_EVENT_OPEN = 'flo:onboarding-open';
+export const ONBOARDING_EVENT_STATE_CHANGED = 'flo:onboarding-state-changed';
 export const ONBOARDING_EVENT_DEMO_SIGNAL = 'flo:onboarding-demo-signal';
 export const ONBOARDING_EVENT_DEMO_OPEN_PRINTS = 'flo:demo-open-prints';
 
@@ -294,6 +295,7 @@ export function writeOnboardingState(
         completedSteps: Array.from(new Set(state.completedSteps)),
       }),
     );
+    safeDispatchEvent(ONBOARDING_EVENT_STATE_CHANGED, { mode });
     return true;
   } catch {
     return false;
@@ -346,6 +348,7 @@ export function clearDemoOnboardingState(storage?: StorageLike | null): void {
     // Ignore storage removal errors in restricted browser contexts.
   }
   clearDemoProgress(store);
+  safeDispatchEvent(ONBOARDING_EVENT_STATE_CHANGED, { mode: 'demo' });
 }
 
 function safeDispatchEvent(name: string, detail?: unknown): void {

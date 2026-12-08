@@ -85,6 +85,20 @@ assert.deepEqual(
   ['tests/explicit.test.ts'],
   'explicit file arguments on unit-batch count only the named files',
 );
+assert.deepEqual(
+  extractReferencedTestFiles('node scripts/run-unit-batch.cjs ./tests/foo.test.ts', [
+    'tests/alpha.test.ts',
+  ]),
+  [],
+  'unit-batch with trailing arguments does not fall back to default manifest',
+);
+assert.deepEqual(
+  extractReferencedTestFiles('node scripts/run-unit-batch.cjs tests/not-a-test-file.ts', [
+    'tests/alpha.test.ts',
+  ]),
+  [],
+  'unit-batch with non-test trailing argument does not fall back to default manifest',
+);
 assert.equal(
   isScriptCoveredByBatch(
     'tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/alpha.test.ts',
@@ -120,6 +134,26 @@ assert.deepEqual(
   ),
   new Set(['tests/alpha.test.ts']),
   'collectBatchedTestFiles collects manifest files from reachable unit-batch commands',
+);
+assert.deepEqual(
+  collectBatchedTestFiles(
+    {
+      test: 'npm run test:batch',
+      'test:batch': 'node scripts/run-unit-batch.cjs ./tests/foo.test.ts',
+    },
+    new Set(['test', 'test:batch']),
+    ['tests/alpha.test.ts'],
+  ),
+  new Set(),
+  'collectBatchedTestFiles does not expand manifest when unit-batch has trailing args',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'node scripts/run-unit-batch.cjs ./tests/foo.test.ts',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'unit-batch script with unrecognized trailing args is not treated as covered by manifest',
 );
 assert.deepEqual(
   collectReachableScripts({

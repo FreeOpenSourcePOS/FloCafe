@@ -68,6 +68,10 @@ const forbiddenCases = [
   { name: 'fork', code: "fork('./worker.js');" },
   { name: 'require.main guard', code: 'if (require.main === module) { run(); }' },
   { name: 'process.exit(0)', code: 'process.exit(0);' },
+  { name: 'process.exit()', code: 'process.exit();' },
+  { name: 'process.exit(77)', code: 'process.exit(77);' },
+  { name: 'process.exit ternary', code: 'process.exit(failed > 0 ? 1 : 0);' },
+  { name: 'process.exit dynamic', code: 'process.exit(failed === 0 ? 0 : 1);' },
   { name: 'process.on', code: "process.on('exit', () => {});" },
   { name: 'React hook patch', code: 'React.useState = () => [0, () => {}];' },
   { name: 'electron import', code: "import { app } from 'electron';" },
@@ -90,6 +94,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const envVal = process.env.NODE_ENV === 'production';
+if (false) process.exit(1);
 test('pure check', async () => {
   assert.equal(typeof envVal, 'boolean');
   await Promise.resolve();

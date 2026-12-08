@@ -96,6 +96,7 @@ function collectReachableScripts(scripts) {
 // covered, and the validator would report a file as run that nothing runs.
 const TEST_RUNNER_PATTERN = /^(?:npx\s+)?(?:node|tsx|bun|deno|electron)\b/;
 const UNIT_BATCH_SEGMENT_PATTERN = /^node\s+(?:\.\/)?scripts\/run-unit-batch\.cjs(?:\s|$)/;
+const UNIT_BATCH_DEFAULT_MANIFEST_PATTERN = /^node\s+(?:\.\/)?scripts\/run-unit-batch\.cjs$/;
 const TEST_FILE_PATTERN = /(?:^|[\s'"])(tests\/[\w.\/-]+\.test\.(?:ts|cjs|js|mjs))/g;
 
 function unwrapRunTestPrefix(segment) {
@@ -110,13 +111,16 @@ function segmentInvokesUnitBatch(segment) {
   return UNIT_BATCH_SEGMENT_PATTERN.test(unwrapRunTestPrefix(segment));
 }
 
+function segmentInvokesDefaultUnitBatch(segment) {
+  return UNIT_BATCH_DEFAULT_MANIFEST_PATTERN.test(unwrapRunTestPrefix(segment));
+}
+
 function extractSegmentTestFiles(segment, batchManifest = PURE_UNIT_BATCH_FILES) {
   if (!segmentInvokesTestRunner(segment)) return [];
-  const explicit = [...segment.matchAll(TEST_FILE_PATTERN)].map((match) => match[1]);
-  if (segmentInvokesUnitBatch(segment) && explicit.length === 0) {
+  if (segmentInvokesDefaultUnitBatch(segment)) {
     return [...batchManifest];
   }
-  return explicit;
+  return [...segment.matchAll(TEST_FILE_PATTERN)].map((match) => match[1]);
 }
 
 // Suite files a command actually executes, e.g.

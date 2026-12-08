@@ -85,9 +85,9 @@ const STATIC_GUARD_RULES = Object.freeze([
     pattern: /\brequire\.main\b/,
   },
   {
-    id: 'process-exit-zero',
-    label: 'process.exit(0)',
-    pattern: /\bprocess\.exit\s*\(\s*0\s*\)/,
+    id: 'process-exit',
+    label: 'non-failure process.exit(...)',
+    pattern: /\bprocess\.exit\s*\((?!\s*1\s*\))/,
   },
   {
     id: 'process-listener',

@@ -132,6 +132,10 @@ const FOCUSED_TEST_RULES = [
     scripts: ['test:schema-health', 'test:migration-registry'],
   },
   {
+    match: (f) => f === 'main/services/audit-schema.ts',
+    scripts: ['test:schema-health', 'test:audit-log'],
+  },
+  {
     match: (f) =>
       f === 'main/preload.ts' ||
       f === 'frontend/src/types/electron.d.ts' ||

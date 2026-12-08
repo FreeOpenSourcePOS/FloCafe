@@ -236,7 +236,7 @@ function normalizePathForComparison(
 ) {
   const resolved = resolve(targetPath);
   if (platform === 'win32') {
-    const unprefixed = resolved.startsWith('\\\\?\\UNC\\')
+    const unprefixed = /^\\\\\?\\UNC\\/i.test(resolved)
       ? `\\\\${resolved.slice(8)}`
       : resolved.replace(/^\\\\\?\\/, '');
     const normalized = unprefixed.replace(/\//g, '\\').replace(/\\+$/, '');

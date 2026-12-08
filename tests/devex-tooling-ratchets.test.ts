@@ -546,6 +546,14 @@ try {
     'Windows UNC extended-length prefix must normalize cleanly',
   );
   assert.equal(
+    checkRatchets.normalizePathForComparison('\\\\?\\unc\\Server\\Share\\Repo\\', {
+      platform: 'win32',
+      resolve: (p) => p,
+    }),
+    '\\\\server\\share\\repo',
+    'Windows lowercase UNC extended-length prefix must normalize cleanly',
+  );
+  assert.equal(
     checkRatchets.normalizePathForComparison('/private/var/folders/repo/', {
       platform: 'darwin',
       resolve: (p) => p,
@@ -715,6 +723,12 @@ try {
     .planChecks(['main/window-options.ts'], scripts, rootDir)
     .map((s) => s.id);
   assert.ok(windowOptionsSteps.includes('test:test:titlebar-window-options'));
+
+  const auditSchemaSteps = checkChanged
+    .planChecks(['main/services/audit-schema.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(auditSchemaSteps.includes('test:test:schema-health'));
+  assert.ok(auditSchemaSteps.includes('test:test:audit-log'));
 
   const directTestSteps = checkChanged
     .planChecks(['tests/window-readiness.test.ts'], scripts, rootDir)

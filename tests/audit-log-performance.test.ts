@@ -1,7 +1,6 @@
 /**
- * Filtered audit queries use their composite/FTS indexes (verified via EXPLAIN QUERY PLAN)
- * and stay under 300 ms across both the default CI dataset (50k rows) and full-scale
- * stress runs (FLO_PERF_FULL=1 -> 1,000,000 rows).
+ * Filtered audit queries use composite/FTS indexes (EXPLAIN QUERY PLAN) and stay under
+ * 300 ms at both the 50k CI scale and FLO_PERF_FULL=1 (1,000,000 rows).
  *
  * Usage:
  *   node tests/run-electron-node-test.cjs tests/audit-log-performance.test.ts
@@ -223,6 +222,13 @@ function main() {
     const first = performance.now() - started;
     assertEqualOrThrow(page.entries.length, expected ?? 50, `${label} returns a full page`);
 
+    const expectSecondPage = expected === undefined;
+    assertEqualOrThrow(
+      Boolean(page.next_cursor),
+      expectSecondPage,
+      `${label} next_cursor presence matches expected pagination`,
+    );
+
     let second = 0;
     if (page.next_cursor) {
       const again = performance.now();
@@ -236,7 +242,11 @@ function main() {
       assertOrThrow(secondPage.entries.length > 0, `${label} cursor page returns entries`);
     }
 
-    assertOrThrow(capturedQueries.length >= 1, `${label} queried audit_log`);
+    assertEqualOrThrow(
+      capturedQueries.length,
+      expectSecondPage ? 2 : 1,
+      `${label} queried audit_log the expected number of pages`,
+    );
     for (const [pageIdx, captured] of capturedQueries.entries()) {
       const planRows = origPrepare(`EXPLAIN QUERY PLAN ${captured.sql}`).all(
         ...captured.params,

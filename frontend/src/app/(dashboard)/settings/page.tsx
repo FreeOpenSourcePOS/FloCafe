@@ -12,7 +12,7 @@ import {
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useSettingsSectionHighlight } from '@/hooks/useSettingsSectionHighlight';
+import { useSettingsSectionHighlight } from '@/components/settings/useSettingsSectionHighlight';
 import { useAuthStore } from '@/store/auth';
 import {
   ACTIONABLE_CLOUD_DELETION_STATUSES,

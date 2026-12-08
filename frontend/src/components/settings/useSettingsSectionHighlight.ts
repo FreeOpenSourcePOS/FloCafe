@@ -11,12 +11,19 @@ export interface PendingSettingsHighlight {
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
 const LAZY_HIGHLIGHT_MAX_WAIT_TICKS = 600;
+const SAFE_SECTION_ID_RE = /^[a-z0-9_-]+$/i;
 
 function findVisibleSection(id: string): HTMLElement | null {
   const nodes = document.querySelectorAll<HTMLElement>('[data-setting-section]');
   for (const node of Array.from(nodes)) {
-    if (node.getAttribute('data-setting-section') === id && !node.closest('[hidden]')) {
+    if (node.getAttribute('data-setting-section') === id && !node.closest?.('[hidden]')) {
       return node;
+    }
+  }
+  if (SAFE_SECTION_ID_RE.test(id) && typeof document.querySelector === 'function') {
+    const direct = document.querySelector<HTMLElement>(`[data-setting-section="${id}"]`);
+    if (direct && !direct.closest?.('[hidden]')) {
+      return direct;
     }
   }
   return null;

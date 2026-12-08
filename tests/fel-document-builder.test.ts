@@ -243,16 +243,27 @@ const tests: Array<[string, () => void]> = [
     },
   ],
   [
-    'pequeno regime uses TipoDoc 3 with Iva 0 and Neto = bruto - desc',
+    'pequeno regime uses TipoDoc 3 and sends bruto - desc as exento, with no neto or IVA',
     () => {
       eq(tipoDocFor('pequeno'), 3);
       eq(tipoDocFor('general'), 1);
       const { tot, prods } = parts(build(bill([line(900000)], 15000, 885000), buyer, pequeno));
       eq(tot.Iva, 0);
-      eq(tot.Neto, 8850);
+      eq(tot.Neto, 0);
+      eq(tot.Exento, 8850);
       eq(tot.Total, 8850);
       eq(prods[0].ImpIva, 0);
-      eq(prods[0].ImpNeto, 8850);
+      eq(prods[0].ImpNeto, 0);
+      eq(prods[0].ImpExento, 8850);
+      eq(prods[0].ImpTotal, 8850);
+    },
+  ],
+  [
+    'general regime never sends an exento amount',
+    () => {
+      const { tot, prods } = parts(build(bill([line(1000)], 0, 1000)));
+      eq(tot.Exento, 0);
+      eq(prods[0].ImpExento, 0);
     },
   ],
   [

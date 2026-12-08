@@ -141,8 +141,9 @@ The builder works from the persisted bill lines, not from the tax engine.
   residue.
 - General regime, per line, prices include VAT: net is `(gross - discount) / 1.12` and VAT is
   `(gross - discount) - net`, each rounded to two decimals.
-- Small taxpayer (FPEQ): VAT is `0` and net is `gross - discount`. This rule lives only in
-  `regimeLineAmounts`.
+- Small taxpayer (FPEQ): `gross - discount` goes as exempt, with net and VAT `0`. SAT refuses any
+  VAT on a FPEQ, even zero, and Ainnova emits one for every net amount. This rule lives only in
+  `regimeLineAmounts`. The general regime always sends exempt `0`.
 - The document total must equal the bill total minus tip and rounding to the cent. If not, the
   document is not sent and is held as `rejected` with `needs_review` set and `last_error`
   `internal:fel_total_mismatch`.

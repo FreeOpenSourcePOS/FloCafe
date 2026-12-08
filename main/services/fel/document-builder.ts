@@ -20,20 +20,25 @@ export function tipoDocFor(regime: FelRegime): 1 | 3 {
 }
 
 interface LineAmounts {
+  exento: Decimal;
   neto: Decimal;
   iva: Decimal;
   total: Decimal;
 }
 
-/** The only place where régimen-specific line math lives. Amounts are in quetzales. */
+/**
+ * The only place where régimen-specific line math lives. Amounts are in quetzales. SAT refuses any
+ * IVA on a FPEQ, even zero, and Ainnova emits one for every taxable amount, so FPEQ goes as exempt.
+ */
 function regimeLineAmounts(regime: FelRegime, gross: Decimal, discount: Decimal): LineAmounts {
   const base = gross.minus(discount);
+  const zero = new FelDecimal(0);
   if (regime === 'pequeno') {
-    return { neto: base, iva: new FelDecimal(0), total: base };
+    return { exento: base, neto: zero, iva: zero, total: base };
   }
   const neto = base.div(IVA_DIVISOR).toDecimalPlaces(2);
   const iva = base.minus(neto).toDecimalPlaces(2);
-  return { neto, iva, total: neto.plus(iva).toDecimalPlaces(2) };
+  return { exento: zero, neto, iva, total: neto.plus(iva).toDecimalPlaces(2) };
 }
 
 function cents(value: number): Decimal {
@@ -84,7 +89,7 @@ export function buildDocElectronico(
   );
 
   const zero = new FelDecimal(0);
-  const sums = { bruto: zero, descuento: zero, neto: zero, iva: zero, total: zero };
+  const sums = { bruto: zero, descuento: zero, exento: zero, neto: zero, iva: zero, total: zero };
 
   const productos = source.lines.map((line, index) => {
     const gross = cents(line.grossCents);
@@ -94,6 +99,7 @@ export function buildDocElectronico(
 
     sums.bruto = sums.bruto.plus(gross);
     sums.descuento = sums.descuento.plus(discount);
+    sums.exento = sums.exento.plus(amounts.exento);
     sums.neto = sums.neto.plus(amounts.neto);
     sums.iva = sums.iva.plus(amounts.iva);
     sums.total = sums.total.plus(amounts.total);
@@ -108,7 +114,7 @@ export function buildDocElectronico(
       ImpOtros: 0,
       ImpBruto: num(gross, 2),
       ImpDescuento: num(discount, 2),
-      ImpExento: 0,
+      ImpExento: num(amounts.exento, 2),
       ImpNeto: num(amounts.neto, 2),
       ImpIsr: 0,
       ImpIva: num(amounts.iva, 2),
@@ -149,7 +155,7 @@ export function buildDocElectronico(
         Totales: {
           Bruto: num(sums.bruto, 2),
           Descuento: num(sums.descuento, 2),
-          Exento: 0,
+          Exento: num(sums.exento, 2),
           Otros: 0,
           Neto: num(sums.neto, 2),
           Isr: 0,

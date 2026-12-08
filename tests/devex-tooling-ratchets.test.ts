@@ -23,6 +23,11 @@ const checkRatchets = require(ratchetsScript) as {
   findHexColorsInSource: (source: string) => Array<{ line: number; match: string }>;
   findWholeStoreSelectorsInSource: (source: string) => Array<{ line: number; match: string }>;
   compareBaselines: (base: RatchetBaseline, current: RatchetBaseline) => string[];
+  resolveNativeRealpath: (targetPath: string) => string;
+  normalizePathForComparison: (
+    targetPath: string,
+    options?: { platform?: string; resolve?: (targetPath: string) => string },
+  ) => string;
   evaluateRatchets: (
     root: string,
     baseline: RatchetBaseline,
@@ -511,6 +516,96 @@ try {
     `Lowering and removing baseline entries must pass: ${loweredRun.stdout}${loweredRun.stderr}`,
   );
 
+  // Path normalization for Windows 8.3 short paths, drive/case differences, and symlinks/junctions.
+  const winResolveShort = (p: string) => p.replace(/RUNNER~1/i, 'runneradmin');
+  assert.equal(
+    checkRatchets.normalizePathForComparison(
+      'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\flo-ratchets-git-abc\\',
+      { platform: 'win32', resolve: winResolveShort },
+    ),
+    checkRatchets.normalizePathForComparison(
+      'c:/Users/RunnerAdmin/AppData/Local/Temp/flo-ratchets-git-abc',
+      { platform: 'win32', resolve: (p) => p },
+    ),
+    'Windows 8.3 short paths, drive casing, and slash styles must compare equal',
+  );
+  assert.equal(
+    checkRatchets.normalizePathForComparison('\\\\?\\C:\\Users\\RunnerAdmin\\Repo\\', {
+      platform: 'win32',
+      resolve: (p) => p,
+    }),
+    'c:\\users\\runneradmin\\repo',
+    'Windows extended-length prefix and trailing slash must normalize cleanly',
+  );
+  assert.equal(
+    checkRatchets.normalizePathForComparison('\\\\?\\UNC\\Server\\Share\\Repo\\', {
+      platform: 'win32',
+      resolve: (p) => p,
+    }),
+    '\\\\server\\share\\repo',
+    'Windows UNC extended-length prefix must normalize cleanly',
+  );
+  assert.equal(
+    checkRatchets.normalizePathForComparison('\\\\?\\unc\\Server\\Share\\Repo\\', {
+      platform: 'win32',
+      resolve: (p) => p,
+    }),
+    '\\\\server\\share\\repo',
+    'Windows lowercase UNC extended-length prefix must normalize cleanly',
+  );
+  assert.equal(
+    checkRatchets.normalizePathForComparison('/private/var/folders/repo/', {
+      platform: 'darwin',
+      resolve: (p) => p,
+    }),
+    '/private/var/folders/repo',
+    'POSIX path normalization must strip trailing slashes',
+  );
+  assert.notEqual(
+    checkRatchets.normalizePathForComparison('/Tmp/Repo', {
+      platform: 'linux',
+      resolve: (p) => p,
+    }),
+    checkRatchets.normalizePathForComparison('/tmp/repo', {
+      platform: 'linux',
+      resolve: (p) => p,
+    }),
+    'POSIX path normalization must preserve case sensitivity',
+  );
+
+  // Symlink / junction alias for --root must still match git rev-parse --show-toplevel.
+  const aliasParent = makeTempDir('flo-ratchets-alias-');
+  const aliasRoot = path.join(aliasParent, 'repo-link');
+  fs.symlinkSync(ratchetGitFixture, aliasRoot, process.platform === 'win32' ? 'junction' : 'dir');
+  const aliasPassRun = spawnSync(
+    process.execPath,
+    [
+      ratchetsScript,
+      '--root',
+      aliasRoot,
+      '--baseline',
+      path.join(aliasRoot, gitBaselineRel),
+      '--base',
+      'main',
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(
+    aliasPassRun.status,
+    0,
+    `Symlink/junction --root alias must match git toplevel: ${aliasPassRun.stdout}${aliasPassRun.stderr}`,
+  );
+  const mixedAliasRun = spawnSync(
+    process.execPath,
+    [ratchetsScript, '--root', aliasRoot, '--baseline', gitBaselinePath, '--base', 'main'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(
+    mixedAliasRun.status,
+    0,
+    `Mixed symlink --root and canonical --baseline must pass: ${mixedAliasRun.stdout}${mixedAliasRun.stderr}`,
+  );
+
   console.log('✓ check-ratchets baseline and synthetic violation checks passed');
 
   // ── 2. check-changed: file-to-check mapping and CLI dry-run ────────────────
@@ -628,6 +723,12 @@ try {
     .planChecks(['main/window-options.ts'], scripts, rootDir)
     .map((s) => s.id);
   assert.ok(windowOptionsSteps.includes('test:test:titlebar-window-options'));
+
+  const auditSchemaSteps = checkChanged
+    .planChecks(['main/services/audit-schema.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(auditSchemaSteps.includes('test:test:schema-health'));
+  assert.ok(auditSchemaSteps.includes('test:test:audit-log'));
 
   const directTestSteps = checkChanged
     .planChecks(['tests/window-readiness.test.ts'], scripts, rootDir)

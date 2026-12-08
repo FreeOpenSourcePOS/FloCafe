@@ -132,6 +132,10 @@ const FOCUSED_TEST_RULES = [
     scripts: ['test:schema-health', 'test:migration-registry'],
   },
   {
+    match: (f) => f === 'main/services/audit-schema.ts',
+    scripts: ['test:schema-health', 'test:audit-log'],
+  },
+  {
     match: (f) =>
       f === 'main/preload.ts' ||
       f === 'frontend/src/types/electron.d.ts' ||
@@ -326,8 +330,10 @@ function isTsSource(file) {
 
 function isExistingFile(repoRoot, relPath) {
   try {
-    const realRoot = fs.realpathSync(repoRoot);
-    const realTarget = fs.realpathSync(path.join(repoRoot, relPath));
+    const realpath =
+      typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
+    const realRoot = realpath(repoRoot);
+    const realTarget = realpath(path.join(repoRoot, relPath));
     const rel = path.relative(realRoot, realTarget);
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
     return fs.statSync(realTarget).isFile();

@@ -1444,6 +1444,11 @@ async function main() {
           assertIncludes(singleHtml, '<!doctype html>', 'single-day HTML has doctype');
           assertIncludes(
             singleHtml,
+            'Noto Sans Telugu',
+            'single-day HTML font stack includes Noto Sans Telugu',
+          );
+          assertIncludes(
+            singleHtml,
             'قهوة فلو · फ्लो कैफे &amp; &lt;style&gt;body{display:none}&lt;/style&gt;',
             'single-day HTML renders non-Latin store name and escapes HTML tags',
           );

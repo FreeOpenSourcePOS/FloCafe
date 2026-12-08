@@ -263,7 +263,14 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
   await expect(page).toHaveURL(/tab=mobile-access/);
   await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await expect.poll(() => apiPaths.includes('/api/more-apps/revflo')).toBe(true);
+  await expect
+    .poll(
+      () =>
+        apiPaths.includes('/api/more-apps/revflo') &&
+        apiPaths.includes('/api/settings/cloud') &&
+        apiPaths.includes('/api/connect/status'),
+    )
+    .toBe(true);
   await flushUiTicks(page);
 
   expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);

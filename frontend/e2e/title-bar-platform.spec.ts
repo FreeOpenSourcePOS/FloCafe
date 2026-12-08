@@ -166,7 +166,12 @@ test('sidebar offset regression (#504): expanded/collapsed states at md+ viewpor
       delete html.dataset.floDesktopTitlebar;
     }
   });
+  const viewportHeight = page.viewportSize()?.height ?? 0;
   expect(forced.y, 'desktop flag offsets sidebar below title bar').toBeCloseTo(40, 0);
+  expect(forced.height, 'desktop flag shrinks sidebar by title-bar height').toBeCloseTo(
+    viewportHeight - 40,
+    0,
+  );
 });
 
 test('macOS titlebar safe-area styling reserves leading space for traffic lights', async ({

@@ -155,7 +155,7 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // ── Persian (RTL) on the dashboard ─────────────────────────────────────
     await page.goto(`${BASE}/dashboard`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('پیشخوان');
 
     // The "view all" arrows carry the shared rtl-flip class so they point the
     // correct way in RTL.
@@ -168,35 +168,35 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // ── Persian (RTL) on the orders screen ─────────────────────────────────
     await page.goto(`${BASE}/orders`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('سفارش‌ها');
     await assertNoHorizontalOverflow(page, 'orders screen');
     await captureScreenshot(page, 'orders-rtl-fa.png');
 
     // ── Persian (RTL) on the products screen ───────────────────────────────
     await page.goto(`${BASE}/products`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('کالاها');
     await assertNoHorizontalOverflow(page, 'products screen');
     await captureScreenshot(page, 'products-rtl-fa.png');
 
     // ── Persian (RTL) on the customers screen ──────────────────────────────
     await page.goto(`${BASE}/customers`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('مشتریان');
     await assertNoHorizontalOverflow(page, 'customers screen');
     await captureScreenshot(page, 'customers-rtl-fa.png');
 
     // ── Persian (RTL) on the tables screen ─────────────────────────────────
     await page.goto(`${BASE}/tables`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('میزها');
     await assertNoHorizontalOverflow(page, 'tables screen');
     await captureScreenshot(page, 'tables-rtl-fa.png');
 
     // ── Persian (RTL) on the staff screen & modal ──────────────────────────
     await page.goto(`${BASE}/staff`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('کارمند');
     await assertNoHorizontalOverflow(page, 'staff screen');
     const addStaffBtn = page
       .locator('button', { has: page.locator('svg') })
@@ -231,16 +231,19 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // ── Persian (RTL) on addon-groups, print-test, support, customer-display ─
     await page.goto(`${BASE}/addon-groups`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('کالاها');
     await assertNoHorizontalOverflow(page, 'addon-groups screen');
     await captureScreenshot(page, 'addon-groups-rtl-fa.png');
 
     await page.goto(`${BASE}/print-test`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('صفحه آزمون چاپ');
     await assertNoHorizontalOverflow(page, 'print-test screen');
     await captureScreenshot(page, 'print-test-rtl-fa.png');
 
     await page.goto(`${BASE}/support`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('راهنما و پشتیبانی');
     await assertNoHorizontalOverflow(page, 'support screen');
     await captureScreenshot(page, 'support-rtl-fa.png');
 
@@ -251,6 +254,7 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
 
     await page.goto(`${BASE}/whatsapp`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('واتساپ');
     await assertNoHorizontalOverflow(page, 'whatsapp screen');
 
     await page.goto(`${BASE}/order-history-demo`);

@@ -162,17 +162,21 @@ test.describe('Guided tour behaviour', () => {
       await held;
       await route.fulfill({ json: { status: 'ok', demo: true } });
     });
-    await page.goto(`${BASE}/staff`);
-    const userMenu = page.locator('[data-slot="sidebar-footer"] [aria-haspopup="menu"]');
-    await expect(userMenu).toBeVisible();
-    // Wait for the page's own data to render while the health request is still held.
-    await expect(page.getByText('owner@flo.local')).toBeVisible();
-    await expect(page.locator('html')).not.toHaveAttribute('data-demo', 'true');
+    try {
+      await page.goto(`${BASE}/staff`);
+      const userMenu = page.locator('[data-slot="sidebar-footer"] [aria-haspopup="menu"]');
+      await expect(userMenu).toBeVisible();
+      // Wait for the page's own data to render while the health request is still held.
+      await expect(page.getByText('owner@flo.local')).toBeVisible();
+      await expect(page.locator('html')).not.toHaveAttribute('data-demo', 'true');
 
-    release();
-    await expect(page.locator('html')).toHaveAttribute('data-demo', 'true');
-    await userMenu.click();
-    await expect(page.getByRole('menuitem', { name: 'Start training tour' })).toBeVisible();
+      release();
+      await expect(page.locator('html')).toHaveAttribute('data-demo', 'true');
+      await userMenu.click();
+      await expect(page.getByRole('menuitem', { name: 'Start training tour' })).toBeVisible();
+    } finally {
+      release();
+    }
   });
 
   test('the Practice order-type task needs an enabled button', async ({ page }) => {

@@ -266,12 +266,18 @@ async function startSharedE2eServer({ onSpawn } = {}) {
   const healthUrl = `${serverAppBaseUrl}/api/health`;
   const allowReuse = !process.env.CI;
 
-  if (allowReuse && (await probeHealth(healthUrl))) {
-    console.log(`[playwright-shard] Reusing existing E2E server at ${healthUrl}`);
-    return {
-      child: null,
-      stop: async () => {},
-    };
+  const healthAlreadyUp = await probeHealth(healthUrl);
+  if (healthAlreadyUp) {
+    if (allowReuse) {
+      console.log(`[playwright-shard] Reusing existing E2E server at ${healthUrl}`);
+      return {
+        child: null,
+        stop: async () => {},
+      };
+    }
+    throw new Error(
+      `Pre-existing listener already responds healthy at ${healthUrl} while CI reuse is disabled; refusing to run Playwright against an unowned server.`,
+    );
   }
 
   console.log(`[playwright-shard] Starting shared E2E server (${E2E_SERVER_SCRIPT})...`);

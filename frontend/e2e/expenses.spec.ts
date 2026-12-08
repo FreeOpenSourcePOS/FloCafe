@@ -494,12 +494,14 @@ test('row-level replace, partial payment, and void workflows update detail, row 
   const voidedDescription = `E2E Voided Expense ${STAMP}`;
 
   await page.getByTestId('expense-add').click();
+  await expect(page.getByTestId('expense-workflow-close')).toHaveText('Cancel');
   await page.getByTestId('expense-form-category').selectOption(workflowCategoryId);
   await page.getByTestId('expense-form-description').fill(originalDescription);
   await page.getByTestId('expense-form-amount').fill('40.00');
   await page.getByTestId('expense-form-submit').click();
 
   await expect(page.getByTestId('expense-detail')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('expense-workflow-close')).toHaveText('Close');
   await page.getByTestId('expense-workflow-close').click();
   await expect(page.getByTestId('expense-workflow')).toHaveCount(0);
 
@@ -584,6 +586,19 @@ test('row-level replace, partial payment, and void workflows update detail, row 
   await expect(activeRow.getByTestId('expense-row-replace')).toHaveCount(0);
   await expect(page.getByTestId('expense-summary-groups')).toContainText('60.00');
   await expect(page.getByTestId('expense-summary-groups')).toContainText('35.00');
+
+  // Settle the remaining 35.00 balance and verify the fully Paid badge hides row Pay/Replace actions.
+  await activeRow.getByTestId('expense-row-pay').click();
+  await expect(page.getByTestId('expense-payment-form')).toBeVisible();
+  await expect(page.getByTestId('expense-payment-amount')).toHaveValue('35.00');
+  await page.getByTestId('expense-payment-method').selectOption('card');
+  await page.getByTestId('expense-payment-submit').click();
+  await expect(page.getByTestId('expense-detail-due')).toContainText(ZERO_AMOUNT);
+  await page.getByTestId('expense-workflow-close').click();
+
+  await expect(activeRow.locator('td').nth(6)).toContainText('Paid');
+  await expect(activeRow.getByTestId('expense-row-pay')).toHaveCount(0);
+  await expect(activeRow.getByTestId('expense-row-replace')).toHaveCount(0);
 
   // Void workflow: back returns to detail, submitting reason marks Voided, and voided filter displays the row badge.
   await page.getByTestId('expense-add').click();

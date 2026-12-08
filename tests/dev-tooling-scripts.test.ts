@@ -968,7 +968,6 @@ process.on('SIGINT', shutdown);
         mockServerScript,
         `const fs = require('node:fs');
 const logPath = process.env.PW_SERVER_LOG;
-fs.appendFileSync(logPath, 'start\\n');
 const safetyTimer = setTimeout(() => process.exit(2), 10000);
 function shutdown() {
   clearTimeout(safetyTimer);
@@ -977,6 +976,7 @@ function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+fs.appendFileSync(logPath, 'start\\n');
 `,
       );
       const signalDriver = spawnSync(
@@ -1050,6 +1050,89 @@ child.once('exit', (code, signal) => {
         'Shared e2e-server must be terminated when SIGTERM arrives before health readiness',
       );
     }
+
+    // Verify `CI=true` fails fast when a pre-existing listener already answers `/api/health`,
+    // instead of letting `probeHealth` accept an unowned server before the child binds.
+    const occupiedPlaywrightLog = path.join(pwFixtureDir, 'occupied-playwright.jsonl');
+    const occupiedServerLog = path.join(pwFixtureDir, 'occupied-server.jsonl');
+    const occupiedDriver = spawnSync(
+      process.execPath,
+      [
+        '-e',
+        `const http = require('node:http');
+const { spawn } = require('node:child_process');
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ status: 'ok', stale: true }));
+});
+server.listen(0, '127.0.0.1', () => {
+  const { port } = server.address();
+  const child = spawn(process.execPath, [process.env.PW_FIXTURE_SCRIPT, '--mode=all'], {
+    cwd: process.env.PW_FIXTURE_DIR,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    env: {
+      ...process.env,
+      CI: 'true',
+      SHARD_TOTAL: '1',
+      SHARD_INDEX: '1',
+      PW_MULTI_LOG: process.env.PW_OCCUPIED_LOG,
+      PW_SERVER_LOG: process.env.PW_OCCUPIED_SERVER_LOG,
+      PW_LIST_COUNT: '1',
+      PLAYWRIGHT_SKIP_WEBSERVER: '',
+      E2E_SERVER_APP_BASE_URL: 'http://127.0.0.1:' + port,
+    },
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  child.once('exit', (status) => {
+    server.close(() => {
+      process.stdout.write(JSON.stringify({ status, stderr }));
+      process.exit(0);
+    });
+  });
+});`,
+      ],
+      {
+        cwd: pwFixtureDir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PW_FIXTURE_SCRIPT: pwFixtureScript,
+          PW_FIXTURE_DIR: pwFixtureDir,
+          PW_OCCUPIED_LOG: occupiedPlaywrightLog,
+          PW_OCCUPIED_SERVER_LOG: occupiedServerLog,
+        },
+      },
+    );
+    assert.strictEqual(
+      occupiedDriver.status,
+      0,
+      `Pre-existing listener driver failed: ${occupiedDriver.stderr}`,
+    );
+    const occupiedResult = JSON.parse(occupiedDriver.stdout.trim()) as {
+      status: number | null;
+      stderr: string;
+    };
+    assert.notStrictEqual(
+      occupiedResult.status,
+      0,
+      'Shard runner must fail fast when a pre-existing listener answers /api/health under CI=true',
+    );
+    assert.match(
+      occupiedResult.stderr,
+      /Pre-existing listener already responds healthy/,
+      `Expected pre-existing listener refusal error, got: ${occupiedResult.stderr}`,
+    );
+    assert.strictEqual(
+      fs.existsSync(occupiedPlaywrightLog),
+      false,
+      'Shard runner must never invoke Playwright against an unowned pre-existing server in CI',
+    );
+    assert.strictEqual(
+      fs.existsSync(occupiedServerLog),
+      false,
+      'Shard runner must fail fast before spawning e2e-server.cjs when CI port is already healthy',
+    );
   } finally {
     fs.rmSync(pwFixtureDir, { recursive: true, force: true });
   }

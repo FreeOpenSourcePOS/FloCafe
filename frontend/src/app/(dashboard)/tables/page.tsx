@@ -296,22 +296,22 @@ const itemStatusColors: Record<string, { bg: string; text: string; dot: string }
     dot: 'bg-green-500 dark:bg-emerald-400',
   },
   served: {
-    bg: 'bg-purple-50 dark:bg-purple-950',
+    bg: 'bg-purple-50 dark:bg-purple-500/12',
     text: 'text-purple-700 dark:text-purple-300',
     dot: 'bg-purple-500 dark:bg-purple-400',
   },
   cancelled: {
-    bg: 'bg-red-50 dark:bg-red-950',
+    bg: 'bg-red-50 dark:bg-red-500/12',
     text: 'text-red-500 dark:text-red-400',
     dot: 'bg-red-400',
   },
   voided: {
-    bg: 'bg-red-50 dark:bg-red-950',
+    bg: 'bg-red-50 dark:bg-red-500/12',
     text: 'text-red-500 dark:text-red-400',
     dot: 'bg-red-400',
   },
   void_adjustment: {
-    bg: 'bg-red-50 dark:bg-red-950',
+    bg: 'bg-red-50 dark:bg-red-500/12',
     text: 'text-red-500 dark:text-red-400',
     dot: 'bg-red-400',
   },

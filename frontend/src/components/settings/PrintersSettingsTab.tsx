@@ -48,7 +48,7 @@ const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).
 
 const printerCardClass = (isDefault: number): string =>
   isDefault
-    ? 'flex items-center gap-3 rounded-xl border p-4 border-brand bg-brand/5 dark:border-indigo-400/40 dark:bg-brand-light/45'
+    ? 'flex items-center gap-3 rounded-xl border p-4 border-brand bg-brand/5 dark:border-brand/60 dark:bg-brand-light/45'
     : 'flex items-center gap-3 rounded-xl border p-4 border-border';
 
 export type HwPrinter = {

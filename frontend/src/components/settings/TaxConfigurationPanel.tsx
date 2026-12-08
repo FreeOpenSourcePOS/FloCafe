@@ -229,7 +229,7 @@ function apiMessage(error: unknown, fallback: string): string {
 
 const taxModeSegmentClass = (active: boolean): string =>
   active
-    ? 'px-3 py-1.5 text-sm font-medium rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 bg-card dark:bg-secondary dark:ring-1 dark:ring-white/8 text-foreground shadow-sm'
+    ? 'px-3 py-1.5 text-sm font-medium rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 bg-card dark:bg-white/12 dark:ring-1 dark:ring-white/20 text-foreground shadow-sm'
     : 'px-3 py-1.5 text-sm font-medium rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 text-muted-foreground hover:text-foreground';
 
 function categoryIdOf(override: TaxOverride): string {
@@ -1036,7 +1036,7 @@ export function TaxConfigurationPanel({
 
       <SettingsSectionCard as="section" data-setting-section="tax-configuration">
         <SettingsSectionHeader headingAs="h3" title={t('mode')} />
-        <div className="mt-3 inline-flex flex-wrap rounded-xl border border-border bg-muted dark:bg-background/60 p-1">
+        <div className="mt-3 inline-flex flex-wrap rounded-xl border border-border bg-muted dark:bg-background/70 p-1">
           <button
             type="button"
             disabled={!canTurnOff || saving}

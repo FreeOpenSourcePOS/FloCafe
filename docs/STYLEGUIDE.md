@@ -36,9 +36,11 @@ for `--flo-accent-source`, `--flo-accent-solid`, `--flo-accent-hover`, `--flo-ac
 
 - Do not hardcode `#3248FF` or raw hex colors in product components; use `bg-brand`, `text-brand`,
   `bg-brand-light`, or semantic surface tokens so user accent choices and dark mode stay consistent.
-- Under `.dark`, `text-brand` and `hover:text-brand` resolve to `--flo-accent-dark-text`
-  (fallback `oklch(0.75 0.14 268)`) via `:where(.dark)` in `globals.css`, keeping contrast on dark
-  and `bg-brand-light` surfaces while letting explicit `dark:text-*` overrides take precedence.
+- Under `.dark`, `text-brand` and (under `@media (hover: hover)`) `hover:text-brand` resolve to
+  `--flo-accent-dark-text` (fallback `oklch(0.75 0.14 268)`), and `hover:text-brand-hover` brightens
+  that value via `color-mix(in oklab, ..., white)` inside `:where(.dark)` in `globals.css`, keeping
+  contrast on dark and `bg-brand-light` surfaces while avoiding sticky touch hover and letting
+  explicit `dark:text-*` / `dark:hover:text-*` overrides take precedence.
 - Thermal and browser print renderers under `frontend/src/lib/printer/` and canvas print exports
   (`frontend/src/lib/table-qr-output.ts`) are intentionally exempt because 203 DPI thermal drivers
   require solid `#000` / `#fff`.

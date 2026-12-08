@@ -482,7 +482,7 @@ div:hover > .flo-toast-drain,
   --accent-foreground: oklch(0.955 0.004 260);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 8.5%);
-  --input: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.62 0.015 260);
   --panel: var(--card);
   --selected-row: var(--flo-accent-dark-tint, oklch(0.23 0.032 265));
@@ -520,8 +520,14 @@ html.dark::-webkit-scrollbar-thumb:hover,
     color: var(--flo-accent-dark-text, oklch(0.75 0.14 268));
   }
 
-  :where(.dark) .hover\:text-brand:hover {
-    color: var(--flo-accent-dark-text, oklch(0.75 0.14 268));
+  @media (hover: hover) {
+    :where(.dark) .hover\:text-brand:hover {
+      color: var(--flo-accent-dark-text, oklch(0.75 0.14 268));
+    }
+
+    :where(.dark) .hover\:text-brand-hover:hover {
+      color: color-mix(in oklab, var(--flo-accent-dark-text, oklch(0.75 0.14 268)) 82%, white);
+    }
   }
 }
 

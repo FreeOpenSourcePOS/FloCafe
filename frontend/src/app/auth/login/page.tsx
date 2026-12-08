@@ -310,7 +310,7 @@ function LoginContent() {
           <div
             role="tablist"
             data-testid="signin-mode-toggle"
-            className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/60 dark:bg-card/55 p-1"
+            className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/60 dark:bg-background/70 p-1"
           >
             <button
               type="button"
@@ -325,7 +325,7 @@ function LoginContent() {
               }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-sm font-medium transition-colors ${
                 activeSignInMode === 'pin'
-                  ? 'bg-card dark:bg-secondary dark:ring-1 dark:ring-white/8 text-foreground shadow-sm'
+                  ? 'bg-card dark:bg-white/12 dark:ring-1 dark:ring-white/20 text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -345,7 +345,7 @@ function LoginContent() {
               }}
               className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-sm font-medium transition-colors ${
                 activeSignInMode === 'password'
-                  ? 'bg-card dark:bg-secondary dark:ring-1 dark:ring-white/8 text-foreground shadow-sm'
+                  ? 'bg-card dark:bg-white/12 dark:ring-1 dark:ring-white/20 text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >

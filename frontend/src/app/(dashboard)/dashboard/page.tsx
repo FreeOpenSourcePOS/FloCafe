@@ -876,7 +876,7 @@ export default function DashboardPage() {
 
           <div
             data-tour="dashboard-period"
-            className="flex h-10 rounded-xl border border-border bg-card p-1 shadow-sm"
+            className="flex h-10 rounded-xl border border-border bg-card dark:bg-background/70 p-1 shadow-sm"
             role="group"
             aria-label={t('periodView')}
           >
@@ -885,7 +885,7 @@ export default function DashboardPage() {
                 key={mode}
                 type="button"
                 onClick={() => setPeriodMode(mode)}
-                className={`min-w-16 rounded-lg px-3 text-sm font-medium transition-colors ${periodMode === mode ? 'bg-foreground text-background shadow-sm dark:bg-secondary dark:text-foreground dark:ring-1 dark:ring-white/10' : 'text-muted-foreground hover:bg-muted'}`}
+                className={`min-w-16 rounded-lg px-3 text-sm font-medium transition-colors ${periodMode === mode ? 'bg-foreground text-background shadow-sm dark:bg-white/14 dark:text-foreground dark:ring-1 dark:ring-white/25' : 'text-muted-foreground hover:bg-muted dark:hover:bg-white/6'}`}
                 aria-pressed={periodMode === mode}
               >
                 {t(mode)}

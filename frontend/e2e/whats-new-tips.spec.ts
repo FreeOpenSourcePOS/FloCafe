@@ -71,6 +71,22 @@ test.describe("What's New Feature Discovery Card", () => {
     await expect(page.getByTestId('whats-new-tip-store-doctor')).toBeVisible();
     await expect(page.getByTestId('whats-new-tip-ai-slash-recipes')).toBeVisible();
 
+    // Verify version number is LTR-isolated and interactive buttons meet the 44px touch-target floor.
+    const releaseVersion = await card.getAttribute('data-release-version');
+    expect(releaseVersion).toBeTruthy();
+    await expect(card.locator('h2 [dir="ltr"]')).toHaveText(releaseVersion!);
+
+    const closeBtnBox = await page.getByTestId('whats-new-close-btn').boundingBox();
+    const dismissBtnBox = await page.getByTestId('whats-new-dismiss-btn').boundingBox();
+    const tryBtnBox = await page.getByTestId('whats-new-try-command-palette').boundingBox();
+    expect(closeBtnBox).not.toBeNull();
+    expect(dismissBtnBox).not.toBeNull();
+    expect(tryBtnBox).not.toBeNull();
+    expect(closeBtnBox!.width).toBeGreaterThanOrEqual(44);
+    expect(closeBtnBox!.height).toBeGreaterThanOrEqual(44);
+    expect(dismissBtnBox!.height).toBeGreaterThanOrEqual(44);
+    expect(tryBtnBox!.height).toBeGreaterThanOrEqual(44);
+
     // 3. Verify card docks cleanly below page-content inside the viewport without horizontal overflow,
     // and leaves unobstructed clearance around PageTourButton.
     const geometry = await card.evaluate((el) => {
@@ -99,10 +115,8 @@ test.describe("What's New Feature Discovery Card", () => {
     const pageTourBtn = page.locator('[data-tour="tour-page-button"]');
     await expect(pageTourBtn).toBeVisible({ timeout: 10_000 });
     const pageTourBox = await pageTourBtn.boundingBox();
-    const closeBtnBox = await page.getByTestId('whats-new-close-btn').boundingBox();
     const trailingTipBox = await page.getByTestId('whats-new-tip-ai-slash-recipes').boundingBox();
     expect(pageTourBox).not.toBeNull();
-    expect(closeBtnBox).not.toBeNull();
     expect(trailingTipBox).not.toBeNull();
     expect(closeBtnBox!.x + closeBtnBox!.width).toBeLessThanOrEqual(pageTourBox!.x + 1);
     expect(trailingTipBox!.x + trailingTipBox!.width).toBeLessThanOrEqual(pageTourBox!.x + 1);

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Fragment,
   useEffect,
   useId,
   useMemo,
@@ -11,6 +12,7 @@ import {
 import { usePathname } from 'next/navigation';
 import { Bot, Command, Sparkles, Stethoscope, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
+import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
 import { requestOpenCommandPalette } from '@/components/command-palette/shortcuts';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
@@ -37,6 +39,7 @@ import { requestOpenStoreDoctor } from '@/store/store-health';
 const subscribeNoop = () => () => {};
 const getClientTrue = () => true;
 const getServerFalse = () => false;
+const VERSION_SLOT = '__FLO_VERSION_SLOT__';
 
 function buildSessionKey(
   tenantId: number | string | null | undefined,
@@ -238,6 +241,7 @@ export default function WhatsNewCard() {
   if (!visible || !releaseVersion) return null;
 
   const endClearanceClass = pageTourButtonOpen ? ' pe-12' : '';
+  const titleParts = t('title', { version: VERSION_SLOT }).split(VERSION_SLOT);
 
   return (
     <aside
@@ -248,14 +252,19 @@ export default function WhatsNewCard() {
       onKeyDown={handleCardKeyDown}
       className={`@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[35vh] overflow-y-auto overscroll-contain${endClearanceClass}`}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-1">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-start">
           <div className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
             <Sparkles className="size-3 shrink-0" aria-hidden="true" />
             <span>{t('badge')}</span>
           </div>
           <h2 id={headingId} className="truncate text-xs font-semibold text-foreground">
-            {t('title', { version: releaseVersion })}
+            {titleParts.map((part, index) => (
+              <Fragment key={index}>
+                {index > 0 && <Ltr>{releaseVersion}</Ltr>}
+                {part}
+              </Fragment>
+            ))}
           </h2>
           <p className="hidden truncate text-[11px] text-muted-foreground @lg:block">
             {t('subtitle')}
@@ -269,7 +278,7 @@ export default function WhatsNewCard() {
             variant="ghost"
             data-testid="whats-new-dismiss-btn"
             onClick={dismissCurrentRelease}
-            className="min-h-7 h-auto px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="touch-target h-auto px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
             {t('gotIt')}
           </Button>
@@ -278,14 +287,14 @@ export default function WhatsNewCard() {
             data-testid="whats-new-close-btn"
             onClick={dismissCurrentRelease}
             aria-label={t('dismiss')}
-            className="inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="touch-target shrink-0 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <X className="size-3.5" aria-hidden="true" />
+            <X className="size-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <ul className="grid grid-cols-1 gap-2 px-3 py-2 @2xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-2 px-3 py-1.5 @2xl:grid-cols-3">
         {tips.map((tip) => {
           const titleId = `${baseId}-title-${tip.id}`;
           const btnId = `${baseId}-try-${tip.id}`;
@@ -293,7 +302,7 @@ export default function WhatsNewCard() {
             <li
               key={tip.id}
               data-testid={`whats-new-tip-${tip.id}`}
-              className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2"
+              className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1"
             >
               <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background">
                 <TipIcon icon={tip.icon} />
@@ -314,7 +323,7 @@ export default function WhatsNewCard() {
                 aria-labelledby={`${btnId} ${titleId}`}
                 data-testid={`whats-new-try-${tip.id}`}
                 onClick={() => handleTryTip(tip)}
-                className="min-h-7 h-auto shrink-0 rounded-md px-2 py-1 text-xs font-medium"
+                className="touch-target h-auto shrink-0 rounded-md px-3 py-1 text-xs font-medium"
               >
                 {t('tryIt')}
               </Button>

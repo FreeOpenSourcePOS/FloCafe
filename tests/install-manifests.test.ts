@@ -1,7 +1,7 @@
 /** An installed KDS or Server App must open its own page, not the POS dashboard. */
 import * as fs from 'fs';
 import * as path from 'path';
-import { assertEqualOrThrow, assertIncludesOrThrow } from './helpers/test-setup';
+import { assertEqualOrThrow, assertIncludesOrThrow } from './helpers/assertions';
 
 const frontend = path.join(__dirname, '../frontend');
 const read = (file: string) => fs.readFileSync(path.join(frontend, file), 'utf8');
@@ -21,4 +21,3 @@ for (const [page, file] of [
 }
 
 console.log('install manifest tests passed');
-process.exit(0);

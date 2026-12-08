@@ -528,23 +528,17 @@ if (args[0] === 'ls') {
     // Copy run-test-shard.cjs
     fs.copyFileSync(shardScript, path.join(fixtureDir, 'scripts/ci/run-test-shard.cjs'));
 
-    // Create mock scripts/run-test.cjs
-    const runTestWrapper = `const suite = process.argv[4];
-console.log('RUNNING_MOCK_SUITE:' + suite);
-process.exit(suite === 'test:failing-suite' ? 1 : 0);
-`;
-    fs.writeFileSync(path.join(fixtureDir, 'scripts/run-test.cjs'), runTestWrapper);
-
-    // Create fixture package.json
+    // Create fixture package.json where leaf commands execute directly without scripts/run-test.cjs
     const fixturePkg = {
       name: 'fixture-app',
       scripts: {
-        'test:suite-1': 'node -e ""',
-        'test:suite-2': 'node -e ""',
-        'test:suite-3': 'node -e ""',
-        'test:suite-4': 'node -e ""',
-        'test:suite-5': 'node -e ""',
-        'test:failing-suite': 'node -e ""',
+        'test:suite-1': `node -e "console.log('RUNNING_MOCK_SUITE:test:suite-1')"`,
+        'test:suite-2': `node -e "console.log('RUNNING_MOCK_SUITE:test:suite-2')"`,
+        'test:suite-3': `npm run test:suite-3-inner`,
+        'test:suite-3-inner': `node -e "console.log('RUNNING_MOCK_SUITE:test:suite-3')"`,
+        'test:suite-4': `node -e "console.log('RUNNING_MOCK_SUITE:test:suite-4'); process.exit(77)"`,
+        'test:suite-5': `node -e "console.log('RUNNING_MOCK_SUITE:test:suite-5')"`,
+        'test:failing-suite': `node -e "console.log('RUNNING_MOCK_SUITE:test:failing-suite'); process.exit(1)"`,
         test: 'node scripts/run-test.cjs npm run test:suite-1 && node scripts/run-test.cjs npm run test:suite-2 && node scripts/run-test.cjs npm run test:suite-3 && node scripts/run-test.cjs npm run test:suite-4 && node scripts/run-test.cjs npm run test:suite-5',
         'test-with-fail':
           'node scripts/run-test.cjs npm run test:suite-1 && node scripts/run-test.cjs npm run test:failing-suite && node scripts/run-test.cjs npm run test:suite-3',
@@ -552,7 +546,7 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
     };
     fs.writeFileSync(path.join(fixtureDir, 'package.json'), JSON.stringify(fixturePkg, null, 2));
 
-    // Test Shard 0 execution (suites 1, 3, 5)
+    // Test Shard 0 execution (suites 1, 3, 5 — including nested npm run expansion)
     const shard0 = spawnSync('node', ['scripts/ci/run-test-shard.cjs'], {
       encoding: 'utf8',
       cwd: fixtureDir,
@@ -565,7 +559,7 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
     assert.doesNotMatch(shard0.stdout, /RUNNING_MOCK_SUITE:test:suite-2/);
     assert.doesNotMatch(shard0.stdout, /RUNNING_MOCK_SUITE:test:suite-4/);
 
-    // Test Shard 1 execution (suites 2, 4)
+    // Test Shard 1 execution (suites 2, 4 — including in-process exit code 77 handling)
     const shard1 = spawnSync('node', ['scripts/ci/run-test-shard.cjs'], {
       encoding: 'utf8',
       cwd: fixtureDir,
@@ -574,6 +568,7 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
     assert.strictEqual(shard1.status, 0, `Expected shard 1 to pass: ${shard1.stderr}`);
     assert.match(shard1.stdout, /RUNNING_MOCK_SUITE:test:suite-2/);
     assert.match(shard1.stdout, /RUNNING_MOCK_SUITE:test:suite-4/);
+    assert.match(shard1.stdout, /Skipped \(ABI mismatch\)/);
     assert.doesNotMatch(shard1.stdout, /RUNNING_MOCK_SUITE:test:suite-1/);
     assert.doesNotMatch(shard1.stdout, /RUNNING_MOCK_SUITE:test:suite-3/);
     assert.doesNotMatch(shard1.stdout, /RUNNING_MOCK_SUITE:test:suite-5/);

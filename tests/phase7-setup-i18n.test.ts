@@ -15,6 +15,7 @@ import * as path from 'node:path';
 import assert from 'node:assert/strict';
 
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-phase7-i18n-'));
+delete process.env.FLO_E2E_DB_PATH;
 const Module = require('module');
 process.env.NODE_PATH = [path.join(__dirname, '../frontend/node_modules'), process.env.NODE_PATH]
   .filter(Boolean)
@@ -61,18 +62,37 @@ const englishIdenticalSeeds = new Set<string>(ENGLISH_IDENTICAL_SEED_LANGUAGES);
  */
 const FOREIGN_SEED_COUNTRY = 'AU';
 
+const templateDbPath = path.join(testDir, 'template-flo.db');
+
 function resetDatabase(): void {
   try {
     closeDatabase();
   } catch {
     /* first iteration */
   }
+  const liveDbPath = path.join(testDir, 'flo.db');
   for (const suffix of ['', '-wal', '-shm']) {
-    const file = path.join(testDir, `flo.db${suffix}`);
+    const file = `${liveDbPath}${suffix}`;
     if (fs.existsSync(file)) fs.unlinkSync(file);
   }
   const marker = path.join(testDir, '.flo-db-initialized');
   if (fs.existsSync(marker)) fs.unlinkSync(marker);
+
+  if (!fs.existsSync(templateDbPath)) {
+    // Run full schema migrations once into a clean template DB, then clone it per locale.
+    initDatabase();
+    getDatabase().pragma('wal_checkpoint(TRUNCATE)');
+    closeDatabase();
+    fs.copyFileSync(liveDbPath, templateDbPath);
+    for (const suffix of ['-wal', '-shm']) {
+      const file = `${liveDbPath}${suffix}`;
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    }
+    initDatabase();
+    return;
+  }
+
+  fs.copyFileSync(templateDbPath, liveDbPath);
   initDatabase();
 }
 

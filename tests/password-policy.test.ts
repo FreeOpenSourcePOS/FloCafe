@@ -8,7 +8,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
+const { assertOrThrow, assertEqualOrThrow } = require('./helpers/assertions');
 const {
   PASSWORD_MIN_LENGTH,
   PASSWORD_POLICY_MESSAGE,

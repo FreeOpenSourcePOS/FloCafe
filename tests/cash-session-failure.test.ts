@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assertEqualOrThrow, assertOrThrow } from './helpers/test-setup';
+import { assertEqualOrThrow, assertOrThrow } from './helpers/assertions';
 import { cashSessionCloseErrorKey } from '../frontend/src/lib/cash-session-failure';
 
 const en = JSON.parse(

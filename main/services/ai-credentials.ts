@@ -163,6 +163,7 @@ export function readAiCredential(expected?: {
 }
 
 export function snapshotAiCredentialBytes(): Buffer | null {
+  if (deleteCleanupPending || isDemoMode()) return null;
   try {
     const target = safeCredentialPath();
     if (!target || !fs.existsSync(target)) return null;

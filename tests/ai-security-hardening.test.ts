@@ -52,6 +52,8 @@ const {
   maskAiKeyLastFour,
   saveAiCredential,
   readAiCredential,
+  snapshotAiCredentialBytes,
+  restoreAiCredentialBytes,
   tryClearAiCredential,
   clearAiCredential,
   validateAiApiKey,
@@ -192,6 +194,11 @@ async function main() {
       null,
       'readAiCredential returns null while Demo mode is active',
     );
+    assertEqualOrThrow(
+      snapshotAiCredentialBytes(),
+      null,
+      'snapshotAiCredentialBytes returns null while Demo mode is active',
+    );
     assertThrowsOrThrow(
       () => saveAiCredential('openrouter', 'sk-or-v1-demo-attempt-1234'),
       /Demo mode/i,
@@ -219,10 +226,28 @@ async function main() {
     null,
     'readAiCredential fails closed while deleteCleanupPending is true',
   );
+  const pendingSnapshot = snapshotAiCredentialBytes();
+  assertEqualOrThrow(
+    pendingSnapshot,
+    null,
+    'snapshotAiCredentialBytes returns null while deleteCleanupPending is true',
+  );
   assertEqualOrThrow(
     tryClearAiCredential(),
     true,
     'subsequent tryClearAiCredential succeeds and clears pending state',
+  );
+  saveAiCredential('openrouter', 'sk-or-v1-failed-tx-1111');
+  restoreAiCredentialBytes(pendingSnapshot);
+  assertEqualOrThrow(
+    readAiCredential({ provider: 'openrouter' }),
+    null,
+    'rollback with pending-cleanup snapshot clears rather than resurrects stale credential',
+  );
+  assertEqualOrThrow(
+    fs.existsSync(path.join(testDir, 'ai-provider-key.enc')),
+    false,
+    'rollback with pending-cleanup snapshot removes credential file from disk',
   );
 
   // =========================================================================
@@ -1018,30 +1043,46 @@ async function main() {
           subject: 'Diagnostic check',
           message: 'Investigating issue',
           diagnostics: JSON.parse(
-            '{"apiKey":"custom-local-secret","pin":1234,"emptySecret":"","safe":"ok","headers":{"x-api-key":"custom-key","authorization":"raw-secret"},"__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"bad":2}}',
+            '{"apiKey":"custom-local-secret","pin":1234,"emptySecret":"","safe":"ok","headers":{"x-api-key":"custom-key","authorization":"raw-secret","__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"bad":2}},"constructor":{"bad":1},"prototype":{"bad":2}}',
           ),
         }),
       );
     assertEqualOrThrow(ticketRes.status, 202, 'POST /api/support-tickets queues sanitized ticket');
     const queuedDiag = (queuedTicketPayloads[0]?.diagnostics || {}) as Record<string, unknown>;
+    const queuedHeaders = (queuedDiag.headers || {}) as Record<string, unknown>;
     assertEqualOrThrow(queuedDiag.apiKey, '[REDACTED]', 'diagnostics redacts apiKey value');
     assertEqualOrThrow(queuedDiag.pin, '[REDACTED]', 'diagnostics redacts numeric pin value');
     assertEqualOrThrow(queuedDiag.emptySecret, '', 'diagnostics preserves empty secret string');
     assertEqualOrThrow(queuedDiag.safe, 'ok', 'diagnostics preserves non-secret fields');
     assertEqualOrThrow(
-      (queuedDiag.headers as Record<string, unknown>)['x-api-key'],
+      queuedHeaders['x-api-key'],
       '[REDACTED]',
       'diagnostics redacts nested x-api-key header',
     );
     assertEqualOrThrow(
-      (queuedDiag.headers as Record<string, unknown>).authorization,
+      queuedHeaders.authorization,
       '[REDACTED]',
       'diagnostics redacts nested authorization header',
     );
     assertEqualOrThrow(
-      Object.hasOwn(queuedDiag, '__proto__'),
+      Object.getPrototypeOf(queuedHeaders),
+      Object.prototype,
+      'diagnostics strips nested __proto__ without mutating prototype chain',
+    );
+    assertEqualOrThrow(
+      queuedHeaders.polluted,
+      undefined,
+      'diagnostics nested object does not inherit polluted properties',
+    );
+    assertEqualOrThrow(
+      Object.hasOwn(queuedHeaders, 'constructor'),
       false,
-      'diagnostics strips __proto__ key',
+      'diagnostics strips nested constructor key',
+    );
+    assertEqualOrThrow(
+      Object.hasOwn(queuedHeaders, 'prototype'),
+      false,
+      'diagnostics strips nested prototype key',
     );
     assertEqualOrThrow(
       Object.hasOwn(queuedDiag, 'constructor'),

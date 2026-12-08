@@ -140,7 +140,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
       normalizeEndpointUrl(form.ai_provider, form.ai_base_url) !== savedEndpoint.baseUrl);
 
   const updateField = <K extends keyof AiSettingsForm>(key: K, value: AiSettingsForm[K]) => {
-    if (controlsDisabled) return;
+    if (controlsDisabled || (key === 'apiKey' && demo)) return;
     dirtyRef.current = true;
     if (key === 'ai_provider' || key === 'ai_base_url' || key === 'apiKey') {
       setConfirmClearKey(false);
@@ -214,7 +214,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     key: keyof AiSettingsForm,
     label: string,
     type = 'text',
-    extra?: { min?: number; max?: number },
+    extra?: { min?: number; max?: number; disabled?: boolean },
   ) => (
     <label className="block text-sm">
       <span className="mb-1 block font-medium">{label}</span>
@@ -222,7 +222,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         type={type}
         min={extra?.min}
         max={extra?.max}
-        disabled={controlsDisabled}
+        disabled={controlsDisabled || Boolean(extra?.disabled)}
         className="w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60"
         value={form[key]}
         onChange={(event) => updateField(key, event.target.value)}
@@ -285,6 +285,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
             'apiKey',
             keyConfigured ? t('replaceKey', { lastFour: lastFour ?? '****' }) : t('apiKey'),
             'password',
+            { disabled: demo },
           )}
           {keyConfigured && !demo && (
             <Button

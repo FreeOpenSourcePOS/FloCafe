@@ -1850,9 +1850,10 @@ async function initialize(): Promise<void> {
           });
 
           if (recoveryOutcome.outcome === 'restored' && !isShutdownRequested()) {
-            log.info(
-              `[Lifecycle] Compatible backup restored (${recoveryOutcome.result.restoredBackupPath}); continuing startup`,
-            );
+            const restored = recoveryOutcome.result;
+            if (restored.cleanupPending)
+              log.warn('[Lifecycle] Downgrade credential cleanup pending');
+            log.info(`[Lifecycle] Compatible backup restored (${restored.restoredBackupPath})`);
             continue;
           }
 

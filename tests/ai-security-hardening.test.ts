@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const Database = require('better-sqlite3');
 const express = require('express');
 const request = require('supertest');
 
@@ -49,9 +50,12 @@ const {
 } = require('./helpers/test-setup');
 const { activateDemoRuntime, deactivateDemoRuntime } = require('../main/demo/runtime');
 const {
+  AI_CREDENTIAL_ID_SETTING_KEY,
   maskAiKeyLastFour,
+  reconcileAiCredentialWithDatabase,
   saveAiCredential,
   readAiCredential,
+  removeAiCredentialOrThrow,
   snapshotAiCredentialBytes,
   restoreAiCredentialBytes,
   tryClearAiCredential,
@@ -62,11 +66,19 @@ const {
   OpenAiCompatibleProvider,
   validateRemoteProviderUrl,
 } = require('../main/services/ai-provider');
-const { runAiChatToolLoop } = require('../main/services/ai-chat-loop');
+const { persistAiChatTurn, runAiChatToolLoop } = require('../main/services/ai-chat-loop');
 const { createProposal } = require('../main/services/ai-proposals');
 const { executeAiTool } = require('../main/services/ai-tools');
-const { resetDatabaseWithBackup } = require('../main/db');
+const {
+  createBackup,
+  getDbPath,
+  getLatestSupportedSchemaVersion,
+  getSettingValue,
+  resetDatabaseWithBackup,
+  restoreCompatibleBackupForDowngrade,
+} = require('../main/db');
 const { sanitizeLogTail } = require('../main/lib/log-sanitizer');
+const { redactApiSecrets } = require('../shared/secret-redaction');
 const { diffForAudit, isSecretKey, redactForAudit } = require('../main/lib/audit-redaction');
 const { redactExceptionMessage } = require('../shared/posthog-scrub');
 const { aiRoutes } = require('../main/routes/ai');
@@ -203,6 +215,22 @@ async function main() {
       () => saveAiCredential('openrouter', 'sk-or-v1-demo-attempt-1234'),
       /Demo mode/i,
       'saveAiCredential rejects writes while Demo mode is active',
+    );
+    assertThrowsOrThrow(
+      () => removeAiCredentialOrThrow(),
+      /Demo mode/i,
+      'removeAiCredentialOrThrow rejects deletes while Demo mode is active',
+    );
+    assertEqualOrThrow(
+      tryClearAiCredential(),
+      true,
+      'tryClearAiCredential is a no-op returning true in Demo mode',
+    );
+    restoreAiCredentialBytes(null);
+    assertEqualOrThrow(
+      fs.existsSync(path.join(testDir, 'ai-provider-key.enc')),
+      true,
+      'Demo mode clear/restore guards preserve live credential file on disk',
     );
   } finally {
     deactivateDemoRuntime();
@@ -506,6 +534,67 @@ async function main() {
   const getShortKey = await request(appServer).get('/api/ai/settings');
   assertEqualOrThrow(getShortKey.body.keyConfigured, true, 'GET reports keyConfigured: true');
   assertEqualOrThrow(getShortKey.body.keyLastFour, null, 'GET omits keyLastFour for short key');
+  assertEqualOrThrow(
+    getShortKey.body.settings[AI_CREDENTIAL_ID_SETTING_KEY],
+    undefined,
+    'GET /api/ai/settings never exposes internal ai_credential_id',
+  );
+  assertOrThrow(
+    Boolean(getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY)),
+    'PUT /api/ai/settings persists a non-empty ai_credential_id binding in SQLite',
+  );
+
+  // Whitespace-only non-empty apiKey is rejected with 400, while empty string "" remains unchanged sentinel
+  for (const blankKey of ['   ', '\r\n', '\t ']) {
+    const blankRes = await request(appServer).put('/api/ai/settings').send({ apiKey: blankKey });
+    assertEqualOrThrow(
+      blankRes.status,
+      400,
+      `PUT /api/ai/settings rejects whitespace-only apiKey (${JSON.stringify(blankKey)})`,
+    );
+  }
+  const unchangedKeyRes = await request(appServer)
+    .put('/api/ai/settings')
+    .send({ apiKey: '', ai_chat_model: 'llama3' });
+  assertEqualOrThrow(unchangedKeyRes.status, 200, 'PUT /api/ai/settings keeps "" as unchanged key');
+  assertEqualOrThrow(
+    unchangedKeyRes.body.keyConfigured,
+    true,
+    'PUT /api/ai/settings with "" preserves existing bound credential',
+  );
+
+  // Demo mode rejects apiKey and clearKey mutations with 400 while allowing non-key saves with apiKey: ""
+  activateDemoRuntime(testDir);
+  try {
+    const demoKeyPut = await request(appServer)
+      .put('/api/ai/settings')
+      .send({ apiKey: 'sk-or-v1-demo-rejected-123456' });
+    assertEqualOrThrow(demoKeyPut.status, 400, 'Demo PUT /api/ai/settings rejects apiKey mutation');
+    const demoBlankKeyPut = await request(appServer)
+      .put('/api/ai/settings')
+      .send({ apiKey: '   ' });
+    assertEqualOrThrow(
+      demoBlankKeyPut.status,
+      400,
+      'Demo PUT /api/ai/settings rejects whitespace-only apiKey mutation',
+    );
+    const demoClearPut = await request(appServer).put('/api/ai/settings').send({ clearKey: true });
+    assertEqualOrThrow(
+      demoClearPut.status,
+      400,
+      'Demo PUT /api/ai/settings rejects clearKey mutation',
+    );
+    const demoNonKeyPut = await request(appServer)
+      .put('/api/ai/settings')
+      .send({ apiKey: '', ai_chat_model: 'llama3' });
+    assertEqualOrThrow(
+      demoNonKeyPut.status,
+      200,
+      'Demo PUT /api/ai/settings allows non-key save with unchanged "" apiKey sentinel',
+    );
+  } finally {
+    deactivateDemoRuntime();
+  }
 
   // Seed a stray secret-named setting in SQLite to verify defense-in-depth redaction
   db.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
@@ -556,6 +645,7 @@ async function main() {
       'ai_base_url',
       'ai_provider',
       'ai_consent',
+      AI_CREDENTIAL_ID_SETTING_KEY,
       'custom_provider_api_key',
       'openai_secret',
     ]) {
@@ -704,6 +794,25 @@ async function main() {
     db.prepare('SELECT COUNT(*) AS n FROM ai_conversations WHERE id = ?').get(ownerConvId).n,
     1,
     'manager DELETE /history never deletes owner conversations',
+  );
+
+  // Per-user AI rate-limit isolation: exhausting mgr-sec quota on /api/ai/chat does not starve owner on same IP
+  activeUserId = 'mgr-sec';
+  let mgrRateLimited = false;
+  for (let i = 0; i < 31; i += 1) {
+    const r = await request(appServer).post('/api/ai/chat').send({ message: '' });
+    if (r.status === 429) {
+      mgrRateLimited = true;
+      break;
+    }
+  }
+  assertOrThrow(mgrRateLimited, 'mgr-sec hits per-user 30 req/min rate limit on POST /api/ai/chat');
+  activeUserId = owner.userId;
+  const ownerAfterMgrLimit = await request(appServer).post('/api/ai/chat').send({ message: '' });
+  assertEqualOrThrow(
+    ownerAfterMgrLimit.status,
+    400,
+    'owner on the same IP is NOT rate-limited (429) when mgr-sec exhausts quota',
   );
 
   // Mid-turn RBAC revocation halts subsequent rounds in runAiChatToolLoop
@@ -857,6 +966,193 @@ async function main() {
     "DELETE FROM user_permission_overrides WHERE user_id = 'mgr-sec' AND permission_id = 'catalog.manage'",
   ).run();
 
+  // Round 0 ai.use revocation aborts before provider.chat is ever invoked
+  db.prepare(
+    "INSERT OR REPLACE INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at) VALUES ('mgr-sec', 'ai.use', 'deny', ?, datetime('now'))",
+  ).run(owner.userId);
+  let round0Calls = 0;
+  let round0Rejected = false;
+  try {
+    await runAiChatToolLoop({
+      actorId: 'mgr-sec',
+      provider: {
+        ...fakeToolDropProvider,
+        async chat() {
+          round0Calls += 1;
+          return {
+            text: 'should not run',
+            model: 'test-model',
+            usage: { inputTokens: 1, outputTokens: 1, costMicros: 0 },
+          };
+        },
+      },
+      providerKind: 'local',
+      model: 'test-model',
+      prompt: 'Hello',
+      priorMessages: [],
+      attachments: [],
+      signal: new AbortController().signal,
+      requestCap: 0,
+      monthlyCap: 0,
+      runId: 'round0-revoked',
+      stagedProposals: [],
+      usageState: {
+        anyRoundCompleted: false,
+        lastModel: 'test-model',
+        totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
+      },
+      checkMonthlyOverage: async () => false,
+      reserveNextRoundMonthly: async () => true,
+    });
+  } catch (err: unknown) {
+    round0Rejected = (err as { statusCode?: number })?.statusCode === 403;
+  }
+  assertOrThrow(round0Rejected, 'round 0 ai.use revocation aborts with 403');
+  assertEqualOrThrow(round0Calls, 0, 'round 0 revocation never invokes provider.chat');
+  assertThrowsOrThrow(
+    () =>
+      persistAiChatTurn({
+        actorId: 'mgr-sec',
+        requestedConversationId: null,
+        prompt: 'Blocked',
+        finalText: 'Blocked reply',
+        lastModel: 'test-model',
+        stagedProposals: [],
+        historyLimit: 30,
+      }),
+    /Insufficient permissions/i,
+    'persistAiChatTurn rejects caller whose ai.use was revoked',
+  );
+  db.prepare(
+    "DELETE FROM user_permission_overrides WHERE user_id = 'mgr-sec' AND permission_id = 'ai.use'",
+  ).run();
+
+  // Revoking ai.use during final terminal provider await rejects reply while preserving usageState
+  const terminalUsageState = {
+    anyRoundCompleted: false,
+    lastModel: 'test-model',
+    totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
+  };
+  let terminalRevoked = false;
+  try {
+    await runAiChatToolLoop({
+      actorId: 'mgr-sec',
+      provider: {
+        ...fakeToolDropProvider,
+        async chat() {
+          db.prepare(
+            "INSERT OR REPLACE INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at) VALUES ('mgr-sec', 'ai.use', 'deny', ?, datetime('now'))",
+          ).run(owner.userId);
+          return {
+            text: 'Sensitive reply after revocation',
+            model: 'test-model',
+            usage: { inputTokens: 12, outputTokens: 8, costMicros: 500 },
+          };
+        },
+      },
+      providerKind: 'local',
+      model: 'test-model',
+      prompt: 'Summarize sales',
+      priorMessages: [],
+      attachments: [],
+      signal: new AbortController().signal,
+      requestCap: 0,
+      monthlyCap: 0,
+      runId: 'terminal-revoked',
+      stagedProposals: [],
+      usageState: terminalUsageState,
+      checkMonthlyOverage: async () => false,
+      reserveNextRoundMonthly: async () => true,
+    });
+  } catch (err: unknown) {
+    terminalRevoked = (err as { statusCode?: number })?.statusCode === 403;
+  }
+  assertOrThrow(terminalRevoked, 'revoking ai.use during terminal await rejects with 403');
+  assertEqualOrThrow(
+    terminalUsageState.anyRoundCompleted,
+    true,
+    'usageState still marks completed billable round when ai.use is revoked during final await',
+  );
+  assertEqualOrThrow(
+    terminalUsageState.totalUsage.costMicros,
+    500,
+    'usageState retains billable costMicros for finally settlement',
+  );
+  db.prepare(
+    "DELETE FROM user_permission_overrides WHERE user_id = 'mgr-sec' AND permission_id = 'ai.use'",
+  ).run();
+
+  // 3-round tool permission revocation: if catalog.manage is revoked after Round 0 catalog_inspect succeeded, Round 2 aborts before re-sending Round 0 tool output upstream
+  let threeRoundCalls = 0;
+  let threeRoundAborted = false;
+  try {
+    await runAiChatToolLoop({
+      actorId: 'mgr-sec',
+      provider: {
+        ...fakeToolDropProvider,
+        async chat() {
+          threeRoundCalls += 1;
+          if (threeRoundCalls === 1) {
+            return {
+              text: '',
+              model: 'test-model',
+              usage: { inputTokens: 10, outputTokens: 5, costMicros: 0 },
+              toolCalls: [{ id: 'c_r0', name: 'catalog_inspect', arguments: '{}' }],
+            };
+          }
+          if (threeRoundCalls === 2) {
+            // Revoke catalog.manage during round 1 provider await!
+            db.prepare(
+              "INSERT OR REPLACE INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at) VALUES ('mgr-sec', 'catalog.manage', 'deny', ?, datetime('now'))",
+            ).run(owner.userId);
+            return {
+              text: '',
+              model: 'test-model',
+              usage: { inputTokens: 10, outputTokens: 5, costMicros: 0 },
+              toolCalls: [{ id: 'c_r1', name: 'reports_sales_summary', arguments: '{}' }],
+            };
+          }
+          return {
+            text: 'should never reach round 3',
+            model: 'test-model',
+            usage: { inputTokens: 10, outputTokens: 5, costMicros: 0 },
+          };
+        },
+      },
+      providerKind: 'local',
+      model: 'test-model',
+      prompt: 'Inspect catalog then sales',
+      priorMessages: [],
+      attachments: [],
+      signal: new AbortController().signal,
+      requestCap: 0,
+      monthlyCap: 0,
+      runId: 'three-round-revoke',
+      stagedProposals: [],
+      usageState: {
+        anyRoundCompleted: false,
+        lastModel: 'test-model',
+        totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
+      },
+      checkMonthlyOverage: async () => false,
+      reserveNextRoundMonthly: async () => true,
+    });
+  } catch (err: unknown) {
+    threeRoundAborted = (err as { statusCode?: number })?.statusCode === 403;
+  }
+  assertOrThrow(
+    threeRoundAborted,
+    'revoking previously executed tool permission aborts subsequent round with 403',
+  );
+  assertEqualOrThrow(
+    threeRoundCalls,
+    2,
+    'Round 2 provider.chat is never called with revoked Round 0 tool output',
+  );
+  db.prepare(
+    "DELETE FROM user_permission_overrides WHERE user_id = 'mgr-sec' AND permission_id = 'catalog.manage'",
+  ).run();
+
   // =========================================================================
   // 5. Log, Error, Audit, Telemetry & Support-Bundle Redaction
   // =========================================================================
@@ -865,11 +1161,18 @@ async function main() {
     'OpenAI legacy: sk-1234567890abcdefghijklmnop',
     'OpenRouter: sk-or-v1-a1b2c3d4e5f6a1b2c3d4e5f6',
     'Anthropic: sk-ant-api03-XyZ9876543210abcdefghijk',
-    'Gemini key: AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGewQe',
+    'Gemini key: AIzaSyFAKE_TEST_KEY_0000000000000000000',
     'Gemini URL: https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=AIzaSyAnotherGeminiKey1234567890&alt=json',
     'Custom query: https://ai.example.com/v1/chat?api_key=custom_secret_token_999&model=foo',
     'Userinfo URL: https://alice:SuperSecretPass99@ai.example.com/v1',
     'Bearer header: Authorization: Bearer raw_bearer_secret_token_xyz',
+    'Short bearer: Bearer short',
+    'Punctuation bearer: Bearer abcd!efgh1234',
+    'Complex bearer: Bearer my!secret$key:1234',
+    'Comma/semi auth header: Authorization: Bearer foo,bar;baz',
+    'Schemeless auth header: Authorization: my-raw-secret-without-scheme',
+    'Quoted schemeless auth: {"authorization": "raw-secret-no-scheme"}',
+    'Quoted scheme auth: {"authorization": "Bearer quoted,secret;val"}',
     'Token header: Authorization: Token raw_token_secret_abc',
     'Anthropic header: x-api-key: "anthropic_raw_secret_val"',
     'Gemini header: x-goog-api-key=gemini_raw_secret_val',
@@ -881,11 +1184,19 @@ async function main() {
     '1234567890abcdefghijklmnop',
     'a1b2c3d4e5f6a1b2c3d4e5f6',
     'XyZ9876543210abcdefghijk',
-    'AIzaSyDaGmWKa4JsXZ',
+    'AIzaSyFAKE_TEST_KEY',
     'AIzaSyAnotherGeminiKey',
     'custom_secret_token_999',
     'SuperSecretPass99',
     'raw_bearer_secret_token_xyz',
+    'Bearer short',
+    'abcd!efgh1234',
+    'my!secret$key:1234',
+    'foo,bar;baz',
+    'bar;baz',
+    'my-raw-secret-without-scheme',
+    'raw-secret-no-scheme',
+    'quoted,secret;val',
     'raw_token_secret_abc',
     'anthropic_raw_secret_val',
     'gemini_raw_secret_val',
@@ -895,6 +1206,31 @@ async function main() {
       `sanitizeLogTail redacts ${leaked.slice(0, 18)}...`,
     );
   }
+  assertEqualOrThrow(
+    redactApiSecrets('{"authorization": "raw-secret-no-scheme"}'),
+    '{"authorization": "[REDACTED]"}',
+    'redactApiSecrets redacts quoted scheme-less authorization headers cleanly',
+  );
+  assertEqualOrThrow(
+    redactApiSecrets('Authorization: my-raw-secret-without-scheme'),
+    'Authorization: [REDACTED]',
+    'redactApiSecrets redacts unquoted scheme-less Authorization headers cleanly',
+  );
+  assertEqualOrThrow(
+    redactApiSecrets('Authorization: Bearer foo,bar;baz'),
+    'Authorization: Bearer [REDACTED]',
+    'redactApiSecrets redacts comma/semicolon-bearing Bearer keys completely',
+  );
+  assertEqualOrThrow(
+    redactApiSecrets(sanitizedLogs),
+    sanitizedLogs,
+    'redactApiSecrets is strictly idempotent across all broadened Authorization/Bearer patterns',
+  );
+  assertEqualOrThrow(
+    sanitizeLogTail(sanitizedLogs),
+    sanitizedLogs,
+    'sanitizeLogTail is strictly idempotent across all broadened patterns',
+  );
   assertOrThrow(
     sanitizedLogs.includes('?key=[REDACTED]&alt=json'),
     'sanitizeLogTail preserves non-secret query params alongside redacted Gemini ?key=',
@@ -1098,8 +1434,33 @@ async function main() {
     cloudSync.queueSupportTicket = origQueueSupportTicket;
   }
 
-  // Database reset clears stored AI credential at the post-commit boundary
-  saveAiCredential('openrouter', 'sk-or-v1-reset-cleanup-1234');
+  // SQLite backups strip all ai_* settings (including ai_base_url, ai_consent, ai_credential_id)
+  activeUserId = owner.userId;
+  const prepBackupSave = await request(appServer).put('/api/ai/settings').send({
+    ai_provider: 'openrouter',
+    ai_chat_model: 'openai/gpt-4.1-mini',
+    ai_consent: 'true',
+    apiKey: 'sk-or-v1-backup-and-restart-9876',
+  });
+  assertEqualOrThrow(prepBackupSave.status, 200, 'owner saves bound openrouter key before backup');
+  const savedCredFilePath = path.join(testDir, 'ai-provider-key.enc');
+  const survivingCredBytes = fs.readFileSync(savedCredFilePath);
+  const { path: sqliteBackupPath } = await createBackup();
+  const backupInspectDb = new Database(sqliteBackupPath, { readonly: true });
+  try {
+    const backupAiSettings = backupInspectDb
+      .prepare("SELECT key, value FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'")
+      .all() as { key: string; value: string }[];
+    assertEqualOrThrow(
+      backupAiSettings.length,
+      0,
+      'SQLite backup removes all ai_* rows from settings table',
+    );
+  } finally {
+    backupInspectDb.close();
+  }
+
+  // Database reset clears stored AI credential at the post-commit boundary AND invalidates ai_credential_id durably
   const resetResult = await resetDatabaseWithBackup();
   assertEqualOrThrow(resetResult.committed, true, 'resetDatabaseWithBackup commits replacement');
   assertEqualOrThrow(
@@ -1108,9 +1469,35 @@ async function main() {
     'resetDatabaseWithBackup reports cleanupPending false when AI credential clears',
   );
   assertEqualOrThrow(
-    fs.existsSync(path.join(testDir, 'ai-provider-key.enc')),
+    fs.existsSync(savedCredFilePath),
     false,
     'resetDatabaseWithBackup removes ai-provider-key.enc immediately on commit',
+  );
+  assertEqualOrThrow(
+    getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
+    '',
+    'resetDatabaseWithBackup durably invalidates ai_credential_id in the fresh database',
+  );
+
+  // Simulate restart where surviving pre-reset ai-provider-key.enc remains on disk (deleteCleanupPending = false)
+  fs.writeFileSync(savedCredFilePath, survivingCredBytes, { mode: 0o600 });
+  assertEqualOrThrow(
+    readAiCredential({
+      provider: 'openrouter',
+      credentialId: getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
+    }),
+    null,
+    'surviving pre-reset ai-provider-key.enc cannot revive across restart due to ai_credential_id mismatch',
+  );
+  assertEqualOrThrow(
+    reconcileAiCredentialWithDatabase(getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY)),
+    true,
+    'startup reconciliation retries and succeeds clearing stale surviving credential file',
+  );
+  assertEqualOrThrow(
+    fs.existsSync(savedCredFilePath),
+    false,
+    'startup reconciliation removes surviving pre-reset ai-provider-key.enc from disk',
   );
 
   saveAiCredential('openrouter', 'sk-or-v1-reset-fail-closed-5678');
@@ -1136,6 +1523,38 @@ async function main() {
     readAiCredential({ provider: 'openrouter' }),
     null,
     'readAiCredential fails closed after reset credential cleanup failure',
+  );
+
+  // Downgrade recovery surfaces cleanupPending: true when AI credential removal fails
+  clearAiCredential();
+  saveAiCredential('openrouter', 'sk-or-v1-downgrade-cleanup-4321');
+  closeDatabase();
+  const newerVersion = getLatestSupportedSchemaVersion() + 1;
+  const newerLiveDb = new Database(getDbPath());
+  try {
+    newerLiveDb.pragma(`user_version = ${newerVersion}`);
+  } finally {
+    newerLiveDb.close();
+  }
+  const origDowngradeRmSync = fs.rmSync;
+  fs.rmSync = ((targetPath: string, opts?: unknown) => {
+    if (String(targetPath).endsWith('ai-provider-key.enc')) {
+      throw Object.assign(new Error('EBUSY: locked'), { code: 'EBUSY' });
+    }
+    return origDowngradeRmSync(targetPath, opts as any);
+  }) as typeof fs.rmSync;
+  let downgradeResult: { cleanupPending?: boolean } = {};
+  try {
+    downgradeResult = await restoreCompatibleBackupForDowngrade(sqliteBackupPath, {
+      newerDbVersion: newerVersion,
+    });
+  } finally {
+    fs.rmSync = origDowngradeRmSync;
+  }
+  assertEqualOrThrow(
+    downgradeResult.cleanupPending,
+    true,
+    'restoreCompatibleBackupForDowngrade exposes cleanupPending: true when AI credential removal fails',
   );
 
   clearAiCredential();

@@ -7,6 +7,7 @@ import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
 
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
+export const AI_CREDENTIAL_ID_SETTING_KEY = 'ai_credential_id';
 export const AI_KEY_MASK_MIN_LENGTH = 8;
 export const AI_API_KEY_MAX_LENGTH = 500;
 const INVALID_AI_API_KEY_CHAR_RE = /[^\x21-\x7e]/;
@@ -19,7 +20,12 @@ export function isValidAiApiKeyFormat(value: string): boolean {
   );
 }
 
-export type StoredAiCredential = { provider: string; baseUrl: string; apiKey: string };
+export type StoredAiCredential = {
+  provider: string;
+  baseUrl: string;
+  apiKey: string;
+  credentialId?: string;
+};
 
 let deleteCleanupPending = false;
 
@@ -91,20 +97,25 @@ export function validateAiApiKey(apiKey: string): string {
   return value;
 }
 
-export function saveAiCredential(provider: string, apiKey: string, baseUrl = ''): string | null {
+export function saveAiCredential(
+  provider: string,
+  apiKey: string,
+  baseUrl = '',
+  credentialId?: string,
+): string | null {
   const value = validateAiApiKey(apiKey);
   const canonicalBaseUrl = normalizeAiBaseUrl(provider, baseUrl);
   const target = credentialPath();
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const temp = `${target}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(
-      temp,
-      safeStorage.encryptString(
-        JSON.stringify({ provider, baseUrl: canonicalBaseUrl, apiKey: value }),
-      ),
-      { mode: 0o600 },
-    );
+    const payload = {
+      provider,
+      baseUrl: canonicalBaseUrl,
+      apiKey: value,
+      ...(credentialId ? { credentialId } : {}),
+    };
+    fs.writeFileSync(temp, safeStorage.encryptString(JSON.stringify(payload)), { mode: 0o600 });
     fs.renameSync(temp, target);
     deleteCleanupPending = false;
   } finally {
@@ -120,6 +131,7 @@ export function saveAiCredential(provider: string, apiKey: string, baseUrl = '')
 export function readAiCredential(expected?: {
   provider: string;
   baseUrl?: string;
+  credentialId?: string | null;
 }): StoredAiCredential | null {
   if (deleteCleanupPending || isDemoMode()) return null;
   try {
@@ -129,6 +141,12 @@ export function readAiCredential(expected?: {
       safeStorage.decryptString(fs.readFileSync(target)),
     ) as Partial<StoredAiCredential>;
     if (typeof parsed.provider !== 'string' || typeof parsed.apiKey !== 'string') return null;
+    if (
+      parsed.credentialId !== undefined &&
+      (typeof parsed.credentialId !== 'string' || parsed.credentialId.trim() === '')
+    ) {
+      return null;
+    }
     const apiKey = parsed.apiKey.trim();
     if (!isValidAiApiKeyFormat(apiKey)) return null;
     const storedBaseUrl =
@@ -141,8 +159,22 @@ export function readAiCredential(expected?: {
       if (parsed.provider !== expected.provider) return null;
       const expectedBaseUrl = normalizeAiBaseUrl(expected.provider, expected.baseUrl);
       if (storedBaseUrl !== expectedBaseUrl) return null;
+      if (expected.credentialId !== undefined) {
+        if (expected.credentialId === '') return null;
+        if (
+          (expected.credentialId !== null || parsed.credentialId !== undefined) &&
+          parsed.credentialId !== expected.credentialId
+        ) {
+          return null;
+        }
+      }
     }
-    return { provider: parsed.provider, baseUrl: storedBaseUrl, apiKey };
+    return {
+      provider: parsed.provider,
+      baseUrl: storedBaseUrl,
+      apiKey,
+      ...(parsed.credentialId ? { credentialId: parsed.credentialId } : {}),
+    };
   } catch {
     return null;
   }
@@ -160,6 +192,7 @@ export function snapshotAiCredentialBytes(): Buffer | null {
 }
 
 export function restoreAiCredentialBytes(snapshot: Buffer | null): void {
+  if (isDemoMode()) return;
   const target = credentialPath();
   if (snapshot === null) {
     clearAiCredential();
@@ -181,6 +214,7 @@ export function restoreAiCredentialBytes(snapshot: Buffer | null): void {
 }
 
 export function removeAiCredentialOrThrow(): void {
+  if (isDemoMode()) throw new AiError(400, 'AI API keys cannot be modified in Demo mode');
   const target = credentialPath();
   try {
     if (fs.existsSync(target)) {
@@ -195,6 +229,7 @@ export function removeAiCredentialOrThrow(): void {
 
 /** Post-commit database replacement cleanup; fails closed on error so stale keys are never reused. */
 export function tryClearAiCredential(): boolean {
+  if (isDemoMode()) return true;
   const target = safeCredentialPath();
   if (!target) {
     deleteCleanupPending = false;
@@ -212,6 +247,21 @@ export function tryClearAiCredential(): boolean {
     );
     return false;
   }
+}
+
+/** Startup/recovery cleanup retry for surviving AI credential files invalidated by DB state. */
+export function reconcileAiCredentialWithDatabase(activeCredentialId: string | null): boolean {
+  if (isDemoMode()) return true;
+  const target = safeCredentialPath();
+  if (!target || !fs.existsSync(target)) return true;
+  if (activeCredentialId === '') {
+    return tryClearAiCredential();
+  }
+  const stored = readAiCredential();
+  if (stored?.credentialId && stored.credentialId !== activeCredentialId) {
+    return tryClearAiCredential();
+  }
+  return true;
 }
 
 export function clearAiCredential(): void {

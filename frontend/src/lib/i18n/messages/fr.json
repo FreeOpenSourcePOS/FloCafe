@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox connecté",
     "dropboxDisconnect": "Déconnecter",
     "dropboxDisconnected": "Dropbox déconnecté",
-    "dropboxNotConfigured": "Dropbox n'est pas configuré pour cette version."
+    "dropboxNotConfigured": "Dropbox n'est pas configuré pour cette version.",
+    "storeTimezoneRequired": "Le fuseau horaire de la boutique n'est pas encore configuré. Définissez-le dans les paramètres Général puis réessayez.",
+    "printerConfigIncomplete": "La configuration de l'imprimante par défaut est incomplète. Vérifiez son adresse IP et son type de connexion dans Reçus et imprimantes."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Ouvrez Commandes pour voir les tickets actifs et terminés.",
     "demoStepExploreSettingsTitle": "Explorer les paramètres boutique",
     "demoStepExploreSettingsDesc": "Ouvrez Paramètres pour vérifier l’imprimante et les options."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Ouvrir les paramètres",
+      "openPrinterTest": "Ouvrir le test imprimante",
+      "openDiagnostics": "Ouvrir les diagnostics",
+      "retry": "Réessayer"
+    },
+    "dbLocked": {
+      "title": "Base de données temporairement occupée",
+      "cause": "Une autre opération écrit actuellement dans la base de données locale du magasin.",
+      "nextStep": "Patientez quelques secondes puis réessayez. Si le problème persiste, consultez les diagnostics."
+    },
+    "dbDiskFull": {
+      "title": "Stockage de l'appareil saturé",
+      "cause": "La base de données locale n'a pas pu enregistrer les modifications faute d'espace disque libre.",
+      "nextStep": "Libérez de l'espace disque, puis ouvrez Sauvegarde et données pour vérifier la base de données."
+    },
+    "backupPinMissing": {
+      "title": "Code PIN maître requis pour les sauvegardes",
+      "cause": "Aucun code PIN maître n'est encore défini sur cet appareil pour protéger les sauvegardes.",
+      "nextStep": "Définissez un code PIN maître à 4 chiffres dans Sauvegarde et données, puis relancez la sauvegarde."
+    },
+    "backupPinInvalid": {
+      "title": "Code PIN maître refusé",
+      "cause": "Le code PIN maître saisi est incorrect ou temporairement bloqué après trop de tentatives.",
+      "nextStep": "Vérifiez votre code PIN maître à 4 chiffres et réessayez, ou patientez s'il est temporairement bloqué."
+    },
+    "backupFailed": {
+      "title": "Échec de la sauvegarde",
+      "cause": "FloCafe n'a pas pu terminer l'écriture du fichier de sauvegarde.",
+      "nextStep": "Vérifiez l'espace disque et les droits du dossier, puis réessayez ou ouvrez Sauvegarde et données."
+    },
+    "printTcpTimeout": {
+      "title": "L'imprimante n'a pas répondu à temps",
+      "cause": "L'imprimante réseau a expiré avant d'accepter la tâche d'impression.",
+      "nextStep": "Vérifiez que l'imprimante est allumée et sur le même réseau, puis lancez un test d'impression."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Autorisation d'imprimante USB requise",
+      "cause": "L'accès du navigateur à l'imprimante USB a été révoqué, refusé ou l'appareil a été débranché.",
+      "nextStep": "Rebranchez l'imprimante USB et accordez de nouveau l'accès dans les paramètres d'imprimante."
+    },
+    "printOffline": {
+      "title": "Imprimante indisponible",
+      "cause": "L'imprimante configurée n'a pas pu exécuter l'impression ou l'ouverture du tiroir-caisse.",
+      "nextStep": "Vérifiez l'alimentation, le papier et le câble de l'imprimante, puis lancez un test."
+    },
+    "tlsCertMismatch": {
+      "title": "Certificat HTTPS local non concordant",
+      "cause": "L'appareil ne fait pas confiance au certificat TLS local du magasin ou son adresse a changé.",
+      "nextStep": "Ouvrez Prise de commande à table dans les paramètres pour vérifier ou réinstaller le certificat local."
+    },
+    "whatsappSessionExpired": {
+      "title": "Session WhatsApp expirée",
+      "cause": "Le compte WhatsApp lié a été déconnecté.",
+      "nextStep": "Ouvrez les paramètres WhatsApp et scannez un nouveau code QR pour reconnecter."
+    },
+    "updateSignatureInvalid": {
+      "title": "Échec de vérification de la mise à jour",
+      "cause": "La mise à jour téléchargée n'a pas validé le contrôle de signature ou d'intégrité.",
+      "nextStep": "N'installez pas ce paquet. Ouvrez les diagnostics pour consulter le journal et réessayez plus tard."
+    },
+    "updateNetworkFailed": {
+      "title": "Impossible de vérifier les mises à jour",
+      "cause": "FloCafe n'a pas pu joindre le serveur de mises à jour via le réseau.",
+      "nextStep": "Vérifiez votre connexion Internet puis relancez la recherche de mises à jour."
+    },
+    "offlineModeActive": {
+      "title": "Mode hors ligne activé",
+      "cause": "Cette fonctionnalité nécessite Internet, actuellement désactivé en mode hors ligne.",
+      "nextStep": "Désactivez le mode hors ligne dans Confidentialité pour utiliser les fonctions en ligne."
+    },
+    "networkOffline": {
+      "title": "Connexion indisponible",
+      "cause": "FloCafe n'a pas pu joindre le serveur local ou le service réseau requis.",
+      "nextStep": "Vérifiez votre connexion réseau et le statut du serveur, puis réessayez."
+    },
+    "unknown": {
+      "title": "Impossible d'effectuer l'action",
+      "cause": "Une erreur inattendue a interrompu cette opération.",
+      "nextStep": "Réessayez. Si le problème persiste, ouvrez les diagnostics pour plus de détails."
+    }
   }
 }

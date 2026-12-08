@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox terhubung",
     "dropboxDisconnect": "Putuskan",
     "dropboxDisconnected": "Dropbox terputus",
-    "dropboxNotConfigured": "Dropbox belum dikonfigurasi untuk build ini."
+    "dropboxNotConfigured": "Dropbox belum dikonfigurasi untuk build ini.",
+    "storeTimezoneRequired": "Zona waktu toko belum dikonfigurasi. Atur di pengaturan Umum lalu coba lagi.",
+    "printerConfigIncomplete": "Konfigurasi printer default belum lengkap. Periksa alamat IP dan jenis koneksinya di pengaturan Struk & Printer."
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Buka Pesanan untuk memeriksa tiket aktif dan selesai.",
     "demoStepExploreSettingsTitle": "Jelajahi pengaturan toko",
     "demoStepExploreSettingsDesc": "Buka Pengaturan untuk melihat printer dan kontrol toko."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Buka Pengaturan",
+      "openPrinterTest": "Buka Tes Printer",
+      "openDiagnostics": "Buka Diagnostik",
+      "retry": "Coba Lagi"
+    },
+    "dbLocked": {
+      "title": "Basis data sedang sibuk sementara",
+      "cause": "Operasi lain saat ini sedang menulis ke basis data lokal toko.",
+      "nextStep": "Tunggu beberapa detik lalu coba lagi. Jika terus terjadi, periksa Diagnostik."
+    },
+    "dbDiskFull": {
+      "title": "Penyimpanan perangkat penuh",
+      "cause": "Basis data lokal tidak dapat menyimpan perubahan karena tidak ada ruang disk tersisa.",
+      "nextStep": "Kosongkan ruang penyimpanan perangkat ini, lalu buka Cadangan & Data untuk memeriksa kesehatan basis data."
+    },
+    "backupPinMissing": {
+      "title": "PIN Utama diperlukan untuk cadangan",
+      "cause": "Belum ada PIN Utama yang diatur di perangkat ini untuk melindungi cadangan basis data.",
+      "nextStep": "Atur PIN Utama 4 digit di pengaturan Cadangan & Data, lalu jalankan cadangan lagi."
+    },
+    "backupPinInvalid": {
+      "title": "PIN Utama tidak diterima",
+      "cause": "PIN Utama yang dimasukkan salah atau terkunci sementara setelah terlalu banyak percobaan.",
+      "nextStep": "Periksa PIN Utama 4 digit Anda lalu coba lagi, atau tunggu sebentar jika terkunci."
+    },
+    "backupFailed": {
+      "title": "Cadangan tidak dapat diselesaikan",
+      "cause": "FloCafe tidak dapat menyelesaikan penulisan file cadangan.",
+      "nextStep": "Periksa ruang disk dan izin folder, lalu coba lagi atau buka pengaturan Cadangan & Data."
+    },
+    "printTcpTimeout": {
+      "title": "Printer tidak merespons tepat waktu",
+      "cause": "Printer jaringan kehabisan waktu sebelum menerima tugas cetak.",
+      "nextStep": "Pastikan printer menyala dan berada di jaringan yang sama, lalu jalankan tes printer."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Izin printer USB diperlukan",
+      "cause": "Akses browser ke printer USB dicabut, ditolak, atau perangkat terlepas.",
+      "nextStep": "Sambungkan kembali printer USB dan berikan izin lagi di pengaturan Printer."
+    },
+    "printOffline": {
+      "title": "Printer tidak tersedia",
+      "cause": "Printer yang dikonfigurasi tidak dapat menyelesaikan permintaan cetak atau laci kas.",
+      "nextStep": "Periksa daya, kertas, dan kabel printer, lalu uji printer."
+    },
+    "tlsCertMismatch": {
+      "title": "Sertifikat HTTPS lokal tidak cocok",
+      "cause": "Perangkat tidak mempercayai sertifikat TLS jaringan lokal toko atau alamatnya berubah.",
+      "nextStep": "Buka pengaturan Pemesanan di Meja untuk memverifikasi atau memasang ulang sertifikat lokal."
+    },
+    "whatsappSessionExpired": {
+      "title": "Sesi WhatsApp telah kedaluwarsa",
+      "cause": "Akun WhatsApp yang tertaut telah keluar atau terputus.",
+      "nextStep": "Buka pengaturan WhatsApp dan pindai kode QR baru untuk menyambungkan kembali."
+    },
+    "updateSignatureInvalid": {
+      "title": "Verifikasi pembaruan gagal",
+      "cause": "Pembaruan aplikasi yang diunduh tidak lulus pemeriksaan tanda tangan atau integritas.",
+      "nextStep": "Jangan pasang paket ini. Buka Diagnostik untuk memeriksa log pembaruan dan coba lagi nanti."
+    },
+    "updateNetworkFailed": {
+      "title": "Tidak dapat memeriksa pembaruan",
+      "cause": "FloCafe tidak dapat menjangkau server pembaruan melalui jaringan.",
+      "nextStep": "Periksa koneksi internet Anda lalu coba periksa pembaruan kembali."
+    },
+    "offlineModeActive": {
+      "title": "Mode offline sedang aktif",
+      "cause": "Fitur ini memerlukan koneksi internet yang saat ini dinonaktifkan dalam Mode offline.",
+      "nextStep": "Matikan Mode offline di pengaturan Privasi jika ingin menggunakan fitur online."
+    },
+    "networkOffline": {
+      "title": "Koneksi tidak tersedia",
+      "cause": "FloCafe tidak dapat menjangkau server lokal atau layanan jaringan yang diperlukan.",
+      "nextStep": "Periksa koneksi jaringan dan status server, lalu coba lagi."
+    },
+    "unknown": {
+      "title": "Tindakan tidak dapat diselesaikan",
+      "cause": "Kesalahan tak terduga menghentikan operasi ini.",
+      "nextStep": "Coba lagi. Jika masalah berlanjut, buka Diagnostik untuk rinciannya."
+    }
   }
 }

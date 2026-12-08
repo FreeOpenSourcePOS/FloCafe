@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
+import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
 import { useAuthStore } from '@/store/auth';
+import { getSessionBoundaryEpoch } from '@/store/session-events';
 import api from '@/lib/api';
 
 export const RESTORE_FROM_FILE_EVENT = 'flo-restore-from-file';
@@ -18,28 +20,81 @@ export default function MenuActionHandler() {
   const tBackup = useTranslations('backup');
   const tSettings = useTranslations('settings');
   const tAuth = useTranslations('auth');
+  const tErrorRecovery = useTranslations('errorRecovery');
   const router = useRouter();
   const [pendingPinAction, setPendingPinAction] = useState<PendingPinAction>(null);
+  const backupInFlightRef = useRef(false);
   const restoreRoutingInFlightRef = useRef(false);
+  const handlersRef = useRef({ beginPinGatedAction, routeRestoreRequest, runBackup });
+
+  function captureSessionGuard() {
+    const startEpoch = getSessionBoundaryEpoch();
+    const startState = useAuthStore.getState();
+    const startUserId = startState.user?.id ?? null;
+    const startTenantId = startState.currentTenant?.id ?? null;
+    return () => {
+      const liveState = useAuthStore.getState();
+      return (
+        getSessionBoundaryEpoch() === startEpoch &&
+        (liveState.user?.id ?? null) === startUserId &&
+        (liveState.currentTenant?.id ?? null) === startTenantId
+      );
+    };
+  }
 
   async function runBackup(pin: string) {
     if (!window.electronAPI?.backupDatabase)
       return { success: false, error: tCommon('notAvailable') };
+    if (backupInFlightRef.current) return { success: false, error: tBackup('creating') };
+    backupInFlightRef.current = true;
 
+    const isSameSession = captureSessionGuard();
+    // Only offer toast retry when no Master PIN was supplied; when MasterPinPrompt is open,
+    // re-submitting through the modal avoids replaying a wrong PIN or closing over plaintext PINs.
+    const retryBackup = pin ? undefined : () => void handlersRef.current.runBackup('');
+    toast.dismiss('backup-error');
+    toast.dismiss('backup-pin-missing');
     toast.loading(tBackup('creating'), { id: 'backup' });
     try {
       const result = await window.electronAPI.backupDatabase(pin);
+      if (!isSameSession()) {
+        return { success: false, error: tCommon('somethingWrong') };
+      }
       if (result.success) {
         toast.success(tBackup('savedTo', { path: result.path ?? '' }));
-      } else if (result.error !== 'Cancelled') {
-        toast.error(tBackup('failedWith', { error: tCommon('somethingWrong') }));
+        return result;
       }
-      return result;
-    } catch {
-      const message = tCommon('somethingWrong');
-      toast.error(tBackup('failedWith', { error: message }));
-      return { success: false, error: message };
+      if (result.error === 'Cancelled') {
+        return result;
+      }
+      const view = showErrorRecoveryToast(result, {
+        domain: 'backup',
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
+        router,
+        t: tErrorRecovery,
+        onRetry: retryBackup,
+        toastId: 'backup-error',
+      });
+      return { success: false, error: view.title };
+    } catch (err) {
+      if (!isSameSession()) {
+        return { success: false, error: tCommon('somethingWrong') };
+      }
+      const view = showErrorRecoveryToast(err, {
+        domain: 'backup',
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
+        router,
+        t: tErrorRecovery,
+        onRetry: retryBackup,
+        toastId: 'backup-error',
+      });
+      return { success: false, error: view.title };
     } finally {
+      backupInFlightRef.current = false;
       toast.remove('backup');
     }
   }
@@ -53,12 +108,22 @@ export default function MenuActionHandler() {
   }
 
   async function beginPinGatedAction(action: 'backup') {
+    const isSameSession = captureSessionGuard();
     try {
       const status = await window.electronAPI?.getMasterPinStatus?.();
+      if (!isSameSession()) return;
 
       if (!status || 'error' in status) {
-        const message = tCommon('somethingWrong');
-        toast.error(tBackup('failedWith', { error: message }));
+        showErrorRecoveryToast(status ?? { code: 'backup.failed' }, {
+          domain: 'backup',
+          tenant: useAuthStore.getState().currentTenant,
+          getCurrentTenant: () => useAuthStore.getState().currentTenant,
+          isSessionValid: isSameSession,
+          router,
+          t: tErrorRecovery,
+          onRetry: () => void handlersRef.current.beginPinGatedAction(action),
+          toastId: 'backup-error',
+        });
         return;
       }
 
@@ -69,15 +134,34 @@ export default function MenuActionHandler() {
       }
 
       if (!status.isSet) {
-        toast.error(tSettings('setMasterPinFirst'));
-        router.push('/settings?tab=data&action=master-pin');
+        const view = showErrorRecoveryToast('backup.pin_missing', {
+          domain: 'backup',
+          tenant: useAuthStore.getState().currentTenant,
+          getCurrentTenant: () => useAuthStore.getState().currentTenant,
+          isSessionValid: isSameSession,
+          router,
+          t: tErrorRecovery,
+          toastId: 'backup-pin-missing',
+        });
+        if (view.action?.href) {
+          router.push(view.action.href);
+        }
         return;
       }
 
       setPendingPinAction(action);
-    } catch {
-      const message = tCommon('somethingWrong');
-      toast.error(tBackup('failedWith', { error: message }));
+    } catch (err) {
+      if (!isSameSession()) return;
+      showErrorRecoveryToast(err, {
+        domain: 'backup',
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
+        router,
+        t: tErrorRecovery,
+        onRetry: () => void handlersRef.current.beginPinGatedAction(action),
+        toastId: 'backup-error',
+      });
     }
   }
 
@@ -131,6 +215,10 @@ export default function MenuActionHandler() {
   }
 
   useEffect(() => {
+    handlersRef.current = { beginPinGatedAction, routeRestoreRequest, runBackup };
+  });
+
+  useEffect(() => {
     if (typeof window === 'undefined' || !window.electronAPI) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -143,7 +231,7 @@ export default function MenuActionHandler() {
         e.key?.toLowerCase() === 'r'
       ) {
         e.preventDefault?.();
-        void routeRestoreRequest();
+        void handlersRef.current.routeRestoreRequest();
       }
     };
 
@@ -210,10 +298,10 @@ export default function MenuActionHandler() {
           router.push('/staff');
           break;
         case 'backup-database':
-          beginPinGatedAction('backup');
+          void handlersRef.current.beginPinGatedAction('backup');
           break;
         case 'menu-restore-from-file':
-          void routeRestoreRequest();
+          void handlersRef.current.routeRestoreRequest();
           break;
         case 'menu-db-health-check':
           router.push('/settings?tab=data&action=health-check');
@@ -237,7 +325,6 @@ export default function MenuActionHandler() {
       window.removeEventListener('keydown', handleKeyDown);
       unsubscribe?.();
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   return (

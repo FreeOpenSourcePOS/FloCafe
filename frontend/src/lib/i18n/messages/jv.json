@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox disambungake",
     "dropboxDisconnect": "Pedhot",
     "dropboxDisconnected": "Dropbox diputus",
-    "dropboxNotConfigured": "Dropbox durung disetel kanggo build iki."
+    "dropboxNotConfigured": "Dropbox durung disetel kanggo build iki.",
+    "storeTimezoneRequired": "Zona wektu warung durung disetel. Setel ing pangaturan Umum banjur coba maneh.",
+    "printerConfigIncomplete": "Pangaturan printer gawan durung jangkep. Priksa alamat IP lan jinis sambungane ing pangaturan Struk & Printer."
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Bukak Pesenan kanggo ndeleng tiket aktif lan sing wis rampung.",
     "demoStepExploreSettingsTitle": "Jelajahi setelan toko",
     "demoStepExploreSettingsDesc": "Bukak Setelan kanggo mriksa printer lan kontrol toko."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Bukak Setelan",
+      "openPrinterTest": "Bukak Tes Printer",
+      "openDiagnostics": "Bukak Diagnostik",
+      "retry": "Coba Maneh"
+    },
+    "dbLocked": {
+      "title": "Basis data lagi sibuk sementara",
+      "cause": "Operasi liyane saiki lagi nulis menyang basis data lokal toko.",
+      "nextStep": "Enteni sawetara detik banjur coba maneh. Yen terus kedadeyan, priksa Diagnostik."
+    },
+    "dbDiskFull": {
+      "title": "Panyimpenan piranti kebak",
+      "cause": "Basis data lokal ora bisa nyimpen owah-owahan amarga ruang disk entek.",
+      "nextStep": "Kosongna ruang disk ing piranti iki, banjur bukak Cadangan lan Data kanggo mriksa kesehatan basis data."
+    },
+    "backupPinMissing": {
+      "title": "PIN Utama dibutuhake kanggo cadangan",
+      "cause": "Durung ana PIN Utama sing disetel ing piranti iki kanggo nglindhungi cadangan basis data.",
+      "nextStep": "Setel PIN Utama 4 digit ing setelan Cadangan lan Data, banjur lakokna cadangan maneh."
+    },
+    "backupPinInvalid": {
+      "title": "PIN Utama ora ditampa",
+      "cause": "PIN Utama sing dilebokake salah utawa dikunci sementara sawise kakehan nyoba.",
+      "nextStep": "Priksa PIN Utama 4 digit sampeyan banjur coba maneh, utawa enteni sedhela yen dikunci."
+    },
+    "backupFailed": {
+      "title": "Cadangan ora bisa rampung",
+      "cause": "FloCafe ora bisa ngrampungake nulis file cadangan.",
+      "nextStep": "Priksa ruang disk lan idin folder, banjur coba maneh utawa bukak setelan Cadangan lan Data."
+    },
+    "printTcpTimeout": {
+      "title": "Printer ora mangsuli tepat waktu",
+      "cause": "Printer jaringan kentekan wektu sadurunge nampa tugas cetak.",
+      "nextStep": "Priksa manawa printer urip lan ana ing jaringan sing padha, banjur lakokna tes printer."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Idin printer USB dibutuhake",
+      "cause": "Akses browser menyang printer USB dicabut, ditolak, utawa piranti dicopot.",
+      "nextStep": "Sambungake maneh printer USB lan wenehake akses maneh ing setelan Printer."
+    },
+    "printOffline": {
+      "title": "Printer ora kasedhiya",
+      "cause": "Printer sing disetel ora bisa ngrampungake cetak utawa mbukak laci kas.",
+      "nextStep": "Priksa daya, kertas, lan kabel printer, banjur tes printer."
+    },
+    "tlsCertMismatch": {
+      "title": "Sertifikat HTTPS lokal ora cocok",
+      "cause": "Piranti ora percaya marang sertifikat TLS jaringan lokal toko utawa alamate owah.",
+      "nextStep": "Bukak setelan Pesenan ing Meja kanggo mriksa utawa masang maneh sertifikat lokal."
+    },
+    "whatsappSessionExpired": {
+      "title": "Sesi WhatsApp wis kadaluwarsa",
+      "cause": "Akun WhatsApp sing kasambung wis metu utawa pedhot.",
+      "nextStep": "Bukak setelan WhatsApp lan pindai kode QR anyar kanggo nyambung maneh."
+    },
+    "updateSignatureInvalid": {
+      "title": "Verifikasi pembaruan gagal",
+      "cause": "Pembaruan aplikasi sing diundhuh ora lulus pamriksan tanda tangan utawa integritas.",
+      "nextStep": "Aja nginstal paket iki. Bukak Diagnostik kanggo mriksa log pembaruan lan coba maneh mengko."
+    },
+    "updateNetworkFailed": {
+      "title": "Ora bisa mriksa pembaruan",
+      "cause": "FloCafe ora bisa nyambung menyang server pembaruan liwat jaringan.",
+      "nextStep": "Priksa sambungan internet sampeyan lan coba priksa pembaruan maneh."
+    },
+    "offlineModeActive": {
+      "title": "Mode offline lagi aktif",
+      "cause": "Fitur iki butuh sambungan internet sing saiki dipateni ing Mode offline.",
+      "nextStep": "Pateni Mode offline ing setelan Privasi yen arep nganggo fitur online."
+    },
+    "networkOffline": {
+      "title": "Sambungan ora kasedhiya",
+      "cause": "FloCafe ora bisa nyambung menyang server lokal utawa layanan jaringan sing dibutuhake.",
+      "nextStep": "Priksa sambungan jaringan lan status server, banjur coba maneh."
+    },
+    "unknown": {
+      "title": "Tindakan ora bisa rampung",
+      "cause": "Kesalahan sing ora dikarepake ngganggu operasi iki.",
+      "nextStep": "Coba maneh. Yen masalah terus kedadeyan, bukak Diagnostik kanggo rinciane."
+    }
   }
 }

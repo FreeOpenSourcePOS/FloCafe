@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox verbunden",
     "dropboxDisconnect": "Trennen",
     "dropboxDisconnected": "Dropbox getrennt",
-    "dropboxNotConfigured": "Dropbox ist für diese Version nicht konfiguriert."
+    "dropboxNotConfigured": "Dropbox ist für diese Version nicht konfiguriert.",
+    "storeTimezoneRequired": "Die Zeitzone des Betriebs ist noch nicht konfiguriert. Legen Sie sie in den Einstellungen unter Allgemein fest und versuchen Sie es erneut.",
+    "printerConfigIncomplete": "Die Konfiguration des Standarddruckers ist unvollständig. Prüfen Sie IP-Adresse und Verbindungstyp unter Belege und Drucker."
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Öffnen Sie Bestellungen, um offene und abgeschlossene Bons anzusehen.",
     "demoStepExploreSettingsTitle": "Geschäftseinstellungen erkunden",
     "demoStepExploreSettingsDesc": "Öffnen Sie Einstellungen für Drucker- und Ladenoptionen."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Einstellungen öffnen",
+      "openPrinterTest": "Druckertest öffnen",
+      "openDiagnostics": "Diagnose öffnen",
+      "retry": "Erneut versuchen"
+    },
+    "dbLocked": {
+      "title": "Datenbank ist vorübergehend belegt",
+      "cause": "Ein anderer Vorgang schreibt derzeit in die lokale Filialdatenbank.",
+      "nextStep": "Warten Sie einige Sekunden und versuchen Sie es erneut. Prüfen Sie bei Wiederholung die Diagnose."
+    },
+    "dbDiskFull": {
+      "title": "Gerätespeicher ist voll",
+      "cause": "Die lokale Datenbank konnte Änderungen nicht speichern, da kein freier Speicherplatz vorhanden ist.",
+      "nextStep": "Geben Sie Speicherplatz frei und prüfen Sie den Datenbankstatus unter Sicherung & Daten."
+    },
+    "backupPinMissing": {
+      "title": "Master-PIN für Sicherungen erforderlich",
+      "cause": "Auf diesem Gerät ist noch keine Master-PIN zum Schutz von Sicherungen festgelegt.",
+      "nextStep": "Legen Sie unter Sicherung & Daten eine 4-stellige Master-PIN fest und starten Sie die Sicherung erneut."
+    },
+    "backupPinInvalid": {
+      "title": "Master-PIN wurde nicht akzeptiert",
+      "cause": "Die eingegebene Master-PIN war falsch oder nach zu vielen Versuchen vorübergehend gesperrt.",
+      "nextStep": "Prüfen Sie Ihre 4-stellige Master-PIN und versuchen Sie es erneut, oder warten Sie bei einer Sperre."
+    },
+    "backupFailed": {
+      "title": "Sicherung konnte nicht abgeschlossen werden",
+      "cause": "FloCafe konnte die Sicherungsdatei nicht vollständig schreiben.",
+      "nextStep": "Prüfen Sie Speicherplatz und Ordnerberechtigungen, dann erneut versuchen oder Sicherung & Daten öffnen."
+    },
+    "printTcpTimeout": {
+      "title": "Drucker hat nicht rechtzeitig geantwortet",
+      "cause": "Der Netzwerkdrucker hat vor der Annahme des Druckauftrags das Zeitlimit überschritten.",
+      "nextStep": "Prüfen Sie Stromversorgung und dasselbe Netzwerk, dann führen Sie einen Druckertest aus."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "USB-Druckerberechtigung erforderlich",
+      "cause": "Der Browserzugriff auf den USB-Drucker wurde widerrufen, verweigert oder das Gerät getrennt.",
+      "nextStep": "Schließen Sie den USB-Drucker erneut an und erteilen Sie den Zugriff in den Druckereinstellungen."
+    },
+    "printOffline": {
+      "title": "Drucker ist nicht verfügbar",
+      "cause": "Der konfigurierte Drucker konnte den Druck- oder Kassenladenbefehl nicht ausführen.",
+      "nextStep": "Prüfen Sie Strom, Papier und Kabelverbindung und testen Sie anschließend den Drucker."
+    },
+    "tlsCertMismatch": {
+      "title": "Lokales HTTPS-Zertifikat stimmt nicht überein",
+      "cause": "Das Gerät vertraut dem lokalen TLS-Zertifikat nicht oder die Netzwerkadresse hat sich geändert.",
+      "nextStep": "Öffnen Sie Bestellung am Tisch in den Einstellungen, um das lokale Zertifikat zu prüfen oder neu zu installieren."
+    },
+    "whatsappSessionExpired": {
+      "title": "WhatsApp-Sitzung abgelaufen",
+      "cause": "Das verknüpfte WhatsApp-Konto wurde abgemeldet oder getrennt.",
+      "nextStep": "Öffnen Sie die WhatsApp-Einstellungen und scannen Sie einen neuen QR-Code zum Verbinden."
+    },
+    "updateSignatureInvalid": {
+      "title": "Update-Überprüfung fehlgeschlagen",
+      "cause": "Das heruntergeladene App-Update hat die Signatur- oder Integritätsprüfung nicht bestanden.",
+      "nextStep": "Installieren Sie dieses Paket nicht. Öffnen Sie die Diagnose für das Protokoll und versuchen Sie es später erneut."
+    },
+    "updateNetworkFailed": {
+      "title": "Suche nach Updates fehlgeschlagen",
+      "cause": "FloCafe konnte den Update-Server über das Netzwerk nicht erreichen.",
+      "nextStep": "Prüfen Sie Ihre Internetverbindung und suchen Sie erneut nach Updates."
+    },
+    "offlineModeActive": {
+      "title": "Offline-Modus ist aktiviert",
+      "cause": "Diese Funktion benötigt eine Internetverbindung, die im Offline-Modus deaktiviert ist.",
+      "nextStep": "Deaktivieren Sie den Offline-Modus unter Datenschutz, wenn Sie Online-Funktionen nutzen möchten."
+    },
+    "networkOffline": {
+      "title": "Verbindung nicht verfügbar",
+      "cause": "FloCafe konnte den lokalen Server oder den benötigten Netzwerkdienst nicht erreichen.",
+      "nextStep": "Prüfen Sie Netzwerkverbindung und Serverstatus und versuchen Sie es erneut."
+    },
+    "unknown": {
+      "title": "Vorgang konnte nicht abgeschlossen werden",
+      "cause": "Ein unerwarteter Fehler hat diesen Vorgang unterbrochen.",
+      "nextStep": "Versuchen Sie es erneut. Öffnen Sie bei anhaltendem Problem die Diagnose."
+    }
   }
 }

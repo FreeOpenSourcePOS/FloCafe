@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox u lidh",
     "dropboxDisconnect": "Shkëput",
     "dropboxDisconnected": "Dropbox u shkëput",
-    "dropboxNotConfigured": "Dropbox nuk është konfiguruar për këtë version."
+    "dropboxNotConfigured": "Dropbox nuk është konfiguruar për këtë version.",
+    "storeTimezoneRequired": "Zona kohore e dyqanit nuk është konfiguruar ende. Vendoseni te cilësimet Gjeneral dhe provoni përsëri.",
+    "printerConfigIncomplete": "Konfigurimi i printerit të parazgjedhur është i paplotë. Kontrolloni adresën IP dhe llojin e lidhjes te Dëftesë dhe printerë."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Hap Porositë për të kontrolluar biletat aktive dhe të përfunduara.",
     "demoStepExploreSettingsTitle": "Eksploro cilësimet e dyqanit",
     "demoStepExploreSettingsDesc": "Hap Cilësimet për të parë printerin dhe kontrollet e dyqanit."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Hap Cilësimet",
+      "openPrinterTest": "Hap testin e printerit",
+      "openDiagnostics": "Hap Diagnostikën",
+      "retry": "Provo përsëri"
+    },
+    "dbLocked": {
+      "title": "Baza e të dhënave është përkohësisht e zënë",
+      "cause": "Një veprim tjetër po shkruan tani në bazën lokale të të dhënave të dyqanit.",
+      "nextStep": "Prisni disa sekonda dhe provoni përsëri. Nëse vazhdon, kontrolloni Diagnostikën."
+    },
+    "dbDiskFull": {
+      "title": "Hapësira e pajisjes është plot",
+      "cause": "Baza lokale nuk mundi të ruajë ndryshimet sepse disku nuk ka hapësirë të lirë.",
+      "nextStep": "Lironi hapësirë në pajisje, pastaj hapni Rezervimi dhe të dhënat për të kontrolluar bazën."
+    },
+    "backupPinMissing": {
+      "title": "Kërkohet PIN kryesor për kopjet rezervë",
+      "cause": "Ende nuk është vendosur një PIN kryesor në këtë pajisje për të mbrojtur kopjet rezervë.",
+      "nextStep": "Vendosni një PIN kryesor 4-shifror te Rezervimi dhe të dhënat, pastaj provoni përsëri."
+    },
+    "backupPinInvalid": {
+      "title": "PIN-i kryesor nuk u pranua",
+      "cause": "PIN-i kryesor i futur ishte i pasaktë ose u bllokua përkohësisht pas shumë provash.",
+      "nextStep": "Kontrolloni PIN-in kryesor 4-shifror dhe provoni përsëri, ose prisni nëse është bllokuar."
+    },
+    "backupFailed": {
+      "title": "Kopja rezervë nuk u përfundua",
+      "cause": "FloCafe nuk mundi të përfundojë shkrimin e skedarit të kopjes rezervë.",
+      "nextStep": "Verifikoni hapësirën në disk dhe lejet e dosjes, pastaj provoni përsëri ose hapni Rezervimi dhe të dhënat."
+    },
+    "printTcpTimeout": {
+      "title": "Printeri nuk u përgjigj në kohë",
+      "cause": "Printeri i rrjetit skadoi kohën e pritjes përpara se të pranonte detyrën e printimit.",
+      "nextStep": "Kontrolloni që printeri të jetë i ndezur në të njëjtin rrjet, pastaj kryeni testin e printerit."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Nevojitet leje për printerin USB",
+      "cause": "Qasja e shfletuesit te printeri USB u revokua, u refuzua ose pajisja u shkëput.",
+      "nextStep": "Rilidhni printerin USB dhe jepni përsëri leje te cilësimet e printerit."
+    },
+    "printOffline": {
+      "title": "Printeri nuk është i disponueshëm",
+      "cause": "Printeri i konfiguruar nuk mundi të kryejë printimin ose hapjen e sirtarit të parave.",
+      "nextStep": "Kontrolloni rrymën, letrën dhe kabllon e printerit, pastaj testoni printerin."
+    },
+    "tlsCertMismatch": {
+      "title": "Certifikata lokale HTTPS nuk përputhet",
+      "cause": "Pajisja nuk i beson certifikatës lokale TLS të dyqanit ose adresa e saj ka ndryshuar.",
+      "nextStep": "Hapni cilësimet e Porositë në tavolinë për të verifikuar ose riinstaluar certifikatën lokale."
+    },
+    "whatsappSessionExpired": {
+      "title": "Sesioni i WhatsApp ka skaduar",
+      "cause": "Llogaria e lidhur e WhatsApp ka dalë nga sesioni ose është shkëputur.",
+      "nextStep": "Hapni cilësimet e WhatsApp dhe skanoni një kod të ri QR për t’u rilidhur."
+    },
+    "updateSignatureInvalid": {
+      "title": "Verifikimi i përditësimit dështoi",
+      "cause": "Përditësimi i shkarkuar nuk kaloi verifikimin e nënshkrimit ose integritetit.",
+      "nextStep": "Mos e instaloni këtë paketë. Hapni Diagnostikën për të parë regjistrin dhe provoni më vonë."
+    },
+    "updateNetworkFailed": {
+      "title": "Nuk u kontrollua për përditësime",
+      "cause": "FloCafe nuk mundi të lidhej me serverin e përditësimeve përmes rrjetit.",
+      "nextStep": "Kontrolloni lidhjen tuaj me internetin dhe provoni përsëri të kontrolloni për përditësime."
+    },
+    "offlineModeActive": {
+      "title": "Modaliteti jashtë linje është aktiv",
+      "cause": "Kjo veçori kërkon internet, i cili aktualisht është çaktivizuar në modalitetin jashtë linje.",
+      "nextStep": "Çaktivizoni modalitetin jashtë linje te Privatësia nëse dëshironi të përdorni veçoritë online."
+    },
+    "networkOffline": {
+      "title": "Lidhja nuk është e disponueshme",
+      "cause": "FloCafe nuk mundi të arrijë serverin lokal ose shërbimin e nevojshëm të rrjetit.",
+      "nextStep": "Kontrolloni lidhjen e rrjetit dhe gjendjen e serverit, pastaj provoni përsëri."
+    },
+    "unknown": {
+      "title": "Veprimi nuk u përfundua",
+      "cause": "Një gabim i papritur e ndërpreu këtë veprim.",
+      "nextStep": "Provoni përsëri. Nëse problemi vazhdon, hapni Diagnostikën për hollësi."
+    }
   }
 }

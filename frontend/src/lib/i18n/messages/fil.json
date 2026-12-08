@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Nakakonekta ang Dropbox",
     "dropboxDisconnect": "Idiskonekta",
     "dropboxDisconnected": "Nadiskonekta ang Dropbox",
-    "dropboxNotConfigured": "Hindi naka-configure ang Dropbox para sa build na ito."
+    "dropboxNotConfigured": "Hindi naka-configure ang Dropbox para sa build na ito.",
+    "storeTimezoneRequired": "Hindi pa naka-configure ang timezone ng tindahan. Itakda ito sa mga setting ng Pangkalahatan at subukang muli.",
+    "printerConfigIncomplete": "Hindi kumpleto ang configuration ng default na printer. Suriin ang IP address at uri ng koneksyon nito sa Mga Resibo & Mga Printer."
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Buksan ang Mga Order para makita ang aktibo at tapos na ticket.",
     "demoStepExploreSettingsTitle": "Tuklasin ang mga setting ng tindahan",
     "demoStepExploreSettingsDesc": "Buksan ang Mga Setting para makita ang printer at kontrol ng tindahan."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Buksan ang Mga Setting",
+      "openPrinterTest": "Buksan ang Printer Test",
+      "openDiagnostics": "Buksan ang Diagnostics",
+      "retry": "Subukan Muli"
+    },
+    "dbLocked": {
+      "title": "Pansamantalang abala ang database",
+      "cause": "May ibang operasyon na kasalukuyang nagsusulat sa lokal na database ng tindahan.",
+      "nextStep": "Maghintay ng ilang segundo at subukan muli. Kung paulit-ulit ito, tingnan ang Diagnostics."
+    },
+    "dbDiskFull": {
+      "title": "Puno na ang storage ng device",
+      "cause": "Hindi nakapag-save ang lokal na database dahil walang libreng espasyo sa disk.",
+      "nextStep": "Magbakante ng espasyo sa device na ito, pagkatapos buksan ang Backup at Data para suriin ang database."
+    },
+    "backupPinMissing": {
+      "title": "Kailangan ng Master PIN para sa backup",
+      "cause": "Wala pang nakatakdang Master PIN sa device na ito upang protektahan ang mga backup.",
+      "nextStep": "Magtakda ng 4-digit na Master PIN sa mga setting ng Backup at Data, pagkatapos patakbuhin muli ang backup."
+    },
+    "backupPinInvalid": {
+      "title": "Hindi tinanggap ang Master PIN",
+      "cause": "Mali ang inilagay na Master PIN o pansamantalang naka-lock pagkatapos ng maraming pagsubok.",
+      "nextStep": "Suriin ang iyong 4-digit na Master PIN at subukan muli, o maghintay muna kung naka-lock."
+    },
+    "backupFailed": {
+      "title": "Hindi natapos ang backup",
+      "cause": "Hindi natapos ng FloCafe ang pagsulat ng backup file.",
+      "nextStep": "Suriin ang espasyo sa disk at pahintulot ng folder, pagkatapos subukan muli o buksan ang Backup at Data."
+    },
+    "printTcpTimeout": {
+      "title": "Hindi sumagot sa oras ang printer",
+      "cause": "Nag-timeout ang network printer bago matanggap ang print job.",
+      "nextStep": "Tiyaking nakabukas ang printer at nasa parehong network, pagkatapos magpatakbo ng printer test."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Kailangan ng pahintulot para sa USB printer",
+      "cause": "Binawi o tinanggihan ang access ng browser sa USB printer o natanggal ang device.",
+      "nextStep": "Ikabit muli ang USB printer at muling magbigay ng pahintulot sa mga setting ng Printer."
+    },
+    "printOffline": {
+      "title": "Hindi magamit ang printer",
+      "cause": "Hindi natapos ng naka-set na printer ang pag-print o pagbukas ng cash drawer.",
+      "nextStep": "Suriin ang kuryente, papel, at cable ng printer, pagkatapos subukan ang printer."
+    },
+    "tlsCertMismatch": {
+      "title": "Hindi tugma ang lokal na HTTPS certificate",
+      "cause": "Hindi pinagkakatiwalaan ng device ang lokal na TLS certificate ng tindahan o nagbago ang address nito.",
+      "nextStep": "Buksan ang mga setting ng Pag-order sa Lamesa upang suriin o i-install muli ang lokal na certificate."
+    },
+    "whatsappSessionExpired": {
+      "title": "Nag-expire na ang sesyon ng WhatsApp",
+      "cause": "Na-log out o naputol ang koneksyon ng nakakabit na WhatsApp account.",
+      "nextStep": "Buksan ang mga setting ng WhatsApp at mag-scan ng bagong QR code upang makakonekta muli."
+    },
+    "updateSignatureInvalid": {
+      "title": "Nabigo ang pag-verify ng update",
+      "cause": "Hindi pumasa ang na-download na update sa pagsusuri ng lagda o integridad.",
+      "nextStep": "Huwag i-install ang package na ito. Buksan ang Diagnostics upang tingnan ang update log at subukan muli mamaya."
+    },
+    "updateNetworkFailed": {
+      "title": "Hindi makapagsuri ng mga update",
+      "cause": "Hindi maabot ng FloCafe ang update server sa network.",
+      "nextStep": "Suriin ang iyong koneksyon sa internet at subukan muling maghanap ng mga update."
+    },
+    "offlineModeActive": {
+      "title": "Naka-on ang Offline mode",
+      "cause": "Kailangan ng feature na ito ng internet, na kasalukuyang nakapatay sa Offline mode.",
+      "nextStep": "I-off ang Offline mode sa mga setting ng Privacy kung gusto mong gumamit ng mga online feature."
+    },
+    "networkOffline": {
+      "title": "Walang magagamit na koneksyon",
+      "cause": "Hindi maabot ng FloCafe ang lokal na server o kailangang serbisyo ng network.",
+      "nextStep": "Suriin ang iyong koneksyon sa network at katayuan ng server, pagkatapos subukan muli."
+    },
+    "unknown": {
+      "title": "Hindi natapos ang aksyon",
+      "cause": "Isang hindi inaasahang error ang pumutol sa operasyong ito.",
+      "nextStep": "Subukan muli. Kung magpatuloy ang problema, buksan ang Diagnostics para sa mga detalye."
+    }
   }
 }

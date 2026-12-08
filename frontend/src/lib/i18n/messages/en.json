@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox connected",
     "dropboxDisconnect": "Disconnect",
     "dropboxDisconnected": "Dropbox disconnected",
-    "dropboxNotConfigured": "Dropbox is not configured for this build."
+    "dropboxNotConfigured": "Dropbox is not configured for this build.",
+    "storeTimezoneRequired": "Store timezone is not configured yet. Set it in General settings and try again.",
+    "printerConfigIncomplete": "The default printer configuration is incomplete. Check its IP address and connection type in Receipts & Printers settings."
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Open Orders to inspect active and completed tickets.",
     "demoStepExploreSettingsTitle": "Explore store settings",
     "demoStepExploreSettingsDesc": "Open Settings to review printer and store controls."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Open Settings",
+      "openPrinterTest": "Open Printer Test",
+      "openDiagnostics": "Open Diagnostics",
+      "retry": "Retry"
+    },
+    "dbLocked": {
+      "title": "Database is temporarily busy",
+      "cause": "Another operation is currently writing to the local store database.",
+      "nextStep": "Wait a few seconds and try again. If this keeps happening, check Diagnostics."
+    },
+    "dbDiskFull": {
+      "title": "Device storage is full",
+      "cause": "The local database could not save changes because the disk has no free space.",
+      "nextStep": "Free up disk space on this device, then open Backup & Data settings to check database health."
+    },
+    "backupPinMissing": {
+      "title": "Master PIN required for backups",
+      "cause": "No Master PIN is set on this device yet to protect database backups.",
+      "nextStep": "Set a 4-digit Master PIN in Backup & Data settings, then run the backup again."
+    },
+    "backupPinInvalid": {
+      "title": "Master PIN was not accepted",
+      "cause": "The entered Master PIN was incorrect or temporarily locked after too many attempts.",
+      "nextStep": "Check your 4-digit Master PIN and try again, or wait before retrying if locked."
+    },
+    "backupFailed": {
+      "title": "Backup could not be completed",
+      "cause": "FloCafe could not finish writing the backup file.",
+      "nextStep": "Verify disk space and folder permissions, then try again or open Backup & Data settings."
+    },
+    "printTcpTimeout": {
+      "title": "Printer did not respond in time",
+      "cause": "The network printer timed out before accepting the print job.",
+      "nextStep": "Check that the printer is powered on and on the same network, then run a printer test."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "USB printer permission is needed",
+      "cause": "Browser access to the USB printer was revoked, denied, or the device was unplugged.",
+      "nextStep": "Reconnect the USB printer and grant access again in Printer settings."
+    },
+    "printOffline": {
+      "title": "Printer is unavailable",
+      "cause": "The configured printer could not complete the print or cash drawer request.",
+      "nextStep": "Check the printer power, paper, and cable connection, then test the printer."
+    },
+    "tlsCertMismatch": {
+      "title": "Local HTTPS certificate mismatch",
+      "cause": "The device does not trust the store's local network TLS certificate or its address changed.",
+      "nextStep": "Open Tableside Ordering settings to verify or reinstall the local network certificate."
+    },
+    "whatsappSessionExpired": {
+      "title": "WhatsApp session expired",
+      "cause": "The linked WhatsApp account was logged out or disconnected.",
+      "nextStep": "Open WhatsApp settings and scan a new QR code to reconnect."
+    },
+    "updateSignatureInvalid": {
+      "title": "Update verification failed",
+      "cause": "The downloaded app update did not pass signature or integrity verification.",
+      "nextStep": "Do not install this package. Open Diagnostics to inspect the update log and retry later."
+    },
+    "updateNetworkFailed": {
+      "title": "Could not check for updates",
+      "cause": "FloCafe could not reach the update server over the network.",
+      "nextStep": "Check your internet connection and try checking for updates again."
+    },
+    "offlineModeActive": {
+      "title": "Offline mode is enabled",
+      "cause": "This feature needs an internet connection, which is currently disabled in Offline mode.",
+      "nextStep": "Turn off Offline mode in Privacy settings if you want to use online features."
+    },
+    "networkOffline": {
+      "title": "Connection unavailable",
+      "cause": "FloCafe could not reach the local server or required network service.",
+      "nextStep": "Check your network connection and server status, then try again."
+    },
+    "unknown": {
+      "title": "Action could not be completed",
+      "cause": "An unexpected error interrupted this operation.",
+      "nextStep": "Try again. If the problem continues, open Diagnostics for details."
+    }
   }
 }

@@ -1,4 +1,4 @@
-export type SessionBoundaryEvent = 'lock' | 'pin-login' | 'login' | 'logout';
+export type SessionBoundaryEvent = 'lock' | 'pin-login' | 'login' | 'logout' | 'tenant-switch';
 
 type SessionBoundaryListener = (event: SessionBoundaryEvent) => void;
 

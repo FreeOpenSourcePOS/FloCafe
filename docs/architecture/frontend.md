@@ -455,7 +455,8 @@ Route gating lives in `AuthGuard`:
   `?redirect=` query parameter, `resolveSafeRedirect` accepts only a normalized same-origin internal
   path outside `/auth` and `/setup`; any other value falls back to `getLandingPage`.
 - `PAGE_PERMISSIONS` maps a guarded route to the single permission id it needs. `/staff` and
-  `/settings` are the two exceptions and carry an any-of list instead, because either screen
+  `/settings` are the two exceptions and carry an any-of list instead (`SETTINGS_PAGE_ENTRY_PERMISSIONS`
+  in [`shared/permissions.ts`](../../shared/permissions.ts) for `/settings`), because either screen
   aggregates several permissions. Adding a route means adding it to one of those three; a route in
   none of them is behind authentication and nothing else.
 - `PUBLIC_PATHS` holds the unauthenticated surfaces: `/kds`, `/kds-standalone`,
@@ -864,6 +865,7 @@ frontend/src/
 │   ├── updates/                Beta channel, auto-check, and restart-and-install helpers
 │   ├── api.ts                  The shared axios client for the authenticated pages
 │   ├── api-error.ts            Localized backend error text, message extraction, and cancel checks
+│   ├── error-recovery-ui.ts    Localized recovery views and permission-gated error toasts
 │   ├── onboarding.ts           Onboarding eligibility, checklists, guided tour launch, and storage
 │   └── permissions.ts          tenantCan
 ├── store/                      auth, cart, charges, cloud-attention, held-orders,
@@ -888,6 +890,7 @@ The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard c
 | A print path, template, or column width         | `npm run test:receipt-column-oracle`                                                                                                                     |
 | The courier slip                                | `npm run test:delivery-slip`                                                                                                                             |
 | The Getting Started walkthrough or tour         | `npm run test:onboarding-walkthrough`                                                                                                                    |
+| Error recovery copy or action gates             | `npm run test:error-recovery`                                                                                                                            |
 | A user-facing flow                              | `npm run test:e2e:browser` from the repository root                                                                                                      |
 
 `npm run build:frontend` is the check that catches a server-side construct: it is the only build

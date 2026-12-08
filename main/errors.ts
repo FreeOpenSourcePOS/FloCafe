@@ -1,12 +1,7 @@
 import { randomUUID } from 'crypto';
+import type { FloErrorCode } from '../shared/error-recovery';
 
-export type FloErrorCode =
-  | `print.${string}`
-  | `tax.${string}`
-  | `migration.${string}`
-  | `backup.${string}`
-  | `cloud.${string}`
-  | `update.${string}`;
+export type { FloErrorCode };
 
 export type CorrelatedError = Error & { code: FloErrorCode; correlationId: string };
 
@@ -14,7 +9,11 @@ export function correlationId(): string {
   return randomUUID();
 }
 
-export function correlatedError(code: FloErrorCode, message: string, cause?: unknown): CorrelatedError {
+export function correlatedError(
+  code: FloErrorCode,
+  message: string,
+  cause?: unknown,
+): CorrelatedError {
   const error = new Error(message) as CorrelatedError;
   error.name = 'FloOperationError';
   error.code = code;
@@ -23,7 +22,10 @@ export function correlatedError(code: FloErrorCode, message: string, cause?: unk
   return error;
 }
 
-export function errorDetails(error: unknown, fallbackCode: FloErrorCode): { code: FloErrorCode; correlationId: string; message: string } {
+export function errorDetails(
+  error: unknown,
+  fallbackCode: FloErrorCode,
+): { code: FloErrorCode; correlationId: string; message: string } {
   const candidate = error as Partial<CorrelatedError> | null;
   return {
     code: candidate?.code || fallbackCode,

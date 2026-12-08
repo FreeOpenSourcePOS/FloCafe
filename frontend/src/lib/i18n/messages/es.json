@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox conectado",
     "dropboxDisconnect": "Desconectar",
     "dropboxDisconnected": "Dropbox desconectado",
-    "dropboxNotConfigured": "Dropbox no está configurado en esta compilación."
+    "dropboxNotConfigured": "Dropbox no está configurado en esta compilación.",
+    "storeTimezoneRequired": "La zona horaria de la tienda aún no está configurada. Configúrela en la pestaña General e inténtelo de nuevo.",
+    "printerConfigIncomplete": "La configuración de la impresora predeterminada está incompleta. Compruebe su dirección IP y tipo de conexión en Recibos e Impresoras."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
@@ -4747,5 +4749,88 @@
     "demoStepExploreOrdersDesc": "Abre Pedidos para consultar tickets activos y completados.",
     "demoStepExploreSettingsTitle": "Explorar ajustes de tienda",
     "demoStepExploreSettingsDesc": "Abre Configuración para revisar impresoras y controles de la tienda."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Abrir Configuración",
+      "openPrinterTest": "Abrir prueba de impresora",
+      "openDiagnostics": "Abrir Diagnóstico",
+      "retry": "Reintentar"
+    },
+    "dbLocked": {
+      "title": "La base de datos está temporalmente ocupada",
+      "cause": "Otra operación está escribiendo en la base de datos local de la tienda.",
+      "nextStep": "Espere unos segundos e inténtelo de nuevo. Si persiste, revise Diagnóstico."
+    },
+    "dbDiskFull": {
+      "title": "Almacenamiento del dispositivo lleno",
+      "cause": "La base de datos local no pudo guardar los cambios porque no hay espacio libre en el disco.",
+      "nextStep": "Libere espacio en el dispositivo y abra Copia de seguridad y datos para comprobar la salud de la base de datos."
+    },
+    "backupPinMissing": {
+      "title": "Se requiere un PIN maestro para copias de seguridad",
+      "cause": "Aún no hay un PIN maestro configurado en este dispositivo para proteger las copias de seguridad.",
+      "nextStep": "Configure un PIN maestro de 4 dígitos en Copia de seguridad y datos y vuelva a ejecutar la copia."
+    },
+    "backupPinInvalid": {
+      "title": "PIN maestro no aceptado",
+      "cause": "El PIN maestro ingresado es incorrecto o se bloqueó temporalmente tras varios intentos.",
+      "nextStep": "Verifique su PIN maestro de 4 dígitos e inténtelo de nuevo, o espere si está bloqueado."
+    },
+    "backupFailed": {
+      "title": "No se pudo completar la copia de seguridad",
+      "cause": "FloCafe no pudo terminar de escribir el archivo de copia de seguridad.",
+      "nextStep": "Verifique el espacio en disco y los permisos de carpeta, luego reintente o abra Copia de seguridad y datos."
+    },
+    "printTcpTimeout": {
+      "title": "La impresora no respondió a tiempo",
+      "cause": "La impresora de red agotó el tiempo de espera antes de aceptar el trabajo.",
+      "nextStep": "Verifique que la impresora esté encendida y en la misma red, luego haga una prueba de impresión."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Se requiere permiso para la impresora USB",
+      "cause": "El acceso del navegador a la impresora USB fue revocado, denegado o el dispositivo se desconectó.",
+      "nextStep": "Vuelva a conectar la impresora USB y conceda el permiso nuevamente en Configuración de impresoras."
+    },
+    "printOffline": {
+      "title": "Impresora no disponible",
+      "cause": "La impresora configurada no pudo completar la impresión o la apertura de caja.",
+      "nextStep": "Revise la energía, el papel y el cable de la impresora, luego haga una prueba."
+    },
+    "tlsCertMismatch": {
+      "title": "El certificado HTTPS local no coincide",
+      "cause": "El dispositivo no confía en el certificado TLS local de la tienda o cambió su dirección.",
+      "nextStep": "Abra Pedidos en mesa en Configuración para verificar o reinstalar el certificado local."
+    },
+    "whatsappSessionExpired": {
+      "title": "La sesión de WhatsApp caducó",
+      "cause": "La cuenta vinculada de WhatsApp se cerró o se desconectó.",
+      "nextStep": "Abra Configuración de WhatsApp y escanee un nuevo código QR para reconectar."
+    },
+    "updateSignatureInvalid": {
+      "title": "Error al verificar la actualización",
+      "cause": "La actualización descargada no superó la verificación de firma o integridad.",
+      "nextStep": "No instale este paquete. Abra Diagnóstico para revisar el registro y vuelva a intentarlo más tarde."
+    },
+    "updateNetworkFailed": {
+      "title": "No se pudieron buscar actualizaciones",
+      "cause": "FloCafe no pudo comunicarse con el servidor de actualizaciones por la red.",
+      "nextStep": "Verifique su conexión a internet e intente buscar actualizaciones de nuevo."
+    },
+    "offlineModeActive": {
+      "title": "El modo sin conexión está activado",
+      "cause": "Esta función requiere internet, pero actualmente está desactivado en el modo sin conexión.",
+      "nextStep": "Desactive el modo sin conexión en Privacidad si desea usar funciones en línea."
+    },
+    "networkOffline": {
+      "title": "Conexión no disponible",
+      "cause": "FloCafe no pudo comunicarse con el servidor local o el servicio de red requerido.",
+      "nextStep": "Revise su conexión de red y el estado del servidor, luego inténtelo de nuevo."
+    },
+    "unknown": {
+      "title": "No se pudo completar la acción",
+      "cause": "Un error inesperado interrumpió esta operación.",
+      "nextStep": "Inténtelo de nuevo. Si el problema continúa, abra Diagnóstico para ver detalles."
+    }
   }
 }

@@ -27,7 +27,6 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-kitchen-stations
 
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const express = require('express');
 const request = require('supertest');
 const {
   initTestDb,
@@ -358,23 +357,10 @@ async function runIssue134Management() {
     `INSERT INTO users (id, name, email, password, role) VALUES ('u-bar-staff-2', 'Bar Chef 2', 'bar2@test.com', 'x', 'chef')`,
   ).run();
 
-  const app = express();
-  app.use(express.json());
-  app.use((req: any, res: any, next: any) => {
-    const h = req.headers.authorization;
-    if (!h?.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'Authentication required' });
-      return;
-    }
-    try {
-      req.user = jwt.verify(h.split(' ')[1], getJWTSecret());
-      next();
-    } catch {
-      res.status(401).json({ error: 'Invalid token' });
-    }
+  const app = createApp({
+    '/api/kitchen-stations': kitchenStationRoutes,
+    '/api/printers': printerRoutes,
   });
-  app.use('/api/kitchen-stations', kitchenStationRoutes);
-  app.use('/api/printers', printerRoutes);
 
   const { baseUrl, server } = await startServer(app);
   try {

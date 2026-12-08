@@ -4924,7 +4924,9 @@
     "actionDayClose": "Buka tutup hari & shift",
     "actionDayCloseDesc": "Rekonsiliasi shift dan jalankan laporan X/Z",
     "actionOpenKdsWindow": "Buka jendela tampilan dapur",
-    "actionOpenKdsWindowDesc": "Jalankan atau fokuskan jendela KDS terpisah"
+    "actionOpenKdsWindowDesc": "Jalankan atau fokuskan jendela KDS terpisah",
+    "actionWhatsNew": "Yang baru",
+    "actionWhatsNewDesc": "Lihat fitur terbaru dan tips cepat"
   },
   "storeDoctor": {
     "title": "Pemeriksa Toko",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Uji cetak gagal ({cause}).",
     "actionTestPrintFailed": "Uji cetak gagal. Periksa koneksi printer lalu coba lagi.",
     "actionWebusbFailed": "Tidak dapat mencetak ke printer WebUSB yang diatur. Periksa koneksi USB."
+  },
+  "featureTips": {
+    "badge": "Yang baru",
+    "title": "Baru di Flo {version}",
+    "subtitle": "Coba alat baru ini kapan pun Anda sempat.",
+    "dismiss": "Tutup",
+    "gotIt": "Mengerti",
+    "tryIt": "Coba",
+    "tipCommandPaletteTitle": "Palet perintah",
+    "tipCommandPaletteDesc": "Buka halaman, pengaturan, atau aksi cepat dengan Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Pemeriksaan Store Doctor",
+    "tipStoreDoctorDesc": "Periksa printer, layanan, dan cadangan sebelum toko buka.",
+    "tipAiRecipesTitle": "Resep garis miring AI",
+    "tipAiRecipesDesc": "Ketik / di asisten AI untuk prompt harian sekali ketuk."
   }
 }

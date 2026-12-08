@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import fs from 'node:fs';
 import path from 'node:path';
 /**
  * NEXT_BUILD_MODE=desktop  →  static export for Electron (FloDesktop)
@@ -6,7 +7,26 @@ import path from 'node:path';
  */
 const isDesktop = process.env.NEXT_BUILD_MODE === 'desktop';
 
+function readRootAppVersion(): string {
+  try {
+    const raw = fs.readFileSync(path.resolve(process.cwd(), '..', 'package.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    if (typeof parsed.version === 'string' && parsed.version.trim().length > 0) {
+      return parsed.version.trim();
+    }
+  } catch {
+    // Fallback when built outside monorepo root.
+  }
+  return '3.17.0';
+}
+
+const appVersion = process.env.NEXT_PUBLIC_APP_VERSION?.trim() || readRootAppVersion();
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: appVersion,
+  },
+
   // Static export: required for Electron — served via embedded Express,
   // not file:// so no CORS/routing issues.
   output: isDesktop ? 'export' : undefined,

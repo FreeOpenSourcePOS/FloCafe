@@ -4924,7 +4924,9 @@
     "actionDayClose": "दिवस समाप्ती आणि शिफ्ट उघडा",
     "actionDayCloseDesc": "शिफ्ट जुळवा आणि X/Z अहवाल चालवा",
     "actionOpenKdsWindow": "किचन डिस्प्ले विंडो उघडा",
-    "actionOpenKdsWindowDesc": "स्वतंत्र KDS विंडो सुरू करा किंवा समोर आणा"
+    "actionOpenKdsWindowDesc": "स्वतंत्र KDS विंडो सुरू करा किंवा समोर आणा",
+    "actionWhatsNew": "नवीन काय आहे",
+    "actionWhatsNewDesc": "नवीन वैशिष्ट्ये आणि झटपट टिप्स पहा"
   },
   "storeDoctor": {
     "title": "स्टोअर डॉक्टर",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "चाचणी प्रिंट अयशस्वी ({cause}).",
     "actionTestPrintFailed": "चाचणी प्रिंट अयशस्वी. प्रिंटर कनेक्शन तपासून पुन्हा प्रयत्न करा.",
     "actionWebusbFailed": "सेट केलेल्या WebUSB प्रिंटरवर प्रिंट करता आले नाही. USB कनेक्शन तपासा."
+  },
+  "featureTips": {
+    "badge": "नवीन काय आहे",
+    "title": "Flo {version} मधील नवीन",
+    "subtitle": "वेळ मिळेल तेव्हा नवीन साधने वापरून पहा.",
+    "dismiss": "बंद करा",
+    "gotIt": "समजले",
+    "tryIt": "वापरून पहा",
+    "tipCommandPaletteTitle": "कमांड पॅलेट",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K वापरून कोणत्याही स्क्रीन, सेटिंग किंवा क्रियेवर जा.",
+    "tipStoreDoctorTitle": "स्टोअर डॉक्टर तपासणी",
+    "tipStoreDoctorDesc": "दुकान उघडण्यापूर्वी प्रिंटर, सेवा आणि बॅकअप तपासा.",
+    "tipAiRecipesTitle": "AI स्लॅश रेसिपी",
+    "tipAiRecipesDesc": "दैनिक प्रॉम्प्ट्ससाठी AI सहाय्यकात / टाइप करा."
   }
 }

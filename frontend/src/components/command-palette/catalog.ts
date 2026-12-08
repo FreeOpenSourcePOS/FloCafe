@@ -1,4 +1,9 @@
 import type { PermissionId } from '@shared/permissions';
+import {
+  filterEligibleFeatureTips,
+  isSuppressedFeatureTipsPath,
+  resolveActiveFeatureTipRelease,
+} from '@/lib/feature-tips';
 import { tenantCan } from '@/lib/permissions';
 import { canUseOnboardingForTenant } from '@/lib/onboarding';
 import {
@@ -335,6 +340,19 @@ const ACTION_DEFINITIONS: readonly ActionDefinition[] = [
       ctx.kdsEnabled &&
       businessType === 'restaurant' &&
       (tenantCan(ctx.tenant, 'kitchen.use') || tenantCan(ctx.tenant, 'kitchen.stations.manage')),
+  },
+  {
+    id: 'action-open-whats-new',
+    actionId: 'open-whats-new',
+    icon: 'whats-new',
+    getTitle: (t) => t.commandPalette('actionWhatsNew'),
+    getSubtitle: (t) => t.commandPalette('actionWhatsNewDesc'),
+    keywords: ['whats new', 'release notes', 'tips', 'new features', 'discover', 'updates'],
+    isVisible: (ctx) => {
+      if (!ctx.tenant || isSuppressedFeatureTipsPath(ctx.pathname)) return false;
+      const release = resolveActiveFeatureTipRelease();
+      return Boolean(release && filterEligibleFeatureTips(release.tips, ctx.tenant).length > 0);
+    },
   },
 ];
 

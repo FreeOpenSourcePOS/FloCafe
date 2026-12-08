@@ -4924,7 +4924,9 @@
     "actionDayClose": "일 마감 및 근무조 열기",
     "actionDayCloseDesc": "근무조를 정산하고 X/Z 리포트를 실행합니다",
     "actionOpenKdsWindow": "주방 디스플레이 창 열기",
-    "actionOpenKdsWindowDesc": "독립 KDS 창을 열거나 앞으로 가져옵니다"
+    "actionOpenKdsWindowDesc": "독립 KDS 창을 열거나 앞으로 가져옵니다",
+    "actionWhatsNew": "새로운 기능",
+    "actionWhatsNewDesc": "새로 추가된 기능과 빠른 팁을 확인하세요"
   },
   "storeDoctor": {
     "title": "매장 진단",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "테스트 인쇄 실패({cause}).",
     "actionTestPrintFailed": "테스트 인쇄에 실패했습니다. 프린터 연결을 확인하고 다시 시도하세요.",
     "actionWebusbFailed": "구성된 WebUSB 프린터로 인쇄할 수 없습니다. USB 연결을 확인하고 다시 시도하세요."
+  },
+  "featureTips": {
+    "badge": "새로운 기능",
+    "title": "Flo {version} 새 소식",
+    "subtitle": "여유 있을 때 새로 추가된 도구를 사용해 보세요.",
+    "dismiss": "닫기",
+    "gotIt": "확인",
+    "tryIt": "사용해 보기",
+    "tipCommandPaletteTitle": "명령 팔레트",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K로 화면, 설정, 빠른 작업으로 바로 이동하세요.",
+    "tipStoreDoctorTitle": "스토어 닥터 점검",
+    "tipStoreDoctorDesc": "영업 전 프린터, 서비스, 백업 상태를 한눈에 점검하세요.",
+    "tipAiRecipesTitle": "AI 슬래시 레시피",
+    "tipAiRecipesDesc": "AI 어시스턴트에 /를 입력해 일상 프롬프트를 바로 실행하세요."
   }
 }

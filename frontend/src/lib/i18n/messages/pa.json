@@ -4924,7 +4924,9 @@
     "actionDayClose": "ਦਿਨ ਬੰਦ ਅਤੇ ਸ਼ਿਫਟਾਂ ਖੋਲ੍ਹੋ",
     "actionDayCloseDesc": "ਸ਼ਿਫਟਾਂ ਮਿਲਾਓ ਅਤੇ X/Z ਰਿਪੋਰਟਾਂ ਚਲਾਓ",
     "actionOpenKdsWindow": "ਰਸੋਈ ਡਿਸਪਲੇਅ ਵਿੰਡੋ ਖੋਲ੍ਹੋ",
-    "actionOpenKdsWindowDesc": "ਵੱਖਰੀ KDS ਵਿੰਡੋ ਚਲਾਓ ਜਾਂ ਸਾਹਮਣੇ ਲਿਆਓ"
+    "actionOpenKdsWindowDesc": "ਵੱਖਰੀ KDS ਵਿੰਡੋ ਚਲਾਓ ਜਾਂ ਸਾਹਮਣੇ ਲਿਆਓ",
+    "actionWhatsNew": "ਨਵਾਂ ਕੀ ਹੈ",
+    "actionWhatsNewDesc": "ਨਵੀਆਂ ਸਹੂਲਤਾਂ ਅਤੇ ਤੇਜ਼ ਸੁਝਾਅ ਦੇਖੋ"
   },
   "storeDoctor": {
     "title": "ਸਟੋਰ ਡਾਕਟਰ",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "ਟੈਸਟ ਪ੍ਰਿੰਟ ਅਸਫਲ ({cause})।",
     "actionTestPrintFailed": "ਟੈਸਟ ਪ੍ਰਿੰਟ ਅਸਫਲ ਰਿਹਾ। ਪ੍ਰਿੰਟਰ ਕਨੈਕਸ਼ਨ ਜਾਂਚ ਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
     "actionWebusbFailed": "ਸੈੱਟ ਕੀਤੇ WebUSB ਪ੍ਰਿੰਟਰ 'ਤੇ ਪ੍ਰਿੰਟ ਨਹੀਂ ਹੋ ਸਕਿਆ। USB ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ।"
+  },
+  "featureTips": {
+    "badge": "ਨਵਾਂ ਕੀ ਹੈ",
+    "title": "Flo {version} ਵਿੱਚ ਨਵਾਂ",
+    "subtitle": "ਜਦੋਂ ਸਮਾਂ ਮਿਲੇ ਤਾਂ ਨਵੇਂ ਟੂਲ ਅਜ਼ਮਾਓ।",
+    "dismiss": "ਬੰਦ ਕਰੋ",
+    "gotIt": "ਸਮਝ ਗਿਆ",
+    "tryIt": "ਅਜ਼ਮਾਓ",
+    "tipCommandPaletteTitle": "ਕਮਾਂਡ ਪੈਲੇਟ",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K ਨਾਲ ਕਿਸੇ ਵੀ ਸਕ੍ਰੀਨ, ਸੈਟਿੰਗ ਜਾਂ ਕਾਰਵਾਈ ਤੇ ਜਾਓ।",
+    "tipStoreDoctorTitle": "ਸਟੋਰ ਡਾਕਟਰ ਜਾਂਚ",
+    "tipStoreDoctorDesc": "ਖੋਲ੍ਹਣ ਤੋਂ ਪਹਿਲਾਂ ਪ੍ਰਿੰਟਰ, ਸੇਵਾਵਾਂ ਅਤੇ ਬੈਕਅੱਪ ਦੀ ਜਾਂਚ ਕਰੋ।",
+    "tipAiRecipesTitle": "AI ਸਲੈਸ਼ ਰੈਸਿਪੀਜ਼",
+    "tipAiRecipesDesc": "ਰੋਜ਼ਾਨਾ ਪ੍ਰੌਮਪਟ ਇੱਕ ਟੈਪ ਵਿੱਚ ਖੋਲ੍ਹਣ ਲਈ AI ਸਹਾਇਕ ਵਿੱਚ / ਲਿਖੋ।"
   }
 }

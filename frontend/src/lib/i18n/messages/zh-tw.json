@@ -4924,7 +4924,9 @@
     "actionDayClose": "開啟日結與班次",
     "actionDayCloseDesc": "核對班次並執行 X/Z 報表",
     "actionOpenKdsWindow": "開啟廚房顯示視窗",
-    "actionOpenKdsWindowDesc": "啟動或聚焦獨立 KDS 視窗"
+    "actionOpenKdsWindowDesc": "啟動或聚焦獨立 KDS 視窗",
+    "actionWhatsNew": "最新功能",
+    "actionWhatsNewDesc": "檢視最新推出的功能與快速提示"
   },
   "storeDoctor": {
     "title": "門市健檢",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "測試列印失敗（{cause}）。",
     "actionTestPrintFailed": "測試列印失敗，請檢查印表機連線後再試。",
     "actionWebusbFailed": "無法列印至已設定的 WebUSB 印表機，請檢查 USB 連線。"
+  },
+  "featureTips": {
+    "badge": "最新功能",
+    "title": "Flo {version} 更新亮點",
+    "subtitle": "有空時隨時試用這些新工具。",
+    "dismiss": "關閉",
+    "gotIt": "知道了",
+    "tryIt": "立即試用",
+    "tipCommandPaletteTitle": "指令面板",
+    "tipCommandPaletteDesc": "按下 Cmd/Ctrl+K 快速前往任何畫面、設定或快捷操作。",
+    "tipStoreDoctorTitle": "門市健檢 Store Doctor",
+    "tipStoreDoctorDesc": "營業前快速檢查印表機、服務與備份狀態。",
+    "tipAiRecipesTitle": "AI 斜線指令範本",
+    "tipAiRecipesDesc": "在 AI 助理中輸入 / 即可一鍵選用每日常用提示。"
   }
 }

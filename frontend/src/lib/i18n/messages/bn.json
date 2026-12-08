@@ -4924,7 +4924,9 @@
     "actionDayClose": "দিন বন্ধ এবং শিফট খুলুন",
     "actionDayCloseDesc": "শিফট মিলান এবং X/Z রিপোর্ট চালান",
     "actionOpenKdsWindow": "কিচেন ডিসপ্লে উইন্ডো খুলুন",
-    "actionOpenKdsWindowDesc": "আলাদা KDS উইন্ডো চালু বা সামনে আনুন"
+    "actionOpenKdsWindowDesc": "আলাদা KDS উইন্ডো চালু বা সামনে আনুন",
+    "actionWhatsNew": "নতুন কী এসেছে",
+    "actionWhatsNewDesc": "নতুন যুক্ত সুবিধা ও দ্রুত টিপস দেখুন"
   },
   "storeDoctor": {
     "title": "স্টোর ডক্টর",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "টেস্ট প্রিন্ট ব্যর্থ হয়েছে ({cause})।",
     "actionTestPrintFailed": "টেস্ট প্রিন্ট ব্যর্থ হয়েছে। প্রিন্টার সংযোগ যাচাই করে আবার চেষ্টা করুন।",
     "actionWebusbFailed": "সেট করা WebUSB প্রিন্টারে প্রিন্ট করা যায়নি। USB সংযোগ যাচাই করে আবার চেষ্টা করুন।"
+  },
+  "featureTips": {
+    "badge": "নতুন কী এসেছে",
+    "title": "Flo {version}-এ নতুন",
+    "subtitle": "সুযোগ পেলে নতুন টুলগুলো ব্যবহার করে দেখুন।",
+    "dismiss": "বন্ধ করুন",
+    "gotIt": "বুঝেছি",
+    "tryIt": "চালিয়ে দেখুন",
+    "tipCommandPaletteTitle": "কমান্ড প্যালেট",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K দিয়ে যেকোনো স্ক্রিন, সেটিং বা দ্রুত কাজে যান।",
+    "tipStoreDoctorTitle": "স্টোর ডক্টর পরীক্ষা",
+    "tipStoreDoctorDesc": "দোকান খোলার আগে প্রিন্টার, সার্ভিস ও ব্যাকআপ যাচাই করুন।",
+    "tipAiRecipesTitle": "AI স্ল্যাশ রেসিপি",
+    "tipAiRecipesDesc": "এক ট্যাপে দৈনন্দিন প্রম্পট পেতে AI সহকারীতে / টাইপ করুন।"
   }
 }

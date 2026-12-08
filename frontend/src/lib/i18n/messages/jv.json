@@ -4924,7 +4924,9 @@
     "actionDayClose": "Bukak tutup dina & shift",
     "actionDayCloseDesc": "Cocogaké shift lan lakokaké laporan X/Z",
     "actionOpenKdsWindow": "Bukak jendhéla tampilan pawon",
-    "actionOpenKdsWindowDesc": "Bukak utawa fokusaké jendhéla KDS mandhiri"
+    "actionOpenKdsWindowDesc": "Bukak utawa fokusaké jendhéla KDS mandhiri",
+    "actionWhatsNew": "Sing anyar",
+    "actionWhatsNewDesc": "Deleng fitur anyar lan tips cepet"
   },
   "storeDoctor": {
     "title": "Pamriksa Toko",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Uji cetak gagal ({cause}).",
     "actionTestPrintFailed": "Uji cetak gagal. Priksa sambungan printer lan coba maneh.",
     "actionWebusbFailed": "Ora bisa nyetak ing printer WebUSB sing disetel. Priksa sambungan USB."
+  },
+  "featureTips": {
+    "badge": "Sing anyar",
+    "title": "Anyar ing Flo {version}",
+    "subtitle": "Coba piranti anyar iki nalika sampeyan duwe wektu.",
+    "dismiss": "Tutup",
+    "gotIt": "Ngerti",
+    "tryIt": "Coba",
+    "tipCommandPaletteTitle": "Palet prentah",
+    "tipCommandPaletteDesc": "Bukak kaca, setelan, utawa tumindak cepet nganggo Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Priksa Store Doctor",
+    "tipStoreDoctorDesc": "Priksa printer, layanan, lan cadhangan sadurunge buka.",
+    "tipAiRecipesTitle": "Resep garis miring AI",
+    "tipAiRecipesDesc": "Ketik / ing asisten AI kanggo prompt padinan sak klik."
   }
 }

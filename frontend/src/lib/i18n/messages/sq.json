@@ -4924,7 +4924,9 @@
     "actionDayClose": "Hap mbylljen e ditës dhe turnet",
     "actionDayCloseDesc": "Rakordo turnet dhe gjenero raportet X/Z",
     "actionOpenKdsWindow": "Hap dritaren e ekranit të kuzhinës",
-    "actionOpenKdsWindowDesc": "Hap ose sill në plan të parë dritaren e pavarur KDS"
+    "actionOpenKdsWindowDesc": "Hap ose sill në plan të parë dritaren e pavarur KDS",
+    "actionWhatsNew": "Çfarë ka të re",
+    "actionWhatsNewDesc": "Shiko veçoritë e reja dhe këshillat e shpejta"
   },
   "storeDoctor": {
     "title": "Diagnostika e dyqanit",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Printimi provë dështoi ({cause}).",
     "actionTestPrintFailed": "Printimi provë dështoi. Kontrolloni lidhjen e printerit dhe provoni përsëri.",
     "actionWebusbFailed": "Nuk mund të printohej në printerin WebUSB të konfiguruar. Kontrolloni lidhjen USB."
+  },
+  "featureTips": {
+    "badge": "Çfarë ka të re",
+    "title": "Të rejat në Flo {version}",
+    "subtitle": "Provo mjetet e reja sa herë të kesh një çast të lirë.",
+    "dismiss": "Mbyll",
+    "gotIt": "E kuptova",
+    "tryIt": "Provoje",
+    "tipCommandPaletteTitle": "Paleta e komandave",
+    "tipCommandPaletteDesc": "Kalo te çdo ekran, cilësim ose veprim i shpejtë me Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Kontrolli Store Doctor",
+    "tipStoreDoctorDesc": "Verifiko printerët, shërbimet dhe kopjet rezervë para hapjes.",
+    "tipAiRecipesTitle": "Komandat / të IA",
+    "tipAiRecipesDesc": "Shkruaj / te asistenti IA për udhëzime të gatshme ditore."
   }
 }

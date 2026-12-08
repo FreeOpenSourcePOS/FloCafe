@@ -4924,7 +4924,9 @@
     "actionDayClose": "Fungua kufunga siku na zamu",
     "actionDayCloseDesc": "Linganisha zamu na endesha ripoti za X/Z",
     "actionOpenKdsWindow": "Fungua dirisha la skrini ya jikoni",
-    "actionOpenKdsWindowDesc": "Fungua au leta mbele dirisha huru la KDS"
+    "actionOpenKdsWindowDesc": "Fungua au leta mbele dirisha huru la KDS",
+    "actionWhatsNew": "Yaliyomo mapya",
+    "actionWhatsNewDesc": "Kagua vipengele vipya na vidokezo vya haraka"
   },
   "storeDoctor": {
     "title": "Ukaguzi wa Duka",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Uchapishaji wa majaribio umeshindwa ({cause}).",
     "actionTestPrintFailed": "Uchapishaji wa majaribio umeshindwa. Kagua muunganisho wa printa.",
     "actionWebusbFailed": "Imeshindwa kuchapisha kwenye printa ya WebUSB. Kagua muunganisho wa USB."
+  },
+  "featureTips": {
+    "badge": "Yaliyomo mapya",
+    "title": "Mapya katika Flo {version}",
+    "subtitle": "Jaribu zana mpya kila unapopata nafasi.",
+    "dismiss": "Funga",
+    "gotIt": "Nimeelewa",
+    "tryIt": "Jaribu",
+    "tipCommandPaletteTitle": "Ubao wa amri",
+    "tipCommandPaletteDesc": "Ruka hadi ukurasa, mipangilio au kitendo chochote kwa Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Ukaguzi wa Store Doctor",
+    "tipStoreDoctorDesc": "Kagua printa, huduma na nakala rudufu kabla ya kufungua.",
+    "tipAiRecipesTitle": "Amri za / za AI",
+    "tipAiRecipesDesc": "Andika / kwenye msaidizi wa AI kwa maelekezo ya kila siku."
   }
 }

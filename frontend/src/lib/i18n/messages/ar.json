@@ -4924,7 +4924,9 @@
     "actionDayClose": "فتح إغلاق اليوم والورديات",
     "actionDayCloseDesc": "تسوية الورديات وتشغيل تقارير X/Z",
     "actionOpenKdsWindow": "فتح نافذة شاشة المطبخ",
-    "actionOpenKdsWindowDesc": "تشغيل أو إظهار نافذة شاشة المطبخ المستقلة"
+    "actionOpenKdsWindowDesc": "تشغيل أو إظهار نافذة شاشة المطبخ المستقلة",
+    "actionWhatsNew": "ما الجديد",
+    "actionWhatsNewDesc": "استعرض الميزات الجديدة والنصائح السريعة"
   },
   "storeDoctor": {
     "title": "فحص جاهزية المتجر",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "فشلت الطباعة التجريبية ({cause}).",
     "actionTestPrintFailed": "فشلت الطباعة التجريبية. تحقق من اتصال الطابعة وأعد المحاولة.",
     "actionWebusbFailed": "تعذرت الطباعة على طابعة WebUSB المهيأة. تحقق من كابل USB وأعد المحاولة."
+  },
+  "featureTips": {
+    "badge": "ما الجديد",
+    "title": "الجديد في فلو {version}",
+    "subtitle": "جرّب الأدوات الجديدة متى سنحت لك الفرصة.",
+    "dismiss": "إغلاق",
+    "gotIt": "حسناً",
+    "tryIt": "جرّب الآن",
+    "tipCommandPaletteTitle": "لوحة الأوامر",
+    "tipCommandPaletteDesc": "انتقل لأي شاشة أو إعداد أو إجراء سريع عبر Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "فحص طبيب المتجر",
+    "tipStoreDoctorDesc": "تحقق من الطابعات والخدمات والنسخ الاحتياطية قبل الافتتاح.",
+    "tipAiRecipesTitle": "وصفات / للذكاء الاصطناعي",
+    "tipAiRecipesDesc": "اكتب / في المساعد الذكي للوصول السريع إلى الأوامر اليومية."
   }
 }

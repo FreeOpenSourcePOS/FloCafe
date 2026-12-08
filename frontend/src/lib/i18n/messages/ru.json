@@ -4924,7 +4924,9 @@
     "actionDayClose": "Открыть закрытие дня и смены",
     "actionDayCloseDesc": "Сверить смены и сформировать X/Z-отчёты",
     "actionOpenKdsWindow": "Открыть окно кухонного экрана",
-    "actionOpenKdsWindowDesc": "Запустить или вывести на передний план отдельное окно KDS"
+    "actionOpenKdsWindowDesc": "Запустить или вывести на передний план отдельное окно KDS",
+    "actionWhatsNew": "Что нового",
+    "actionWhatsNewDesc": "Посмотрите новые возможности и быстрые подсказки"
   },
   "storeDoctor": {
     "title": "Диагностика точки",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Ошибка пробной печати ({cause}).",
     "actionTestPrintFailed": "Ошибка пробной печати. Проверьте подключение принтера.",
     "actionWebusbFailed": "Не удалось распечатать на WebUSB-принтере. Проверьте USB-подключение."
+  },
+  "featureTips": {
+    "badge": "Что нового",
+    "title": "Новое в Flo {version}",
+    "subtitle": "Попробуйте новые инструменты в удобную минуту.",
+    "dismiss": "Скрыть",
+    "gotIt": "Понятно",
+    "tryIt": "Открыть",
+    "tipCommandPaletteTitle": "Палитра команд",
+    "tipCommandPaletteDesc": "Переходите к экранам, настройкам и действиям по Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Проверка Store Doctor",
+    "tipStoreDoctorDesc": "Проверяйте принтеры, службы и резервные копии перед сменой.",
+    "tipAiRecipesTitle": "Слэш-команды ИИ",
+    "tipAiRecipesDesc": "Введите / в ИИ-ассистенте для готовых ежедневных запросов."
   }
 }

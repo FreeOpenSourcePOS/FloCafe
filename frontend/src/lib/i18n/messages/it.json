@@ -4924,7 +4924,9 @@
     "actionDayClose": "Apri chiusura giornata e turni",
     "actionDayCloseDesc": "Riconcilia i turni ed esegui i report X/Z",
     "actionOpenKdsWindow": "Apri finestra schermo cucina",
-    "actionOpenKdsWindowDesc": "Avvia o porta in primo piano la finestra KDS autonoma"
+    "actionOpenKdsWindowDesc": "Avvia o porta in primo piano la finestra KDS autonoma",
+    "actionWhatsNew": "Novità",
+    "actionWhatsNewDesc": "Scopri le nuove funzionalità e i suggerimenti rapidi"
   },
   "storeDoctor": {
     "title": "Diagnostica negozio",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Stampa di prova non riuscita ({cause}).",
     "actionTestPrintFailed": "Stampa di prova non riuscita. Controlla il collegamento e riprova.",
     "actionWebusbFailed": "Impossibile stampare sulla stampante WebUSB configurata. Controlla il cavo USB."
+  },
+  "featureTips": {
+    "badge": "Novità",
+    "title": "Novità in Flo {version}",
+    "subtitle": "Prova i nuovi strumenti quando hai un momento libero.",
+    "dismiss": "Chiudi",
+    "gotIt": "Capito",
+    "tryIt": "Prova",
+    "tipCommandPaletteTitle": "Palette comandi",
+    "tipCommandPaletteDesc": "Vai subito a schermate, impostazioni o azioni con Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Controllo Store Doctor",
+    "tipStoreDoctorDesc": "Verifica stampanti, servizi e backup prima dell’apertura.",
+    "tipAiRecipesTitle": "Comandi / assistente IA",
+    "tipAiRecipesDesc": "Digita / nell’assistente IA per prompt rapidi quotidiani."
   }
 }

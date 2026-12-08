@@ -4924,7 +4924,9 @@
     "actionDayClose": "Gün sonu ve vardiyaları aç",
     "actionDayCloseDesc": "Vardiyaları mutabık kıl ve X/Z raporlarını çalıştır",
     "actionOpenKdsWindow": "Mutfak ekranı penceresini aç",
-    "actionOpenKdsWindowDesc": "Bağımsız KDS penceresini başlat veya öne getir"
+    "actionOpenKdsWindowDesc": "Bağımsız KDS penceresini başlat veya öne getir",
+    "actionWhatsNew": "Yenilikler",
+    "actionWhatsNewDesc": "Yeni eklenen özellikleri ve kısa ipuçlarını inceleyin"
   },
   "storeDoctor": {
     "title": "Mağaza Doktoru",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Test yazdırması başarısız ({cause}).",
     "actionTestPrintFailed": "Test yazdırması başarısız oldu. Yazıcı bağlantısını kontrol edin.",
     "actionWebusbFailed": "Yapılandırılan WebUSB yazıcıya yazdırılamadı. USB bağlantısını kontrol edin."
+  },
+  "featureTips": {
+    "badge": "Yenilikler",
+    "title": "Flo {version} yenilikleri",
+    "subtitle": "Vaktiniz olduğunda yeni eklenen araçları deneyin.",
+    "dismiss": "Kapat",
+    "gotIt": "Anladım",
+    "tryIt": "Dene",
+    "tipCommandPaletteTitle": "Komut paleti",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K ile ekranlara, ayarlara ve işlemlere hızla ulaşın.",
+    "tipStoreDoctorTitle": "Store Doctor kontrolü",
+    "tipStoreDoctorDesc": "Açılıştan önce yazıcıları, servisleri ve yedekleri kontrol edin.",
+    "tipAiRecipesTitle": "Yapay zeka / komutları",
+    "tipAiRecipesDesc": "Tek dokunuşlu günlük istemler için yapay zekada / yazın."
   }
 }

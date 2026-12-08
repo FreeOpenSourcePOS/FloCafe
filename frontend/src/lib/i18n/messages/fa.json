@@ -4924,7 +4924,9 @@
     "actionDayClose": "باز کردن بستن روز و شیفت‌ها",
     "actionDayCloseDesc": "تسویه شیفت‌ها و اجرای گزارش‌های X/Z",
     "actionOpenKdsWindow": "باز کردن پنجره نمایشگر آشپزخانه",
-    "actionOpenKdsWindowDesc": "اجرا یا نمایش پنجره مستقل KDS"
+    "actionOpenKdsWindowDesc": "اجرا یا نمایش پنجره مستقل KDS",
+    "actionWhatsNew": "تازه‌ها",
+    "actionWhatsNewDesc": "مرور قابلیت‌های تازه و نکته‌های کاربردی"
   },
   "storeDoctor": {
     "title": "عیب‌یاب فروشگاه",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "چاپ آزمایشی ناموفق بود ({cause}).",
     "actionTestPrintFailed": "چاپ آزمایشی ناموفق بود. اتصال چاپگر را بررسی کنید.",
     "actionWebusbFailed": "چاپ روی چاپگر WebUSB ممکن نشد. اتصال USB را بررسی و دوباره تلاش کنید."
+  },
+  "featureTips": {
+    "badge": "تازه‌ها",
+    "title": "تازه‌های فلو {version}",
+    "subtitle": "هر زمان فرصت داشتید ابزارهای جدید را امتحان کنید.",
+    "dismiss": "بستن",
+    "gotIt": "متوجه شدم",
+    "tryIt": "امتحان کنید",
+    "tipCommandPaletteTitle": "پالت فرمان",
+    "tipCommandPaletteDesc": "با Cmd/Ctrl+K سریع به هر صفحه، تنظیم یا اقدام بروید.",
+    "tipStoreDoctorTitle": "بررسی سلامت فروشگاه",
+    "tipStoreDoctorDesc": "پیش از شروع کار، چاپگرها، سرویس‌ها و پشتیبان‌ها را بررسی کنید.",
+    "tipAiRecipesTitle": "دستورهای / هوش مصنوعی",
+    "tipAiRecipesDesc": "در دستیار هوش مصنوعی / بزنید تا دستورهای آماده روزانه باز شوند."
   }
 }

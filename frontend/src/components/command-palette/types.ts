@@ -27,7 +27,8 @@ export type CommandPaletteIconName =
   | 'ai'
   | 'tour'
   | 'shift'
-  | 'kds-window';
+  | 'kds-window'
+  | 'whats-new';
 
 export type CommandPaletteActionId =
   | 'test-print'
@@ -37,7 +38,8 @@ export type CommandPaletteActionId =
   | 'open-ai-assistant'
   | 'start-page-tour'
   | 'open-day-close'
-  | 'open-kds-window';
+  | 'open-kds-window'
+  | 'open-whats-new';
 
 export interface CommandPaletteItem {
   id: string;

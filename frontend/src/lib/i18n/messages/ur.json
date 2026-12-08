@@ -4924,7 +4924,9 @@
     "actionDayClose": "دن بند کرنا اور شفٹیں کھولیں",
     "actionDayCloseDesc": "شفٹوں کا حساب ملائیں اور X/Z رپورٹس چلائیں",
     "actionOpenKdsWindow": "کچن ڈسپلے ونڈو کھولیں",
-    "actionOpenKdsWindowDesc": "الگ KDS ونڈو چلائیں یا سامنے لائیں"
+    "actionOpenKdsWindowDesc": "الگ KDS ونڈو چلائیں یا سامنے لائیں",
+    "actionWhatsNew": "نئی سہولیات",
+    "actionWhatsNewDesc": "نئی شامل کردہ خصوصیات اور فوری تجاویز دیکھیں"
   },
   "storeDoctor": {
     "title": "اسٹور ڈاکٹر",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "ٹیسٹ پرنٹ ناکام رہا ({cause})۔",
     "actionTestPrintFailed": "ٹیسٹ پرنٹ ناکام رہا۔ پرنٹر کنکشن چیک کر کے دوبارہ کوشش کریں۔",
     "actionWebusbFailed": "سیٹ کردہ WebUSB پرنٹر پر پرنٹ نہیں ہو سکا۔ USB کنکشن چیک کریں۔"
+  },
+  "featureTips": {
+    "badge": "نئی سہولیات",
+    "title": "فلو {version} میں نیا کیا ہے",
+    "subtitle": "جب فرصت ملے تو نئے ٹولز آزمائیں۔",
+    "dismiss": "بند کریں",
+    "gotIt": "سمجھ گیا",
+    "tryIt": "آزمائیں",
+    "tipCommandPaletteTitle": "کمانڈ پیلیٹ",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K سے کسی بھی اسکرین، سیٹنگ یا عمل تک فوراً پہنچیں۔",
+    "tipStoreDoctorTitle": "اسٹور ڈاکٹر معائنہ",
+    "tipStoreDoctorDesc": "کھولنے سے پہلے پرنٹرز، سروسز اور بیک اپ کی جانچ کریں۔",
+    "tipAiRecipesTitle": "اے آئی سلیش کمانڈز",
+    "tipAiRecipesDesc": "فوری روزمرہ ہدایات کے لیے اے آئی اسسٹنٹ میں / ٹائپ کریں۔"
   }
 }

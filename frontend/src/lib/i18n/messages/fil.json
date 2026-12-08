@@ -4924,7 +4924,9 @@
     "actionDayClose": "Buksan ang pagsasara ng araw at mga shift",
     "actionDayCloseDesc": "Itugma ang mga shift at magpatakbo ng mga ulat na X/Z",
     "actionOpenKdsWindow": "Buksan ang window ng kitchen display",
-    "actionOpenKdsWindowDesc": "Ilunsad o ituon ang nakahiwalay na window ng KDS"
+    "actionOpenKdsWindowDesc": "Ilunsad o ituon ang nakahiwalay na window ng KDS",
+    "actionWhatsNew": "Mga bago",
+    "actionWhatsNewDesc": "Tingnan ang mga bagong tampok at mabilisang gabay"
   },
   "storeDoctor": {
     "title": "Doktor ng Tindahan",
@@ -5095,5 +5097,19 @@
     "actionTestPrintFault": "Nabigo ang test print ({cause}).",
     "actionTestPrintFailed": "Nabigo ang test print. Suriin ang koneksyon ng printer at subukan muli.",
     "actionWebusbFailed": "Hindi makapag-print sa nakatakdang WebUSB printer. Suriin ang koneksyon ng USB."
+  },
+  "featureTips": {
+    "badge": "Mga bago",
+    "title": "Bago sa Flo {version}",
+    "subtitle": "Subukan ang mga bagong gamit kapag may bakanteng oras ka.",
+    "dismiss": "Isara",
+    "gotIt": "Naintindihan",
+    "tryIt": "Subukan",
+    "tipCommandPaletteTitle": "Palette ng utos",
+    "tipCommandPaletteDesc": "Pumunta agad sa kahit anong pahina o aksyon gamit ang Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Pagsusuri ng Store Doctor",
+    "tipStoreDoctorDesc": "Suriin ang printer, serbisyo, at backup bago magbukas.",
+    "tipAiRecipesTitle": "Mga / recipe ng AI",
+    "tipAiRecipesDesc": "Mag-type ng / sa AI assistant para sa mabilisang prompt araw-araw."
   }
 }

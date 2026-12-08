@@ -31,7 +31,7 @@ const {
   assertOrThrow,
   assertEqualOrThrow,
   assertGreaterThanOrThrow,
-} = require('./helpers/test-setup');
+} = require('./helpers/assertions');
 import type { PermissionArea, PermissionId } from '../shared/permissions';
 
 const ROOT = path.resolve(__dirname, '..');

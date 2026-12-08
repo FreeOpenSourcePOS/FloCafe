@@ -16,7 +16,7 @@ import {
   stripCurrencyTokens,
 } from '../shared/print/currency';
 
-const { assertOrThrow, assertEqualOrThrow, getResults } = require('./helpers/test-setup');
+const { assertOrThrow, assertEqualOrThrow, getResults } = require('./helpers/assertions');
 
 const ASCII = /^[\x00-\x7F]+$/;
 const locales = [...new Set(COUNTRIES.map((c) => c.locale)), 'en-US'];

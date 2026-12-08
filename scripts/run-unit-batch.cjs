@@ -104,6 +104,11 @@ const STATIC_GUARD_RULES = Object.freeze([
     label: 'electron import',
     pattern: /require\s*\(\s*['"]electron['"]\s*\)|from\s+['"]electron['"]/,
   },
+  {
+    id: 'test-setup-import',
+    label: 'helpers/test-setup import',
+    pattern: /helpers\/test-setup\b/,
+  },
 ]);
 
 // Strips JS/TS comments while preserving string literals and newline counts for accurate line reporting.
@@ -174,7 +179,7 @@ function validateBatchFiles(fileList, repoRoot = REPO_ROOT) {
 }
 
 function findLoadedTestSetup(repoRoot) {
-  const target = path.resolve(repoRoot, 'tests/helpers/test-setup.ts');
+  const target = path.resolve(repoRoot, 'tests/helpers/assertions.ts');
   const cached = require.cache[target];
   return cached && cached.exports && typeof cached.exports.resetCounters === 'function'
     ? cached.exports

@@ -43,92 +43,18 @@ const http = require('http');
 const fs = require('fs');
 const crypto = require('crypto');
 const { initDatabase, getDatabase, closeDatabase, now } = require('../../main/db');
-
-// ── Assertion Helpers ────────────────────────────────────────────────────────
-
-let passed = 0;
-let failed = 0;
-let total = 0;
-
-function assert(condition: boolean, message: string) {
-  total++;
-  if (condition) {
-    passed++;
-    console.log(`  ✓ ${message}`);
-  } else {
-    failed++;
-    console.error(`  ✗ ${message}`);
-  }
-}
-
-function assertEqual(actual: any, expected: any, message: string) {
-  total++;
-  if (actual === expected) {
-    passed++;
-    console.log(`  ✓ ${message}`);
-  } else {
-    failed++;
-    console.error(
-      `  ✗ ${message} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
-    );
-  }
-}
-
-function assertIncludes(haystack: string, needle: string, message: string) {
-  total++;
-  if (haystack && haystack.includes(needle)) {
-    passed++;
-    console.log(`  ✓ ${message}`);
-  } else {
-    failed++;
-    console.error(`  ✗ ${message} — "${haystack}" does not contain "${needle}"`);
-  }
-}
-
-function assertGreaterThan(actual: number, expected: number, message: string) {
-  total++;
-  if (actual > expected) {
-    passed++;
-    console.log(`  ✓ ${message}`);
-  } else {
-    failed++;
-    console.error(`  ✗ ${message} — expected > ${expected}, got ${actual}`);
-  }
-}
-
-function assertOrThrow(condition: boolean, message: string) {
-  assert(condition, message);
-  if (!condition) throw new Error(message);
-}
-
-function assertEqualOrThrow(actual: any, expected: any, message: string) {
-  assertEqual(actual, expected, message);
-  if (actual !== expected)
-    throw new Error(
-      `${message} - expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
-    );
-}
-
-function assertIncludesOrThrow(haystack: string, needle: string, message: string) {
-  assertIncludes(haystack, needle, message);
-  if (!haystack || !haystack.includes(needle))
-    throw new Error(`${message} - "${haystack}" does not contain "${needle}"`);
-}
-
-function assertGreaterThanOrThrow(actual: number, expected: number, message: string) {
-  assertGreaterThan(actual, expected, message);
-  if (!(actual > expected)) throw new Error(`${message} - expected > ${expected}, got ${actual}`);
-}
-
-function getResults() {
-  return { passed, failed, total };
-}
-
-function resetCounters() {
-  passed = 0;
-  failed = 0;
-  total = 0;
-}
+const {
+  assert,
+  assertEqual,
+  assertIncludes,
+  assertGreaterThan,
+  assertOrThrow,
+  assertEqualOrThrow,
+  assertIncludesOrThrow,
+  assertGreaterThanOrThrow,
+  getResults,
+  resetCounters,
+} = require('./assertions');
 
 // ── ABI Mismatch Check ───────────────────────────────────────────────────────
 

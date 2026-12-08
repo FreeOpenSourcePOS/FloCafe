@@ -15,6 +15,7 @@ import * as path from 'node:path';
 import assert from 'node:assert/strict';
 
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-phase7-i18n-'));
+delete process.env.FLO_E2E_DB_PATH;
 const Module = require('module');
 process.env.NODE_PATH = [path.join(__dirname, '../frontend/node_modules'), process.env.NODE_PATH]
   .filter(Boolean)

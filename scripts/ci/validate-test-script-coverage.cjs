@@ -154,18 +154,48 @@ function collectBatchedTestFiles(scripts, reachable, batchManifest = PURE_UNIT_B
   return batched;
 }
 
-// A standalone `test:*` script stays covered when every top-level command segment
-// executes only test files that are already run by a reachable unit-batch invocation.
-function isScriptCoveredByBatch(command, batchedTestFiles) {
+const STANDALONE_TSX_BATCH_EQUIVALENT_PATTERN =
+  /^tsx\s+--tsconfig\s+tests\/tsconfig\.json\s+-r\s+(?:\.\/)?tests\/register-tsx\.cjs\s+(tests\/[\w./-]+\.test\.(?:ts|cjs|js|mjs))$/;
+const EXPLICIT_UNIT_BATCH_SEGMENT_PATTERN =
+  /^node\s+(?:\.\/)?scripts\/run-unit-batch\.cjs(?:\s+tests\/[\w./-]+\.test\.(?:ts|cjs|js|mjs))+$/;
+
+// A standalone `test:*` script stays covered only when every top-level `&&` segment
+// uses the exact runtime invocation form reproduced by `scripts/run-unit-batch.cjs`
+// and every referenced test file is executed by a reachable unit-batch invocation.
+function isScriptCoveredByBatch(command, batchedTestFiles, batchManifest = PURE_UNIT_BATCH_FILES) {
+  if (typeof command !== 'string' || command.trim().length === 0) return false;
+  // Reject shell control operators (`||`, `;`) that do not match batch `&&` semantics.
+  let quote = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === ';' || (ch === '|' && command[i + 1] === '|')) return false;
+  }
+
   const segments = splitTopLevelCommands(command).map((segment) => segment.trim());
   if (segments.length === 0 || segments.some((segment) => segment.length === 0)) {
     return false;
   }
   let fileCount = 0;
   for (const segment of segments) {
-    if (!segmentInvokesTestRunner(segment)) return false;
-    const files = extractSegmentTestFiles(segment);
-    if (files.length === 0) return false;
+    const unwrapped = unwrapRunTestPrefix(segment);
+    let files = null;
+    const standaloneTsxMatch = unwrapped.match(STANDALONE_TSX_BATCH_EQUIVALENT_PATTERN);
+    if (standaloneTsxMatch) {
+      files = [standaloneTsxMatch[1]];
+    } else if (UNIT_BATCH_DEFAULT_MANIFEST_PATTERN.test(unwrapped)) {
+      files = [...batchManifest];
+    } else if (EXPLICIT_UNIT_BATCH_SEGMENT_PATTERN.test(unwrapped)) {
+      files = [...unwrapped.matchAll(TEST_FILE_PATTERN)].map((match) => match[1]);
+    }
+    if (!files || files.length === 0) return false;
     for (const file of files) {
       if (!batchedTestFiles.has(file)) return false;
       fileCount += 1;

@@ -8,7 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertEqualOrThrow, assertOrThrow } from './helpers/test-setup';
+import { assertEqualOrThrow, assertOrThrow } from './helpers/assertions';
 
 const ROOT = path.join(__dirname, '..');
 const PANEL = 'frontend/src/components/settings/TaxConfigurationPanel.tsx';

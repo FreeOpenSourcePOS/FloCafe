@@ -76,6 +76,10 @@ const forbiddenCases = [
   { name: 'React hook patch', code: 'React.useState = () => [0, () => {}];' },
   { name: 'electron import', code: "import { app } from 'electron';" },
   {
+    name: 'helpers/test-setup import',
+    code: "import { assertEqualOrThrow } from './helpers/test-setup';",
+  },
+  {
     name: 'unmanaged async without node:test',
     code: 'async function main() { await Promise.resolve(); } main();',
   },
@@ -264,6 +268,19 @@ for (const rel of ${JSON.stringify(REQUIRED_OUTPUTS)}) {
     isDistFresh(distFixture, { FLO_DIST_BUILT: '1' }),
     true,
     'FLO_DIST_BUILT=1 fast-path honors pre-built outputs when all required files exist',
+  );
+
+  // Deleting a dev-server runtime output (dist/main/db.js) must invalidate freshness.
+  fs.unlinkSync(path.join(distFixture, 'dist/main/db.js'));
+  assert.equal(
+    isDistFresh(distFixture, {}),
+    false,
+    'Deleting dist/main/db.js must make isDistFresh() return false',
+  );
+  assert.equal(
+    isDistFresh(distFixture, { FLO_DIST_BUILT: '1' }),
+    false,
+    'Deleting dist/main/db.js must make isDistFresh() return false even with FLO_DIST_BUILT=1',
   );
 } finally {
   fs.rmSync(distFixture, { recursive: true, force: true });

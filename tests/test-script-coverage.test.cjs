@@ -155,6 +155,46 @@ assert.equal(
   false,
   'unit-batch script with unrecognized trailing args is not treated as covered by manifest',
 );
+assert.equal(
+  isScriptCoveredByBatch(
+    'tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs -r ./tests/extra-preload.cjs tests/alpha.test.ts',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'standalone script with extra -r preload is not treated as covered by unit-batch',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'node tests/run-electron-node-test.cjs tests/alpha.test.ts',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'standalone script using Electron runner is not treated as covered by unit-batch',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/alpha.test.ts --mode=strict',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'standalone script passing extra CLI flags is not treated as covered by unit-batch',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'node --conditions=production --import tsx tests/alpha.test.ts',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'standalone script with custom Node flags is not treated as covered by unit-batch',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'node scripts/custom-runner.cjs tests/alpha.test.ts',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'standalone script with a custom runner is not treated as covered by unit-batch',
+);
 assert.deepEqual(
   collectReachableScripts({
     pretest: 'npm run test:outer',

@@ -6,9 +6,8 @@
  * chain of `node scripts/run-test.cjs npm run test:<name>` invocations. This helper
  * reads that script at run time (so there is no second list to drift), balances
  * suites across shards with deterministic LPT (Longest Processing Time first)
- * bin-packing using measured suite durations, and executes each suite's leaf test
- * commands directly from Node (handling exit code 77 in-process, verifying Electron's
- * better-sqlite3 binding once per shard, and launching tsx via `node --import tsx`).
+ * bin-packing using measured suite durations, and executes leaf test commands
+ * directly from Node (in-process exit-77 skips, one-shot SQLite probe, direct tsx).
  *
  * Usage:
  *   SHARD_TOTAL=4 SHARD_INDEX=0 node scripts/ci/run-test-shard.cjs

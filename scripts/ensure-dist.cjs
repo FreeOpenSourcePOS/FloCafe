@@ -11,7 +11,13 @@ const path = require('node:path');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const REQUIRED_OUTPUTS = Object.freeze([
   'dist/main/index.js',
+  'dist/main/db.js',
   'dist/main/server.js',
+  'dist/main/shutdown.js',
+  'dist/main/kds-server.js',
+  'dist/main/server-app.js',
+  'dist/main/services/whatsapp.js',
+  'dist/main/standalone-startup.js',
   'dist/main/printers/raster-renderer.js',
   'dist/main/raster-preload.js',
   'dist/main/baileys-loader.cjs',
@@ -84,13 +90,20 @@ function ensureDist(repoRoot = REPO_ROOT, env = process.env) {
     return { built: false, status: 0 };
   }
 
-  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const result = spawnSync(npmBin, ['run', 'build'], {
-    cwd: repoRoot,
-    stdio: 'inherit',
-    env,
-    shell: process.platform === 'win32',
-  });
+  const result =
+    process.platform === 'win32'
+      ? spawnSync('npm.cmd run build', {
+          cwd: repoRoot,
+          stdio: 'inherit',
+          env,
+          shell: true,
+        })
+      : spawnSync('npm', ['run', 'build'], {
+          cwd: repoRoot,
+          stdio: 'inherit',
+          env,
+          shell: false,
+        });
 
   if (result.error) {
     console.error(`[ensure-dist] Failed to run npm run build: ${result.error.message}`);

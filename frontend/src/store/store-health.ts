@@ -7,7 +7,6 @@ import type {
   StoreDoctorServiceStatus,
 } from '@shared/store-doctor';
 
-export const OPEN_STORE_DOCTOR_EVENT = 'flo:open-store-doctor';
 export const DEFAULT_ATTENTION_SNOOZE_MS = 30 * 60 * 1000;
 const DISMISSED_STORAGE_KEY = 'flo:attention-dismissed:v1';
 
@@ -500,10 +499,7 @@ if (!sessionBound) {
   });
 }
 
-/** Shared entry point for Status Bar, Diagnostics, GlobalNotifications, and future Command Palette. */
+/** Shared entry point for Status Bar, Diagnostics, and GlobalNotifications. */
 export function requestOpenStoreDoctor(): void {
   useStoreHealthStore.getState().openDoctor();
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event(OPEN_STORE_DOCTOR_EVENT));
-  }
 }

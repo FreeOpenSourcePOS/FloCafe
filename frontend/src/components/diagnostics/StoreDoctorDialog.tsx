@@ -30,7 +30,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAuthStore } from '@/store/auth';
-import { OPEN_STORE_DOCTOR_EVENT, useStoreHealthStore } from '@/store/store-health';
+import { useStoreHealthStore } from '@/store/store-health';
 import { tenantCan } from '@/lib/permissions';
 import { printerService } from '@/lib/printer/PrinterService';
 import {
@@ -352,14 +352,6 @@ export default function StoreDoctorDialog() {
   const openDoctor = useStoreHealthStore((s) => s.openDoctor);
   const closeDoctor = useStoreHealthStore((s) => s.closeDoctor);
   const dialogOpen = open && canUseSupport;
-
-  // Listen for global open events (e.g. future Command Palette or external triggers).
-  useEffect(() => {
-    if (!canUseSupport) return;
-    const onOpen = () => openDoctor();
-    window.addEventListener(OPEN_STORE_DOCTOR_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_STORE_DOCTOR_EVENT, onOpen);
-  }, [canUseSupport, openDoctor]);
 
   return (
     <Dialog

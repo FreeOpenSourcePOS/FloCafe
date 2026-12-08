@@ -118,7 +118,6 @@ async function run() {
     delete require.cache[storePath];
     const {
       DEFAULT_ATTENTION_SNOOZE_MS,
-      OPEN_STORE_DOCTOR_EVENT,
       deriveAttentionStripCandidates,
       deriveStatusBarHealthPills,
       requestOpenStoreDoctor,
@@ -319,7 +318,6 @@ async function run() {
     assert.equal(useStoreHealthStore.getState().doctorOpen, false);
     requestOpenStoreDoctor();
     assert.equal(useStoreHealthStore.getState().doctorOpen, true);
-    assert.equal(OPEN_STORE_DOCTOR_EVENT, 'flo:open-store-doctor');
 
     useStoreHealthStore.getState().dismissBanner('backup_overdue');
     assert.equal(useStoreHealthStore.getState().dismissedUntil.backup_overdue, Infinity);

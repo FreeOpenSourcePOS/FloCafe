@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bot, Command, Sparkles, Stethoscope, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
@@ -11,13 +11,9 @@ import {
   FEATURE_TIPS_OPEN_EVENT,
   FEATURE_TIPS_STORAGE_PREFIX,
   dismissFeatureTipRelease,
-  filterEligibleFeatureTips,
   getDefaultAppVersion,
   hasSuppressingFeatureTipsOverlay,
-  isFeatureTipReleaseDismissed,
-  isInitialOnboardingActive,
-  isSuppressedFeatureTipsPath,
-  resolveActiveFeatureTipRelease,
+  resolveFeatureTipsVisibility,
   type FeatureTipDefinition,
   type FeatureTipIcon,
 } from '@/lib/feature-tips';
@@ -136,36 +132,27 @@ export default function WhatsNewCard() {
     return () => window.removeEventListener(FEATURE_TIPS_OPEN_EVENT, handleOpen);
   }, []);
 
-  const release = useMemo(() => resolveActiveFeatureTipRelease(appVersion), [appVersion]);
-  const tips = useMemo(
-    () => (release ? filterEligibleFeatureTips(release.tips, currentTenant) : []),
-    [release, currentTenant],
-  );
+  const visibility = useMemo(() => {
+    void storageRevision;
+    if (!hydrated) {
+      return { visible: false, releaseVersion: null, tips: [] as FeatureTipDefinition[] };
+    }
+    return resolveFeatureTipsVisibility({
+      pathname,
+      user,
+      currentTenant,
+      demoMode,
+      appVersion,
+      manualOpen,
+      doc: null,
+    });
+  }, [appVersion, currentTenant, demoMode, hydrated, manualOpen, pathname, storageRevision, user]);
 
-  const releaseVersion = release?.version ?? null;
+  const { releaseVersion, tips } = visibility;
   const userDismissKey = user && releaseVersion ? `${user.id}:${releaseVersion}` : null;
-  const pathSuppressed = isSuppressedFeatureTipsPath(pathname);
-
-  const isDismissed = useMemo(() => {
-    void storageRevision;
-    if (!hydrated || !user || !releaseVersion) return true;
-    if (sessionDismissedKey === userDismissKey) return true;
-    return isFeatureTipReleaseDismissed(user.id, releaseVersion);
-  }, [hydrated, releaseVersion, sessionDismissedKey, storageRevision, user, userDismissKey]);
-
-  const initialOnboardingActive = useMemo(() => {
-    void storageRevision;
-    if (!hydrated || !currentTenant) return true;
-    return isInitialOnboardingActive({ currentTenant, demoMode });
-  }, [currentTenant, demoMode, hydrated, storageRevision]);
-
-  const isCandidate =
-    hydrated &&
-    Boolean(user && currentTenant) &&
-    !pathSuppressed &&
-    Boolean(releaseVersion) &&
-    tips.length > 0 &&
-    (manualOpen || (!initialOnboardingActive && !isDismissed));
+  const dismissedInSession =
+    !manualOpen && userDismissKey !== null && sessionDismissedKey === userDismissKey;
+  const isCandidate = visibility.visible && !dismissedInSession;
 
   const [prevCandidate, setPrevCandidate] = useState(isCandidate);
   if (isCandidate !== prevCandidate) {
@@ -213,14 +200,14 @@ export default function WhatsNewCard() {
   const visible = isCandidate && !overlayBlocked;
   const userId = user?.id ?? null;
 
-  const dismissCurrentRelease = () => {
+  const dismissCurrentRelease = useCallback(() => {
     if (userId !== null && releaseVersion) {
       dismissFeatureTipRelease(userId, releaseVersion);
       setSessionDismissedKey(`${userId}:${releaseVersion}`);
     }
     setManualOpen(false);
     setStorageRevision((rev) => rev + 1);
-  };
+  }, [releaseVersion, userId]);
 
   // Keyboard Escape dismiss while visible (yields if another surface already handled Escape).
   useEffect(() => {
@@ -228,17 +215,12 @@ export default function WhatsNewCard() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') {
-        if (userId !== null && releaseVersion) {
-          dismissFeatureTipRelease(userId, releaseVersion);
-          setSessionDismissedKey(`${userId}:${releaseVersion}`);
-        }
-        setManualOpen(false);
-        setStorageRevision((rev) => rev + 1);
+        dismissCurrentRelease();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [releaseVersion, userId, visible]);
+  }, [dismissCurrentRelease, visible]);
 
   const handleTryTip = (tip: FeatureTipDefinition) => {
     dismissCurrentRelease();

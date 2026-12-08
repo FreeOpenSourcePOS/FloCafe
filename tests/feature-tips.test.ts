@@ -466,6 +466,33 @@ function run(): void {
     '3.18',
   );
 
+  // Default version reads NEXT_PUBLIC_APP_VERSION and falls back to CURRENT_FEATURE_TIPS_RELEASE
+  const previousAppVersionEnv = process.env.NEXT_PUBLIC_APP_VERSION;
+  try {
+    process.env.NEXT_PUBLIC_APP_VERSION = '3.16.0';
+    assert.equal(featureTips.getDefaultAppVersion(), '3.16.0');
+    assert.equal(featureTips.resolveActiveFeatureTipRelease(), null);
+
+    process.env.NEXT_PUBLIC_APP_VERSION = ' 3.18.2 ';
+    assert.equal(featureTips.getDefaultAppVersion(), '3.18.2');
+    assert.equal(
+      featureTips.resolveActiveFeatureTipRelease(undefined, multiReleases)?.version,
+      '3.18',
+    );
+
+    process.env.NEXT_PUBLIC_APP_VERSION = '   ';
+    assert.equal(featureTips.getDefaultAppVersion(), featureTips.CURRENT_FEATURE_TIPS_RELEASE);
+
+    delete process.env.NEXT_PUBLIC_APP_VERSION;
+    assert.equal(featureTips.getDefaultAppVersion(), featureTips.CURRENT_FEATURE_TIPS_RELEASE);
+  } finally {
+    if (previousAppVersionEnv === undefined) {
+      delete process.env.NEXT_PUBLIC_APP_VERSION;
+    } else {
+      process.env.NEXT_PUBLIC_APP_VERSION = previousAppVersionEnv;
+    }
+  }
+
   // Dismiss persists across reload for user1, stays isolated from user2, and resurfaces on 3.18
   const persistStorage = createFakeStorage();
   markLiveOnboardingDismissed(persistStorage);

@@ -104,9 +104,14 @@ function resolveStorage(explicit?: StorageLike | null): StorageLike | null {
 }
 
 export function getDefaultAppVersion(): string {
-  const fromEnv =
-    typeof process !== 'undefined' ? process.env?.NEXT_PUBLIC_APP_VERSION?.trim() : '';
-  return fromEnv || CURRENT_FEATURE_TIPS_RELEASE;
+  try {
+    const raw = process.env.NEXT_PUBLIC_APP_VERSION;
+    const fromEnv = typeof raw === 'string' ? raw.trim() : '';
+    if (fromEnv) return fromEnv;
+  } catch {
+    return CURRENT_FEATURE_TIPS_RELEASE;
+  }
+  return CURRENT_FEATURE_TIPS_RELEASE;
 }
 
 export function parseReleaseLine(version: string | null | undefined): ReleaseLine | null {

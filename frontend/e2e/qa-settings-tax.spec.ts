@@ -302,7 +302,7 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ packs: [] }),
+        body: JSON.stringify({ available: [] }),
       }),
     );
     try {

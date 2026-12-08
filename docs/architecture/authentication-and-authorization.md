@@ -445,10 +445,11 @@ onto the same registry for the combined view.
 ### Redaction
 
 [`main/lib/audit-redaction.ts`](../../main/lib/audit-redaction.ts) filters `audit_log` rows before
-they are stored. Values under credential, token, key, hash, and card keys are replaced with
-`[REDACTED]`, as are customer personal fields. A change to such a field records `[changed]` on both
-sides. Customer records store the id and never the name. The submitted email of a sign-in is not
-stored. Strings pass through the log sanitizer and are truncated. Staff names are stored.
+they are stored. Values under credential, token, key, hash, and card keys (underscore- or
+hyphen-delimited), `ai_base_url`, and customer personal fields are replaced with `[REDACTED]`. A
+change to such a field records `[changed]` on both sides. Customer records store the id and never
+the name. The submitted email of a sign-in is not stored. Strings pass through the log sanitizer and
+are truncated. Staff names are stored.
 
 These rules apply to `audit_log` only. Rows from the other four tables are shown as their writers
 stored them.

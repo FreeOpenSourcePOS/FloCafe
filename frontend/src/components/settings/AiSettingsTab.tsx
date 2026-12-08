@@ -87,6 +87,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
 
   const [form, setForm] = useState<AiSettingsForm>(DEFAULT_FORM);
   const [savedEndpoint, setSavedEndpoint] = useState({ provider: 'openrouter', baseUrl: '' });
+  const [keyConfigured, setKeyConfigured] = useState(false);
   const [lastFour, setLastFour] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -110,7 +111,9 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           provider: merged.ai_provider,
           baseUrl: normalizeEndpointUrl(merged.ai_provider, merged.ai_base_url),
         });
-        setLastFour(typeof data?.keyLastFour === 'string' ? data.keyLastFour : null);
+        const nextLastFour = typeof data?.keyLastFour === 'string' ? data.keyLastFour : null;
+        setLastFour(nextLastFour);
+        setKeyConfigured(Boolean(data?.keyConfigured ?? nextLastFour));
         setDemo(Boolean(data?.demo));
         setOffline(Boolean(data?.offline));
         setConfirmClearKey(false);
@@ -130,14 +133,14 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   const controlsDisabled = !loaded || busy;
 
   const endpointChanged =
-    Boolean(lastFour) &&
+    keyConfigured &&
     !demo &&
     !form.apiKey.trim() &&
     (form.ai_provider !== savedEndpoint.provider ||
       normalizeEndpointUrl(form.ai_provider, form.ai_base_url) !== savedEndpoint.baseUrl);
 
   const updateField = <K extends keyof AiSettingsForm>(key: K, value: AiSettingsForm[K]) => {
-    if (controlsDisabled) return;
+    if (controlsDisabled || (key === 'apiKey' && demo)) return;
     dirtyRef.current = true;
     if (key === 'ai_provider' || key === 'ai_base_url' || key === 'apiKey') {
       setConfirmClearKey(false);
@@ -151,7 +154,9 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     try {
       const { data } = await api.put('/ai/settings', form);
       const merged = mergeNonEmptySettings(form, data?.settings);
-      setLastFour(typeof data?.keyLastFour === 'string' ? data.keyLastFour : null);
+      const nextLastFour = typeof data?.keyLastFour === 'string' ? data.keyLastFour : null;
+      setLastFour(nextLastFour);
+      setKeyConfigured(Boolean(data?.keyConfigured ?? nextLastFour));
       setDemo(Boolean(data?.demo));
       setForm(merged);
       setSavedEndpoint({
@@ -173,6 +178,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     setBusy(true);
     try {
       await api.put('/ai/settings', { clearKey: true });
+      setKeyConfigured(false);
       setLastFour(null);
       setConfirmClearKey(false);
       setForm((current) => ({ ...current, apiKey: '' }));
@@ -208,7 +214,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     key: keyof AiSettingsForm,
     label: string,
     type = 'text',
-    extra?: { min?: number; max?: number },
+    extra?: { min?: number; max?: number; disabled?: boolean },
   ) => (
     <label className="block text-sm">
       <span className="mb-1 block font-medium">{label}</span>
@@ -216,7 +222,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         type={type}
         min={extra?.min}
         max={extra?.max}
-        disabled={controlsDisabled}
+        disabled={controlsDisabled || Boolean(extra?.disabled)}
         className="w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60"
         value={form[key]}
         onChange={(event) => updateField(key, event.target.value)}
@@ -275,8 +281,13 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         {form.ai_provider !== 'openrouter' && field('ai_base_url', t('baseUrl'))}
 
         <div className="space-y-2">
-          {field('apiKey', lastFour ? t('replaceKey', { lastFour }) : t('apiKey'), 'password')}
-          {lastFour && !demo && (
+          {field(
+            'apiKey',
+            keyConfigured ? t('replaceKey', { lastFour: lastFour ?? '****' }) : t('apiKey'),
+            'password',
+            { disabled: demo },
+          )}
+          {keyConfigured && !demo && (
             <Button
               type="button"
               variant="outline"
@@ -289,14 +300,14 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           )}
         </div>
 
-        {endpointChanged && lastFour && (
+        {endpointChanged && keyConfigured && (
           <div
             role="alert"
             data-testid="ai-endpoint-key-warning"
             className="space-y-2 rounded-lg border border-amber-300/80 bg-amber-50/70 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
           >
             <p className="font-medium">
-              {tCommon('remove')} · {t('apiKey')} ({lastFour})
+              {tCommon('remove')} · {t('apiKey')} ({lastFour ?? '****'})
             </p>
             <label className="flex items-start gap-2 text-xs">
               <input

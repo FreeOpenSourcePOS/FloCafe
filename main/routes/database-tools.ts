@@ -32,7 +32,7 @@ import {
 } from '../services/local-backup';
 import { captureAuditActor, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
-import { clearAiCredential } from '../services/ai-credentials';
+import { tryClearAiCredential } from '../services/ai-credentials';
 import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
 const router = Router();
@@ -275,7 +275,7 @@ router.post(
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
-      clearAiCredential();
+      const aiCredentialsCleared = tryClearAiCredential();
       const paymentCredentialsCleared = tryDeletePaymentCredentials();
       recordStandaloneAudit({
         action: 'database.currency_reset',
@@ -287,7 +287,10 @@ router.post(
         currency,
         backupPath: result.backupPath,
         cleanupPending:
-          result.cleanupPending || cleanup.cleanupPending || !paymentCredentialsCleared,
+          result.cleanupPending ||
+          cleanup.cleanupPending ||
+          !paymentCredentialsCleared ||
+          !aiCredentialsCleared,
         localBackupFailed,
       });
     } catch (error: unknown) {
@@ -339,13 +342,17 @@ router.post(
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
-      clearAiCredential();
+      const aiCredentialsCleared = tryClearAiCredential();
       const paymentCredentialsCleared = tryDeletePaymentCredentials();
       recordStandaloneAudit({ action: 'database.initialized', actor });
       res.json({
         success: true,
         backupPath,
-        cleanupPending: resetCleanupPending || cleanup.cleanupPending || !paymentCredentialsCleared,
+        cleanupPending:
+          resetCleanupPending ||
+          cleanup.cleanupPending ||
+          !paymentCredentialsCleared ||
+          !aiCredentialsCleared,
         localBackupFailed,
       });
     } catch (error: any) {

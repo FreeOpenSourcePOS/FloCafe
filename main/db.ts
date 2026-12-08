@@ -28,7 +28,11 @@ import {
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from './middleware/security';
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { instrumentDatabase } from './services/db-timing';
-import { clearAiCredential } from './services/ai-credentials';
+import {
+  AI_CREDENTIAL_ID_SETTING_KEY,
+  reconcileAiCredentialWithDatabase,
+  tryClearAiCredential,
+} from './services/ai-credentials';
 import { tryDeletePaymentCredentials } from './services/online-payments/credentials';
 import { isDemoMode } from './demo/runtime';
 import { getContextIntegration } from './services/change-context';
@@ -1054,6 +1058,7 @@ export function abortDatabaseReplacementJournal(handle: DatabaseReplacementJourn
 export function finalizeDatabaseReplacementJournal(handle: DatabaseReplacementJournalHandle): void {
   const journal = readReplacementJournal(handle.journalPath);
   if (journal?.phase !== 'committed') throw new Error('Database replacement is not committed');
+  if (db) reconcileAiCredentialWithDatabase(getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY));
   removeReplacementArtifactsDurably(handle.journalPath, handle.recoveryPath);
 }
 
@@ -2524,6 +2529,9 @@ function initializeDatabase(
   repairSequences();
   autoRepairPaymentDetails();
   autoRepairDefaultPrinter();
+  if (recoverInterruptedReplacement && !buildingIdealSchema) {
+    reconcileAiCredentialWithDatabase(getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY));
+  }
 
   if (app.isPackaged && !process.env.FLO_E2E_DB_PATH) {
     const markerPath = getDbInitializedMarkerPath();
@@ -3025,11 +3033,15 @@ export function clearAiPrivateDataForBackup(backupDb: Database.Database): void {
   const tables = new Set(getTables(backupDb));
   const ordered = ['ai_messages', 'ai_batches', 'ai_proposals', 'ai_conversations', 'ai_usage'];
   const present = ordered.filter((table) => tables.has(table));
-  if (present.length === 0) return;
+  const hasSettings = tables.has('settings');
+  if (present.length === 0 && !hasSettings) return;
   backupDb.pragma('secure_delete = ON');
   backupDb.transaction(() => {
     for (const table of present) {
       backupDb.prepare(`DELETE FROM ${table}`).run();
+    }
+    if (hasSettings) {
+      backupDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
     }
   })();
   backupDb.exec('VACUUM');
@@ -3273,6 +3285,11 @@ async function resetDatabaseWithBackupUnlocked(
       settingsRevision += 1;
     }
     afterInit?.(freshDb);
+    freshDb
+      .prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, '', ?) ON CONFLICT(key) DO UPDATE SET value = '', updated_at = excluded.updated_at",
+      )
+      .run(AI_CREDENTIAL_ID_SETTING_KEY, now());
     throwIfDatabaseMaintenanceAborted(maintenanceSignal);
     (db ?? getDatabase()).pragma('wal_checkpoint(TRUNCATE)');
     syncFile(dbPath);
@@ -3289,13 +3306,19 @@ async function resetDatabaseWithBackupUnlocked(
       driveInvalidationRequired: true,
     });
     replacementCommitted = true;
+    const aiCredentialsCleared = tryClearAiCredential();
     const paymentCredentialsCleared = tryDeletePaymentCredentials();
     notifyDatabaseReplaced();
-    return { backupPath, committed: true, cleanupPending: !paymentCredentialsCleared };
+    return {
+      backupPath,
+      committed: true,
+      cleanupPending: !paymentCredentialsCleared || !aiCredentialsCleared,
+    };
   } catch (error: any) {
     const committedJournal = readReplacementJournal(journalPath)?.phase === 'committed';
     if (replacementCommitted || committedJournal) {
       if (!replacementCommitted) {
+        tryClearAiCredential();
         tryDeletePaymentCredentials();
         notifyDatabaseReplaced();
       }
@@ -3839,6 +3862,7 @@ export interface DowngradeRestoreResult {
   restoredSchemaVersion: number;
   preservedDbPath: string;
   preservedSidecarPaths: string[];
+  cleanupPending?: boolean;
 }
 
 const CORE_FLO_BACKUP_TABLES = [
@@ -4716,6 +4740,9 @@ export function restoreCompatibleBackupForDowngrade(
         if (existingTables.has('customer_display_tokens')) {
           freshDb.prepare('DELETE FROM customer_display_tokens').run();
         }
+        if (existingTables.has('settings')) {
+          freshDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
+        }
         invalidateIntegrationCredentials(freshDb);
         clearGoogleDriveRestoreBinding(freshDb);
         clearDropboxRestoreBinding(freshDb);
@@ -4793,8 +4820,8 @@ export function restoreCompatibleBackupForDowngrade(
           downgradeRecovery: true,
           recoverySidecars: [...presentSidecars],
         });
-        clearAiCredential();
-        tryDeletePaymentCredentials();
+        const aiCredentialsCleared = tryClearAiCredential();
+        const paymentCredentialsCleared = tryDeletePaymentCredentials();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
@@ -4807,6 +4834,7 @@ export function restoreCompatibleBackupForDowngrade(
           restoredSchemaVersion,
           preservedDbPath,
           preservedSidecarPaths,
+          cleanupPending: !paymentCredentialsCleared || !aiCredentialsCleared,
         };
       } catch (replaceError: unknown) {
         const replaceMessage =
@@ -4814,7 +4842,7 @@ export function restoreCompatibleBackupForDowngrade(
             ? replaceError.message
             : 'unknown error';
         if (readReplacementJournal(journalPath)?.phase === 'committed') {
-          clearAiCredential();
+          tryClearAiCredential();
           tryDeletePaymentCredentials();
           clearUserAuthCache();
           clearInMemoryRevokedTokens();
@@ -4827,6 +4855,7 @@ export function restoreCompatibleBackupForDowngrade(
             restoredSchemaVersion: maxSupported,
             preservedDbPath,
             preservedSidecarPaths,
+            cleanupPending: true,
           };
         }
         if (!journalPrepared) {
@@ -6614,6 +6643,7 @@ export function restoreBackup(
           .run(nextTokensValidAfterTimestamp(), credentialTimestamp);
         freshDb.prepare('DELETE FROM kds_pairing_tokens').run();
         freshDb.prepare('DELETE FROM customer_display_tokens').run();
+        freshDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
         invalidateIntegrationCredentials(freshDb);
         freshDb
           .prepare("DELETE FROM settings WHERE key LIKE 'mobile\\_pairing\\_code%' ESCAPE '\\'")
@@ -6671,7 +6701,7 @@ export function restoreBackup(
           baselineForeignKeyViolations: [...liveForeignKeyViolations],
           driveInvalidationRequired: true,
         });
-        clearAiCredential();
+        const aiCredentialsCleared = tryClearAiCredential();
         const paymentCredentialsCleared = tryDeletePaymentCredentials();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
@@ -6687,12 +6717,12 @@ export function restoreBackup(
           currentSchemaVersion: currentVersion,
           tablesRestored: getTables(freshDb).length,
           committed: true,
-          cleanupPending: !paymentCredentialsCleared,
+          cleanupPending: !paymentCredentialsCleared || !aiCredentialsCleared,
         };
       } catch (error: any) {
         const committedJournal = readReplacementJournal(journalPath);
         if (committedJournal?.phase === 'committed') {
-          clearAiCredential();
+          tryClearAiCredential();
           tryDeletePaymentCredentials();
           // The replacement is authoritative once the committed journal is durable.
           // Do not roll it back after a post-commit error; Drive invalidation and
@@ -11006,6 +11036,11 @@ export function invalidateIntegrationCredentials(target: Database.Database): voi
       )
       .run();
     target.prepare("DELETE FROM settings WHERE key LIKE 'connect\\_%' ESCAPE '\\'").run();
+    target
+      .prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, '', ?) ON CONFLICT(key) DO UPDATE SET value = '', updated_at = excluded.updated_at",
+      )
+      .run(AI_CREDENTIAL_ID_SETTING_KEY, now());
   }
   for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {
     if (tables.has(table)) target.prepare(`DELETE FROM ${table}`).run();

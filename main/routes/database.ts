@@ -58,7 +58,8 @@ import {
   peekRestoreFileSelection,
 } from '../services/restore-file-selection';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
-import { clearAiCredential } from '../services/ai-credentials';
+import { tryClearAiCredential } from '../services/ai-credentials';
+import { isSecretKey } from '../lib/audit-redaction';
 import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
 const router = Router();
@@ -98,6 +99,18 @@ const EXPORT_SETTINGS_REDACT = new Set([
   ...GOOGLE_DRIVE_PRIVATE_SETTING_KEYS,
   ...DROPBOX_PRIVATE_SETTING_KEYS,
 ]);
+
+const isRedactedSetting = (key: string) =>
+  key !== 'posthog_project_token' &&
+  (EXPORT_SETTINGS_REDACT.has(key) || key.startsWith('ai_') || isSecretKey(key));
+
+function clearImportableSettings(db: Database.Database): void {
+  const keys = (db.prepare('SELECT key FROM settings').all() as { key: string }[])
+    .map((row) => row.key)
+    .filter((key) => !isRedactedSetting(key));
+  const del = db.prepare('DELETE FROM settings WHERE key = ?');
+  for (const key of keys) del.run(key);
+}
 
 // User columns stripped from export — hashes must never leave the server.
 const USER_REDACT_COLS = new Set(['password', 'pin', 'pin_hash']);
@@ -186,7 +199,7 @@ router.get('/export', requirePermission('database.manage'), (req: Request, res: 
 
         if (tableName === 'settings') {
           exportData[tableName] = rows.map((row) => {
-            if (EXPORT_SETTINGS_REDACT.has(row.key)) {
+            if (isRedactedSetting(String(row.key))) {
               redactedFields.push(`settings.${row.key}`);
               return { ...row, value: '[REDACTED]' };
             }
@@ -501,17 +514,10 @@ router.post(
                 if (!rows || !Array.isArray(rows)) continue;
                 if (rows.length === 0) {
                   if (overwrite || hasVersionMismatch) {
-                    if (tableName === 'settings') {
-                      const protectedKeys = Array.from(EXPORT_SETTINGS_REDACT);
-                      const placeholders = protectedKeys.map(() => '?').join(', ');
-                      db.prepare(`DELETE FROM settings WHERE key NOT IN (${placeholders})`).run(
-                        ...protectedKeys,
-                      );
-                    } else {
+                    if (tableName === 'settings') clearImportableSettings(db);
+                    else {
                       db.exec(`DELETE FROM ${tableName}`);
-                      if (tableName === 'whatsapp_messages') {
-                        whatsappMessagesCleared = true;
-                      }
+                      if (tableName === 'whatsapp_messages') whatsappMessagesCleared = true;
                     }
                   }
                   continue;
@@ -535,17 +541,10 @@ router.post(
                 if (commonCols.length === 0) continue;
 
                 if (overwrite || hasVersionMismatch) {
-                  if (tableName === 'settings') {
-                    const protectedKeys = Array.from(EXPORT_SETTINGS_REDACT);
-                    const placeholders = protectedKeys.map(() => '?').join(', ');
-                    db.prepare(`DELETE FROM settings WHERE key NOT IN (${placeholders})`).run(
-                      ...protectedKeys,
-                    );
-                  } else {
+                  if (tableName === 'settings') clearImportableSettings(db);
+                  else {
                     db.exec(`DELETE FROM ${tableName}`);
-                    if (tableName === 'whatsapp_messages') {
-                      whatsappMessagesCleared = true;
-                    }
+                    if (tableName === 'whatsapp_messages') whatsappMessagesCleared = true;
                   }
                 }
                 if (tableName === 'whatsapp_messages') {
@@ -616,8 +615,7 @@ router.post(
 
                 for (const row of rows) {
                   throwIfDatabaseMaintenanceAborted(signal);
-                  if (tableName === 'settings' && EXPORT_SETTINGS_REDACT.has(String(row.key)))
-                    continue;
+                  if (tableName === 'settings' && isRedactedSetting(String(row.key))) continue;
                   if (
                     tableName === 'settings' &&
                     !overwrite &&
@@ -756,15 +754,15 @@ router.post(
               db.exec('COMMIT');
               const cleanup = completeCloudBackupDatabaseRestore();
               let paymentCredentialsCleared = false;
+              let aiCredentialsCleared = false;
               try {
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
-                clearAiCredential();
+                aiCredentialsCleared = tryClearAiCredential();
                 paymentCredentialsCleared = tryDeletePaymentCredentials();
                 notifyDatabaseReplaced();
               } catch (cacheError: any) {
-                // Log post-commit cache cleanup failure without failing the committed import.
                 console.error('[DB Import] Post-commit cache cleanup failed:', cacheError);
               }
               res.json({
@@ -777,7 +775,8 @@ router.post(
                 importedSchemaVersion: importSchemaVersion,
                 currentSchemaVersion: getCurrentSchemaVersion(),
                 placeholderUsersCreated,
-                cleanupPending: cleanup.cleanupPending || !paymentCredentialsCleared,
+                cleanupPending:
+                  cleanup.cleanupPending || !paymentCredentialsCleared || !aiCredentialsCleared,
               });
             } catch (err: any) {
               res.locals.postHogError = err;

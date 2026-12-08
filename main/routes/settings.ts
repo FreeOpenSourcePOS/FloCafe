@@ -106,6 +106,7 @@ import {
   normalizeChargeDefinitions,
 } from '../services/charges';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { isPrivateSettingsKey, isSecretKey } from '../lib/audit-redaction';
 import { auditedSettings } from '../services/settings-audit';
 
 const router = Router();
@@ -179,10 +180,6 @@ const SENSITIVE_SETTING_KEYS = new Set([
   'posthog_host',
 ]);
 
-function isCloudProviderSettingKey(key: string): boolean {
-  return key.startsWith('google_drive_') || key.startsWith('dropbox_');
-}
-
 const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   bill_template: 'classic',
   bill_footer_message: '',
@@ -240,14 +237,14 @@ export function isOrdersLayout(value: unknown): value is 'split' | 'cards' {
 function maskSetting(key: string, value: string): string {
   if (key === 'cloud_last_error') return value ? 'Cloud service request failed' : '';
   if (key === 'mobile_pairing_code') return value ? '****' : '';
-  if (!SENSITIVE_SETTING_KEYS.has(key)) return value;
-  return value ? `****${value.slice(-4)}` : '';
+  if (!SENSITIVE_SETTING_KEYS.has(key) && !isSecretKey(key)) return value;
+  return !value ? '' : value.length < 8 ? '****' : `****${value.slice(-4)}`;
 }
 
 function publicSettingsShape(settings: Record<string, string>): Record<string, string> {
   const publicSettings: Record<string, string> = {};
   for (const [key, value] of Object.entries(settings)) {
-    if (isCloudProviderSettingKey(key) || key === 'auth_clock_high_water_ms') continue;
+    if (isPrivateSettingsKey(key) || key === 'auth_clock_high_water_ms') continue;
     publicSettings[key] = maskSetting(key, value);
   }
   if (publicSettings.bill_show_large_order_number === undefined) {
@@ -2697,9 +2694,11 @@ router.get(
   requirePermission('settings.view'),
   (req: Request, res: Response) => {
     try {
+      const reqKey = req.params.key as string;
       if (
-        SENSITIVE_SETTING_KEYS.has(req.params.key as string) ||
-        isCloudProviderSettingKey(req.params.key as string)
+        SENSITIVE_SETTING_KEYS.has(reqKey) ||
+        isSecretKey(reqKey) ||
+        isPrivateSettingsKey(reqKey)
       ) {
         return res
           .status(403)

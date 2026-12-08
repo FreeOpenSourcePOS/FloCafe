@@ -449,6 +449,11 @@ export async function runDowngradeRecoveryFlow(
         deps.log.info(
           `[Recovery] Restored compatible backup ${result.restoredBackupPath} (v${result.backupSchemaVersion} -> v${result.restoredSchemaVersion}); preserved newer database at ${result.preservedDbPath}`,
         );
+        if (result.cleanupPending) {
+          deps.log.warn(
+            '[Recovery] Restored compatible backup, but clearing stored AI or payment credentials remains pending until next retry.',
+          );
+        }
         return { outcome: 'restored', result };
       } catch (restoreError: unknown) {
         if (deps.isShutdownRequested() || isShutdownAbortError(restoreError)) {

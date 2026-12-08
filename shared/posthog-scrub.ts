@@ -4,6 +4,7 @@
  */
 
 import { scrubPrinterErrorText } from './printer-error-text';
+import { redactApiSecrets } from './secret-redaction';
 import {
   BYPASS_OUTCOMES,
   DRIVER_KINDS,
@@ -280,6 +281,7 @@ export function redactExceptionMessage(message: unknown): string {
   if (typeof message !== 'string') return '';
   let text = message.split('\n', 1)[0] ?? '';
   text = text.replace(EMAIL, '<email>');
+  text = redactApiSecrets(text);
   text = text.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '<url>');
   text = text.replace(/"[^"]*"|“[^”]*”|`[^`]*`/g, '"<redacted>"');
   text = text.replace(/'([^']*)'/g, (match, inner: string) =>

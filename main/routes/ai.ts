@@ -5,6 +5,8 @@ import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { getDatabase, getSettingValue, now } from '../db';
 import { hasPermission, requirePermission } from '../services/authorization';
 import {
+  AI_CREDENTIAL_ID_SETTING_KEY,
+  maskAiKeyLastFour,
   normalizeAiBaseUrl,
   readAiCredential,
   removeAiCredentialOrThrow,
@@ -14,9 +16,15 @@ import {
   validateAiApiKey,
 } from '../services/ai-credentials';
 import { sanitizeAttachments } from '../services/ai-attachments';
-import { createAiProvider, validateLocalEndpointUrl } from '../services/ai-provider';
 import {
+  createAiProvider,
+  validateLocalEndpointUrl,
+  validateRemoteProviderUrl,
+} from '../services/ai-provider';
+import {
+  createDemoMenuProposal,
   persistAiChatTurn,
+  recordAiUsage,
   runAiChatToolLoop,
   type AiChatUsageAccumulator,
 } from '../services/ai-chat-loop';
@@ -32,7 +40,8 @@ import {
 } from '../services/ai-proposals';
 import { isDemoMode } from '../demo/runtime';
 import { isOfflineMode } from '../services/offline-mode';
-import { OutboundUrlError, parseOutboundUrl } from '../security/outbound-url';
+import { OutboundUrlError } from '../security/outbound-url';
+import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { getHttpRequestSignal } from '../shutdown';
 import { resolveStoreTimezone } from '../services/scheduled-orders';
 import { recordAudit } from '../services/audit-log';
@@ -102,11 +111,11 @@ const limiter = expressRateLimit({
 
 function handleError(res: Response, err: unknown): void {
   if (err instanceof AiError) {
-    res.status(err.statusCode).json({ error: err.message });
+    res.status(err.statusCode).json({ error: sanitizeLogTail(err.message) });
     return;
   }
   if (err instanceof OutboundUrlError) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: sanitizeLogTail(err.message) });
     return;
   }
   res.locals.postHogError = err;
@@ -165,9 +174,30 @@ function assertConsentGranted(): void {
   }
 }
 
+function reserveMonthlyBudget(monthlyCap: number, requestCap: number): number {
+  if (monthlyCap <= 0) return 0;
+  const spent = currentMonthSpendMicros();
+  if (spent + inFlightBudgetReservedMicros >= monthlyCap) {
+    throw new AiError(400, 'The monthly AI budget has been reached');
+  }
+  const remaining = Math.max(1, monthlyCap - spent - inFlightBudgetReservedMicros);
+  const reserved = requestCap > 0 ? Math.min(requestCap, remaining) : remaining;
+  inFlightBudgetReservedMicros += reserved;
+  return reserved;
+}
+
+function readBoundAiCredential(provider: string, baseUrl: string) {
+  if (isDemoMode()) return null;
+  return readAiCredential({
+    provider,
+    baseUrl,
+    credentialId: getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
+  });
+}
+
 function resolveProviderForRequest(providerKind: AiProviderKind) {
   const baseUrl = setting('ai_base_url', '');
-  const credential = isDemoMode() ? null : readAiCredential({ provider: providerKind, baseUrl });
+  const credential = readBoundAiCredential(providerKind, baseUrl);
   if (providerKind === 'openrouter' && !credential?.apiKey.trim()) {
     throw new AiError(400, 'An API key is required for OpenRouter');
   }
@@ -224,57 +254,6 @@ function readAllSettings(): Record<keyof typeof DEFAULT_AI_SETTINGS, string> {
   };
 }
 
-function recordUsage(
-  actorId: string,
-  providerKind: AiProviderKind,
-  model: string,
-  usage: { costMicros: number; inputTokens: number; outputTokens: number },
-): void {
-  getDatabase()
-    .prepare(
-      'INSERT INTO ai_usage (id,user_id,provider,model_id,cost_micros,input_tokens,output_tokens,created_at) VALUES (?,?,?,?,?,?,?,?)',
-    )
-    .run(
-      randomUUID(),
-      actorId,
-      providerKind,
-      model.slice(0, 120),
-      usage.costMicros,
-      usage.inputTokens,
-      usage.outputTokens,
-      now(),
-    );
-}
-
-function createDemoMenuProposal(actorId: string): string | null {
-  if (!isDemoMode() || !hasPermission(actorId, 'catalog.manage')) return null;
-  const product = getDatabase()
-    .prepare(
-      'SELECT id, name, description, updated_at FROM products WHERE deleted_at IS NULL ORDER BY name ASC LIMIT 1',
-    )
-    .get() as
-    | { id: string; name: string; description: string | null; updated_at: string | null }
-    | undefined;
-  if (!product) return null;
-  const nextDescription = product.description
-    ? `${product.description} (Draft menu update)`
-    : `Freshly prepared ${product.name}.`;
-  return createProposal(actorId, {
-    modelId: 'flo-demo',
-    changes: [
-      {
-        tool: 'catalog.describe',
-        entityType: 'product',
-        entityId: product.id,
-        field: 'description',
-        before: product.description,
-        after: nextDescription.slice(0, 2000),
-        expectedUpdatedAt: product.updated_at,
-      },
-    ],
-  });
-}
-
 router.get('/status', requirePermission('ai.use'), (_req, res) => {
   const providerKind = resolveEffectiveProviderKind();
   const provider = createAiProvider({
@@ -291,13 +270,11 @@ router.get('/status', requirePermission('ai.use'), (_req, res) => {
 
 router.get('/settings', requirePermission('ai.manage'), (_req, res) => {
   const settings = readAllSettings();
-  const credential = isDemoMode()
-    ? null
-    : readAiCredential({ provider: settings.ai_provider, baseUrl: settings.ai_base_url });
+  const credential = readBoundAiCredential(settings.ai_provider, settings.ai_base_url);
   res.json({
     settings,
     keyConfigured: Boolean(credential),
-    keyLastFour: credential?.apiKey.slice(-4) || null,
+    keyLastFour: maskAiKeyLastFour(credential?.apiKey),
     demo: isDemoMode(),
     offline: isOfflineMode(),
   });
@@ -335,13 +312,7 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
         if (!nextSettings.ai_base_url) {
           throw new AiError(400, 'Enter a valid HTTPS base URL for this provider');
         }
-        const parsed = parseOutboundUrl(nextSettings.ai_base_url, !app.isPackaged);
-        if (parsed.search || parsed.hash) {
-          throw new AiError(
-            400,
-            'Provider base URL must not contain query parameters or fragments',
-          );
-        }
+        validateRemoteProviderUrl(nextSettings.ai_base_url, !app.isPackaged);
       } else if (nextSettings.ai_provider === 'local') {
         validateLocalEndpointUrl(nextSettings.ai_base_url);
       }
@@ -397,13 +368,17 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
 
       const demo = isDemoMode();
       const clearRequested = body.clearKey === true;
-      const rawNewKey = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey : null;
       if (body.apiKey !== undefined && typeof body.apiKey !== 'string') {
         throw new AiError(400, 'API key must be a string');
       }
+      const rawNewKey =
+        typeof body.apiKey === 'string' && body.apiKey.length > 0 ? body.apiKey : null;
+      if (demo && (clearRequested || rawNewKey !== null)) {
+        throw new AiError(400, 'AI API keys cannot be modified in Demo mode');
+      }
 
       // Validate API key and secure storage availability BEFORE mutating settings or disk.
-      if (!demo && !clearRequested && rawNewKey) {
+      if (!demo && !clearRequested && rawNewKey !== null) {
         validateAiApiKey(rawNewKey);
       }
 
@@ -413,32 +388,40 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
           normalizeAiBaseUrl(nextSettings.ai_provider, nextSettings.ai_base_url);
 
       const willClearKey = !demo && (clearRequested || (!rawNewKey && endpointChanged));
-      const willUpdateKey = !demo && !clearRequested && Boolean(rawNewKey);
+      const willUpdateKey = !demo && !clearRequested && rawNewKey !== null;
 
       const previousCredential =
         !demo && (willClearKey || willUpdateKey) ? snapshotAiCredentialBytes() : null;
+      let keyConfigured = false;
       let keyLastFour: string | null = null;
       let credentialMutated = false;
+      let nextCredentialId: string | undefined;
 
       try {
         if (!demo) {
           if (willClearKey) {
             removeAiCredentialOrThrow();
             credentialMutated = true;
+            keyConfigured = false;
             keyLastFour = null;
+            nextCredentialId = '';
           } else if (willUpdateKey && rawNewKey) {
+            nextCredentialId = randomUUID();
             keyLastFour = saveAiCredential(
               nextSettings.ai_provider,
               rawNewKey,
               nextSettings.ai_base_url,
+              nextCredentialId,
             );
             credentialMutated = true;
+            keyConfigured = true;
           } else {
-            const existing = readAiCredential({
-              provider: nextSettings.ai_provider,
-              baseUrl: nextSettings.ai_base_url,
-            });
-            keyLastFour = existing?.apiKey.slice(-4) || null;
+            const existing = readBoundAiCredential(
+              nextSettings.ai_provider,
+              nextSettings.ai_base_url,
+            );
+            keyConfigured = Boolean(existing);
+            keyLastFour = maskAiKeyLastFour(existing?.apiKey);
           }
         }
 
@@ -455,6 +438,9 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
             ) {
               stmt.run(key, nextSettings[key], ts);
             }
+          }
+          if (nextCredentialId !== undefined) {
+            stmt.run(AI_CREDENTIAL_ID_SETTING_KEY, nextCredentialId, ts);
           }
           recordAudit({
             db,
@@ -481,7 +467,7 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
         throw err;
       }
 
-      return { ok: true, keyLastFour, settings: nextSettings, demo };
+      return { ok: true, keyConfigured, keyLastFour, settings: nextSettings, demo };
     });
 
     res.json(result);
@@ -588,6 +574,9 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
         if (combinedSignal.aborted) {
           throw new AiError(499, 'The AI request was cancelled');
         }
+        if (!hasPermission(actorId, 'ai.use')) {
+          throw new AiError(403, 'Insufficient permissions');
+        }
         const liveProviderKind = resolveEffectiveProviderKind();
         assertNetworkAllowed(liveProviderKind);
         assertConsentGranted();
@@ -598,21 +587,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
           liveProviderKind === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
         const liveModel =
           requestedModel || setting('ai_chat_model', liveDefaultModel).slice(0, 120);
-        const spent = liveMonthlyCap > 0 ? currentMonthSpendMicros() : 0;
-        if (liveMonthlyCap > 0 && spent + inFlightBudgetReservedMicros >= liveMonthlyCap) {
-          throw new AiError(400, 'The monthly AI budget has been reached');
-        }
-        const remaining =
-          liveMonthlyCap > 0
-            ? Math.max(1, liveMonthlyCap - spent - inFlightBudgetReservedMicros)
-            : 0;
-        const reserved =
-          liveMonthlyCap > 0
-            ? liveRequestCap > 0
-              ? Math.min(liveRequestCap, remaining)
-              : remaining
-            : 0;
-        inFlightBudgetReservedMicros += reserved;
+        const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
         return {
           providerKind: liveProviderKind,
           provider: liveProvider,
@@ -704,7 +679,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
           try {
             // Persist completed provider spend across all rounds before releasing the reservation.
             if (usageState.anyRoundCompleted) {
-              recordUsage(
+              recordAiUsage(
                 actorId,
                 admission.providerKind,
                 usageState.lastModel,
@@ -933,9 +908,13 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
       if (shutdownSignal) requestSignals.push(shutdownSignal);
       const combinedSignal = AbortSignal.any(requestSignals);
 
+      const actorId = userId(req);
       const admission = await withBudgetLock('__store_budget__', () => {
         if (combinedSignal.aborted) {
           throw new AiError(499, 'The AI request was cancelled');
+        }
+        if (!hasPermission(actorId, 'ai.use')) {
+          throw new AiError(403, 'Insufficient permissions');
         }
         const liveProviderKind = resolveEffectiveProviderKind();
         assertNetworkAllowed(liveProviderKind);
@@ -944,21 +923,7 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
         const liveRequestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
         const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
         const liveModel = setting('ai_transcription_model', 'default');
-        const spent = liveMonthlyCap > 0 ? currentMonthSpendMicros() : 0;
-        if (liveMonthlyCap > 0 && spent + inFlightBudgetReservedMicros >= liveMonthlyCap) {
-          throw new AiError(400, 'The monthly AI budget has been reached');
-        }
-        const remaining =
-          liveMonthlyCap > 0
-            ? Math.max(1, liveMonthlyCap - spent - inFlightBudgetReservedMicros)
-            : 0;
-        const reserved =
-          liveMonthlyCap > 0
-            ? liveRequestCap > 0
-              ? Math.min(liveRequestCap, remaining)
-              : remaining
-            : 0;
-        inFlightBudgetReservedMicros += reserved;
+        const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
         return {
           provider: liveProvider,
           model: liveModel,
@@ -974,10 +939,15 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
           language: typeof req.body.language === 'string' ? req.body.language : '',
         });
       } finally {
-        inFlightBudgetReservedMicros = Math.max(
-          0,
-          inFlightBudgetReservedMicros - admission.reserved,
-        );
+        await withBudgetLock('__store_budget__', () => {
+          inFlightBudgetReservedMicros = Math.max(
+            0,
+            inFlightBudgetReservedMicros - admission.reserved,
+          );
+        });
+      }
+      if (!hasPermission(actorId, 'ai.use')) {
+        throw new AiError(403, 'Insufficient permissions');
       }
       res.json({ transcript });
     } finally {

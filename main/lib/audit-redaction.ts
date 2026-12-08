@@ -10,14 +10,23 @@ const MAX_DEPTH = 4;
 
 // Credentials and card data: the value is never stored.
 const SECRET_KEY_RE =
-  /(^|_)(pin|password|passwd|secret|token|api_?key|credentials?|authorization|hash|cvv|cvc|card_?number|pan)($|_)|(password|secret|token|apikey|pin_hash|credential)/i;
+  /(^|[-_])(pin|password|passwd|secret|token|api[-_]?key|credentials?|authorization|hash|cvv|cvc|card[-_]?number|pan)($|[-_])|(password|secret|token|apikey|pin[-_]?hash|credential)/i;
 
 // Customer personal data: only ids may be recorded.
 const PERSONAL_KEY_RE =
   /^(customer|guest|reservation|delivery|recipient|payer)_?(name|phone|email|address|note|notes)|^(phone|phone_digits|phone_e164|email|address|delivery_address|date_of_birth|dob|gst_?in|tax_id|special_instructions)$/i;
 
+const HIDDEN_AUDIT_KEYS = new Set(['ai_base_url']);
+
 export function isSecretKey(key: string): boolean {
-  return SECRET_KEY_RE.test(key) && !/_(id|set|enabled|count|at|required|required_at)$/i.test(key);
+  return (
+    SECRET_KEY_RE.test(key) && !/[-_](id|set|enabled|count|at|required|required[-_]at)$/i.test(key)
+  );
+}
+
+/** Setting prefixes owned by dedicated permission-gated routes and never exposed in bulk/scalar settings. */
+export function isPrivateSettingsKey(key: string): boolean {
+  return key.startsWith('google_drive_') || key.startsWith('dropbox_') || key.startsWith('ai_');
 }
 
 export function isPersonalKey(key: string): boolean {
@@ -47,7 +56,7 @@ export function redactForAudit(value: unknown, personal = false, depth = 0): unk
     0,
     MAX_OBJECT_KEYS,
   )) {
-    if (isSecretKey(key)) {
+    if (isSecretKey(key) || HIDDEN_AUDIT_KEYS.has(key)) {
       result[key] = child === null || child === undefined || child === '' ? null : AUDIT_REDACTED;
     } else if (isPersonalKey(key)) {
       result[key] = child === null || child === undefined || child === '' ? null : AUDIT_REDACTED;
@@ -81,7 +90,10 @@ export function diffForAudit(
     if (IGNORED_CHANGE_KEYS.has(key) || after[key] === undefined) continue;
     if (comparable(before[key]) === comparable(after[key])) continue;
     const hidden =
-      isSecretKey(key) || isPersonalKey(key) || (personal && !/(^|_)(id|is_active)$/.test(key));
+      isSecretKey(key) ||
+      HIDDEN_AUDIT_KEYS.has(key) ||
+      isPersonalKey(key) ||
+      (personal && !/(^|_)(id|is_active)$/.test(key));
     changes[key] = hidden
       ? { from: AUDIT_CHANGED, to: AUDIT_CHANGED }
       : {

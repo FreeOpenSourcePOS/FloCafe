@@ -6,9 +6,11 @@ import {
   type AiProviderKind,
   type AiToolUsedSummary,
 } from '../../shared/ai';
+import { isDemoMode } from '../demo/runtime';
 import { getDatabase, now } from '../db';
 import { AiError } from './ai-error';
-import { insertPreparedProposal, type PreparedAiProposal } from './ai-proposals';
+import { hasPermission } from './authorization';
+import { createProposal, insertPreparedProposal, type PreparedAiProposal } from './ai-proposals';
 import type { AiChatMessage, AiChatResult, AiProvider, AiProviderAttachment } from './ai-provider';
 import {
   executeAiTool,
@@ -92,7 +94,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     reserveNextRoundMonthly,
   } = input;
 
-  const permittedTools = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
+  let permittedTools = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
   const toolNonce = randomBytes(12).toString('hex');
   const systemPrompt = buildSystemPrompt(toolNonce, permittedTools.length > 0);
   const loopMessages: AiChatMessage[] = [
@@ -107,11 +109,30 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
   let hitRoundLimit = false;
   let totalToolCallsExecuted = 0;
   const toolsUsed: AiToolUsedSummary[] = [];
+  const executedToolNames = new Set<string>();
+
+  const assertActivePermissions = () => {
+    if (!hasPermission(actorId, 'ai.use')) {
+      throw new AiError(403, 'Insufficient permissions');
+    }
+    const nextPermitted = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
+    if (executedToolNames.size > 0) {
+      const permittedNames = new Set(nextPermitted.map((tool) => tool.function.name));
+      for (const usedName of executedToolNames) {
+        if (!permittedNames.has(usedName)) {
+          throw new AiError(403, 'Insufficient permissions');
+        }
+      }
+    }
+    return nextPermitted;
+  };
 
   for (let round = 0; round < AI_TOOL_MAX_ROUNDS; round += 1) {
     if (signal.aborted) {
       throw new AiError(499, 'The AI request was cancelled');
     }
+    // Re-verify actor permissions and previously executed tool scopes before every round (including round 0).
+    permittedTools = assertActivePermissions();
     const isFinalRound = round === AI_TOOL_MAX_ROUNDS - 1;
     const allowToolOffer =
       !isFinalRound &&
@@ -239,6 +260,9 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
             call.arguments,
           );
       toolsUsed.push({ name: execResult.toolName, ok: execResult.ok });
+      if (execResult.ok) {
+        executedToolNames.add(execResult.toolName);
+      }
       loopMessages.push({
         role: 'tool',
         tool_call_id: call.id,
@@ -246,6 +270,11 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
         content: formatUntrustedToolResult(call.name, execResult, toolNonce),
       });
     }
+  }
+
+  // Re-verify permissions after the final provider await so revoked staff never receive replies or persist proposals.
+  if (!exceededRequestCap && !exceededMonthlyCap) {
+    assertActivePermissions();
   }
 
   return {
@@ -266,6 +295,9 @@ export function persistAiChatTurn(input: {
   stagedProposals: readonly PreparedAiProposal[];
   historyLimit: number;
 }): { conversationId: string; assistantMessageId: string } {
+  if (!hasPermission(input.actorId, 'ai.use')) {
+    throw new AiError(403, 'Insufficient permissions');
+  }
   const db = getDatabase();
   const conversationId = input.requestedConversationId || randomUUID();
   const assistantMessageId = randomUUID();
@@ -310,4 +342,55 @@ export function persistAiChatTurn(input: {
     ).run(input.actorId, input.actorId, limit);
   })();
   return { conversationId, assistantMessageId };
+}
+
+export function recordAiUsage(
+  actorId: string,
+  providerKind: AiProviderKind,
+  model: string,
+  usage: { costMicros: number; inputTokens: number; outputTokens: number },
+): void {
+  getDatabase()
+    .prepare(
+      'INSERT INTO ai_usage (id,user_id,provider,model_id,cost_micros,input_tokens,output_tokens,created_at) VALUES (?,?,?,?,?,?,?,?)',
+    )
+    .run(
+      randomUUID(),
+      actorId,
+      providerKind,
+      model.slice(0, 120),
+      usage.costMicros,
+      usage.inputTokens,
+      usage.outputTokens,
+      now(),
+    );
+}
+
+export function createDemoMenuProposal(actorId: string): string | null {
+  if (!isDemoMode() || !hasPermission(actorId, 'catalog.manage')) return null;
+  const product = getDatabase()
+    .prepare(
+      'SELECT id, name, description, updated_at FROM products WHERE deleted_at IS NULL ORDER BY name ASC LIMIT 1',
+    )
+    .get() as
+    | { id: string; name: string; description: string | null; updated_at: string | null }
+    | undefined;
+  if (!product) return null;
+  const nextDescription = product.description
+    ? `${product.description} (Draft menu update)`
+    : `Freshly prepared ${product.name}.`;
+  return createProposal(actorId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        tool: 'catalog.describe',
+        entityType: 'product',
+        entityId: product.id,
+        field: 'description',
+        before: product.description,
+        after: nextDescription.slice(0, 2000),
+        expectedUpdatedAt: product.updated_at,
+      },
+    ],
+  });
 }

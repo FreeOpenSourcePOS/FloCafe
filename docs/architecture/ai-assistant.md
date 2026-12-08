@@ -64,10 +64,14 @@ tool-calling loop (raw SQL generation and external MCP servers are not used):
 
 - **Double RBAC enforcement:** Tool definitions are filtered by the authenticated user's permissions
   for each chat turn before provider dispatch (and returned as `semanticTools` from
-  `GET /api/ai/tools`), omitting `tools` completely when a caller has zero permitted tools, and
-  every requested tool call is re-verified against the closed allowlist and the caller's live
-  permissions before execution. Unknown, prototype, or unauthorized tool names fail closed with a
-  structured tool error.
+  `GET /api/ai/tools`), omitting `tools` completely when a caller has zero permitted tools. Before
+  every tool-loop round (including round 0), after budget-lock admission on `/chat` and
+  `/transcribe`, and before persisting a completed turn, `ai.use` and any permissions for previously
+  executed tools are re-verified so mid-turn revocations halt upstream disclosure and persistence
+  while still settling billable usage; every requested tool call is also re-verified against the
+  closed allowlist and the caller's live permissions before execution. Unknown, prototype, or
+  unauthorized tool names fail closed with a structured tool error, and audit tool summaries and
+  unexpected tool errors pass through `sanitizeLogTail()`.
 - **Zero PII projection:** Read tools project only non-PII operational metrics and catalog fields.
   Customer names, phone numbers, emails, addresses, notes, staff names/emails/PINs/password hashes,
   IP addresses (`audit_log.terminal`), session tokens, API keys, card references, free-text table
@@ -97,22 +101,37 @@ tool-calling loop (raw SQL generation and external MCP servers are not used):
 ## Provider boundary
 
 `main/services/ai-provider.ts` owns provider calls. The default is OpenRouter, which requires an
-owner-supplied key before dispatch. A custom OpenAI-compatible HTTPS base URL and a local/LAN
+owner-supplied key before dispatch, pins requests to the official `https://openrouter.ai` origin,
+and always uses public DNS lookup. A custom OpenAI-compatible HTTPS base URL and a local/LAN
 endpoint (HTTP on loopback only, HTTPS required for private LAN hosts, rejecting link-local and
 unspecified ranges at both URL validation and DNS lookup) are also accepted. Remote URLs pass
-through the outbound URL validator and public DNS lookup; response bodies are capped at 2 MB and
-aborted cleanly on offline mode toggle, client disconnect, or app shutdown.
+through `validateRemoteProviderUrl()` (outbound URL validation rejecting query strings, fragments,
+`.lan`/`.home` suffixes, and single-label hostnames) and public DNS lookup. HTTP `3xx` redirects
+are rejected (`502`) rather than followed so `Authorization` headers are never forwarded, response
+bodies are capped at 2 MB, provider transport and route errors pass through `sanitizeLogTail()`
+(with URLs stripped from transport errors), and in-flight calls abort cleanly on offline mode
+toggle, client disconnect, or app shutdown.
 
-The key is encrypted with Electron `safeStorage` (rejecting Linux's insecure `basic_text` fallback)
-in `ai-provider-key.enc` under application data and bound to its configured provider and canonical
-base URL. Changing the provider or base URL without supplying a replacement key clears the stored
-credential (requiring confirmation in the settings UI and rolling back the credential file if
-saving settings fails). The renderer receives only whether a matching key exists and its last four characters.
-Database export and backup do not contain the key, and database restore, JSON import, factory
-initialize, and currency reset remove it.
+API keys must be 1-500 printable visible ASCII characters (`0x21`-`0x7e`, checked on save, read, and
+dispatch) and are encrypted with Electron `safeStorage` (rejecting Linux's insecure `basic_text`
+fallback) in `ai-provider-key.enc` under application data, bound to the configured provider,
+canonical base URL, and a database-stored `ai_credential_id` generation token. Changing the provider
+or base URL without supplying a replacement key clears the stored credential (requiring confirmation
+in the settings UI and rolling back the credential file if saving settings fails). The renderer
+receives `keyConfigured` and `keyLastFour`, with `keyLastFour` populated only when the key is at
+least 8 characters long (shorter keys display `****`). All `ai_*` settings are omitted from
+`/api/settings` and rejected (`403`) on `/api/settings/:key`, `ai_base_url` is redacted in audit
+logs, database export redacts `ai_*` settings (and import skips them), and neither database export
+nor SQLite backup contains the key or `ai_*` settings. Database restore, downgrade recovery, JSON
+import, factory initialize, and currency reset invalidate `ai_credential_id` before commit, remove
+`ai-provider-key.enc` via `tryClearAiCredential()` (with startup reconciliation retrying deletion of
+stale files), fail closed (`deleteCleanupPending` in-process and `ai_credential_id` mismatch across
+restarts) if deletion fails, and report `cleanupPending: true` across restore, downgrade recovery,
+import, initialize, and currency-reset flows.
 
-Demo mode always selects the deterministic mock provider. It does not read or clear a credential
-and makes no network requests, including when optional network calls are disabled.
+Demo mode always selects the deterministic mock provider. It refuses API key modifications, does not
+read, snapshot, or clear a credential, and makes no network requests, including when optional
+network calls are disabled.
 
 ## Requests, attachments, and voice
 
@@ -175,17 +194,18 @@ and text-setting proposals) before applying.
 
 Conversation history is per-user (enforced on chat, history read, and history clear), bounded to
 1-100 conversations (returning the latest 200 messages per conversation), and clearable.
-Conversations, messages, proposals, undo batches, and usage rows are removed from database export
-and securely erased (`PRAGMA secure_delete = ON` + `VACUUM`) from local, downloaded, and Google
-Drive backups, pre-restore safety copies, and pre-migration auto-backups so raw backup files retain
-no plaintext AI prompts or responses. Prompts, attachments, and transcripts are not telemetry
-fields.
+Conversations, messages, proposals, undo batches, usage rows, and `ai_*` settings are removed from
+database export and securely erased (`PRAGMA secure_delete = ON` + `VACUUM`) from local, downloaded,
+and Google Drive backups, pre-restore safety copies, and pre-migration auto-backups so raw backup
+files retain no plaintext AI prompts, responses, or `ai_*` settings. Prompts, attachments, and
+transcripts are not telemetry fields.
 
 ## Verification
 
 ```sh
 npm run test:ai-assistant
 npm run test:ai-semantic-tools
+npm run test:ai-security-hardening
 npm run lint
 npm run build
 npm run build:frontend

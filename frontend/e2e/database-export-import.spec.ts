@@ -125,7 +125,7 @@ test.describe('Database Settings JSON Export and Import', () => {
 
   test('Database JSON export excludes FTS tables and virtual columns, and downloaded snapshot restores cleanly', async ({
     page,
-  }, testInfo) => {
+  }) => {
     await signInAsOwner(page);
 
     await page.goto(`${BASE}/settings?tab=data`);
@@ -184,11 +184,15 @@ test.describe('Database Settings JSON Export and Import', () => {
 
     const screenshotPath =
       process.env.FLO_VERIFICATION_SCREENSHOT_PATH ||
-      testInfo.outputPath('database-export-import.png');
-    await page.screenshot({ path: screenshotPath, fullPage: true });
-
-    expect(fs.existsSync(screenshotPath)).toBeTruthy();
-    expect(fs.statSync(screenshotPath).size).toBeGreaterThan(1000);
+      (process.env.E2E_EVIDENCE_DIR
+        ? path.join(process.env.E2E_EVIDENCE_DIR, 'database-export-import.png')
+        : '');
+    if (screenshotPath) {
+      fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
+      await page.screenshot({ path: screenshotPath, fullPage: true });
+      expect(fs.existsSync(screenshotPath)).toBeTruthy();
+      expect(fs.statSync(screenshotPath).size).toBeGreaterThan(1000);
+    }
 
     try {
       fs.unlinkSync(tmpExportPath);

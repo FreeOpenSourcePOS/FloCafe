@@ -126,6 +126,7 @@ test('creating an expense records only the obligation and opens its detail unpai
   await expect(page.getByTestId('expenses-page')).toBeVisible({ timeout: 20000 });
 
   await page.getByTestId('expense-add').click();
+  await expect(page.locator('label[for="expense-amount"]')).toContainText('Amount (THB)');
   await page.getByTestId('expense-form-description').fill(DESCRIPTION);
   await page.getByTestId('expense-form-category').selectOption(categoryId);
   await page.getByTestId('expense-form-amount').fill((EXPENSE_MINOR / 100).toFixed(2));
@@ -160,6 +161,8 @@ test('recording a card payment settles the balance through the ledger', async ({
   await page.getByTestId('expense-filter-status').selectOption('all');
   const row = page.getByTestId('expense-row').filter({ hasText: DESCRIPTION }).first();
   await expect(row).toBeVisible({ timeout: 15000 });
+  // Blank payee renders as a plain hyphen '-' rather than an em dash.
+  await expect(row.locator('td').nth(2)).toHaveText('-');
   await expect(row.getByTestId('expense-row-replace')).toBeVisible();
   await row.getByTestId('expense-row-pay').click();
 
@@ -174,6 +177,11 @@ test('recording a card payment settles the balance through the ledger', async ({
   // The amount defaults to the amount due, so the operator confirms it rather than typing it.
   await expect(page.getByTestId('expense-payment-amount')).toHaveValue('25.00');
   await expect(page.getByTestId('expense-payment-review')).toContainText(FULL_AMOUNT);
+  // Overpayment above the remaining due is rejected inline with an alert.
+  await page.getByTestId('expense-payment-amount').fill('30.00');
+  await page.getByTestId('expense-payment-submit').click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await page.getByTestId('expense-payment-amount').fill('25.00');
   await page.getByTestId('expense-payment-submit').click();
 
   await expect(page.getByTestId('expense-payments-empty')).toHaveCount(0);
@@ -463,4 +471,66 @@ test('string-actor attempt clears on 4xx and create/pay, locks on 5xx, and repla
   );
   expect(matchingRows).toHaveLength(1);
   expect(matchingRows[0].amount_minor).toBe(3100);
+});
+
+test('row-level replace opens prefilled form, returns to detail on back, and supersedes the unpaid row', async ({
+  page,
+}) => {
+  await ownerAuth(page);
+  await signIn(page, 'owner@flo.local');
+  await page.goto(`${BASE}/expenses`);
+  await expect(page.getByTestId('expenses-page')).toBeVisible({ timeout: 20000 });
+
+  const originalDescription = `E2E Replaceable Expense ${STAMP}`;
+  const replacedDescription = `E2E Replaced Expense ${STAMP}`;
+
+  await page.getByTestId('expense-add').click();
+  await page.getByTestId('expense-form-category').selectOption(categoryId);
+  await page.getByTestId('expense-form-description').fill(originalDescription);
+  await page.getByTestId('expense-form-amount').fill('40.00');
+  await page.getByTestId('expense-form-submit').click();
+
+  await expect(page.getByTestId('expense-detail')).toBeVisible({ timeout: 15000 });
+  await page.getByTestId('expense-workflow-close').click();
+  await expect(page.getByTestId('expense-workflow')).toHaveCount(0);
+
+  await page.getByTestId('expense-filter-category').selectOption(categoryId);
+  const originalRow = page
+    .getByTestId('expense-row')
+    .filter({ hasText: originalDescription })
+    .first();
+  await expect(originalRow).toBeVisible();
+  await expect(originalRow.locator('td').nth(2)).toHaveText('-');
+
+  // Row-level Edit opens Replace sub-view directly, and Back returns to Detail.
+  await originalRow.getByTestId('expense-row-replace').click();
+  await expect(page.getByTestId('expense-form')).toBeVisible();
+  await expect(page.getByTestId('expense-form-description')).toHaveValue(originalDescription);
+  await expect(page.getByTestId('expense-form-amount')).toHaveValue('40.00');
+  await expect(page.getByTestId('expense-workflow-back')).toHaveText('Back');
+  await page.getByTestId('expense-workflow-back').click();
+  await expect(page.getByTestId('expense-detail')).toBeVisible();
+
+  await page.getByTestId('expense-replace').click();
+  await expect(page.getByTestId('expense-form-amount')).toHaveValue('40.00');
+  await page.getByTestId('expense-form-description').fill(replacedDescription);
+  await page.getByTestId('expense-form-amount').fill('60.00');
+  await page.getByTestId('expense-form-payee').fill('Bangkok Espresso Service');
+  await page.getByTestId('expense-form-reason').fill('Updated invoice total from technician');
+  await page.getByTestId('expense-form-submit').click();
+
+  await expect(page.getByTestId('expense-detail')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('expense-detail-description')).toHaveText(replacedDescription);
+  await page.getByTestId('expense-workflow-close').click();
+
+  // Superseded row moves to Replaced status with Pay and Replace actions hidden.
+  await page.getByTestId('expense-filter-status').selectOption('replaced');
+  const supersededRow = page
+    .getByTestId('expense-row')
+    .filter({ hasText: originalDescription })
+    .first();
+  await expect(supersededRow).toBeVisible();
+  await expect(supersededRow.locator('td').nth(6)).toContainText('Replaced');
+  await expect(supersededRow.getByTestId('expense-row-pay')).toHaveCount(0);
+  await expect(supersededRow.getByTestId('expense-row-replace')).toHaveCount(0);
 });

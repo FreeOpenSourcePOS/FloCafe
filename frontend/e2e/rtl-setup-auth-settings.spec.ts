@@ -1,8 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
-import * as path from 'path';
-import * as fs from 'fs';
-import * as os from 'os';
-import { E2E_BASE_URL as BASE } from './helpers/urls';
+import { captureEvidenceScreenshot, getEvidenceDir } from './helpers/evidence';
+import { E2E_BASE_URL as BASE, E2E_KDS_BASE_URL, E2E_SERVER_APP_BASE_URL } from './helpers/urls';
+import { E2E_PASSWORD, getE2eToken, setLanguage } from './helpers/test-auth';
 
 /**
  * Rendered RTL/LTR evidence for the Setup, Auth, and Settings screens
@@ -31,22 +30,13 @@ import { E2E_BASE_URL as BASE } from './helpers/urls';
  * E2ePass123! and owner@flo.local / E2ePass123!.
  */
 
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR ||
-  path.join(os.tmpdir(), 'no-mistakes-evidence', '01M06TFQ2DPQQE7CME0SCKM8Y3');
-
 async function captureScreenshot(page: Page, filename: string): Promise<void> {
   try {
-    if (!fs.existsSync(EVIDENCE_DIR)) {
-      fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    }
-    await page.screenshot({ path: path.join(EVIDENCE_DIR, filename), fullPage: true });
+    await captureEvidenceScreenshot(page, filename, { fullPage: true });
   } catch (err) {
     console.warn(`Could not save screenshot ${filename}:`, err);
   }
 }
-
-import { E2E_PASSWORD, setLanguage } from './helpers/test-auth';
 
 async function loginAsManager(page: Page): Promise<void> {
   await page.goto(`${BASE}/auth/login`);
@@ -314,15 +304,16 @@ test('settings renders RTL without horizontal overflow, mirrors toggles and tabs
 
     await captureScreenshot(page, 'settings-store-rtl-fa.png');
 
-    // Also take an English screenshot for visual comparison
-    await page.goto(`${BASE}/settings?tab=store`);
-    await page.evaluate(() => {
-      document.documentElement.setAttribute('dir', 'ltr');
-    });
-    await captureScreenshot(page, 'settings-store-ltr-en.png');
-    await page.evaluate(() => {
-      document.documentElement.setAttribute('dir', 'rtl');
-    });
+    if (getEvidenceDir()) {
+      await page.goto(`${BASE}/settings?tab=store`);
+      await page.evaluate(() => {
+        document.documentElement.setAttribute('dir', 'ltr');
+      });
+      await captureScreenshot(page, 'settings-store-ltr-en.png');
+      await page.evaluate(() => {
+        document.documentElement.setAttribute('dir', 'rtl');
+      });
+    }
 
     // 2. Account tab in Persian (RTL)
     await page.goto(`${BASE}/settings?tab=account`);
@@ -357,13 +348,170 @@ test('settings renders RTL without horizontal overflow, mirrors toggles and tabs
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await captureScreenshot(page, 'settings-taxes-rtl-fa.png');
 
-    // 4. Health Check dialog in Persian (RTL)
+    // 4. Health Check deep-link in Persian (RTL)
     await page.goto(`${BASE}/settings?tab=store&action=health-check`);
-    await page.waitForTimeout(500);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('[data-slot="tabs"]')).toBeVisible();
     await captureScreenshot(page, 'settings-health-check-dialog-rtl-fa.png');
   } finally {
     // Restore English on server
     await setLanguage(page, 'en');
     await logout(page);
+  }
+});
+
+test('standalone KDS and Server App render and operate in Persian RTL without regressions', async ({
+  page,
+}) => {
+  const managerToken = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const serverToken = getE2eToken('e2e-server', 'server@flo.local', 'server');
+
+  async function setServerLanguage(value: string): Promise<void> {
+    const res = await page.request.put(`${BASE}/api/settings/language`, {
+      headers: { Authorization: `Bearer ${managerToken}` },
+      data: { value },
+    });
+    expect(res.ok(), `setting language=${value} should succeed`).toBeTruthy();
+    await page.evaluate((lang) => {
+      try {
+        const raw = localStorage.getItem('pos-settings');
+        const parsed = raw ? JSON.parse(raw) : { state: {} };
+        parsed.state = { ...parsed.state, language: lang };
+        localStorage.setItem('pos-settings', JSON.stringify(parsed));
+      } catch {}
+    }, value);
+  }
+
+  await page.request.post(`${BASE}/api/tables`, {
+    headers: { Authorization: `Bearer ${managerToken}`, 'Content-Type': 'application/json' },
+    data: { number: 'Table 1', capacity: 4 },
+  });
+
+  const orderRes = await page.request.post(`${BASE}/api/orders`, {
+    headers: { Authorization: `Bearer ${managerToken}`, 'Content-Type': 'application/json' },
+    data: {
+      type: 'dine_in',
+      items: [{ product_id: 'e2e-product', quantity: 2, notes: 'Extra hot' }],
+    },
+  });
+  expect(orderRes.ok()).toBeTruthy();
+  const { order } = await orderRes.json();
+
+  try {
+    await setServerLanguage('fa');
+
+    // 1. Standalone KDS login form, workspace, item modal, and kanban in Persian RTL
+    await page.goto(`${E2E_KDS_BASE_URL}/kds-standalone`);
+    await page.evaluate(() => {
+      localStorage.removeItem('token');
+    });
+    await page.goto(`${E2E_KDS_BASE_URL}/kds-standalone`);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByTestId('kds-login-form')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('نمایشگر آشپزخانه');
+    await expect(page.getByRole('button', { name: 'ورود' })).toBeVisible();
+    await captureScreenshot(page, 'kds-login-fa.png');
+
+    await page.getByTestId('kds-login-email').fill('manager@flo.local');
+    await page.getByTestId('kds-login-password').fill(E2E_PASSWORD);
+    await page.getByTestId('kds-login-submit').click();
+    await expect(page.getByTestId('kds-workspace')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('button', { name: 'زبانه‌ها' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'کانبان' })).toBeVisible();
+    await expect(page.getByText('خوردن در محل').first()).toBeVisible();
+    await captureScreenshot(page, 'kds-tabs-fa.png');
+
+    const ticketFa = page
+      .locator('div.bg-card')
+      .filter({ hasText: `#${order.order_number}` })
+      .first();
+    await ticketFa.getByText('E2E Coffee').click();
+    const modalHeaderFa = page.locator('#kds-item-modal-title');
+    await expect(modalHeaderFa).toBeVisible();
+    await expect(page.getByText(`سفارش شماره ${order.order_number}`)).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'تغییر وضعیت به در حال آماده‌سازی' }),
+    ).toBeVisible();
+    await captureScreenshot(page, 'kds-item-modal-fa.png');
+    await page.getByLabel('بستن').click();
+    await expect(modalHeaderFa).toBeHidden();
+
+    await page.getByRole('button', { name: 'کانبان' }).click();
+    await expect(page.getByText('در انتظار', { exact: true })).toBeVisible();
+    await expect(page.getByText('در حال آماده‌سازی', { exact: true })).toBeVisible();
+    await expect(page.getByText('آماده', { exact: true })).toBeVisible();
+    await expect(page.getByText('تحویل‌شده', { exact: true })).toBeVisible();
+    await captureScreenshot(page, 'kds-kanban-fa.png');
+
+    // 2. Standalone Server App login and ordering workspace in Persian RTL
+    await page.goto(`${E2E_SERVER_APP_BASE_URL}/server-standalone`);
+    await page.evaluate(() => {
+      localStorage.removeItem('flocafe:server-app-token');
+    });
+    await page.goto(`${E2E_SERVER_APP_BASE_URL}/server-standalone`);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('برنامه سرور');
+    await expect(page.getByRole('button', { name: 'ورود' })).toBeVisible();
+    await captureScreenshot(page, 'server-login-fa.png');
+
+    await page.evaluate((tok) => {
+      localStorage.setItem('flocafe:server-app-token', tok);
+    }, serverToken);
+    await page.reload();
+
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { name: 'برنامه سرور' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'میزها' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'صورتحساب جاری' })).toBeVisible();
+    await expect(page.getByPlaceholder('جست‌وجو در منو')).toBeVisible();
+    await page
+      .getByRole('button', { name: /Table 1/i })
+      .first()
+      .click();
+    await page.getByText('E2E Coffee').first().click();
+    await page.getByRole('button', { name: 'ویرایش', exact: true }).first().click();
+    await expect(page.getByPlaceholder('برای نمونه: بدون پیاز، تندتر')).toBeVisible();
+    await page.getByRole('button', { name: /ذخیره دگرگونی/ }).click();
+    await expect(page.getByRole('button', { name: 'ارسال به آشپزخانه' })).toBeVisible();
+    await captureScreenshot(page, 'server-standalone-fa.png');
+  } finally {
+    let cleanupError: unknown = null;
+    try {
+      if (order?.id) {
+        const cancelRes = await page.request.patch(`${BASE}/api/orders/${order.id}/status`, {
+          headers: {
+            Authorization: `Bearer ${managerToken}`,
+            'Content-Type': 'application/json',
+          },
+          data: { status: 'cancelled' },
+        });
+        if (!cancelRes.ok()) {
+          const ownerToken = getE2eToken('e2e-owner', 'owner@flo.local', 'owner');
+          await page.request.put(`${BASE}/api/staff/e2e-owner`, {
+            headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+            data: { pin: '1111' },
+          });
+          await page.request.patch(`${BASE}/api/orders/${order.id}/status`, {
+            headers: {
+              Authorization: `Bearer ${ownerToken}`,
+              'Content-Type': 'application/json',
+            },
+            data: { status: 'cancelled', override_pin: '1111', approver_id: 'e2e-owner' },
+          });
+          await page.request.put(`${BASE}/api/staff/e2e-owner`, {
+            headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+            data: { pin: null },
+          });
+        }
+      }
+    } catch (error) {
+      cleanupError = error;
+    } finally {
+      await setServerLanguage('en');
+    }
+    if (cleanupError) {
+      throw new Error(`Failed to clean up order ${order?.id}`, { cause: cleanupError });
+    }
   }
 });

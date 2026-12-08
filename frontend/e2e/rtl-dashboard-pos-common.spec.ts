@@ -1,7 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import * as path from 'path';
-import * as fs from 'fs';
-import * as os from 'os';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 
 /**
@@ -39,16 +37,9 @@ import { E2E_BASE_URL as BASE } from './helpers/urls';
  * (tables_required=false) and one product ("E2E Coffee").
  */
 
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR ||
-  path.join(os.tmpdir(), 'no-mistakes-evidence', '01M06ZR8QPAYE8HF2XV90DDKGY');
-
 async function captureScreenshot(page: Page, filename: string): Promise<void> {
   try {
-    if (!fs.existsSync(EVIDENCE_DIR)) {
-      fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    }
-    await page.screenshot({ path: path.join(EVIDENCE_DIR, filename), fullPage: true });
+    await captureEvidenceScreenshot(page, filename, { fullPage: true });
   } catch (err) {
     console.warn(`Could not save screenshot ${filename}:`, err);
   }
@@ -258,6 +249,15 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     await assertNoHorizontalOverflow(page, 'customer-display screen');
     await captureScreenshot(page, 'customer-display-rtl-fa.png');
 
+    await page.goto(`${BASE}/whatsapp`);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await assertNoHorizontalOverflow(page, 'whatsapp screen');
+
+    await page.goto(`${BASE}/order-history-demo`);
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('پیشینه سفارش‌ها');
+    await assertNoHorizontalOverflow(page, 'order-history-demo screen');
+
     // ── Mobile layout & SidebarTrigger on Persian dashboard ─────────────────
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto(`${BASE}/dashboard`);
@@ -299,6 +299,8 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
     // Persian, and reloading also matches the "correct-on-boot" case that
     // isn't affected by this bug (only a LIVE flip is).
     await setLanguage(page, 'en');
+    await page.clock.install();
+    await page.clock.resume();
     await page.goto(`${BASE}/settings`);
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
@@ -347,9 +349,9 @@ test('Dashboard, POS, and orders screens render LTR in English and RTL in Persia
       'DirectionalToaster must fully remount (not update position in place) on a live direction flip, or a showing toast can crash with a DOM insertBefore/NotFoundError — see frontend/src/components/layout/DirectionalToaster.tsx',
     ).toBe(true);
 
-    // Let react-hot-toast's timers (up to its 4s default duration) run past
-    // the flip, then confirm the app is still alive and interactive.
-    await page.waitForTimeout(4500);
+    // Advance react-hot-toast's timers past its 4s default duration, then confirm
+    // the app is still alive and interactive without crashing.
+    await page.clock.fastForward(4500);
     await expect(page.locator('h1')).toBeVisible();
 
     expect(

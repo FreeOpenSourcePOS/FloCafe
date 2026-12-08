@@ -1,5 +1,6 @@
 import { request, test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { E2E_BASE_URL as BASE, E2E_KDS_BASE_URL } from './helpers/urls';
+import { captureEvidenceScreenshot } from './helpers/evidence';
+import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { E2E_PASSWORD, getE2eToken, setLanguage } from './helpers/test-auth';
 import { elementTop, expectPinned, scrollToEnd } from './helpers/layout';
 
@@ -57,79 +58,6 @@ test('POS hides the floating mobile cart button on tablet and desktop viewports 
   expect(box, 'mobile cart button has bounds').not.toBeNull();
   expect(box!.width, 'mobile cart button width >= 44px').toBeGreaterThanOrEqual(44);
   expect(box!.height, 'mobile cart button height >= 44px').toBeGreaterThanOrEqual(44);
-});
-
-test('LAN/browser sidebar pins to the viewport top with zero title-bar markup on the POS, KDS, and settings routes', async ({
-  page,
-}) => {
-  // One login keeps the suite within the shared server's login rate limit.
-  await page.goto(`${BASE}/auth/login`);
-  await page.locator('#email').fill('owner@flo.local');
-  await page.locator('#password').fill('E2ePass123!');
-  await page.locator('button[type="submit"]').click();
-  await page.waitForURL(/\/pos/, { timeout: 20000 });
-
-  const sidebar = page.locator('[data-slot="sidebar-container"]');
-  await expect(sidebar).toBeVisible();
-
-  const viewportHeight = page.viewportSize()?.height ?? 0;
-  expect(viewportHeight).toBeGreaterThan(0);
-
-  const assertViewportTopGeometry = async (label: string) => {
-    const box = await sidebar.boundingBox();
-    expect(box, `${label}: sidebar has bounds`).not.toBeNull();
-    expect(box!.y, `${label}: sidebar starts at viewport top`).toBe(0);
-    expect(box!.height, `${label}: sidebar spans the viewport`).toBeCloseTo(viewportHeight, 0);
-    const top = await sidebar.evaluate((element) => getComputedStyle(element).top);
-    expect(top, `${label}: computed block-start inset`).toBe('0px');
-  };
-
-  // Every dashboard layout route shares the same fixed-sidebar chrome, so the
-  // capability-absent contract must hold on each of them in expanded and
-  // collapsed/rail variants: zero Electron title-bar markup, no CSS desktop
-  // flag, viewport-top sidebar geometry. /kds is served by its standalone
-  // KDS server (the main LAN app reserves /kds for its WebSocket endpoint),
-  // so it is exercised against the same static export on the KDS origin.
-  const dashboardRoutes = [
-    { name: 'POS', url: `${BASE}/pos` },
-    { name: 'KDS', url: `${E2E_KDS_BASE_URL}/kds` },
-    { name: 'settings', url: `${BASE}/settings` },
-  ];
-  for (const route of dashboardRoutes) {
-    await page.goto(route.url);
-    await expect(sidebar, `${route.name}: sidebar renders`).toBeVisible();
-
-    expect(
-      await page.evaluate(() => Boolean(window.electronAPI)),
-      `${route.name}: capability absent`,
-    ).toBe(false);
-    await expect(page.getByTestId('desktop-title-bar'), route.name).toHaveCount(0);
-    await expect(page.getByTestId('desktop-drag-surface'), route.name).toHaveCount(0);
-    await expect(page.locator('html'), route.name).not.toHaveAttribute('data-flo-desktop-titlebar');
-
-    await assertViewportTopGeometry(`${route.name} expanded sidebar`);
-    await page.keyboard.press('Control+b');
-    await expect(sidebar, `${route.name}: rail stays visible when collapsed`).toBeVisible();
-    await assertViewportTopGeometry(`${route.name} collapsed sidebar`);
-  }
-
-  // CSS wiring sanity for the Electron path: forcing the capability flag on
-  // <html> must offset the fixed sidebar below the title bar height.
-  const forced = await sidebar.evaluate((element) => {
-    const html = document.documentElement;
-    try {
-      html.dataset.floDesktopTitlebar = 'true';
-      const rect = element.getBoundingClientRect();
-      return { y: rect.y, height: rect.height };
-    } finally {
-      delete html.dataset.floDesktopTitlebar;
-    }
-  });
-  expect(forced.y, 'desktop flag offsets sidebar below title bar').toBeCloseTo(40, 0);
-  expect(forced.height, 'desktop flag shrinks sidebar by title-bar height').toBeCloseTo(
-    viewportHeight - 40,
-    0,
-  );
 });
 
 test('sidebar theme toggle button does not clip horizontally or vertically across locales, sidebar states, and theme modes (#1069)', async ({
@@ -2160,9 +2088,9 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
     ).toHaveText('P2');
 
     for (const viewport of [
-      { width: 1280, height: 720, screenshot: '/tmp/flo-customer-display-720p.png' },
-      { width: 1920, height: 1080, screenshot: '/tmp/flo-customer-display-1080p.png' },
-      { width: 3840, height: 2160, screenshot: '/tmp/flo-customer-display-4k.png' },
+      { width: 1280, height: 720, screenshot: 'flo-customer-display-720p.png' },
+      { width: 1920, height: 1080, screenshot: 'flo-customer-display-1080p.png' },
+      { width: 3840, height: 2160, screenshot: 'flo-customer-display-4k.png' },
     ]) {
       await page.setViewportSize(viewport);
       await expect(receiptRow.locator('span')).toHaveText(longReceiptNumber);
@@ -2225,7 +2153,7 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
         documentWidths.scrollWidth,
         'the document has no horizontal overflow',
       ).toBeLessThanOrEqual(documentWidths.clientWidth);
-      await page.screenshot({ path: viewport.screenshot });
+      await captureEvidenceScreenshot(page, viewport.screenshot);
     }
 
     const wrappedRow = await receiptRow.boundingBox();
@@ -2459,6 +2387,7 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
           );
         }
         await routePage.setViewportSize({ width: 1440, height: 900 });
+        await routePage.clock.install();
         await routePage.route(
           (url) => url.pathname === feedPath,
           async (route) => {
@@ -2496,9 +2425,9 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
         const firstOrder = preparing.locator('[data-order-id="display-preparing-1"]:visible');
         await expect(firstOrder, 'the first successful feed populates the board').toBeVisible();
 
-        await routePage.waitForTimeout(3000);
+        await routePage.clock.runFor(3_000);
         await heldRequestStarted;
-        await routePage.waitForTimeout(10_000);
+        await routePage.clock.runFor(10_000);
         const staleMessage = routePage.getByText(
           'Connection lost. Showing the last available orders.',
         );
@@ -2508,7 +2437,7 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
         const recoveredResponse = routePage.waitForResponse(
           (response) => new URL(response.url()).pathname === feedPath && response.status() === 200,
         );
-        await routePage.waitForTimeout(2500);
+        await routePage.clock.runFor(3_000);
         await recoveredResponse;
         await expect(
           preparing.locator('[data-order-id="display-preparing-2"]:visible'),
@@ -2667,9 +2596,14 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginAsManager(page);
+    await page.clock.install();
     let delayOrders = false;
     let delayedRequestCount = 0;
     let inFlightDelayedRequests = 0;
+    let releaseDelayedResponse!: () => void;
+    const delayedResponseGate = new Promise<void>((resolve) => {
+      releaseDelayedResponse = resolve;
+    });
     await page.route(
       (url) => url.pathname === '/api/settings/customer-display',
       (route) =>
@@ -2691,7 +2625,7 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
           delayedRequestCount += 1;
           inFlightDelayedRequests += 1;
           orders = displayOrders(2, 0);
-          await new Promise((resolve) => setTimeout(resolve, 4000));
+          await delayedResponseGate;
           inFlightDelayedRequests -= 1;
         }
         await route.fulfill({
@@ -2701,24 +2635,29 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
         });
       },
     );
-    await page.goto(`${BASE}/customer-display`);
+    try {
+      await page.goto(`${BASE}/customer-display`);
 
-    const preparing = page.getByTestId('customer-display-preparing-scroll');
-    await expect(
-      preparing.locator('[data-order-id="display-preparing-1"]:visible'),
-      'the initial response populates the board before the delayed poll',
-    ).toBeVisible();
-    await page.waitForTimeout(500);
-    delayOrders = true;
-    await expect.poll(() => delayedRequestCount, { timeout: 5000 }).toBe(1);
-    await page.waitForTimeout(3200);
-    expect(delayedRequestCount, 'the next poll tick skips while a request is pending').toBe(1);
-    expect(inFlightDelayedRequests, 'only one delayed request is in flight').toBe(1);
-    await expect(
-      preparing.locator('[data-order-id="display-preparing-2"]:visible'),
-      'the slow response is accepted after a later poll tick was skipped',
-    ).toBeVisible({ timeout: 2000 });
-    expect(inFlightDelayedRequests).toBe(0);
+      const preparing = page.getByTestId('customer-display-preparing-scroll');
+      await expect(
+        preparing.locator('[data-order-id="display-preparing-1"]:visible'),
+        'the initial response populates the board before the delayed poll',
+      ).toBeVisible();
+      delayOrders = true;
+      await page.clock.runFor(3_000);
+      await expect.poll(() => delayedRequestCount, { timeout: 5_000 }).toBe(1);
+      await page.clock.runFor(3_500);
+      expect(delayedRequestCount, 'the next poll tick skips while a request is pending').toBe(1);
+      expect(inFlightDelayedRequests, 'only one delayed request is in flight').toBe(1);
+      releaseDelayedResponse();
+      await expect(
+        preparing.locator('[data-order-id="display-preparing-2"]:visible'),
+        'the slow response is accepted after a later poll tick was skipped',
+      ).toBeVisible({ timeout: 5_000 });
+      expect(inFlightDelayedRequests).toBe(0);
+    } finally {
+      releaseDelayedResponse();
+    }
   });
 
   test('a network failure retains the last successful rows and reports stale data', async ({
@@ -2726,6 +2665,7 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginAsManager(page);
+    await page.clock.install();
     const feed = await mockDisplayOrders(page, displayOrders(3, 2));
     await page.goto(`${BASE}/customer-display`);
 
@@ -2733,6 +2673,7 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
     const firstOrder = preparing.locator('[data-order-id="display-preparing-1"]:visible');
     await expect(firstOrder, 'the successful response displays the current order').toBeVisible();
     feed.setUnavailable(true);
+    await page.clock.runFor(3_000);
     await expect(
       page.getByText('Connection lost. Showing the last available orders.'),
       'the network failure is reported as stale data',
@@ -2783,13 +2724,23 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loginAsManager(page);
+    await page.clock.install();
     await page.goto(`${BASE}/customer-display`);
     await expect(page.getByTestId('customer-display-preparing-scroll')).toBeVisible();
 
+    let releaseEmpty!: () => void;
+    const emptyGate = new Promise<void>((resolve) => {
+      releaseEmpty = resolve;
+    });
+    let failOrders = false;
     await page.route(
       (url) => url.pathname === '/api/orders',
       async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        if (failOrders) {
+          await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+          return;
+        }
+        await emptyGate;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -2797,37 +2748,40 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
         });
       },
     );
-    await page.reload();
-    await expect(page.getByText('Loading orders…'), 'the loading state renders').toBeVisible();
-    await expect(
-      page.locator('header'),
-      'the business header stays visible while loading',
-    ).toBeVisible();
-    await expect(
-      page.getByText('No orders currently being prepared'),
-      'the empty preparing state renders',
-    ).toBeVisible({ timeout: 15000 });
-    await expect(
-      page.getByText('No orders are ready yet'),
-      'the empty ready state renders',
-    ).toBeVisible();
-    const emptyBoardHeight = await page
-      .getByTestId('customer-display-preparing-scroll')
-      .evaluate((element) => element.clientHeight);
-    expect(emptyBoardHeight, 'the empty board still occupies usable space').toBeGreaterThan(0);
+    try {
+      await page.reload();
+      await expect(page.getByText('Loading orders…'), 'the loading state renders').toBeVisible();
+      await expect(
+        page.locator('header'),
+        'the business header stays visible while loading',
+      ).toBeVisible();
+      releaseEmpty();
+      await expect(
+        page.getByText('No orders currently being prepared'),
+        'the empty preparing state renders',
+      ).toBeVisible({ timeout: 15000 });
+      await expect(
+        page.getByText('No orders are ready yet'),
+        'the empty ready state renders',
+      ).toBeVisible();
+      const emptyBoardHeight = await page
+        .getByTestId('customer-display-preparing-scroll')
+        .evaluate((element) => element.clientHeight);
+      expect(emptyBoardHeight, 'the empty board still occupies usable space').toBeGreaterThan(0);
 
-    await page.route(
-      (url) => url.pathname === '/api/orders',
-      (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
-    );
-    await expect(
-      page.getByText('Connection lost. Showing the last available orders.'),
-      'the stale-data state is reported after a successful empty response',
-    ).toBeVisible({ timeout: 15000 });
-    await expect(
-      page.getByText('No orders currently being prepared'),
-      'the sections survive the error state',
-    ).toBeVisible();
+      failOrders = true;
+      await page.clock.runFor(3_000);
+      await expect(
+        page.getByText('Connection lost. Showing the last available orders.'),
+        'the stale-data state is reported after a successful empty response',
+      ).toBeVisible({ timeout: 15000 });
+      await expect(
+        page.getByText('No orders currently being prepared'),
+        'the sections survive the error state',
+      ).toBeVisible();
+    } finally {
+      releaseEmpty();
+    }
   });
 
   test('drains multiple cursor pages, deduplicates overlapping orders, removes completed orders, and clears on follow-up page 401', async ({

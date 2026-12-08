@@ -1,29 +1,11 @@
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { captureEvidenceScreenshot } from './helpers/evidence';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { getE2eToken, loginWithPassword, setLanguage } from './helpers/test-auth';
 
-const DEFAULT_LOCAL_EVIDENCE =
-  '/Users/gurkiratkhaira/.no-mistakes/evidence/01M64J866EWP5Q41XVW3W8J3Q9';
-const EVIDENCE_DIR =
-  process.env.EVIDENCE_DIR ||
-  (fs.existsSync(path.dirname(DEFAULT_LOCAL_EVIDENCE))
-    ? DEFAULT_LOCAL_EVIDENCE
-    : path.join(os.tmpdir(), 'no-mistakes-evidence', '01M64J866EWP5Q41XVW3W8J3Q9'));
-
 async function captureScreenshot(page: Page, filename: string): Promise<void> {
-  // Normal CI runs never collect these ad-hoc evidence PNGs; skip uncollected captures there.
-  if (process.env.CI && !process.env.EVIDENCE_DIR && !process.env.REQUIRE_VISUAL_EVIDENCE) {
-    return;
-  }
   try {
-    if (!fs.existsSync(EVIDENCE_DIR)) {
-      fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    }
-    await page.screenshot({
-      path: path.join(EVIDENCE_DIR, filename),
+    await captureEvidenceScreenshot(page, filename, {
       fullPage: true,
       timeout: 10_000,
     });

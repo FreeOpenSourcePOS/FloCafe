@@ -237,6 +237,31 @@ function run(): void {
     'blocking-overlay',
   );
 
+  // Real modals carrying data-tour target hooks still suppress What's New
+  const tourHookModalDoc = makeFakeDoc({
+    dialogs: [makeFakeElement({ role: 'dialog', 'data-tour': 'support-flo-cafe-thank-you' })],
+  });
+  assert.equal(onboarding.hasOpenBlockingDialog(tourHookModalDoc), true);
+  assert.equal(featureTips.hasSuppressingFeatureTipsOverlay(tourHookModalDoc), true);
+  assert.equal(
+    featureTips.resolveFeatureTipsVisibility({
+      pathname: '/dashboard',
+      user: user1,
+      currentTenant: owner,
+      demoMode: false,
+      appVersion: '3.17.0',
+      manualOpen: true,
+      doc: tourHookModalDoc,
+      storage,
+    }).suppressedReason,
+    'blocking-overlay',
+  );
+
+  const tourPopoverOnlyDoc = makeFakeDoc({
+    dialogs: [makeFakeElement({ role: 'dialog', 'data-tour': 'tour-popover' })],
+  });
+  assert.equal(onboarding.hasOpenBlockingDialog(tourPopoverOnlyDoc), false);
+
   // Closed, hidden, or inert dialogs must NOT suppress What's New
   const closedDialogsDoc = makeFakeDoc({
     dialogs: [

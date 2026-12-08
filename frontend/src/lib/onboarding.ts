@@ -413,7 +413,7 @@ export function hasOpenBlockingDialog(doc: Document | null | undefined): boolean
   for (const node of Array.from(dialogs)) {
     const el = node as HTMLElement;
     if (el.hasAttribute('data-onboarding-ui')) continue;
-    if (el.hasAttribute('data-tour')) continue;
+    if (el.getAttribute('data-tour') === 'tour-popover') continue;
     if (el.getAttribute('aria-hidden') === 'true') continue;
     if (el.hasAttribute('inert')) continue;
     if (el.getAttribute('data-state') === 'closed') continue;

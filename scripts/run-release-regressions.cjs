@@ -36,6 +36,23 @@ function withNodeModulesBinInPath(baseEnv, repoRoot) {
   return env;
 }
 
+function terminateChild(child, isDetached, signal) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (isDetached && typeof child.pid === 'number' && child.pid > 0) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      /* fall through to direct child.kill */
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    /* ignore exit race */
+  }
+}
+
 function runSuiteCommand(suiteName, command, env, tsxTooling, onChild) {
   if (!command || typeof command !== 'string') {
     console.error(`[release-regressions] Missing script in package.json: ${suiteName}`);
@@ -47,6 +64,7 @@ function runSuiteCommand(suiteName, command, env, tsxTooling, onChild) {
 
   return new Promise((resolve) => {
     let child;
+    let isDetached = false;
     if (
       tokens &&
       tokens[0] === 'tsx' &&
@@ -67,35 +85,48 @@ function runSuiteCommand(suiteName, command, env, tsxTooling, onChild) {
         },
       );
     } else {
+      isDetached = process.platform !== 'win32';
       child = spawn(trimmed, {
         cwd: REPO_ROOT,
         stdio: 'inherit',
         env: withNodeModulesBinInPath(env, REPO_ROOT),
         shell: true,
+        detached: isDetached,
       });
     }
 
-    if (onChild) onChild(child);
+    let resolveExit;
+    const exitPromise = new Promise((r) => {
+      resolveExit = r;
+    });
 
+    if (onChild) onChild({ child, isDetached, exitPromise });
+
+    let killEscalationTimer = null;
     const timer = setTimeout(() => {
       console.error(`[release-regressions] ${suiteName} timed out after 600s`);
-      child.kill('SIGTERM');
+      terminateChild(child, isDetached, 'SIGTERM');
+      killEscalationTimer = setTimeout(() => {
+        terminateChild(child, isDetached, 'SIGKILL');
+      }, 2_000);
+      killEscalationTimer.unref?.();
     }, 600_000);
 
-    const clearChild = () => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (killEscalationTimer) clearTimeout(killEscalationTimer);
       if (onChild) onChild(null);
+      resolveExit();
     };
 
     child.once('error', (error) => {
-      clearTimeout(timer);
-      clearChild();
+      cleanup();
       console.error(`[release-regressions] ${suiteName} failed to spawn: ${error.message}`);
       resolve(false);
     });
 
     child.once('exit', (code, signal) => {
-      clearTimeout(timer);
-      clearChild();
+      cleanup();
       if (signal) {
         console.error(`[release-regressions] ${suiteName} killed by signal ${signal}`);
         resolve(false);
@@ -130,7 +161,7 @@ async function main() {
       const { chromium } = require(PLAYWRIGHT_PATH);
       browserServer = await chromium.launchServer({
         headless: true,
-        args: process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
+        args: process.platform === 'linux' ? ['--disable-dev-shm-usage'] : [],
       });
       wsEndpoint = browserServer.wsEndpoint();
     } catch (err) {
@@ -160,21 +191,51 @@ async function main() {
     return closePromise;
   };
 
-  let activeChild = null;
+  let activeChildHandle = null;
   let interrupted = false;
+
+  const stopActiveChild = async (signal) => {
+    const handle = activeChildHandle;
+    if (!handle) return;
+    const { child, isDetached, exitPromise } = handle;
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    terminateChild(child, isDetached, signal);
+    let graceTimer = null;
+    try {
+      await Promise.race([
+        exitPromise,
+        new Promise((resolve) => {
+          graceTimer = setTimeout(() => {
+            terminateChild(child, isDetached, 'SIGKILL');
+            resolve();
+          }, 2_000);
+          graceTimer.unref?.();
+        }),
+      ]);
+      if (child.exitCode === null && child.signalCode === null) {
+        let killWaitTimer = null;
+        try {
+          await Promise.race([
+            exitPromise,
+            new Promise((resolve) => {
+              killWaitTimer = setTimeout(resolve, 500);
+              killWaitTimer.unref?.();
+            }),
+          ]);
+        } finally {
+          if (killWaitTimer) clearTimeout(killWaitTimer);
+        }
+      }
+    } finally {
+      if (graceTimer) clearTimeout(graceTimer);
+    }
+  };
 
   const onSignal = (signal) => {
     interrupted = true;
     const exitCode = signal === 'SIGINT' ? 130 : 143;
     process.exitCode = exitCode;
-    if (activeChild && activeChild.exitCode === null && activeChild.signalCode === null) {
-      try {
-        activeChild.kill(signal);
-      } catch {
-        /* ignore exit race */
-      }
-    }
-    void closeServer().finally(() => {
+    void Promise.allSettled([stopActiveChild(signal), closeServer()]).finally(() => {
       process.exit(exitCode);
     });
   };
@@ -194,8 +255,8 @@ async function main() {
         scripts[suiteName],
         childEnv,
         tsxTooling,
-        (child) => {
-          activeChild = child;
+        (handle) => {
+          activeChildHandle = handle;
         },
       );
       if (interrupted) return;

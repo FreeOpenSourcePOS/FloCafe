@@ -75,7 +75,7 @@ async function renderScreenshotsWithPlaywright(
   try {
     const { acquireSharedChromium } = require('./helpers/shared-chromium');
     browser = await acquireSharedChromium({
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+      args: process.platform === 'linux' ? ['--disable-dev-shm-usage'] : [],
     });
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();

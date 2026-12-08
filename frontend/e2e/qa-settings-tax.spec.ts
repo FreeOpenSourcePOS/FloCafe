@@ -296,6 +296,11 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
   }) => {
     const beforeCountry = await api<EnabledSetting>(page, '/settings/country');
     const beforeEnabled = await api<EnabledSetting>(page, '/settings/taxes_enabled');
+    const beforePacks = await api<{
+      store_country: string;
+      packs: Array<{ id: string; active_for_store: boolean; active_version_id?: string | null }>;
+    }>(page, '/tax-packs');
+    const beforeActivePack = beforePacks.packs.find((entry) => entry.active_for_store);
     // The E2E server runs offline, so return an empty catalog list to represent a country
     // with no official pack in the registry while keeping all other tax endpoints live.
     await page.route('**/api/tax-packs/catalog*', (route) =>
@@ -328,12 +333,38 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
 
       await notice.getByRole('button', { name: 'Manual Tax Rates', exact: true }).click();
       await expect(manualBuilderHeading).toBeVisible();
+
+      // Activate manual taxes and verify the notice keeps noOfficialPack without repeating
+      // the manual-setup prompt or action button once taxMode === 'manual'.
+      const saveManualButton = page.getByRole('button', {
+        name: /^(Create|Save) manual tax configuration$/,
+      });
+      await expect(saveManualButton).toBeVisible();
+      await saveManualButton.click();
+
+      await expect(
+        notice.getByRole('button', { name: 'Manual Tax Rates', exact: true }),
+      ).toHaveCount(0, { timeout: 20_000 });
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText('No official tax pack found for IS');
+      await expect(notice).not.toContainText('In the meantime, you can enter your own tax rates:');
+      await expect(page.getByRole('button', { name: 'Manual Tax Rates', exact: true })).toHaveClass(
+        /shadow-sm/,
+      );
     } finally {
       await page.unroute('**/api/tax-packs/catalog*');
+      const restoredCountry = beforeCountry.setting.value || beforePacks.store_country || 'TH';
       await api(page, '/settings/country', {
         method: 'PUT',
-        data: { value: beforeCountry.setting.value || 'TH' },
+        data: { value: restoredCountry },
       });
+      if (beforeActivePack?.active_version_id) {
+        await api(
+          page,
+          `/tax-packs/${encodeURIComponent(beforeActivePack.id)}/versions/${encodeURIComponent(beforeActivePack.active_version_id)}/activate`,
+          { method: 'POST', data: { acknowledge_community_disclaimer: true } },
+        );
+      }
       await api(page, '/settings/taxes_enabled', {
         method: 'PUT',
         data: { value: beforeEnabled.setting.value || 'true' },

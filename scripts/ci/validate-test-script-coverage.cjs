@@ -77,7 +77,8 @@ function extractExecutedTestScripts(command) {
     const rrMatch = segment.match(releaseRegressionsPattern);
     if (rrMatch) {
       for (const token of rrMatch[1].trim().split(/\s+/)) {
-        if (/^test(?::[\w:-]+)?$/.test(token)) out.push(token);
+        if (!/^test(?::[\w:-]+)?$/.test(token)) break;
+        out.push(token);
       }
     }
   }

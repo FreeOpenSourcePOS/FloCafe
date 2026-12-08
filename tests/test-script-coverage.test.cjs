@@ -29,11 +29,21 @@ assert.deepEqual(
   ['test:executed'],
 );
 assert.deepEqual(
-  extractExecutedTestScripts(
-    'node scripts/run-release-regressions.cjs test:alpha test:beta --flag',
-  ),
+  extractExecutedTestScripts('node scripts/run-release-regressions.cjs test:alpha test:beta'),
   ['test:alpha', 'test:beta'],
-  'shared release-regressions runner expands its test:* script arguments',
+  'shared release-regressions runner expands its positional test:* script arguments',
+);
+assert.deepEqual(
+  extractExecutedTestScripts('node scripts/run-release-regressions.cjs --flag test:alpha'),
+  [],
+  'shared release-regressions runner stops on a leading non-test flag token',
+);
+assert.deepEqual(
+  extractExecutedTestScripts(
+    'node scripts/run-release-regressions.cjs test:alpha --flag test:beta',
+  ),
+  ['test:alpha'],
+  'shared release-regressions runner stops at the first non-test argument token',
 );
 
 assert.deepEqual(

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks developer documentation for broken relative links, index gaps, and
-// development-process material that docs/ is not meant to preserve.
+// Checks developer documentation for broken relative links, index gaps, AGENTS.md
+// byte budgets, and development-process material that docs/ is not meant to preserve.
 // Zero dependencies: Node built-ins only, matching scripts/ci house style.
 'use strict';
 
@@ -8,16 +8,28 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DOCS = path.join(ROOT, 'docs');
-const INDEX = path.join(DOCS, 'README.md');
-
-// Documentation outside docs/ that still answers the same questions, so the
-// link and policy checks cover it. Index completeness stays scoped to docs/.
-const EXTRA_DOC_ROOTS = [path.join(ROOT, 'frontend')];
+const ROOT_AGENTS_MAX_BYTES = 12 * 1024;
+const AREA_AGENTS_MAX_BYTES = 6 * 1024;
 
 // Skipped everywhere: generated trees, vendored output, and machine-owned
 // changelogs whose links are not authored by hand.
-const IGNORED_DIRS = new Set(['node_modules', 'dist', '.next', 'out', '.git']);
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out',
+  'specs',
+  'release',
+  'mas-build-output',
+  'backups',
+  'brain',
+  'code-review',
+  'whatsapp-auth',
+  'vuln',
+  'xcode',
+  'test-results',
+  'playwright-report',
+]);
+const IGNORED_REL_DIRS = new Set(['docs/superpowers']);
 const IGNORED_ROOT_MD = new Set(['CHANGELOG.md']);
 
 // Policy patterns that only development-process material matches. Anything
@@ -86,49 +98,78 @@ const PRESENT_TENSE_RULE = {
   pattern: /(^|[.;!?]\s+)(previously|formerly|used to|no longer|now uses|now instead)\b/i,
 };
 
-const args = new Set(process.argv.slice(2));
-const checks = [];
-if (args.size === 0 || args.has('--links')) checks.push('links');
-if (args.size === 0 || args.has('--index')) checks.push('index');
-if (args.size === 0 || args.has('--policy')) checks.push('policy');
-
 function toPosix(p) {
   return p.split(path.sep).join('/');
 }
 
-function rel(abs) {
-  return toPosix(path.relative(ROOT, abs));
+function relFrom(rootDir, abs) {
+  return toPosix(path.relative(rootDir, abs));
 }
 
-function listMarkdown(dir) {
+function shouldSkipDir(rootDir, absDir, name) {
+  if (name.startsWith('.')) return true;
+  if (IGNORED_DIRS.has(name)) return true;
+  return IGNORED_REL_DIRS.has(relFrom(rootDir, absDir));
+}
+
+function listMarkdown(dir, rootDir = ROOT) {
   const out = [];
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (IGNORED_DIRS.has(entry.name)) continue;
-      out.push(...listMarkdown(path.join(dir, entry.name)));
+      if (shouldSkipDir(rootDir, abs, entry.name)) continue;
+      out.push(...listMarkdown(abs, rootDir));
     } else if (entry.isFile() && entry.name.endsWith('.md')) {
-      out.push(path.join(dir, entry.name));
+      out.push(abs);
     }
   }
   return out;
 }
 
-function docFiles() {
-  return listMarkdown(DOCS);
+function listAgentsFiles(rootDir = ROOT) {
+  const out = [];
+  function walk(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (shouldSkipDir(rootDir, abs, entry.name)) continue;
+        walk(abs);
+      } else if (entry.isFile() && entry.name === 'AGENTS.md') {
+        out.push(abs);
+      }
+    }
+  }
+  walk(rootDir);
+  out.sort();
+  return out;
 }
 
-function rootFiles() {
+function docFiles(rootDir = ROOT) {
+  return listMarkdown(path.join(rootDir, 'docs'), rootDir);
+}
+
+function rootFiles(rootDir = ROOT) {
+  if (!fs.existsSync(rootDir)) return [];
   return fs
-    .readdirSync(ROOT, { withFileTypes: true })
+    .readdirSync(rootDir, { withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.md') && !IGNORED_ROOT_MD.has(e.name))
-    .map((e) => path.join(ROOT, e.name));
+    .map((e) => path.join(rootDir, e.name));
 }
 
 // Link and policy scope. Index completeness reads docFiles() directly, since
 // only docs/ owns the index.
-function checkedFiles() {
-  return [...docFiles(), ...rootFiles(), ...EXTRA_DOC_ROOTS.flatMap((dir) => listMarkdown(dir))];
+function checkedFiles(rootDir = ROOT) {
+  const extraDocRoots = [path.join(rootDir, 'frontend')];
+  return [
+    ...new Set([
+      ...docFiles(rootDir),
+      ...rootFiles(rootDir),
+      ...extraDocRoots.flatMap((dir) => listMarkdown(dir, rootDir)),
+      ...listAgentsFiles(rootDir),
+    ]),
+  ];
 }
 
 // Strips fenced code blocks and inline code so policy rules read prose only.
@@ -159,10 +200,10 @@ function isExternal(target) {
   return /^(https?:|mailto:|tel:|#|\/)/i.test(target);
 }
 
-function checkLinks() {
+function checkLinks(rootDir = ROOT) {
   const errors = [];
   let checked = 0;
-  for (const file of checkedFiles()) {
+  for (const file of checkedFiles(rootDir)) {
     const raw = fs.readFileSync(file, 'utf8');
     let match;
     LINK_RE.lastIndex = 0;
@@ -176,7 +217,7 @@ function checkLinks() {
       const resolved = path.resolve(path.dirname(file), bare);
       if (!fs.existsSync(resolved)) {
         const line = raw.slice(0, match.index).split(/\r?\n/).length;
-        errors.push(`${rel(file)}:${line} -> ${target}`);
+        errors.push(`${relFrom(rootDir, file)}:${line} -> ${target}`);
       }
     }
   }
@@ -196,38 +237,70 @@ function indexTargets(indexText) {
   return targets;
 }
 
-function checkIndex() {
+function checkIndex(rootDir = ROOT) {
   const errors = [];
-  const files = docFiles().filter((f) => f !== INDEX);
-  if (!fs.existsSync(INDEX)) {
-    return { name: 'index completeness', errors: ['docs/README.md is missing'], detail: `${files.length} pages` };
+  const docsDir = path.join(rootDir, 'docs');
+  const indexPath = path.join(docsDir, 'README.md');
+  const files = docFiles(rootDir).filter((f) => f !== indexPath);
+  if (!fs.existsSync(indexPath)) {
+    return {
+      name: 'index completeness',
+      errors: ['docs/README.md is missing'],
+      detail: `${files.length} pages`,
+    };
   }
-  const linked = indexTargets(fs.readFileSync(INDEX, 'utf8'));
+  const linked = indexTargets(fs.readFileSync(indexPath, 'utf8'));
   for (const file of files) {
-    const target = toPosix(path.relative(DOCS, file));
+    const target = toPosix(path.relative(docsDir, file));
     if (!linked.has(target)) errors.push(`${target} is not linked from docs/README.md`);
   }
   for (const target of linked) {
-    if (!fs.existsSync(path.join(DOCS, target))) {
+    if (!fs.existsSync(path.join(docsDir, target))) {
       errors.push(`docs/README.md links to ${target}, which does not exist`);
     }
   }
-  return { name: 'index completeness', errors, detail: `${files.length} pages, ${linked.size} index links` };
+  return {
+    name: 'index completeness',
+    errors,
+    detail: `${files.length} pages, ${linked.size} index links`,
+  };
+}
+
+function checkAgentsBudget(rootDir = ROOT) {
+  const errors = [];
+  const files = listAgentsFiles(rootDir);
+  for (const file of files) {
+    const relPath = relFrom(rootDir, file);
+    const isRoot = relPath === 'AGENTS.md';
+    const maxBytes = isRoot ? ROOT_AGENTS_MAX_BYTES : AREA_AGENTS_MAX_BYTES;
+    const bytes = Buffer.byteLength(fs.readFileSync(file, 'utf8'), 'utf8');
+    if (bytes > maxBytes) {
+      const kind = isRoot ? 'root' : 'area';
+      errors.push(
+        `${relPath}: ${bytes} bytes exceeds ${maxBytes}-byte (${maxBytes / 1024} KB) ${kind} AGENTS.md budget`,
+      );
+    }
+  }
+  return { name: 'AGENTS.md budget', errors, detail: `${files.length} checked` };
 }
 
 // Front-matter escape hatch: a page that legitimately needs a pattern (an ADR
 // citing the issue it supersedes, a guide showing a branch name) lists it as
 //   <!-- docs:policy-allow: phase-numbering, dated-status-banner -->
-function policyAllowList(file, prose) {
+function policyAllowList(file, prose, rootDir = ROOT) {
   const allow = new Set();
   for (const entry of prose) {
     const m = /<!--\s*docs:policy-allow:\s*([a-z-]+(?:\s*,\s*[a-z-]+)*)\s*-->/.exec(entry.raw);
     if (m) for (const id of m[1].split(',')) allow.add(id.trim());
   }
-  const relPath = toPosix(path.relative(ROOT, file));
+  const relPath = relFrom(rootDir, file);
   for (const rule of POLICY_RULES) {
     for (const prefix of rule.allow) {
-      if (relPath === prefix || relPath.startsWith(prefix) || (prefix.includes('/') === false && relPath === prefix)) {
+      if (
+        relPath === prefix ||
+        relPath.startsWith(prefix) ||
+        (prefix.includes('/') === false && relPath === prefix)
+      ) {
         allow.add(rule.id);
       }
     }
@@ -235,15 +308,16 @@ function policyAllowList(file, prose) {
   return allow;
 }
 
-function checkPolicy() {
+function checkPolicy(rootDir = ROOT) {
   const errors = [];
-  const files = checkedFiles();
+  const files = checkedFiles(rootDir);
   for (const file of files) {
-    const relPath = toPosix(path.relative(ROOT, file));
+    const relPath = relFrom(rootDir, file);
     const entries = proseLines(file);
     const allow = policyAllowList(
       file,
-      entries.map((e) => ({ raw: e.text }))
+      entries.map((e) => ({ raw: e.text })),
+      rootDir,
     );
     for (const rule of POLICY_RULES) {
       if (allow.has(rule.id)) continue;
@@ -257,39 +331,99 @@ function checkPolicy() {
       for (const entry of entries) {
         if (!entry.text || !PRESENT_TENSE_RULE.pattern.test(entry.text)) continue;
         if (entry.text.includes('`') && /`[^`]*`/.test(entry.text)) continue;
-        errors.push(`${relPath}:${entry.line} ${PRESENT_TENSE_RULE.id}: ${entry.text.trim().slice(0, 120)}`);
+        errors.push(
+          `${relPath}:${entry.line} ${PRESENT_TENSE_RULE.id}: ${entry.text.trim().slice(0, 120)}`,
+        );
       }
     }
   }
   return { name: 'process-material policy', errors, detail: `${files.length} pages` };
 }
 
-const RUNNERS = { links: checkLinks, index: checkIndex, policy: checkPolicy };
+const RUNNERS = {
+  links: checkLinks,
+  index: checkIndex,
+  'agents-budget': checkAgentsBudget,
+  policy: checkPolicy,
+};
 
-let failed = false;
-let warned = false;
-for (const name of checks) {
-  const result = RUNNERS[name]();
-  if (result.errors.length === 0) {
-    console.log(`Docs ${result.name} OK: ${result.detail}.`);
-    continue;
+function parseCliArgs(argv) {
+  let rootDir = ROOT;
+  const selected = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--root') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) {
+        throw new Error('Missing value for --root.');
+      }
+      i += 1;
+      rootDir = path.resolve(value);
+    } else if (arg === '--links') {
+      selected.push('links');
+    } else if (arg === '--index') {
+      selected.push('index');
+    } else if (arg === '--agents-budget') {
+      selected.push('agents-budget');
+    } else if (arg === '--policy') {
+      selected.push('policy');
+    } else {
+      throw new Error(
+        `Unknown argument: ${arg}. Usage: check-docs.cjs [--root <dir>] [--links] [--index] [--agents-budget] [--policy]`,
+      );
+    }
   }
-  const header = `Docs ${result.name} FAILED (${result.errors.length}):`;
-  // Policy output is a ratchet: it is reported but does not gate until the
-  // corpus is clean. Link and index output always gates.
-  if (name === 'policy') {
-    console.warn(`${header}`);
-    for (const line of result.errors) console.warn(`  ${line}`);
-    warned = true;
-    continue;
-  }
-  console.error(`${header}`);
-  for (const line of result.errors) console.error(`  ${line}`);
-  console.error('\nFix the paths above rather than loosening the check.');
-  failed = true;
+  const checks = selected.length === 0 ? ['links', 'index', 'agents-budget', 'policy'] : selected;
+  return { rootDir, checks };
 }
 
-if (failed) process.exit(1);
-if (warned) {
-  console.log('\nPolicy findings above are warnings: they are reported, not gated.');
+function main() {
+  const { rootDir, checks } = parseCliArgs(process.argv.slice(2));
+  let failed = false;
+  let warned = false;
+  for (const name of checks) {
+    const result = RUNNERS[name](rootDir);
+    if (result.errors.length === 0) {
+      console.log(`Docs ${result.name} OK: ${result.detail}.`);
+      continue;
+    }
+    const header = `Docs ${result.name} FAILED (${result.errors.length}):`;
+    // Policy output is a ratchet: it is reported but does not gate until the
+    // corpus is clean. Link, index, and AGENTS.md budget output always gates.
+    if (name === 'policy') {
+      console.warn(`${header}`);
+      for (const line of result.errors) console.warn(`  ${line}`);
+      warned = true;
+      continue;
+    }
+    console.error(`${header}`);
+    for (const line of result.errors) console.error(`  ${line}`);
+    console.error('\nFix the violations above rather than loosening the check.');
+    failed = true;
+  }
+
+  if (failed) process.exit(1);
+  if (warned) {
+    console.log('\nPolicy findings above are warnings: they are reported, not gated.');
+  }
 }
+
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+module.exports = {
+  ROOT_AGENTS_MAX_BYTES,
+  AREA_AGENTS_MAX_BYTES,
+  parseCliArgs,
+  listAgentsFiles,
+  checkLinks,
+  checkIndex,
+  checkAgentsBudget,
+  checkPolicy,
+};

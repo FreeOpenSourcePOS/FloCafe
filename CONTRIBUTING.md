@@ -181,6 +181,17 @@ AI coding assistants and tools are welcome. FloCafe itself utilizes AI-assisted 
 
 ---
 
+## Contribution & test quality rubric
+
+Use this rubric to decide whether a change and its tests fit FloCafe's bar before opening a PR:
+
+- **Wanted contributions:** Isolated bug fixes paired with a regression test, focused documentation fixes verified against code, targeted coverage for real runtime contracts, and maintainer-approved features or refactors.
+- **Rejected even when well-built:** Unused hooks, props, flags, or speculative abstractions without a caller; multi-layer compatibility shims without demonstrated migration risk; unrequested refactors or repo-wide formatting sweeps mixed into a fix; ownership-gating order visibility (`order.user_id === user.userId` checks); and Next.js server-runtime features (`route.ts`, `'use server'`, `next/headers`) that are dead in the desktop static export.
+- **Test anti-patterns:** Brittle internal-mock change-detector tests that assert private call counts or mirror implementation trivia instead of observable contracts; counting assertions in `tests/helpers/test-setup.ts` that never fail the process (use `assert*OrThrow` or `node:assert/strict`); and test files not wired into `package.json` (`npm run test:script-coverage`).
+- **Footprint discipline:** Keep diffs surgical, stay within downward-only source ratchets (`npm run check:ratchets`), and run `npm run check:changed` before pushing.
+
+---
+
 ## Check your work & verification
 
 Before opening a pull request, run checks appropriate to the affected subsystem:

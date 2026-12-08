@@ -112,13 +112,14 @@ GitHub. Tables are usually the right choice for reference material.
 Run these before opening a pull request that changes documentation:
 
 ```sh
-npm run docs:check    # markdownlint, relative links, index completeness, policy patterns
+npm run docs:check    # markdownlint, relative links, index, AGENTS.md budgets, policy patterns
 git diff --check      # whitespace errors
 ```
 
 `docs:check` has two halves. `docs:check:structure` (Markdown lint, relative links, index
-completeness) always gates. `docs:check:policy` reports development-process material and currently
-reports warnings only; it is a ratchet, and it is promoted to a gate once the corpus is clean.
+completeness, `AGENTS.md` byte budgets, and payment-provider doc parity) always gates.
+`docs:check:policy` reports development-process material and currently reports warnings only; it is
+a ratchet, and it is promoted to a gate once the corpus is clean.
 
 The policy check matches each category of material listed in section 3, plus workflow-run links,
 `NOT-RUN` and verdict transcripts, and issue or pull-request references. A page that legitimately

@@ -12,6 +12,7 @@ const appListeners = new Map();
 const startupRace = process.env.FLO_STARTUP_RACE === '1';
 const startupFailureRace = process.env.FLO_STARTUP_FAILURE_RACE === '1';
 const newerDbMode = process.env.FLO_STARTUP_NEWER_DB_MODE || '';
+const backgroundLaunch = process.env.FLOCAFE_BACKGROUND_LAUNCH === '1';
 if (newerDbMode === 'restore') {
   process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK = '1';
 }
@@ -575,6 +576,27 @@ setTimeout(
         !events.includes('diagnostics.capture') &&
         exitCodes.length === 1 &&
         exitCodes[0] === 0;
+    } else if (newerDbMode === 'background') {
+      const expectedBackgroundOrder = [
+        'database.init',
+        'diagnostics.capture',
+        'server-app.stop',
+        'server.stop',
+        'kds.stop',
+        'cloud.shutdown',
+        'telemetry.stop',
+        'drive.stop',
+        'whatsapp.stop',
+        'database.admission',
+        'database.close',
+      ];
+      passed =
+        backgroundLaunch &&
+        expectedBackgroundOrder.every((event, index) => events[index] === event) &&
+        !events.some((event) => event.startsWith('dialog.')) &&
+        !events.includes('app.relaunch') &&
+        exitCodes.length === 1 &&
+        exitCodes[0] === 1;
     } else if (newerDbMode === 'dialog-throw') {
       const expectedDialogThrowOrder = [
         'database.init',
@@ -613,23 +635,38 @@ setTimeout(
               'database.admission',
               'database.close',
             ]
-          : [
-              'database.init',
-              'dialog.showErrorBox',
-              'diagnostics.capture',
-              'server-app.stop',
-              'server.stop',
-              'kds.stop',
-              'cloud.shutdown',
-              'telemetry.stop',
-              'drive.stop',
-              'whatsapp.stop',
-              'database.admission',
-              'database.close',
-            ];
+          : backgroundLaunch
+            ? [
+                'database.init',
+                'diagnostics.capture',
+                'server-app.stop',
+                'server.stop',
+                'kds.stop',
+                'cloud.shutdown',
+                'telemetry.stop',
+                'drive.stop',
+                'whatsapp.stop',
+                'database.admission',
+                'database.close',
+              ]
+            : [
+                'database.init',
+                'dialog.showErrorBox',
+                'diagnostics.capture',
+                'server-app.stop',
+                'server.stop',
+                'kds.stop',
+                'cloud.shutdown',
+                'telemetry.stop',
+                'drive.stop',
+                'whatsapp.stop',
+                'database.admission',
+                'database.close',
+              ];
       const orderMatches = expectedOrder.every((event, index) => events[index] === event);
       passed =
         orderMatches &&
+        (!backgroundLaunch || !events.some((event) => event.startsWith('dialog.'))) &&
         (startupFailureRace
           ? exitCodes.length === 1 &&
             exitCodes[0] === 1 &&

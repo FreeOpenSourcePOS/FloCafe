@@ -5,6 +5,7 @@ import {
   RTL_STATUS_LANGUAGES,
   type StatusKey,
 } from './status-messages';
+import { isBackgroundLaunch } from './window-options';
 
 function buildPage(title: string, detail: string, dir: string): string {
   return `<!doctype html><html dir="${dir}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><style>
@@ -37,12 +38,13 @@ function isOpen(): boolean {
   }
 }
 
-/** The native E2E harness and unit tests run without a visible status window. */
+/** Unit tests, native E2E, and background launches run without a visible status window. */
 function isSuppressed(): boolean {
   return (
     process.env.NODE_ENV === 'test' ||
     process.env.FLO_E2E_HIDDEN_WINDOW === '1' ||
-    Boolean(process.env.FLO_E2E_DB_PATH)
+    Boolean(process.env.FLO_E2E_DB_PATH) ||
+    isBackgroundLaunch()
   );
 }
 

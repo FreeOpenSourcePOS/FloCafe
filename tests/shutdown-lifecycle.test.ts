@@ -1110,6 +1110,7 @@ async function testStandaloneDevServerShutdown(): Promise<void> {
 async function testStartupEntrypoint(
   startupRace = false,
   startupFailureRace = false,
+  options: { backgroundLaunch?: boolean; newerDbMode?: string } = {},
 ): Promise<void> {
   const childEnv = {
     ...process.env,
@@ -1119,6 +1120,10 @@ async function testStartupEntrypoint(
   else delete childEnv.FLO_STARTUP_RACE;
   if (startupFailureRace) childEnv.FLO_STARTUP_FAILURE_RACE = '1';
   else delete childEnv.FLO_STARTUP_FAILURE_RACE;
+  if (options.backgroundLaunch) childEnv.FLOCAFE_BACKGROUND_LAUNCH = '1';
+  else delete childEnv.FLOCAFE_BACKGROUND_LAUNCH;
+  if (options.newerDbMode) childEnv.FLO_STARTUP_NEWER_DB_MODE = options.newerDbMode;
+  else delete childEnv.FLO_STARTUP_NEWER_DB_MODE;
   const child = spawn(
     process.execPath,
     [
@@ -2197,6 +2202,11 @@ async function testFailedWindowRecovery(): Promise<void> {
   await testStartupEntrypoint();
   await testStartupEntrypoint(true);
   await testStartupEntrypoint(false, true);
+  await testStartupEntrypoint(false, false, { backgroundLaunch: true });
+  await testStartupEntrypoint(false, false, {
+    backgroundLaunch: true,
+    newerDbMode: 'background',
+  });
   await testStandaloneDevServerShutdown();
   await testStandaloneStartupCancellation();
   await testDatabaseImportShutdownCancellation();

@@ -13,18 +13,39 @@ import {
   TITLE_BAR_OVERLAY_COLORS,
 } from '../main/title-bar-theme';
 import {
+  applyBackgroundLaunchAppPolicy,
   applyWindowControlAction,
   attachChildWindowLifecycleGuards,
   createKdsWindow,
   createLocalWindowOpenHandler,
   createMainWindow,
   createMainWindowWillRedirectHandler,
+  getKdsWindowOptions,
+  getPopupWindowOptions,
+  getSingleInstanceLockData,
+  handleSecondInstanceLaunch,
+  isBackgroundLaunch,
+  isBackgroundSecondInstance,
   resolveTitleBarMode,
+  revealMainWindow,
+  revealSecondaryWindow,
+  runModalUnlessBackgroundLaunch,
 } from '../main/window-options';
 
 class FakeBrowserWindow {
   constructor(public readonly options: any) {}
 }
+
+const originalBackgroundLaunch = process.env.FLOCAFE_BACKGROUND_LAUNCH;
+delete process.env.FLOCAFE_BACKGROUND_LAUNCH;
+const restoreBackgroundLaunchEnv = () => {
+  if (originalBackgroundLaunch !== undefined) {
+    process.env.FLOCAFE_BACKGROUND_LAUNCH = originalBackgroundLaunch;
+  } else {
+    delete process.env.FLOCAFE_BACKGROUND_LAUNCH;
+  }
+};
+process.once('exit', restoreBackgroundLaunchEnv);
 
 const macMainWindow = createMainWindow(FakeBrowserWindow as any, '/tmp/preload.js', 'darwin');
 const windowsMainWindow = createMainWindow(FakeBrowserWindow as any, '/tmp/preload.js', 'win32');
@@ -475,3 +496,229 @@ assert.equal(
 );
 assert.equal(appendThemeQueryParam('not a url', true), 'not a url');
 console.log('Theme-mode helpers (gh-513) resolve, validate, and rewrite URLs.');
+
+// ── Background launch (FLOCAFE_BACKGROUND_LAUNCH=1) ──────────────────────────
+
+assert.equal(isBackgroundLaunch({}), false);
+assert.equal(isBackgroundLaunch({ FLOCAFE_BACKGROUND_LAUNCH: '0' }), false);
+assert.equal(isBackgroundLaunch({ FLOCAFE_BACKGROUND_LAUNCH: 'true' }), false);
+assert.equal(isBackgroundLaunch({ FLOCAFE_BACKGROUND_LAUNCH: '1' }), true);
+
+const bgEnv = { FLOCAFE_BACKGROUND_LAUNCH: '1' };
+const bgMainWindow = createMainWindow(
+  FakeBrowserWindow as any,
+  '/tmp/preload.js',
+  'darwin',
+  false,
+  'native-overlay',
+  { show: true, width: 1280 },
+  bgEnv,
+);
+assert.equal(
+  bgMainWindow.options.show,
+  false,
+  'FLOCAFE_BACKGROUND_LAUNCH=1 must force show: false even when options pass show: true',
+);
+assert.equal(bgMainWindow.options.width, 1280);
+
+const normalMainShowOverride = createMainWindow(
+  FakeBrowserWindow as any,
+  '/tmp/preload.js',
+  'darwin',
+  false,
+  'native-overlay',
+  { show: true },
+  {},
+);
+assert.equal(normalMainShowOverride.options.show, true);
+
+assert.equal(getKdsWindowOptions(bgEnv).show, false);
+assert.equal('show' in getKdsWindowOptions({}), false);
+assert.equal(getPopupWindowOptions(true, bgEnv).show, false);
+assert.equal('show' in getPopupWindowOptions(true, {}), false);
+
+const bgKdsWindow = createKdsWindow(FakeBrowserWindow as any, bgEnv);
+assert.equal(bgKdsWindow.options.show, false);
+
+const revealLog: string[] = [];
+const fakeRevealWindow = {
+  minimized: true,
+  isMinimized() {
+    return this.minimized;
+  },
+  restore() {
+    revealLog.push('restore');
+  },
+  show() {
+    revealLog.push('show');
+  },
+  showInactive() {
+    revealLog.push('showInactive');
+  },
+  focus() {
+    revealLog.push('focus');
+  },
+  webContents: {
+    focus() {
+      revealLog.push('webContents.focus');
+    },
+  },
+};
+
+revealMainWindow(fakeRevealWindow, true);
+assert.deepEqual(
+  revealLog,
+  ['showInactive'],
+  'background launch must reveal with showInactive() without restoring or focusing',
+);
+
+revealLog.length = 0;
+revealMainWindow(fakeRevealWindow, false);
+assert.deepEqual(
+  revealLog,
+  ['restore', 'show', 'focus', 'webContents.focus'],
+  'normal launch must preserve restore + show + focus behavior',
+);
+
+let dockHideCalls = 0;
+const fakeApp = {
+  dock: {
+    hide() {
+      dockHideCalls += 1;
+    },
+  },
+};
+assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'darwin', {}), false);
+assert.equal(dockHideCalls, 0);
+assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'linux', bgEnv), true);
+assert.equal(dockHideCalls, 0, 'dock.hide() is macOS-only');
+assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'darwin', bgEnv), true);
+assert.equal(dockHideCalls, 1, 'FLOCAFE_BACKGROUND_LAUNCH=1 hides macOS dock icon');
+
+try {
+  process.env.FLOCAFE_BACKGROUND_LAUNCH = '1';
+  const bgPrintPopup = localWindowOpenHandler({ url: 'about:blank' });
+  assert.equal(bgPrintPopup?.action, 'allow');
+  assert.equal(bgPrintPopup?.overrideBrowserWindowOptions.show, false);
+} finally {
+  restoreBackgroundLaunchEnv();
+}
+
+// Single-instance lock data and second-instance focus suppression (normal primary + background secondary).
+assert.equal(getSingleInstanceLockData({}), undefined);
+assert.deepEqual(getSingleInstanceLockData(bgEnv), { backgroundLaunch: true });
+assert.equal(isBackgroundSecondInstance(undefined, {}), false);
+assert.equal(isBackgroundSecondInstance({ backgroundLaunch: true }, {}), true);
+assert.equal(isBackgroundSecondInstance(undefined, bgEnv), true);
+
+const secondInstanceCalls: string[] = [];
+const secondInstanceWindow = {
+  isDestroyed: () => false,
+  focus: () => secondInstanceCalls.push('focus'),
+  setAlwaysOnTop: (flag: boolean) => secondInstanceCalls.push(`alwaysOnTop:${flag}`),
+};
+assert.equal(
+  handleSecondInstanceLaunch({
+    additionalData: { backgroundLaunch: true },
+    mainWindow: secondInstanceWindow,
+    platform: 'linux',
+    activateMainWindow: () => secondInstanceCalls.push('activate'),
+    focusApp: () => secondInstanceCalls.push('app.focus'),
+    env: {},
+  }),
+  false,
+  'background secondary launch must not activate or focus a normal primary instance',
+);
+assert.deepEqual(secondInstanceCalls, []);
+
+assert.equal(
+  handleSecondInstanceLaunch({
+    additionalData: undefined,
+    mainWindow: secondInstanceWindow,
+    platform: 'linux',
+    activateMainWindow: () => secondInstanceCalls.push('activate'),
+    focusApp: () => secondInstanceCalls.push('app.focus'),
+    env: {},
+  }),
+  true,
+  'normal secondary launch must activate and focus a normal primary instance',
+);
+assert.deepEqual(secondInstanceCalls, [
+  'activate',
+  'focus',
+  'alwaysOnTop:true',
+  'alwaysOnTop:false',
+  'app.focus',
+]);
+
+// Secondary window reveal (KDS reopen + allowed popup ready-to-show in background mode).
+const secondaryCalls: string[] = [];
+const fakeSecondary = {
+  showInactive: () => secondaryCalls.push('showInactive'),
+  focus: () => secondaryCalls.push('focus'),
+};
+revealSecondaryWindow(fakeSecondary, true);
+revealSecondaryWindow(fakeSecondary, false);
+assert.deepEqual(secondaryCalls, ['showInactive', 'focus']);
+
+let childCreatedListener: ((child: any) => void) | null = null;
+attachChildWindowLifecycleGuards(
+  {
+    on(_event, listener) {
+      childCreatedListener = listener;
+    },
+  },
+  () => {},
+  undefined,
+  bgEnv,
+);
+assert.ok(childCreatedListener);
+const popupEvents: string[] = [];
+let readyToShowHandler: (() => void) | null = null;
+(childCreatedListener as (child: any) => void)({
+  webContents: {
+    setWindowOpenHandler: (handler: any) => {
+      assert.deepEqual(handler({ url: 'http://localhost:3001' }), { action: 'deny' });
+      popupEvents.push('deny-handler-installed');
+    },
+    on: (event: string) => {
+      popupEvents.push(`wc:${event}`);
+    },
+  },
+  once: (event: string, listener: () => void) => {
+    if (event === 'ready-to-show') readyToShowHandler = listener;
+  },
+  isDestroyed: () => false,
+  showInactive: () => popupEvents.push('showInactive'),
+});
+assert.ok(readyToShowHandler, 'background mode must wire ready-to-show reveal for child popups');
+(readyToShowHandler as () => void)();
+assert.deepEqual(popupEvents, [
+  'deny-handler-installed',
+  'wc:will-navigate',
+  'wc:will-redirect',
+  'showInactive',
+]);
+
+// Modal prompts must be suppressed under FLOCAFE_BACKGROUND_LAUNCH=1 and run normally otherwise.
+void (async () => {
+  let modalCalls = 0;
+  const skipped = await runModalUnlessBackgroundLaunch(async () => {
+    modalCalls += 1;
+    return 'shown';
+  }, bgEnv);
+  assert.equal(skipped, undefined);
+  assert.equal(modalCalls, 0);
+
+  const shown = await runModalUnlessBackgroundLaunch(async () => {
+    modalCalls += 1;
+    return 'shown';
+  }, {});
+  assert.equal(shown, 'shown');
+  assert.equal(modalCalls, 1);
+
+  console.log('FLOCAFE_BACKGROUND_LAUNCH=1 window and dock behavior verified.');
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

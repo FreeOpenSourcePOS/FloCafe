@@ -111,12 +111,17 @@ import {
 } from './updater-shutdown';
 import { clearStaleRenderCachesOnVersionChange } from './startup-cache';
 import {
+  applyBackgroundLaunchAppPolicy,
   attachChildWindowLifecycleGuards,
   createLocalWindowOpenHandler,
   createMainWindow,
   createMainWindowWillNavigateHandler,
   createMainWindowWillRedirectHandler,
+  handleSecondInstanceLaunch,
+  isBackgroundLaunch,
   resolveTitleBarMode,
+  revealMainWindow,
+  runModalUnlessBackgroundLaunch,
   type TitleBarMode,
 } from './window-options';
 import { registerDirectUpdateIpcHandlers } from './update-ipc';
@@ -616,10 +621,7 @@ function showMainWindow(expectedWindow?: BrowserWindow): boolean {
   // Native E2E drives the real app without popping a window on the developer's
   // desktop; the renderer keeps running unthrottled (see createWindow).
   if (process.env.FLO_E2E_HIDDEN_WINDOW === '1') return true;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
-  mainWindow.webContents.focus();
+  revealMainWindow(mainWindow);
   void closeStatusWhenSeen(WELCOME_VISIBLE_MS);
   return true;
 }
@@ -756,11 +758,11 @@ function requestRuntimeRelaunch(reason: string): void {
       log.error(
         `[Lifecycle] Runtime already relaunched once and failed again (${reason}); not relaunching again.`,
       );
-      void showRuntimeStuckDialog(reason)
+      void runModalUnlessBackgroundLaunch(() => showRuntimeStuckDialog(reason))
         .catch((error) => log.error('[Lifecycle] Runtime-stuck dialog failed:', error))
         .finally(() => {
           try {
-            app.exit(0);
+            app.exit(isBackgroundLaunch() ? 1 : 0);
           } catch (error) {
             log.error('[Lifecycle] Exit after runtime-stuck dialog failed:', error);
             app.exit(1);
@@ -789,17 +791,14 @@ const requestRuntimeRelaunchOnce = createRelaunchGate(requestRuntimeRelaunch);
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
 if (gotSingleInstanceLock) {
-  // Focus the existing window if a second launch is attempted.
-  app.on('second-instance', () => {
-    void handleMainWindowActivation();
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.focus();
-      if (process.platform === 'linux') {
-        mainWindow.setAlwaysOnTop(true);
-        mainWindow.setAlwaysOnTop(false);
-        app.focus();
-      }
-    }
+  app.on('second-instance', (_event, _argv, _cwd, additionalData) => {
+    handleSecondInstanceLaunch({
+      additionalData,
+      mainWindow,
+      platform: process.platform,
+      activateMainWindow: () => void handleMainWindowActivation(),
+      focusApp: () => app.focus(),
+    });
   });
 }
 
@@ -911,7 +910,7 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     // The native E2E harness drives the app through Playwright from a window it
     // never shows, so it must not spawn DevTools on the developer's desktop.
-    if (isDev && process.env.FLO_E2E_HIDDEN_WINDOW !== '1') {
+    if (isDev && process.env.FLO_E2E_HIDDEN_WINDOW !== '1' && !isBackgroundLaunch()) {
       mainWindow?.webContents.openDevTools();
     }
   });
@@ -1053,14 +1052,15 @@ function createWindow(): void {
     }
 
     if (details.reason !== 'clean-exit' && mainWindow === createdWindow) {
-      dialog
-        .showMessageBox({
+      void runModalUnlessBackgroundLaunch(() =>
+        dialog.showMessageBox({
           type: 'error',
           title: 'App Crashed',
           message: 'The app crashed and will restart.',
           detail: `Reason: ${details.reason}`,
           buttons: ['OK'],
-        })
+        }),
+      )
         .then(() => {
           if (mainWindow !== createdWindow) return;
           failedWindowRecovery.suppressAllClosedQuit(() => {
@@ -1238,9 +1238,7 @@ function createTray(): void {
         {
           label: 'Show',
           click: () => {
-            if (mainWindow) {
-              if (showMainWindow()) mainWindow.focus();
-            }
+            if (mainWindow && showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
           },
         },
         { type: 'separator' },
@@ -1270,9 +1268,7 @@ function createTray(): void {
       tray.setContextMenu(linuxMenu);
       // Single-click also shows the window on Linux (no double-click standard).
       tray.on('click', () => {
-        if (mainWindow) {
-          if (showMainWindow()) mainWindow.focus();
-        }
+        if (mainWindow && showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
       });
 
       console.log('[Tray] Linux tray created');
@@ -1588,7 +1584,7 @@ function createMenu(): void {
         {
           label: 'Flo Cafe',
           click: () => {
-            if (showMainWindow()) mainWindow?.focus();
+            if (showMainWindow() && !isBackgroundLaunch()) mainWindow?.focus();
           },
         },
         { type: 'separator' },
@@ -1826,7 +1822,7 @@ async function initialize(): Promise<void> {
       // The status window may be the only window; closing it must not quit mid-recovery.
       failedWindowRecovery.suppressAllClosedQuit(() => closeStatus());
       let fatalStartupError: unknown = error;
-      if (isSchemaVersionMismatchError(error)) {
+      if (isSchemaVersionMismatchError(error) && !isBackgroundLaunch()) {
         try {
           log.warn('[Lifecycle] Newer database schema detected during startup:', error);
           closeDatabase();
@@ -1909,12 +1905,14 @@ async function initialize(): Promise<void> {
         return;
       }
       try {
-        dialog.showErrorBox(
-          'Initialization Error',
-          liveDirectory
-            ? `Demo mode could not start: ${fatalStartupError}\n\nFlo will open in live mode the next time.`
-            : `Failed to start Flo: ${fatalStartupError}`,
-        );
+        if (!isBackgroundLaunch()) {
+          dialog.showErrorBox(
+            'Initialization Error',
+            liveDirectory
+              ? `Demo mode could not start: ${fatalStartupError}\n\nFlo will open in live mode the next time.`
+              : `Failed to start Flo: ${fatalStartupError}`,
+          );
+        }
       } catch (dialogError) {
         console.error('[Flo] Failed to display initialization error dialog:', dialogError);
       }
@@ -1945,6 +1943,7 @@ async function initialize(): Promise<void> {
 }
 
 app.whenReady().then(() => {
+  applyBackgroundLaunchAppPolicy(app);
   initializationPromise = initialize();
   void initializationPromise.then(
     () => {

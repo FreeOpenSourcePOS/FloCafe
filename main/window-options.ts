@@ -41,6 +41,124 @@ export function resolveTitleBarMode(probe: {
   return 'native-overlay';
 }
 
+/** Returns true when Electron should launch without stealing desktop focus. */
+export function isBackgroundLaunch(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.FLOCAFE_BACKGROUND_LAUNCH === '1';
+}
+
+export interface SingleInstanceLockData {
+  backgroundLaunch?: boolean;
+}
+
+/** Returns single-instance lock metadata so background launches do not focus an existing primary. */
+export function getSingleInstanceLockData(
+  env: NodeJS.ProcessEnv = process.env,
+): SingleInstanceLockData | undefined {
+  return isBackgroundLaunch(env) ? { backgroundLaunch: true } : undefined;
+}
+
+/** True when either the primary process or the secondary launcher requested background mode. */
+export function isBackgroundSecondInstance(
+  additionalData: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (isBackgroundLaunch(env)) return true;
+  return (
+    typeof additionalData === 'object' &&
+    additionalData !== null &&
+    (additionalData as SingleInstanceLockData).backgroundLaunch === true
+  );
+}
+
+export interface SecondInstanceWindowTarget {
+  isDestroyed: () => boolean;
+  focus: () => void;
+  setAlwaysOnTop: (flag: boolean) => void;
+}
+
+/** Handles a second-instance notification without stealing focus when either side is background. */
+export function handleSecondInstanceLaunch(options: {
+  additionalData: unknown;
+  mainWindow: SecondInstanceWindowTarget | null;
+  platform: NodeJS.Platform;
+  activateMainWindow: () => void;
+  focusApp: () => void;
+  env?: NodeJS.ProcessEnv;
+}): boolean {
+  if (isBackgroundSecondInstance(options.additionalData, options.env)) return false;
+  options.activateMainWindow();
+  if (options.mainWindow && !options.mainWindow.isDestroyed()) {
+    options.mainWindow.focus();
+    if (options.platform === 'linux') {
+      options.mainWindow.setAlwaysOnTop(true);
+      options.mainWindow.setAlwaysOnTop(false);
+      options.focusApp();
+    }
+  }
+  return true;
+}
+
+export interface WindowRevealTarget {
+  isMinimized?: () => boolean;
+  restore?: () => void;
+  show: () => void;
+  showInactive?: () => void;
+  focus: () => void;
+  webContents?: { focus?: () => void };
+}
+
+/** Shows the main window, avoiding focus steal when FLOCAFE_BACKGROUND_LAUNCH=1. */
+export function revealMainWindow(
+  win: WindowRevealTarget,
+  backgroundLaunch: boolean = isBackgroundLaunch(),
+): void {
+  if (backgroundLaunch) {
+    if (typeof win.showInactive === 'function') {
+      win.showInactive();
+    }
+    return;
+  }
+  if (typeof win.isMinimized === 'function' && win.isMinimized()) {
+    win.restore?.();
+  }
+  win.show();
+  win.focus();
+  win.webContents?.focus?.();
+}
+
+/** Reveals an existing secondary window (such as KDS) without stealing focus in background mode. */
+export function revealSecondaryWindow(
+  win: { showInactive?: () => void; focus?: () => void },
+  backgroundLaunch: boolean = isBackgroundLaunch(),
+): void {
+  if (backgroundLaunch) {
+    win.showInactive?.();
+    return;
+  }
+  win.focus?.();
+}
+
+/** Hides the macOS Dock icon during background launches so the app does not activate. */
+export function applyBackgroundLaunchAppPolicy(
+  electronApp: { dock?: { hide?: () => void } },
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!isBackgroundLaunch(env)) return false;
+  if (platform === 'darwin') {
+    electronApp.dock?.hide?.();
+  }
+  return true;
+}
+
+/** Runs an interactive modal prompt unless FLOCAFE_BACKGROUND_LAUNCH=1 suppresses dialogs. */
+export function runModalUnlessBackgroundLaunch<T>(
+  showModal: () => Promise<T>,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<T | undefined> {
+  return isBackgroundLaunch(env) ? Promise.resolve(undefined) : showModal();
+}
+
 export function createMainWindow(
   BrowserWindowConstructor: BrowserWindowConstructor,
   preload: string,
@@ -48,6 +166,7 @@ export function createMainWindow(
   isDarkOrTitleBarMode: boolean | TitleBarMode = false,
   titleBarModeOrOptions?: TitleBarMode | Partial<BrowserWindowConstructorOptions>,
   options?: Partial<BrowserWindowConstructorOptions>,
+  env: NodeJS.ProcessEnv = process.env,
 ): BrowserWindow {
   const isDark = typeof isDarkOrTitleBarMode === 'boolean' ? isDarkOrTitleBarMode : false;
   const resolvedTitleBarMode: TitleBarMode =
@@ -63,6 +182,7 @@ export function createMainWindow(
   // Merge webPreferences instead of replacing it, so overriding one preference
   // cannot drop the generated preload or the isolation settings it enables.
   const { webPreferences: webPreferencesOverrides, ...windowOptions } = resolvedOptions ?? {};
+  const backgroundLaunch = isBackgroundLaunch(env);
   return new BrowserWindowConstructor({
     name: 'flo-main',
     windowStatePersistence: true,
@@ -90,6 +210,7 @@ export function createMainWindow(
     },
     show: false,
     ...windowOptions,
+    ...(backgroundLaunch ? { show: false } : {}),
   });
 }
 
@@ -134,12 +255,16 @@ export function applyWindowControlAction(
   return { success: true };
 }
 
-export function getPopupWindowOptions(isBlank: boolean): BrowserWindowConstructorOptions {
+export function getPopupWindowOptions(
+  isBlank: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserWindowConstructorOptions {
   return {
     width: isBlank ? 800 : 1280,
     height: isBlank ? 600 : 800,
     title: isBlank ? 'Print Receipt' : 'Flo - Kitchen Display',
     autoHideMenuBar: isBlank,
+    ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -148,11 +273,14 @@ export function getPopupWindowOptions(isBlank: boolean): BrowserWindowConstructo
   };
 }
 
-export function getKdsWindowOptions(): BrowserWindowConstructorOptions {
+export function getKdsWindowOptions(
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserWindowConstructorOptions {
   return {
     width: 1200,
     height: 800,
     title: 'Flo - Kitchen Display',
+    ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -161,8 +289,11 @@ export function getKdsWindowOptions(): BrowserWindowConstructorOptions {
   };
 }
 
-export function createKdsWindow(BrowserWindowConstructor: BrowserWindowConstructor): BrowserWindow {
-  return new BrowserWindowConstructor(getKdsWindowOptions());
+export function createKdsWindow(
+  BrowserWindowConstructor: BrowserWindowConstructor,
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserWindow {
+  return new BrowserWindowConstructor(getKdsWindowOptions(env));
 }
 
 type LocalWindowUrlChecker = (rawUrl: string, port: number, localIp?: string) => boolean;
@@ -263,11 +394,15 @@ export interface ChildWindowWebContentsTarget {
   ): unknown;
 }
 
+export interface ChildWindowTarget {
+  webContents: ChildWindowWebContentsTarget;
+  once?: (event: 'ready-to-show', listener: () => void) => unknown;
+  showInactive?: () => void;
+  isDestroyed?: () => boolean;
+}
+
 export interface ParentWebContentsTarget {
-  on: (
-    event: 'did-create-window',
-    listener: (childWindow: { webContents: ChildWindowWebContentsTarget }) => void,
-  ) => unknown;
+  on: (event: 'did-create-window', listener: (childWindow: ChildWindowTarget) => void) => unknown;
 }
 
 /**
@@ -283,6 +418,7 @@ export function attachChildWindowLifecycleGuards(
     isInPlace?: boolean,
     isMainFrame?: boolean,
   ) => void,
+  env: NodeJS.ProcessEnv = process.env,
 ): void {
   const redirectGuard =
     willRedirectHandler ??
@@ -302,5 +438,10 @@ export function attachChildWindowLifecycleGuards(
     childWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     childWindow.webContents.on('will-navigate', willNavigateHandler);
     childWindow.webContents.on('will-redirect', redirectGuard);
+    if (isBackgroundLaunch(env) && typeof childWindow.once === 'function') {
+      childWindow.once('ready-to-show', () => {
+        if (!childWindow.isDestroyed?.()) childWindow.showInactive?.();
+      });
+    }
   });
 }

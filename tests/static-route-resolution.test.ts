@@ -4,6 +4,7 @@ const fs = require('fs');
 const net = require('net');
 const os = require('os');
 const path = require('path');
+const WebSocket = require('ws');
 const assert = require('assert').strict;
 
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-static-routes-'));
@@ -16,7 +17,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
   return originalLoad.apply(this, arguments as any);
 };
 
-const { initDatabase, closeDatabase } = require('../main/db');
+const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { resolveStaticPage, startServer, stopServer, getServerPort } = require('../main/server');
 
 const fixture = path.join(testDir, 'frontend-out');
@@ -24,6 +25,8 @@ fs.mkdirSync(fixture, { recursive: true });
 fs.writeFileSync(path.join(fixture, 'index.html'), 'root');
 fs.mkdirSync(path.join(fixture, 'whatsapp'));
 fs.writeFileSync(path.join(fixture, 'whatsapp', 'index.html'), 'whatsapp');
+fs.mkdirSync(path.join(fixture, 'kds'));
+fs.writeFileSync(path.join(fixture, 'kds', 'index.html'), 'kds');
 fs.mkdirSync(path.join(fixture, 'kds-standalone'));
 fs.writeFileSync(path.join(fixture, 'kds-standalone', 'index.html'), 'kds-standalone');
 
@@ -79,11 +82,30 @@ async function main() {
     assert.equal(kdsStandaloneSlashRes.status, 200);
     assert.equal(await kdsStandaloneSlashRes.text(), 'kds-standalone');
 
-    const kdsExactRes = await fetch(`${baseUrl}/kds`);
-    assert.equal(kdsExactRes.status, 404);
+    // Reloading the dashboard KDS page requests it from this server.
+    for (const route of ['/kds', '/kds/']) {
+      const res = await fetch(`${baseUrl}${route}`);
+      assert.equal(res.status, 200, `GET ${route}`);
+      assert.equal(await res.text(), 'kds');
+    }
 
-    const kdsSubpathRes = await fetch(`${baseUrl}/kds/orders`);
-    assert.equal(kdsSubpathRes.status, 404);
+    // The dashboard KDS page reads this before sign-in, so it takes no token.
+    for (const value of ['false', 'true']) {
+      getDatabase()
+        .prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+        .run('kds_enabled', value, now());
+      const statusRes = await fetch(`${baseUrl}/api/auth/kds-status`);
+      assert.equal(statusRes.status, 200, 'GET /api/auth/kds-status needs no session');
+      assert.deepEqual(await statusRes.json(), { enabled: value === 'true' });
+    }
+
+    // The WebSocket shares the /kds path and must still upgrade.
+    const socket = new WebSocket(`${baseUrl.replace('http', 'ws')}/kds`);
+    await new Promise<void>((resolve, reject) => {
+      socket.once('open', () => resolve());
+      socket.once('error', reject);
+    });
+    socket.close();
 
     const apiUnknownRes = await fetch(`${baseUrl}/api/auth/nonexistent`);
     assert.equal(apiUnknownRes.status, 404);

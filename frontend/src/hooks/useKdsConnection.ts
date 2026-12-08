@@ -1004,13 +1004,12 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
         tryWebSocket(savedToken);
       })
       .catch((error: unknown) => {
-        if (
-          generation !== sessionGenerationRef.current ||
-          window.localStorage.getItem('token') !== savedToken
-        )
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        // The dashboard API client drops a rejected token before this handler runs.
+        const stored = window.localStorage.getItem('token');
+        const dropped = status === 401 && stored === null;
+        if (generation !== sessionGenerationRef.current || (stored !== savedToken && !dropped))
           return;
-        const axiosError = error as { response?: { status?: number; data?: { error?: string } } };
-        const status = axiosError?.response?.status;
         if (status === 401) {
           sessionGenerationRef.current += 1;
           stopRestPolling();

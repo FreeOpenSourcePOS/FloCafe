@@ -16,7 +16,8 @@ function isTransientKdsCheckError(status: number | undefined): boolean {
   return status === undefined || status === 408 || status === 429 || status >= 500;
 }
 
-// Keeps KDS idle until its setting is confirmed enabled.
+// Keeps KDS idle until confirmed enabled. Needs no session, so a disabled KDS is
+// reported before sign-in.
 function useKdsEnabledCheck(): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
@@ -35,14 +36,12 @@ function useKdsEnabledCheck(): boolean | null {
 
     const check = () =>
       api
-        .get('/settings/kds_enabled')
+        .get('/auth/kds-status')
         .then((res) => {
           if (cancelled) return;
-          const value = res.data?.setting?.value;
-          if (value === 'true') {
-            setEnabled(true);
-          } else if (value === 'false') {
-            setEnabled(false);
+          const value = res.data?.enabled;
+          if (typeof value === 'boolean') {
+            setEnabled(value);
           } else {
             setEnabled(null);
             scheduleRetry();
@@ -68,6 +67,8 @@ function useKdsEnabledCheck(): boolean | null {
 function useDashboardKdsDefault(userId?: string | null): KdsViewMode | null {
   const [view, setView] = useState<KdsViewMode | null>(null);
   useEffect(() => {
+    // Signed out, this 401 would drop an expired token before the connection sees it.
+    if (!userId) return;
     let cancelled = false;
     api
       .get('/settings/kds')
@@ -156,6 +157,13 @@ export default function KdsPage() {
       </div>
     );
   }
-  if (!conn.user) return <KdsLoginForm conn={conn} />;
+  if (!conn.user) {
+    // The dashboard shell clips this route, so the sign-in form scrolls on its own.
+    return (
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <KdsLoginForm conn={conn} />
+      </div>
+    );
+  }
   return <KdsWorkspace conn={conn} serverDefault={kdsDefaultView} />;
 }

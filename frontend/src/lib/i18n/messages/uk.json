@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "Помилка пробного друку ({cause}).",
     "actionTestPrintFailed": "Помилка пробного друку. Перевірте підключення принтера.",
     "actionWebusbFailed": "Не вдалося надрукувати на WebUSB-принтері. Перевірте USB-підключення."
+  },
+  "featureTips": {
+    "badge": "Що нового",
+    "title": "Нове у Flo {version}",
+    "subtitle": "Спробуйте нові інструменти, коли матимете вільну хвилину.",
+    "dismiss": "Закрити",
+    "gotIt": "Зрозуміло",
+    "tryIt": "Спробувати",
+    "tipCommandPaletteTitle": "Палітра команд",
+    "tipCommandPaletteDesc": "Переходьте до будь-якого екрана, налаштування чи дії через Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Перевірка Store Doctor",
+    "tipStoreDoctorDesc": "Перевіряйте принтери, служби та резервні копії перед відкриттям.",
+    "tipAiRecipesTitle": "Слеш-команди ШІ",
+    "tipAiRecipesDesc": "Введіть / у ШІ-асистенті для швидких щоденних запитів."
   }
 }

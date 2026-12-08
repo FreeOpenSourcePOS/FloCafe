@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "టెస్ట్ ప్రింట్ విఫలమైంది ({cause}).",
     "actionTestPrintFailed": "టెస్ట్ ప్రింట్ విఫలమైంది. ప్రింటర్ కనెక్షన్ను తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి.",
     "actionWebusbFailed": "సెట్ చేసిన WebUSB ప్రింటర్కు ప్రింట్ చేయలేకపోయింది. USB కనెక్షన్ను తనిఖీ చేయండి."
+  },
+  "featureTips": {
+    "badge": "కొత్తవి ఏమిటి",
+    "title": "Flo {version} లో కొత్తవి",
+    "subtitle": "మీకు వీలున్నప్పుడు కొత్త సాధనాలను ప్రయత్నించండి.",
+    "dismiss": "మూసివేయి",
+    "gotIt": "అర్థమైంది",
+    "tryIt": "ప్రయత్నించు",
+    "tipCommandPaletteTitle": "కమాండ్ ప్యాలెట్",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K తో ఏ స్క్రీన్, సెట్టింగ్ లేదా చర్యకైనా త్వరగా వెళ్ళండి.",
+    "tipStoreDoctorTitle": "స్టోర్ డాక్టర్ తనిఖీ",
+    "tipStoreDoctorDesc": "తెరవడానికి ముందు ప్రింటర్లు, సేవలు మరియు బ్యాకప్లను సరిచూడండి.",
+    "tipAiRecipesTitle": "AI స్లాష్ రెసిపీలు",
+    "tipAiRecipesDesc": "రోజువారీ ప్రాంప్ట్ల కోసం AI సహాయకుడిలో / టైప్ చేయండి."
   }
 }

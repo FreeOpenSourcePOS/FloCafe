@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "ทดสอบพิมพ์ล้มเหลว ({cause})",
     "actionTestPrintFailed": "ทดสอบพิมพ์ล้มเหลว ตรวจสอบการเชื่อมต่อเครื่องพิมพ์แล้วลองใหม่",
     "actionWebusbFailed": "ไม่สามารถพิมพ์ไปยังเครื่องพิมพ์ WebUSB ที่ตั้งค่าไว้ ตรวจสอบการเชื่อมต่อ USB"
+  },
+  "featureTips": {
+    "badge": "มีอะไรใหม่",
+    "title": "ใหม่ใน Flo {version}",
+    "subtitle": "ลองใช้เครื่องมือใหม่ได้ทุกเมื่อที่คุณสะดวก",
+    "dismiss": "ปิด",
+    "gotIt": "เข้าใจแล้ว",
+    "tryIt": "ลองใช้",
+    "tipCommandPaletteTitle": "แถบคำสั่งด่วน",
+    "tipCommandPaletteDesc": "เปิดหน้าจอ การตั้งค่า หรือคำสั่งด่วนได้ด้วย Cmd/Ctrl+K",
+    "tipStoreDoctorTitle": "ตรวจเช็กระบบร้านค้า",
+    "tipStoreDoctorDesc": "ตรวจสอบเครื่องพิมพ์ บริการ และการสำรองข้อมูลก่อนเปิดร้าน",
+    "tipAiRecipesTitle": "สูตรคำสั่ง AI ด้วย /",
+    "tipAiRecipesDesc": "พิมพ์ / ในผู้ช่วย AI เพื่อเรียกใช้คำสั่งประจำวันในคลิกเดียว"
   }
 }

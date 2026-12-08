@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "Testafdruk mislukt ({cause}).",
     "actionTestPrintFailed": "Testafdruk mislukt. Controleer de printerverbinding en probeer opnieuw.",
     "actionWebusbFailed": "Kan niet afdrukken op de geconfigureerde WebUSB-printer. Controleer de USB-verbinding."
+  },
+  "featureTips": {
+    "badge": "Wat is nieuw",
+    "title": "Nieuw in Flo {version}",
+    "subtitle": "Probeer de nieuwe hulpmiddelen zodra je even tijd hebt.",
+    "dismiss": "Sluiten",
+    "gotIt": "Begrepen",
+    "tryIt": "Probeer",
+    "tipCommandPaletteTitle": "Opdrachtenpalet",
+    "tipCommandPaletteDesc": "Spring direct naar elk scherm, elke instelling of actie met Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Store Doctor-controle",
+    "tipStoreDoctorDesc": "Controleer printers, services en back-ups voor openingstijd.",
+    "tipAiRecipesTitle": "AI-slashrecepten",
+    "tipAiRecipesDesc": "Typ / in de AI-assistent voor directe dagelijkse prompts."
   }
 }

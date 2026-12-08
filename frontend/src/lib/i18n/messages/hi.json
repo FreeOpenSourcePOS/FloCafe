@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "टेस्ट प्रिंट विफल रहा ({cause})।",
     "actionTestPrintFailed": "टेस्ट प्रिंट विफल रहा। प्रिंटर कनेक्शन जांचकर पुनः प्रयास करें।",
     "actionWebusbFailed": "कॉन्फ़िगर WebUSB प्रिंटर पर प्रिंट नहीं हो सका। USB कनेक्शन जांचकर पुनः प्रयास करें।"
+  },
+  "featureTips": {
+    "badge": "नया क्या है",
+    "title": "Flo {version} में नया",
+    "subtitle": "जब समय मिले तब नए टूल आज़माएँ।",
+    "dismiss": "बंद करें",
+    "gotIt": "समझ गया",
+    "tryIt": "आज़माएँ",
+    "tipCommandPaletteTitle": "कमांड पैलेट",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K से किसी भी स्क्रीन, सेटिंग या त्वरित क्रिया पर जाएँ।",
+    "tipStoreDoctorTitle": "स्टोर डॉक्टर जाँच",
+    "tipStoreDoctorDesc": "दुकान खोलने से पहले प्रिंटर, सेवाएँ और बैकअप जाँचें।",
+    "tipAiRecipesTitle": "AI स्लैश रेसिपी",
+    "tipAiRecipesDesc": "दैनिक प्रॉम्प्ट एक टैप में चुनने के लिए AI सहायक में / टाइप करें।"
   }
 }

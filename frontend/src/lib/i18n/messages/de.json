@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "Testdruck fehlgeschlagen ({cause}).",
     "actionTestPrintFailed": "Testdruck fehlgeschlagen. Drucker-Verbindung prüfen und erneut versuchen.",
     "actionWebusbFailed": "Drucken über den konfigurierten WebUSB-Drucker fehlgeschlagen. USB-Verbindung prüfen."
+  },
+  "featureTips": {
+    "badge": "Neuigkeiten",
+    "title": "Neu in Flo {version}",
+    "subtitle": "Probiere die neuen Werkzeuge aus, sobald du kurz Zeit hast.",
+    "dismiss": "Schließen",
+    "gotIt": "Verstanden",
+    "tryIt": "Testen",
+    "tipCommandPaletteTitle": "Befehlspalette",
+    "tipCommandPaletteDesc": "Öffne Seiten, Einstellungen und Aktionen direkt per Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Store-Doctor-Check",
+    "tipStoreDoctorDesc": "Prüfe Drucker, Dienste und Backups vor Schichtbeginn.",
+    "tipAiRecipesTitle": "KI-Schrägstrich-Vorlagen",
+    "tipAiRecipesDesc": "Tippe / im KI-Assistenten für sofortige Tagesabfragen."
   }
 }

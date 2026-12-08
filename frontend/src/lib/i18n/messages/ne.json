@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "परीक्षण प्रिन्ट असफल ({cause})।",
     "actionTestPrintFailed": "परीक्षण प्रिन्ट असफल भयो। प्रिन्टर जडान जाँचेर पुनः प्रयास गर्नुहोस्।",
     "actionWebusbFailed": "सेट गरिएको WebUSB प्रिन्टरमा प्रिन्ट गर्न सकिएन। USB जडान जाँच्नुहोस्।"
+  },
+  "featureTips": {
+    "badge": "नयाँ के छ",
+    "title": "Flo {version} मा नयाँ",
+    "subtitle": "फुर्सद हुँदा नयाँ उपकरणहरू प्रयोग गरी हेर्नुहोस्।",
+    "dismiss": "बन्द गर्नुहोस्",
+    "gotIt": "बुझें",
+    "tryIt": "प्रयोग गर्नुहोस्",
+    "tipCommandPaletteTitle": "कमान्ड प्यालेट",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K बाट जुनसुकै स्क्रिन, सेटिङ वा कार्यमा छिट्टै जानुहोस्।",
+    "tipStoreDoctorTitle": "स्टोर डाक्टर जाँच",
+    "tipStoreDoctorDesc": "सेवा सुरु गर्नुअघि प्रिन्टर, सेवा र ब्याकअप जाँच गर्नुहोस्।",
+    "tipAiRecipesTitle": "AI स्ल्याश रेसिपी",
+    "tipAiRecipesDesc": "दैनिक प्रोम्प्ट एकै ट्यापमा पाउन AI सहायकमा / टाइप गर्नुहोस्।"
   }
 }

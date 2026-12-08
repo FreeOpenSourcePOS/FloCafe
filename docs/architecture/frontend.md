@@ -395,10 +395,13 @@ in the authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`)
   (`canOpenPaletteWithCmdK`), leaving POS product search (`Cmd/Ctrl+K` and `/`) and Settings search
   intact. The footer badge (`formatCommandPaletteShortcutBadge`) switches to `⌘J` / `Ctrl+J` where
   `Cmd/Ctrl+K` is deferred, and shows `⌘K / ⌘J` / `Ctrl+K / Ctrl+J` elsewhere. Opening is suppressed
-  while another blocking dialog is open (`hasOpenBlockingDialog`), open-state keydowns are contained
+  while another blocking dialog or Explain tour is open (`hasOpenBlockingDialog` /
+  `hasActiveExplainTour`), open-state keydowns are contained
   so page shortcuts do not fire underneath (`resolveOpenPaletteKeyDisposition`), switching tenants
   closes an open palette, and dismissing restores keyboard focus to the previously focused element
-  when still connected and focusable (`captureFocusTarget` / `restoreFocusTarget`).
+  when still connected and focusable (`captureFocusTarget` / `restoreFocusTarget`). Non-shortcut UI
+  triggers can also request the palette via `requestOpenCommandPalette()`
+  (`flo:command-palette-open`), subject to the same blocking-dialog and Explain-tour suppression.
 - **Permission-gated catalog and actions.** `searchCommandPalette` combines dashboard pages,
   Settings entries, and quick actions behind category filter chips (`All`, `Pages`, `Settings`,
   `Actions`) with live counts, returning no matches for punctuation-only queries that normalize to
@@ -414,6 +417,42 @@ in the authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`)
   `cash.day-close`, navigating to `/dashboard?action=cash-close`), and `open-kds-window` (Electron
   restaurant mode with KDS enabled and `kitchen.use` or `kitchen.stations.manage`). Strings come
   from the `commandPalette` message namespace.
+
+### What's New feature tips
+
+[`WhatsNewCard`](../../frontend/src/components/feature-tips/WhatsNewCard.tsx) mounts once inside
+`SidebarInset` directly above [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) in
+the authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`), backed by
+[`frontend/src/lib/feature-tips.ts`](../../frontend/src/lib/feature-tips.ts). Docking in-flow (with
+inline-end clearance whenever `TourHost`'s `PageTourButton` is open) keeps the card from
+overlapping page controls across viewports.
+
+- **Version gating and release resolution.** `FEATURE_TIP_RELEASES` maps `major.minor` release lines
+  to their feature tip lists, and `resolveActiveFeatureTipRelease` picks the newest release line
+  that does not exceed the running app version. `WhatsNewCard` seeds its version from build-time
+  `NEXT_PUBLIC_APP_VERSION` (injected by [`frontend/next.config.ts`](../../frontend/next.config.ts)
+  from the environment or root `package.json`, falling back to `CURRENT_FEATURE_TIPS_RELEASE`) and
+  prefers the live version from `window.electronAPI.getAppInfo()` inside Electron.
+- **Suppression and permission filtering.** `resolveFeatureTipsVisibility` requires an authenticated
+  `user` and `currentTenant`, suppresses frontline and auth/setup routes (`/pos`, `/kds`,
+  `/kds-standalone`, `/customer-display`, `/server-app`, `/server-standalone`, `/auth`, `/setup`,
+  `/trust`, and their subpaths via `SUPPRESSED_FEATURE_TIPS_PATHS`), defers while an incomplete,
+  non-dismissed onboarding checklist is active (`isInitialOnboardingActive`), and filters tips with
+  `tenantCan()` (`command-palette` for any authenticated tenant, `store-doctor` gated on
+  `support.use`, and `ai-slash-recipes` gated on `ai.use`). While eligible, a `MutationObserver`
+  hides the card without dismissing it whenever `hasSuppressingFeatureTipsOverlay` sees an open
+  blocking dialog (`hasOpenBlockingDialog`), an active guided tour (`isGuidedTourActive`), an
+  onboarding card (`[data-onboarding-ui="card"]`), a tour offer (`[data-tour="tour-offer"]`), or the
+  diagnostics prompt (`[data-testid="diagnostics-prompt"]`).
+- **Actions and per-user dismissal.** Selecting **Try it** dismisses the release and invokes the
+  matching surface (`requestOpenCommandPalette()`, `requestOpenStoreDoctor()`, or the
+  `flo:open-ai-assistant` window event). Clicking **Got it**, clicking the close button, or pressing
+  `Escape` while focus is inside the card (when not prevented or composing) persists `'1'` in
+  `localStorage` under `flo:feature-tips-dismissed:v1:<userId>:<releaseVersion>`
+  (`FEATURE_TIPS_STORAGE_PREFIX`), isolating dismissal per user and release line while syncing
+  same-tab onboarding updates via `ONBOARDING_EVENT_STATE_CHANGED`, cross-tab updates via `storage`
+  events, and resetting transient state on `onSessionBoundary`. Strings come from the `featureTips`
+  message namespace.
 
 ## The permission model
 
@@ -889,6 +928,7 @@ frontend/src/
 │   ├── command-palette/        Global command palette dialog, shortcut matching, and RBAC catalog
 │   ├── dashboard/              Cash close, cash drawer movement, shift open and close
 │   ├── diagnostics/            Store Doctor pre-service checkup dialog
+│   ├── feature-tips/           Version-gated What's New feature discovery card
 │   ├── kds/                    Kitchen display, login, tabs and kanban views
 │   ├── layout/                 Title bar, sidebar, status bar, auth guard, theme sync
 │   ├── onboarding/             Getting Started checklist host and Settings/Support replay card
@@ -930,6 +970,7 @@ frontend/src/
 │   ├── api.ts                  The shared axios client for the authenticated pages
 │   ├── api-error.ts            Localized backend error text, message extraction, and cancel checks
 │   ├── error-recovery-ui.ts    Localized recovery views and permission-gated error toasts
+│   ├── feature-tips.ts         Version-gated What's New release registry, suppression, and dismissal
 │   ├── onboarding.ts           Onboarding eligibility, checklists, guided tour launch, and storage
 │   └── permissions.ts          tenantCan
 ├── store/                      auth, cart, charges, cloud-attention, held-orders,
@@ -956,6 +997,7 @@ The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard c
 | The Getting Started walkthrough or tour         | `npm run test:onboarding-walkthrough`                                                                                                                    |
 | Error recovery copy or action gates             | `npm run test:error-recovery`                                                                                                                            |
 | The command palette                             | `npm run test:command-palette`                                                                                                                           |
+| What's New feature discovery tips               | `npm run test:feature-tips`                                                                                                                              |
 | A user-facing flow                              | `npm run test:e2e:browser` from the repository root                                                                                                      |
 
 `npm run build:frontend` is the check that catches a server-side construct: it is the only build

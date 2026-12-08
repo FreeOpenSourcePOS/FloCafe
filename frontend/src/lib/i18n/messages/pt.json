@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "Falha na impressão de teste ({cause}).",
     "actionTestPrintFailed": "Falha na impressão de teste. Verifique a conexão e tente novamente.",
     "actionWebusbFailed": "Não foi possível imprimir na impressora WebUSB configurada. Verifique o cabo USB."
+  },
+  "featureTips": {
+    "badge": "Novidades",
+    "title": "Novidades no Flo {version}",
+    "subtitle": "Experimente as novas ferramentas quando tiver um momento.",
+    "dismiss": "Dispensar",
+    "gotIt": "Entendi",
+    "tryIt": "Testar",
+    "tipCommandPaletteTitle": "Paleta de comandos",
+    "tipCommandPaletteDesc": "Acesse qualquer tela, ajuste ou ação rápida com Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Checkup Store Doctor",
+    "tipStoreDoctorDesc": "Verifique impressoras, serviços e backups antes de abrir.",
+    "tipAiRecipesTitle": "Atalhos / da IA",
+    "tipAiRecipesDesc": "Digite / no assistente de IA para prompts diários em um toque."
   }
 }

@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "In thử thất bại ({cause}).",
     "actionTestPrintFailed": "In thử thất bại. Kiểm tra kết nối máy in và thử lại.",
     "actionWebusbFailed": "Không thể in tới máy in WebUSB đã cấu hình. Kiểm tra kết nối USB."
+  },
+  "featureTips": {
+    "badge": "Có gì mới",
+    "title": "Mới trong Flo {version}",
+    "subtitle": "Thử các công cụ mới bất cứ khi nào bạn rảnh.",
+    "dismiss": "Đóng",
+    "gotIt": "Đã hiểu",
+    "tryIt": "Thử ngay",
+    "tipCommandPaletteTitle": "Bảng lệnh nhanh",
+    "tipCommandPaletteDesc": "Chuyển nhanh tới mọi màn hình, cài đặt hoặc thao tác bằng Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Kiểm tra Store Doctor",
+    "tipStoreDoctorDesc": "Kiểm tra máy in, dịch vụ và sao lưu trước giờ mở cửa.",
+    "tipAiRecipesTitle": "Mẫu lệnh / của AI",
+    "tipAiRecipesDesc": "Nhập / trong trợ lý AI để dùng ngay các câu lệnh hằng ngày."
   }
 }

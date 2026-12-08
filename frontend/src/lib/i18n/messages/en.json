@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "Test print failed ({cause}).",
     "actionTestPrintFailed": "Test print failed. Check the printer connection and try again.",
     "actionWebusbFailed": "Could not print to the configured WebUSB printer. Check the USB connection and try again."
+  },
+  "featureTips": {
+    "badge": "What's new",
+    "title": "New in Flo {version}",
+    "subtitle": "Try newly added tools whenever you have a moment.",
+    "dismiss": "Dismiss",
+    "gotIt": "Got it",
+    "tryIt": "Try it",
+    "tipCommandPaletteTitle": "Command palette",
+    "tipCommandPaletteDesc": "Jump to any screen, setting, or quick action with Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Store Doctor checkup",
+    "tipStoreDoctorDesc": "Verify printers, services, and backups before opening.",
+    "tipAiRecipesTitle": "AI slash recipes",
+    "tipAiRecipesDesc": "Type / in the AI assistant for one-tap daily prompts."
   }
 }

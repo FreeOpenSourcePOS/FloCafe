@@ -26,6 +26,21 @@ export type CommandPaletteShortcutMatch = 'toggle-j' | 'toggle-k' | null;
 export type OpenPaletteKeyDisposition = 'passthrough' | 'close' | 'contain';
 
 export const COMMAND_PALETTE_CMD_K_EVENT = 'flo:command-palette-cmd-k';
+export const COMMAND_PALETTE_OPEN_EVENT = 'flo:command-palette-open';
+
+/** Programmatically requests opening the global Command Palette from non-shortcut UI triggers. */
+export function requestOpenCommandPalette(): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  try {
+    const event =
+      typeof CustomEvent === 'function'
+        ? new CustomEvent(COMMAND_PALETTE_OPEN_EVENT)
+        : ({ type: COMMAND_PALETTE_OPEN_EVENT } as unknown as Event);
+    window.dispatchEvent(event);
+  } catch {
+    // Ignore dispatch failures in restricted environments.
+  }
+}
 
 export type DesktopQuickSearchOutcome =
   | 'pos-search'

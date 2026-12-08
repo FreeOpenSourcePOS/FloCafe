@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "テスト印刷に失敗しました（{cause}）。",
     "actionTestPrintFailed": "テスト印刷に失敗しました。プリンターの接続を確認してください。",
     "actionWebusbFailed": "設定済みのWebUSBプリンターに印刷できませんでした。USB接続を確認してください。"
+  },
+  "featureTips": {
+    "badge": "新機能",
+    "title": "Flo {version} の新機能",
+    "subtitle": "お時間のあるときに新しいツールをお試しください。",
+    "dismiss": "閉じる",
+    "gotIt": "了解",
+    "tryIt": "試す",
+    "tipCommandPaletteTitle": "コマンドパレット",
+    "tipCommandPaletteDesc": "Cmd/Ctrl+K で画面・設定・クイック操作に素早く移動できます。",
+    "tipStoreDoctorTitle": "ストア診断チェック",
+    "tipStoreDoctorDesc": "営業前にプリンター・サービス・バックアップを確認できます。",
+    "tipAiRecipesTitle": "AI スラッシュレシピ",
+    "tipAiRecipesDesc": "AI アシスタントで / と入力すると定型プロンプトを呼び出せます。"
   }
 }

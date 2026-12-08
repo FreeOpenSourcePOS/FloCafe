@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "测试打印失败（{cause}）。",
     "actionTestPrintFailed": "测试打印失败，请检查打印机连接后重试。",
     "actionWebusbFailed": "无法打印到已配置的 WebUSB 打印机，请检查 USB 连接。"
+  },
+  "featureTips": {
+    "badge": "新功能",
+    "title": "Flo {version} 更新亮点",
+    "subtitle": "有空时随时体验这些新工具。",
+    "dismiss": "关闭",
+    "gotIt": "知道了",
+    "tryIt": "立即试用",
+    "tipCommandPaletteTitle": "命令面板",
+    "tipCommandPaletteDesc": "按 Cmd/Ctrl+K 快速直达任意页面、设置或快捷操作。",
+    "tipStoreDoctorTitle": "门店体检 Store Doctor",
+    "tipStoreDoctorDesc": "开市前一键检查打印机、服务状态与数据备份。",
+    "tipAiRecipesTitle": "AI 斜杠指令模板",
+    "tipAiRecipesDesc": "在 AI 助手中输入 / 即可一键选用每日常用提示词。"
   }
 }

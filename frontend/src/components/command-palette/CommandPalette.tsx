@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { useThemeModeToggle } from '@/hooks/useThemeModeToggle';
 import api from '@/lib/api';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
-import { getServerDemoMode } from '@/lib/onboarding';
+import { getServerDemoMode, hasOpenBlockingDialog } from '@/lib/onboarding';
 import { printerService } from '@/lib/printer/PrinterService';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute } from '@/lib/tour/tours';
@@ -30,8 +30,10 @@ import { searchCommandPalette } from './catalog';
 import { CommandPaletteResults } from './CommandPaletteResults';
 import {
   COMMAND_PALETTE_CMD_K_EVENT,
+  COMMAND_PALETTE_OPEN_EVENT,
   captureFocusTarget,
   formatCommandPaletteShortcutBadge,
+  hasActiveExplainTour,
   matchCommandPaletteShortcut,
   resolveCommandPaletteActionError,
   resolveOpenPaletteKeyDisposition,
@@ -243,6 +245,20 @@ export default function CommandPalette() {
     window.addEventListener(COMMAND_PALETTE_CMD_K_EVENT, handleDesktopCmdK);
     return () => window.removeEventListener(COMMAND_PALETTE_CMD_K_EVENT, handleDesktopCmdK);
   }, [isAuthenticated, pathname, open, openPalette, closePalette]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const handleOpenRequest = () => {
+      if (open) return;
+      const doc = typeof document !== 'undefined' ? document : null;
+      if (hasOpenBlockingDialog(doc) || hasActiveExplainTour(doc)) return;
+      openPalette();
+    };
+
+    window.addEventListener(COMMAND_PALETTE_OPEN_EVENT, handleOpenRequest);
+    return () => window.removeEventListener(COMMAND_PALETTE_OPEN_EVENT, handleOpenRequest);
+  }, [isAuthenticated, open, openPalette]);
 
   useEffect(() => {
     if (!isAuthenticated) return;

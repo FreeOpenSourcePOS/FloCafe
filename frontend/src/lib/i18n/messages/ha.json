@@ -5095,5 +5095,19 @@
     "actionTestPrintFault": "Gwajin bugawa ya kasa ({cause}).",
     "actionTestPrintFailed": "Gwajin bugawa ya kasa. Duba haɗin firinta ka sake gwadawa.",
     "actionWebusbFailed": "Ba a iya bugawa a firintar WebUSB ba. Duba haɗin USB ka sake gwadawa."
+  },
+  "featureTips": {
+    "badge": "Sabbin abubuwa",
+    "title": "Sabon abu a Flo {version}",
+    "subtitle": "Gwada sabbin kayan aiki duk lokacin da ka samu dama.",
+    "dismiss": "Rufe",
+    "gotIt": "Na gane",
+    "tryIt": "Gwada",
+    "tipCommandPaletteTitle": "Allon umarni",
+    "tipCommandPaletteDesc": "Tsallaka zuwa kowane shafi, saiti, ko aiki da Cmd/Ctrl+K.",
+    "tipStoreDoctorTitle": "Binciken Store Doctor",
+    "tipStoreDoctorDesc": "Tabbatar da firintoci, ayyuka, da ajiyar bayanai kafin budewa.",
+    "tipAiRecipesTitle": "Gajerun umarnin / na AI",
+    "tipAiRecipesDesc": "Rubuta / a mataimakin AI don amfani da umarnin yau da kullum."
   }
 }

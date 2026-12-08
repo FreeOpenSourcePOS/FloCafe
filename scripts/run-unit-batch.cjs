@@ -15,7 +15,6 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 // Every file here must pass STATIC_GUARD_RULES with zero side effects or module hooks.
 const PURE_UNIT_BATCH_FILES = Object.freeze([
   'tests/addon-inventory-pos-surface.test.ts',
-  'tests/addon-quantity-surfaces.test.ts',
   'tests/cash-session-failure.test.ts',
   'tests/customer-display-config.test.ts',
   'tests/dashboard-business-date.test.ts',

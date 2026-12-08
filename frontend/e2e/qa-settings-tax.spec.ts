@@ -294,25 +294,122 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
   test('an unsupported country shows the missing-pack notice with a working manual-tax setup action', async ({
     page,
   }) => {
-    const beforeCountry = await api<EnabledSetting>(page, '/settings/country');
-    const beforeEnabled = await api<EnabledSetting>(page, '/settings/taxes_enabled');
-    const beforePacks = await api<{
-      store_country: string;
-      packs: Array<{ id: string; active_for_store: boolean; active_version_id?: string | null }>;
-    }>(page, '/tax-packs');
-    const beforeActivePack = beforePacks.packs.find((entry) => entry.active_for_store);
-    // The E2E server runs offline, so return an empty catalog list to represent a country
-    // with no official pack in the registry while keeping all other tax endpoints live.
-    await page.route('**/api/tax-packs/catalog*', (route) =>
+    // Route-mock the tax-pack and taxes_enabled endpoints for this unsupported-country UI test
+    // so saving a manual tax config never mutates shared catalog product/addon tax assignments.
+    let manualSaved = false;
+    let savedManualPayload: { categories?: unknown[] } | null = null;
+    const manualVersion = {
+      id: 'manual-is@1.0.0',
+      version: '1.0.0',
+      schema_version: 1,
+      effective_from: '2026-01-01',
+      effective_to: null,
+      published_at: '2026-01-01T00:00:00.000Z',
+      status: 'active',
+    };
+    const manualPackSummary = {
+      id: 'manual-is',
+      publisher: 'local',
+      country: 'IS',
+      jurisdiction: '*',
+      active_version_id: manualVersion.id,
+      status: 'active',
+      active_for_store: true,
+      trust_status: 'local',
+      override_count: 0,
+      versions: [manualVersion],
+    };
+    const manualPackDetail = {
+      pack: manualPackSummary,
+      versions: [manualVersion],
+      active_version: {
+        ...manualVersion,
+        definition: {
+          currency: 'ISK',
+          inclusivePricingDefault: true,
+          unclassifiedCategoryId: 'unclassified',
+          defaultCategories: {
+            product: 'standard',
+            packaging: 'standard',
+            delivery: 'standard',
+            service_charge: 'standard',
+          },
+          categories: [{ id: 'standard', label: 'Standard', ruleIds: ['rule-vat'] }],
+          rules: [{ id: 'rule-vat', label: 'VAT', type: 'percent', rate: '24' }],
+          taxRounding: { method: 'half_up', scope: 'line', decimalPlaces: 0 },
+          payableRounding: { method: 'none', increment: '1' },
+        },
+        validation: { valid: true, checks: [] },
+      },
+      categories: [
+        {
+          category_id: 'standard',
+          label: 'Standard',
+          default_behavior: 'default',
+          definition: { ruleIds: ['rule-vat'] },
+        },
+      ],
+      rules: [
+        {
+          rule_id: 'rule-vat',
+          label: 'VAT',
+          calculation_type: 'percent',
+          rate: '24',
+          amount: null,
+          applies_per: 'unit',
+          base_rule_ids: [],
+          definition: { categoryIds: ['standard'] },
+        },
+      ],
+      overrides: [],
+      targets: { products: [], addons: [] },
+    };
+
+    const fulfillJson = (route: Parameters<Parameters<typeof page.route>[1]>[0], body: unknown) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ available: [] }),
-      }),
-    );
+        body: JSON.stringify(body),
+      });
+
+    await page.route('**/api/tax-packs**', (route) => {
+      const req = route.request();
+      const pathname = new URL(req.url()).pathname;
+      if (req.method() === 'GET' && pathname === '/api/tax-packs') {
+        return fulfillJson(route, {
+          store_country: 'IS',
+          packs: manualSaved ? [manualPackSummary] : [],
+        });
+      }
+      if (req.method() === 'GET' && pathname === '/api/tax-packs/catalog') {
+        return fulfillJson(route, { available: [] });
+      }
+      if (req.method() === 'GET' && pathname === '/api/tax-packs/audit') {
+        return fulfillJson(route, { audit: [] });
+      }
+      if (req.method() === 'GET' && pathname === '/api/tax-packs/updates') {
+        return fulfillJson(route, { updates: [] });
+      }
+      if (req.method() === 'POST' && pathname === '/api/tax-packs/manual-config') {
+        savedManualPayload = req.postDataJSON() as { categories?: unknown[] };
+        manualSaved = true;
+        return fulfillJson(route, { pack: manualPackSummary, remapped: [] });
+      }
+      if (req.method() === 'GET' && pathname === '/api/tax-packs/manual-is') {
+        return fulfillJson(route, manualPackDetail);
+      }
+      return route.continue();
+    });
+    await page.route('**/api/settings/taxes_enabled', (route) => {
+      if (route.request().method() === 'GET') {
+        return fulfillJson(route, {
+          setting: { key: 'taxes_enabled', value: manualSaved ? 'true' : 'false' },
+        });
+      }
+      return route.continue();
+    });
+
     try {
-      await api(page, '/settings/country', { method: 'PUT', data: { value: 'IS' } });
-      await api(page, '/settings/taxes_enabled', { method: 'PUT', data: { value: 'false' } });
       await openTaxTab(page);
 
       await expect(
@@ -345,6 +442,7 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
       await expect(
         notice.getByRole('button', { name: 'Manual Tax Rates', exact: true }),
       ).toHaveCount(0, { timeout: 20_000 });
+      expect(savedManualPayload?.categories?.length).toBeGreaterThan(0);
       await expect(notice).toBeVisible();
       await expect(notice).toContainText('No official tax pack found for IS');
       await expect(notice).not.toContainText('In the meantime, you can enter your own tax rates:');
@@ -352,23 +450,8 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
         /shadow-sm/,
       );
     } finally {
-      await page.unroute('**/api/tax-packs/catalog*');
-      const restoredCountry = beforeCountry.setting.value || beforePacks.store_country || 'TH';
-      await api(page, '/settings/country', {
-        method: 'PUT',
-        data: { value: restoredCountry },
-      });
-      if (beforeActivePack?.active_version_id) {
-        await api(
-          page,
-          `/tax-packs/${encodeURIComponent(beforeActivePack.id)}/versions/${encodeURIComponent(beforeActivePack.active_version_id)}/activate`,
-          { method: 'POST', data: { acknowledge_community_disclaimer: true } },
-        );
-      }
-      await api(page, '/settings/taxes_enabled', {
-        method: 'PUT',
-        data: { value: beforeEnabled.setting.value || 'true' },
-      });
+      await page.unroute('**/api/tax-packs**');
+      await page.unroute('**/api/settings/taxes_enabled');
     }
   });
 });

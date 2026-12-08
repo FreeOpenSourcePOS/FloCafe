@@ -124,7 +124,315 @@ function run(): void {
   );
   assert.match(source('gateway/site/order.js'), /id: a\.id, quantity: a\.quantity/);
 
+  verifyRenderedAddonQuantitySurfaces();
+
   console.log('✓ add-on quantity surfaces and Donate visibility verified');
+}
+
+function verifyRenderedAddonQuantitySurfaces(): void {
+  const Module = require('node:module') as {
+    createRequire: (filename: string) => NodeRequire;
+    _resolveFilename: (...args: any[]) => string;
+    _load: (request: string, parent: any, isMain: boolean) => any;
+  };
+  const frontendRequire = Module.createRequire(path.join(root, 'frontend/package.json'));
+  const originalResolveFilename = Module._resolveFilename;
+  const originalLoad = Module._load;
+  const frontendResolved = new Map<string, string>(
+    [
+      'react',
+      'react/jsx-runtime',
+      'react-dom',
+      'react-dom/server',
+      'use-intl',
+      '@dnd-kit/dom',
+      '@dnd-kit/react',
+      'lucide-react',
+      'react-hot-toast',
+      'radix-ui',
+      'clsx',
+      'tailwind-merge',
+      'class-variance-authority',
+      'zustand',
+      'zustand/middleware',
+      'axios',
+    ].map((pkg) => [pkg, frontendRequire.resolve(pkg)]),
+  );
+
+  Module._resolveFilename = function (
+    request: string,
+    parent: any,
+    isMain: boolean,
+    options?: any,
+  ) {
+    let resolvedRequest = frontendResolved.get(request) ?? request;
+    if (request === '@countries') {
+      resolvedRequest = path.join(root, 'main/countries.ts');
+    } else if (request.startsWith('@/')) {
+      resolvedRequest = path.join(root, 'frontend/src', request.slice(2));
+    } else if (request.startsWith('@print/')) {
+      resolvedRequest = path.join(root, 'shared/print', request.slice('@print/'.length));
+    } else if (request.startsWith('@shared/')) {
+      resolvedRequest = path.join(root, 'shared', request.slice('@shared/'.length));
+    }
+    return originalResolveFilename.call(this, resolvedRequest, parent, isMain, options);
+  };
+
+  Module._load = function (request: string, parent: any, isMain: boolean) {
+    if (request === 'next/navigation') {
+      return {
+        useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
+        useSearchParams: () => new URLSearchParams(),
+        usePathname: () => '/',
+      };
+    }
+    if (request === 'radix-ui') {
+      const mod = originalLoad.call(this, frontendRequire.resolve('radix-ui'), parent, isMain);
+      const React = frontendRequire('react');
+      return {
+        ...mod,
+        Dialog: {
+          ...mod.Dialog,
+          Portal: ({ children }: any) => React.createElement(React.Fragment, null, children),
+        },
+      };
+    }
+    return originalLoad.apply(this, arguments as any);
+  };
+
+  try {
+    const React = frontendRequire('react');
+    const ReactDOMServer = frontendRequire('react-dom/server');
+    const { IntlProvider } = frontendRequire('use-intl');
+    const enMessages = require('../frontend/src/lib/i18n/messages/en.json');
+    const { useCartStore } = require('@/store/cart');
+
+    const { OrderCard } = require('../frontend/src/components/orders/OrderCard');
+    const { OrderDetailPanel } = require('../frontend/src/components/orders/OrderDetailPanel');
+    const ScheduledOrdersDrawer =
+      require('../frontend/src/components/pos/ScheduledOrdersDrawer').default;
+    const PrepaidCheckoutModal =
+      require('../frontend/src/components/pos/PrepaidCheckoutModal').default;
+    const { KdsItemModal } = require('../frontend/src/components/kds/KdsItemModal');
+    const { KdsKanbanBoard } = require('../frontend/src/components/kds/KdsKanbanBoard');
+    const { KdsTabsView } = require('../frontend/src/components/kds/KdsTabsView');
+
+    const renderWithIntl = (element: any) =>
+      ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+          IntlProvider,
+          { locale: 'en', messages: enMessages, timeZone: 'UTC', onError: () => {} },
+          element,
+        ),
+      );
+
+    const addons = [
+      { id: 'addon-shot', name: 'Extra shot', price: 5, quantity: 3 },
+      { id: 'addon-oat', name: 'Oat milk', price: 2, quantity: 1 },
+    ];
+    const assertSurfaceRendersAddonQuantities = (markup: string, surfaceName: string) => {
+      assert.match(
+        markup,
+        /Extra shot ×3/,
+        `${surfaceName} renders quantity suffix for add-ons with quantity > 1`,
+      );
+      assert.match(
+        markup,
+        /Oat milk(?! ×)/,
+        `${surfaceName} omits ×1 suffix for single-quantity add-ons`,
+      );
+    };
+
+    const orderItem = {
+      id: 1,
+      order_id: 7,
+      product_id: 'prod-latte',
+      product_name: 'Latte',
+      unit_price: 100,
+      quantity: 2,
+      subtotal: 234,
+      tax_amount: 0,
+      discount_amount: 0,
+      total: 234,
+      addons,
+      special_instructions: '',
+      status: 'pending',
+      created_at: '2026-08-21 18:42:00',
+    };
+    const order = {
+      id: 7,
+      order_number: 'A7',
+      type: 'dine_in',
+      status: 'pending',
+      created_at: '2026-08-21 18:42:00',
+      scheduled_for: '2026-08-22 10:00:00',
+      release_status: 'scheduled',
+      items: [orderItem],
+      subtotal: 234,
+      discount_amount: 0,
+      tax_amount: 0,
+      total: 234,
+      delivery_charge: 0,
+      service_charge: 0,
+      packaging_charge: 0,
+      charges_breakdown: null,
+    };
+    const orderProps = {
+      order,
+      now: Date.now(),
+      canCancelItems: true,
+      canRestoreItems: true,
+      canRefund: true,
+      isWhatsAppReady: false,
+      printHistory: {},
+      generatingBillId: null,
+      printingBillId: null,
+      sendingWaOrderId: null,
+      cancellingOrderId: null,
+      convertingOrderId: null,
+      onCheckout: () => {},
+      onAddItems: () => {},
+      onRefund: () => {},
+      onConvertToTakeaway: () => {},
+      onCancelOrder: () => {},
+      onPrint: () => {},
+      onSendWhatsApp: () => {},
+      onLinkCustomer: () => {},
+      onCreateNewOrderForCustomer: () => {},
+    } as const;
+
+    assertSurfaceRendersAddonQuantities(
+      renderWithIntl(React.createElement(OrderCard, orderProps)),
+      'OrderCard',
+    );
+    assertSurfaceRendersAddonQuantities(
+      renderWithIntl(React.createElement(OrderDetailPanel, orderProps)),
+      'OrderDetailPanel',
+    );
+    assertSurfaceRendersAddonQuantities(
+      renderWithIntl(
+        React.createElement(ScheduledOrdersDrawer, {
+          open: true,
+          orders: [order],
+          storeTimezone: 'UTC',
+          onClose: () => {},
+          onRefresh: () => {},
+          onOrderReleased: () => {},
+          onAddItemsToOrder: () => {},
+          onPayOrder: () => {},
+          onRefundOrder: () => {},
+        }),
+      ),
+      'ScheduledOrdersDrawer',
+    );
+
+    const prevCartItems = useCartStore.getState().items;
+    const prevInitialCartItems = useCartStore.getInitialState().items;
+    try {
+      useCartStore.setState({
+        items: [
+          {
+            id: 'cart-1',
+            product: { id: 'prod-latte', name: 'Latte', price: 100 },
+            quantity: 2,
+            addons,
+            special_instructions: '',
+          },
+        ],
+      });
+      Object.assign(useCartStore.getInitialState(), useCartStore.getState());
+      assertSurfaceRendersAddonQuantities(
+        renderWithIntl(
+          React.createElement(PrepaidCheckoutModal, {
+            currency: 'USD',
+            onClose: () => {},
+            onConfirm: () => {},
+          }),
+        ),
+        'PrepaidCheckoutModal',
+      );
+    } finally {
+      useCartStore.setState({ items: prevCartItems });
+      useCartStore.getInitialState().items = prevInitialCartItems;
+    }
+
+    const kdsOrder = {
+      id: 101,
+      order_number: 'KDS-7',
+      type: 'dine_in',
+      created_at: '2026-08-21 18:42:00',
+      table: { name: 'T4' },
+      items: [
+        {
+          id: 1,
+          order_id: 101,
+          product_id: 'prod-latte',
+          product_name: 'Latte',
+          quantity: 2,
+          status: 'pending',
+          addons,
+        },
+        {
+          id: 2,
+          order_id: 101,
+          product_id: 'prod-mocha',
+          product_name: 'Mocha',
+          quantity: 1,
+          status: 'voided',
+          addons: [
+            { id: 'addon-cream', name: 'Whipped cream', price: 3, quantity: 2 },
+            { id: 'addon-cocoa', name: 'Cocoa dust', price: 1, quantity: 1 },
+          ],
+        },
+      ],
+    };
+
+    assertSurfaceRendersAddonQuantities(
+      renderWithIntl(
+        React.createElement(KdsItemModal, {
+          item: { ...kdsOrder.items[0], status: 'preparing' },
+          orderNumber: 'KDS-7',
+          updating: false,
+          onClose: () => {},
+          onUpdateStatus: () => {},
+        }),
+      ),
+      'KdsItemModal',
+    );
+
+    const kanbanMarkup = renderWithIntl(
+      React.createElement(KdsKanbanBoard, {
+        updating: null,
+        updateItemStatus: async () => true,
+        orders: [kdsOrder],
+      }),
+    );
+    assertSurfaceRendersAddonQuantities(kanbanMarkup, 'KdsKanbanBoard (active)');
+    assert.match(
+      kanbanMarkup,
+      /Whipped cream ×2/,
+      'KdsKanbanBoard (voided) renders quantity suffix for add-ons with quantity > 1',
+    );
+    assert.match(
+      kanbanMarkup,
+      /Cocoa dust(?! ×)/,
+      'KdsKanbanBoard (voided) omits ×1 suffix for single-quantity add-ons',
+    );
+
+    assertSurfaceRendersAddonQuantities(
+      renderWithIntl(
+        React.createElement(KdsTabsView, {
+          updating: null,
+          updateItemStatus: async () => true,
+          orders: [kdsOrder],
+        }),
+      ),
+      'KdsTabsView',
+    );
+  } finally {
+    Module._resolveFilename = originalResolveFilename;
+    Module._load = originalLoad;
+  }
 }
 
 run();

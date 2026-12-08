@@ -56,7 +56,14 @@ export function PosWorkflowSettingsTab({
 }: PosWorkflowSettingsTabProps) {
   const t = useTranslations('settings');
   const tPos = useTranslations('pos');
-  const posSettings = usePosSettingsStore();
+  const showProductImages = usePosSettingsStore((s) => s.showProductImages);
+  const setShowProductImages = usePosSettingsStore((s) => s.setShowProductImages);
+  const customerMandatory = usePosSettingsStore((s) => s.customerMandatory);
+  const setCustomerMandatory = usePosSettingsStore((s) => s.setCustomerMandatory);
+  const enforcePhoneLength = usePosSettingsStore((s) => s.enforcePhoneLength);
+  const setEnforcePhoneLength = usePosSettingsStore((s) => s.setEnforcePhoneLength);
+  const autoLockMinutes = usePosSettingsStore((s) => s.autoLockMinutes);
+  const setAutoLockMinutes = usePosSettingsStore((s) => s.setAutoLockMinutes);
 
   return (
     <SettingsTabShell>
@@ -71,12 +78,12 @@ export function PosWorkflowSettingsTab({
           description={t('showProductImagesHint')}
           control={
             <Toggle
-              value={posSettings.showProductImages}
+              value={showProductImages}
               label={t('showProductImages')}
               disabled={!isAdmin}
               onChange={(v) => {
                 if (!isAdmin) return;
-                posSettings.setShowProductImages(v);
+                setShowProductImages(v);
                 toast.success(v ? t('productImagesEnabled') : t('productImagesDisabled'), {
                   id: 'pos-local',
                 });
@@ -98,12 +105,12 @@ export function PosWorkflowSettingsTab({
             description={t('customerMandatoryHint')}
             control={
               <Toggle
-                value={posSettings.customerMandatory}
+                value={customerMandatory}
                 label={t('customerMandatory')}
                 disabled={!isAdmin}
                 onChange={(v) => {
                   if (!isAdmin) return;
-                  posSettings.setCustomerMandatory(v);
+                  setCustomerMandatory(v);
                   toast.success(
                     v ? t('customerMandatoryEnabled') : t('customerMandatoryDisabled'),
                     { id: 'pos-local' },
@@ -119,12 +126,12 @@ export function PosWorkflowSettingsTab({
             description={t('enforcePhoneLengthHint')}
             control={
               <Toggle
-                value={posSettings.enforcePhoneLength}
+                value={enforcePhoneLength}
                 label={t('enforcePhoneLength')}
                 disabled={!isAdmin}
                 onChange={(v) => {
                   if (!isAdmin) return;
-                  posSettings.setEnforcePhoneLength(v);
+                  setEnforcePhoneLength(v);
                   toast.success(
                     v ? t('enforcePhoneLengthEnabled') : t('enforcePhoneLengthDisabled'),
                     { id: 'pos-local' },
@@ -143,16 +150,16 @@ export function PosWorkflowSettingsTab({
               <select
                 data-testid="setting-auto-lock-minutes"
                 aria-label={t('autoLockLabel')}
-                value={String(posSettings.autoLockMinutes)}
+                value={String(autoLockMinutes)}
                 disabled={!isAdmin}
                 onChange={(e) => {
-                  const prev = posSettings.autoLockMinutes;
+                  const prev = autoLockMinutes;
                   const next = normalizeAutoLockMinutesValue(e.target.value);
                   const saveGen = ++autoLockSaveGen;
-                  posSettings.setAutoLockMinutes(next);
+                  setAutoLockMinutes(next);
                   void api.put('/settings/auto_lock_minutes', { value: String(next) }).catch(() => {
                     if (autoLockSaveGen === saveGen) {
-                      posSettings.setAutoLockMinutes(prev);
+                      setAutoLockMinutes(prev);
                     }
                     toast.error(t('saveFailed'));
                   });

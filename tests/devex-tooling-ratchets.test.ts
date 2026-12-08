@@ -1010,6 +1010,7 @@ try {
       '<p><a href="../../README.md">English</a></p>',
       '<img src="../../docs/images/ok.webp" alt="ok">',
       '<img data-src="../../docs/missing-data-src.webp" data-href="../../docs/missing-data-href.md" alt="data-attrs">',
+      `<img alt="example src='../../docs/missing-inside-alt.webp' href='../../docs/missing-inside-alt.md'" src="../../docs/images/ok.webp">`,
       'Prose src="../../docs/missing-prose.webp" is ignored outside HTML tags.',
       '<!-- <img src="../../docs/missing-comment.webp"> [commented](../../docs/missing-comment.md) -->',
       '<img src="../../docs/images/my%20file,1.webp" alt="percent-encoded">',
@@ -1079,11 +1080,10 @@ try {
       { encoding: 'utf8' },
     );
     assert.equal(rootLocalizedFail.status, 1, `Root ${strayRootReadme} must fail CLI --index`);
-    assert.match(
-      rootLocalizedFail.stderr,
-      new RegExp(
-        `${strayRootReadme.replace(/\./g, '\\.')} must live under docs/i18n/${strayRootReadme.replace(/\./g, '\\.')} rather than the repository root`,
-      ),
+    const expectedMessage = `${strayRootReadme} must live under docs/i18n/${strayRootReadme} rather than the repository root`;
+    assert.ok(
+      rootLocalizedFail.stderr.includes(expectedMessage),
+      `Expected stderr to include "${expectedMessage}", got: ${rootLocalizedFail.stderr}`,
     );
     fs.rmSync(path.join(docsFixture, strayRootReadme));
   }

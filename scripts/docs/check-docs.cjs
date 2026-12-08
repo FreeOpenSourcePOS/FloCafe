@@ -257,7 +257,8 @@ function proseLines(file) {
 const LINK_RE =
   /\[[^[\]]*\]\([ \t]*(?:\n[ \t]*)?(?:<([^>\n]+)>|([^)\s]+))(?:[ \t]*(?:\n[ \t]*)?(?:"[^"]*"|'[^']*'))?[ \t]*(?:\n[ \t]*)?\)/g;
 const HTML_TAG_RE = /<[A-Za-z][A-Za-z0-9:-]*(?=\s|\/?>)(?:"[^"]*"|'[^']*'|[^"'<>])*>/g;
-const HTML_TAG_ATTR_RE = /(?:^|\s)(href|src|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+const HTML_TAG_ATTR_RE = /([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const HTML_LINK_ATTRS = new Set(['href', 'src', 'srcset']);
 const ROOT_LOCALIZED_README_RE = /^README\..+\.md$/i;
 
 function isExternal(target) {
@@ -353,14 +354,16 @@ function checkLinks(rootDir = ROOT) {
       const tag = match[0];
       const spaceIdx = tag.search(/\s/);
       if (spaceIdx === -1) continue;
-      const attrs = tag.slice(spaceIdx, -1);
+      const attrs = tag.slice(spaceIdx, tag.endsWith('/>') ? -2 : -1);
       let attrMatch;
       HTML_TAG_ATTR_RE.lastIndex = 0;
       while ((attrMatch = HTML_TAG_ATTR_RE.exec(attrs)) !== null) {
         const attr = attrMatch[1].toLowerCase();
-        const value = (attrMatch[2] ?? attrMatch[3] ?? attrMatch[4] ?? '').trim();
-        const leadingWs = attrMatch[0].length - attrMatch[0].trimStart().length;
-        const attrOffset = match.index + spaceIdx + attrMatch.index + leadingWs;
+        if (!HTML_LINK_ATTRS.has(attr)) continue;
+        const rawValue = attrMatch[2] ?? attrMatch[3] ?? attrMatch[4];
+        if (rawValue === undefined) continue;
+        const value = rawValue.trim();
+        const attrOffset = match.index + spaceIdx + attrMatch.index;
         const candidates = attr === 'srcset' ? srcsetTargets(value) : [value];
         for (const candidate of candidates) {
           validateTarget(file, lineAt(attrOffset), candidate);

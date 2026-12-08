@@ -64,24 +64,26 @@ export default function UpdateBadge() {
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="text-xs text-gray-500">{t('sectionLabel')}</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs text-gray-500 dark:text-muted-foreground">
+          {t('sectionLabel')}
+        </DropdownMenuLabel>
 
-        <div className="px-2 py-1.5 text-xs text-gray-500">
+        <div className="px-2 py-1.5 text-xs text-gray-500 dark:text-muted-foreground">
           {isReady ? (
-            <p className="flex items-center gap-1.5 text-gray-700">
+            <p className="flex items-center gap-1.5 text-gray-700 dark:text-popover-foreground">
               <Sparkles size={13} className="text-brand" />
               {t('versionReady', { version: updateStatus?.version || '' })}
             </p>
           ) : isAvailable ? (
-            <p className="text-gray-700">
+            <p className="text-gray-700 dark:text-popover-foreground">
               {t('versionAvailable', { version: updateStatus?.version || '' })}
             </p>
           ) : (
             <div>
-              <p className="text-gray-700">
+              <p className="text-gray-700 dark:text-popover-foreground">
                 {t('downloadingDetail', { version: updateStatus?.version || '' })}
               </p>
-              <div className="w-full bg-gray-200 rounded-full h-1.5 mt-2">
+              <div className="w-full bg-muted rounded-full h-1.5 mt-2">
                 <div
                   className="bg-brand h-1.5 rounded-full transition-all"
                   style={{ width: `${updateStatus?.percent || 0}%` }}
@@ -89,7 +91,9 @@ export default function UpdateBadge() {
               </div>
             </div>
           )}
-          <p className="mt-1.5 text-gray-400">{t('currentVersion', { version: appVersion })}</p>
+          <p className="mt-1.5 text-gray-400 dark:text-muted-foreground">
+            {t('currentVersion', { version: appVersion })}
+          </p>
         </div>
 
         <div className="px-2 pb-1">

@@ -5090,7 +5090,7 @@ export default function SettingsPage() {
           className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-in slide-in-from-bottom-5 duration-300"
         >
           <div
-            className={`bg-gray-900 text-white px-6 py-4 rounded-full shadow-2xl flex items-center gap-6 pointer-events-auto ${shakeSaveBar ? 'animate-shake' : ''}`}
+            className={`bg-gray-900 text-white dark:bg-popover dark:text-popover-foreground dark:border dark:border-border px-6 py-4 rounded-full shadow-2xl flex items-center gap-6 pointer-events-auto ${shakeSaveBar ? 'animate-shake' : ''}`}
           >
             <span className="text-sm font-medium">{t('unsavedChanges')}</span>
             <div className="flex items-center gap-2">
@@ -5105,7 +5105,7 @@ export default function SettingsPage() {
                   savingPrinting ||
                   savingAllSettings
                 }
-                className="px-4 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 rounded-full transition-colors disabled:opacity-50 text-white"
+                className="px-4 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 dark:bg-secondary dark:hover:bg-accent dark:text-secondary-foreground rounded-full transition-colors disabled:opacity-50 text-white"
               >
                 {t('discard')}
               </button>

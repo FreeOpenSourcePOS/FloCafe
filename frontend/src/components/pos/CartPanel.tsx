@@ -548,7 +548,7 @@ export default function CartPanel({
       className={
         isDrawer
           ? 'flex flex-col w-full'
-          : 'pos-cart-shell w-full h-full bg-card rounded-xl border border-border dark:border-border flex flex-col shadow-sm'
+          : 'pos-cart-shell w-full h-full bg-card rounded-2xl border border-border flex flex-col shadow-sm overflow-hidden'
       }
     >
       {/* Order Type + Compact OrderDetailsSummary */}
@@ -596,7 +596,7 @@ export default function CartPanel({
               data-testid="pos-order-type-tabs"
               data-tour="pos-order-types"
               data-compact={isOrderTypeCompact ? 'true' : 'false'}
-              className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded-lg bg-muted p-0.5"
+              className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded-lg bg-muted dark:bg-background/60 p-0.5"
             >
               {visibleOrderTypes.map((type) => {
                 const Icon = orderTypeIcons[type];
@@ -621,7 +621,7 @@ export default function CartPanel({
                               : 'flex-auto min-w-0 gap-0.5 px-0.5'
                         } whitespace-nowrap rounded-md text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed aria-pressed:forced-colors:outline-1 aria-pressed:forced-colors:outline-[Highlight] ${
                           isSelected
-                            ? 'bg-card text-brand shadow-sm'
+                            ? 'bg-card dark:bg-secondary text-brand shadow-sm'
                             : 'text-muted-foreground hover:text-foreground'
                         }`}
                       >

@@ -260,7 +260,7 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
             <button
               type="button"
               onClick={() => void soundEngine().unlock().then(setReady)}
-              className={`rounded-full bg-amber-500 font-semibold text-black shadow ${
+              className={`rounded-full bg-amber-500 font-semibold text-black shadow dark:bg-amber-500/20 dark:text-amber-300 dark:border dark:border-amber-400/35 dark:hover:bg-amber-500/30 transition-colors ${
                 inStatusBar ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm'
               }`}
             >

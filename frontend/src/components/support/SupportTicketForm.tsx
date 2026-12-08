@@ -201,7 +201,7 @@ export function SupportTicketForm({
   return (
     <div className="space-y-6">
       {submittedId && (
-        <div className="flex gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-green-900">
+        <div className="flex gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-green-900 dark:border-emerald-500/25 dark:bg-emerald-950/35 dark:text-emerald-200">
           <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
           <div>
             <p className="font-medium">{t('requestQueued')}</p>

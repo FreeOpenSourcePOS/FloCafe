@@ -29,7 +29,11 @@ interface UpdateInstallGuardDialogProps {
   onRequestRestart: (pin: string) => Promise<unknown>;
 }
 
-export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: UpdateInstallGuardDialogProps) {
+export function UpdateInstallGuardDialog({
+  open,
+  onCancel,
+  onRequestRestart,
+}: UpdateInstallGuardDialogProps) {
   const t = useTranslations('update');
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -77,11 +81,21 @@ export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: U
         </DialogHeader>
 
         {/* Prominent red warning: restarting to install takes the whole POS down. */}
-        <div className="rounded-lg border-2 border-red-600 bg-red-50 p-4" role="alert" data-testid="update-install-warning">
+        <div
+          className="rounded-xl border-2 border-red-600 bg-red-50 dark:border-red-500/60 dark:bg-red-950/40 p-4"
+          role="alert"
+          data-testid="update-install-warning"
+        >
           <div className="flex items-start gap-2">
-            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-red-600" aria-hidden />
-            <div className="space-y-1.5 text-sm text-red-700">
-              <p className="font-semibold text-red-800">{t('installWarnTitle')}</p>
+            <AlertTriangle
+              size={20}
+              className="mt-0.5 shrink-0 text-red-600 dark:text-red-400"
+              aria-hidden
+            />
+            <div className="space-y-1.5 text-sm text-red-700 dark:text-red-200">
+              <p className="font-semibold text-red-800 dark:text-red-100">
+                {t('installWarnTitle')}
+              </p>
               <ul className="list-disc space-y-1 pl-4">
                 <li>{t('installWarnSystemsDown')}</li>
                 <li>{t('installWarnAutoRestart')}</li>
@@ -107,7 +121,7 @@ export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: U
             disabled={submitting}
             className="text-center text-lg tracking-[0.5em]"
           />
-          {error && <p className="text-sm font-medium text-red-600">{error}</p>}
+          {error && <p className="text-sm font-medium text-red-600 dark:text-red-400">{error}</p>}
         </div>
 
         <DialogFooter>

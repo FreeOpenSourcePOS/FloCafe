@@ -621,7 +621,7 @@ export default function ExpenseWorkflow({
         <div className="flex-1 overflow-y-auto px-6 py-4" data-testid="expense-workflow-body">
           {(errors.form || attemptState.storageBlocked || locked) && (
             <div
-              className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+              className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200"
               data-testid="expense-attempt-banner"
               role="status"
               aria-live="polite"

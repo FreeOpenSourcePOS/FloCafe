@@ -435,7 +435,7 @@ export default function GettingStartedHost() {
       data-onboarding-mode={mode}
       className={
         dockedInPosSlot
-          ? '@container mt-2 mb-9 md:mb-0 shrink-0 rounded-xl border border-border bg-card text-card-foreground shadow-sm max-h-[42vh] overflow-y-auto overscroll-contain'
+          ? '@container mt-2 mb-9 md:mb-0 shrink-0 rounded-2xl border border-border bg-card text-card-foreground shadow-sm max-h-[42vh] overflow-y-auto overscroll-contain'
           : `@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[42vh] overflow-y-auto overscroll-contain${endClearanceClass}`
       }
     >
@@ -575,7 +575,7 @@ export default function GettingStartedHost() {
                   data-completed={completed ? 'true' : 'false'}
                   title={`${titleText} - ${descText}`}
                   onClick={() => handleStepClick(step)}
-                  className="flex h-full w-full items-start gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 py-2 text-start transition-colors hover:border-border hover:bg-muted/70"
+                  className="flex h-full w-full items-start gap-2 rounded-xl border border-border/70 bg-background/60 dark:bg-muted/35 px-2.5 py-2 text-start transition-colors hover:border-border hover:bg-muted/70"
                 >
                   {completed ? (
                     <CheckCircle2

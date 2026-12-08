@@ -60,14 +60,14 @@ export default function TouchNumberPad({
   const digitKeyClass = cn(
     'touch-target rounded-xl border border-border bg-card text-lg font-bold tabular-nums text-foreground shadow-2xs transition-[color,background-color,border-color,box-shadow,transform] select-none',
     'hover:border-brand/40 hover:bg-brand-light/15 active:scale-[0.985] active:border-brand/60 active:bg-brand-light/40',
-    'dark:border-white/10 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] dark:hover:border-indigo-400/45 dark:hover:bg-[var(--color-brand-light)] dark:active:bg-indigo-500/25',
+    'dark:hover:border-indigo-400/45 dark:hover:bg-[var(--color-brand-light)] dark:active:bg-indigo-500/25',
     fillHeight && 'h-full min-h-11',
   );
 
   const utilityKeyClass = cn(
-    'touch-target rounded-xl border border-border/80 bg-muted/70 text-muted-foreground font-semibold transition-[color,background-color,border-color,box-shadow,transform] select-none',
+    'touch-target rounded-xl border border-border bg-muted/70 text-muted-foreground font-semibold transition-[color,background-color,border-color,box-shadow,transform] select-none',
     'hover:border-border hover:bg-muted hover:text-foreground active:scale-[0.985]',
-    'dark:border-white/10 dark:bg-muted/45 dark:hover:bg-muted/70',
+    'dark:bg-muted/50 dark:hover:bg-muted/80',
     fillHeight && 'h-full min-h-11',
   );
 

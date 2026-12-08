@@ -145,9 +145,10 @@ export default function CustomersPage() {
         .get('/customers', { params, signal: controller.signal })
         .then(({ data }) => setCustomers(data.data || []))
         .catch((err: unknown) => {
-          if (
-            !(err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError'))
-          )
+          if (!(
+            err instanceof Error &&
+            (err.name === 'CanceledError' || err.name === 'AbortError')
+          ))
             toast.error(tCustomer('loadFailed'));
         })
         .finally(() => {
@@ -245,12 +246,12 @@ export default function CustomersPage() {
         <div className="flex flex-wrap items-center gap-4">
           <h1 className="text-2xl font-bold text-foreground">{tNav('customers')}</h1>
           {filter === 'invalid_phones' && (
-            <span className="bg-red-100 text-red-800 text-xs px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5">
+            <span className="bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300 text-xs px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5">
               <AlertCircle size={14} /> {tCustomers('actionRequired')}
               <button
                 onClick={() => router.push('/customers')}
                 aria-label={tCommon('clear')}
-                className="ms-1 text-red-500 hover:text-red-700"
+                className="ms-1 text-red-500 hover:text-red-700 dark:text-red-300 dark:hover:text-red-200"
               >
                 <X size={12} />
               </button>
@@ -430,7 +431,7 @@ export default function CustomersPage() {
                 <td className="p-4 text-end font-medium">{fmt(Number(c.total_spent))}</td>
                 <td className="p-4 text-end">
                   {Number(c.wallet_balance) > 0 ? (
-                    <span className="inline-flex items-center gap-1 text-purple-700 font-semibold text-sm">
+                    <span className="inline-flex items-center gap-1 text-purple-700 dark:text-purple-300 font-semibold text-sm">
                       <Wallet size={13} />
                       {fmtNum(Number(c.wallet_balance))} {tCustomer('ptsSuffix')}
                     </span>

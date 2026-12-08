@@ -313,9 +313,12 @@ html[data-flo-desktop-titlebar='true'] {
 }
 
 .dark .flo-toast-card {
-  background: rgba(24, 24, 27, 0.94) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  color: #fafafa !important;
+  background: color-mix(in oklab, var(--popover) 94%, transparent) !important;
+  border-color: var(--border) !important;
+  box-shadow:
+    0 8px 24px -4px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset !important;
+  color: var(--popover-foreground) !important;
 }
 
 /* Toast time-drain progress bar: visual indicator running out linearly from 100% to 0%.
@@ -463,54 +466,69 @@ div:hover > .flo-toast-drain,
 .dark {
   color-scheme: dark;
   --flo-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --background: oklch(0.17 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.22 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.22 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.28 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.28 0 0);
-  --muted-foreground: oklch(0.75 0 0);
-  --accent: oklch(0.28 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.145 0.005 260);
+  --foreground: oklch(0.945 0.004 260);
+  --card: oklch(0.188 0.006 260);
+  --card-foreground: oklch(0.945 0.004 260);
+  --popover: oklch(0.218 0.007 260);
+  --popover-foreground: oklch(0.945 0.004 260);
+  --primary: oklch(0.935 0.004 260);
+  --primary-foreground: oklch(0.165 0.006 260);
+  --secondary: oklch(0.236 0.007 260);
+  --secondary-foreground: oklch(0.945 0.004 260);
+  --muted: oklch(0.224 0.006 260);
+  --muted-foreground: oklch(0.69 0.008 260);
+  --accent: oklch(0.244 0.008 260);
+  --accent-foreground: oklch(0.955 0.004 260);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 18%);
-  --ring: oklch(0.556 0 0);
+  --border: oklch(1 0 0 / 8.5%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.62 0.015 260);
   --panel: var(--card);
-  --selected-row: var(--flo-accent-dark-tint, oklch(0.24 0.03 264));
+  --selected-row: var(--flo-accent-dark-tint, oklch(0.23 0.032 265));
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar: oklch(0.166 0.006 260);
+  --sidebar-foreground: oklch(0.935 0.004 260);
   --sidebar-primary: var(--flo-accent-solid, #6366f1);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: var(--flo-accent-dark-tint, oklch(0.28 0 0));
-  --sidebar-accent-foreground: var(--flo-accent-dark-text, oklch(0.985 0 0));
-  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-accent: var(--flo-accent-dark-tint, oklch(0.236 0.008 260));
+  --sidebar-accent-foreground: var(--flo-accent-dark-text, oklch(0.955 0.004 260));
+  --sidebar-border: oklch(1 0 0 / 7.5%);
   --sidebar-ring: var(--flo-accent-dark-text, #6366f1);
 
-  /* Brand surface for bg-brand-light in dark mode. Note: text-brand (#3248FF)
-   * has limited contrast on this surface; components using bg-brand-light with
-   * text-brand should add dark:text-indigo-300 for legibility. */
+  /* Brand surface for bg-brand-light in dark mode. */
   --flo-brand-surface: var(--flo-accent-dark-tint, oklch(0.20 0.03 270));
 }
 
 html.dark::-webkit-scrollbar-thumb,
 .dark ::-webkit-scrollbar-thumb {
-  background: #4b5563;
+  background: oklch(1 0 0 / 15%);
 }
 
 html.dark::-webkit-scrollbar-thumb:hover,
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #6b7280;
+  background: oklch(1 0 0 / 26%);
+}
+
+/* Keep brand-colored text legible in dark mode while letting explicit dark:text-* win. */
+@layer utilities {
+  :where(.dark) .text-brand {
+    color: var(--flo-accent-dark-text, oklch(0.75 0.14 268));
+  }
+
+  @media (hover: hover) {
+    :where(.dark) .hover\:text-brand:hover {
+      color: var(--flo-accent-dark-text, oklch(0.75 0.14 268));
+    }
+
+    :where(.dark) .hover\:text-brand-hover:hover {
+      color: color-mix(in oklab, var(--flo-accent-dark-text, oklch(0.75 0.14 268)) 82%, white);
+    }
+  }
 }
 
 @layer base {

@@ -70,7 +70,7 @@ export function CheckoutPaymentStation({
           ? 'border-brand/55 bg-brand-light/45 shadow-2xs ring-1 ring-inset ring-brand/20 dark:border-indigo-400/45 dark:bg-[var(--color-brand-light)]'
           : readout.statusTone === 'settled'
             ? 'border-emerald-500/40 bg-emerald-500/8 shadow-2xs'
-            : 'border-brand/35 bg-card shadow-2xs ring-1 ring-inset ring-brand/10 dark:border-white/12 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]';
+            : 'border-brand/35 bg-card shadow-2xs ring-1 ring-inset ring-brand/10 dark:border-border dark:ring-0';
 
   const readoutPillClass =
     readout.statusTone === 'settled' || readout.statusTone === 'change'
@@ -95,7 +95,7 @@ export function CheckoutPaymentStation({
             ? 'border-brand/35 bg-brand-light/60 text-brand dark:border-indigo-400/35 dark:bg-[var(--color-brand-light)] dark:text-indigo-300'
             : isPartialBanner
               ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/12 dark:text-amber-300'
-              : 'border-border/75 bg-card/75 text-foreground dark:border-white/10 dark:bg-card/50';
+              : 'border-border/75 bg-card/75 text-foreground dark:border-border dark:bg-card/60';
 
   return (
     <div
@@ -168,7 +168,7 @@ export function CheckoutPaymentStation({
                 'flex h-full min-h-10 flex-col items-center justify-center rounded-xl border px-1.5 text-center leading-tight transition-[color,background-color,border-color,box-shadow,transform] select-none active:scale-[0.985] sm:min-h-11 [@media(max-height:660px)]:min-h-9',
                 item.active
                   ? 'border-brand bg-brand text-white shadow-xs'
-                  : 'border-border bg-card text-foreground shadow-2xs hover:border-brand/45 hover:bg-brand-light/25 dark:border-white/10 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] dark:hover:border-indigo-400/45 dark:hover:bg-[var(--color-brand-light)]',
+                  : 'border-border bg-card text-foreground shadow-2xs hover:border-brand/45 hover:bg-brand-light/25 dark:hover:border-indigo-400/45 dark:hover:bg-[var(--color-brand-light)]',
                 item.disabled && 'cursor-not-allowed opacity-50',
               )}
             >
@@ -190,7 +190,7 @@ export function CheckoutPaymentStation({
         ) : (
           <div
             aria-hidden="true"
-            className="col-span-4 rounded-xl border border-border/50 bg-muted/20 dark:border-white/8 dark:bg-muted/15"
+            className="col-span-4 rounded-xl border border-border/50 bg-muted/20 dark:border-border/60 dark:bg-muted/25"
           />
         )}
       </div>
@@ -240,7 +240,7 @@ export function CheckoutPaymentStation({
             'flex h-10 items-center justify-between rounded-xl border px-3 text-sm transition-colors sm:h-11 [@media(max-height:660px)]:h-9',
             changeDisplay.visible
               ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 shadow-2xs dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300'
-              : 'border-border/60 bg-muted/20 text-muted-foreground dark:border-white/8 dark:bg-muted/15',
+              : 'border-border/60 bg-muted/20 text-muted-foreground dark:border-border/70 dark:bg-card/50',
           )}
         >
           <span

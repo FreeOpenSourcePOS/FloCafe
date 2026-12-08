@@ -12,7 +12,13 @@ export function SettingsSectionCard(props: SettingsSectionCardProps) {
   if (props.as === 'form') {
     const { as: _as, className, children, ...rest } = props;
     return (
-      <form className={cn('rounded-xl border border-border bg-card p-6', className)} {...rest}>
+      <form
+        className={cn(
+          'rounded-2xl border border-border bg-card p-6 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]',
+          className,
+        )}
+        {...rest}
+      >
         {children}
       </form>
     );
@@ -20,14 +26,26 @@ export function SettingsSectionCard(props: SettingsSectionCardProps) {
   if (props.as === 'section') {
     const { as: _as, className, children, ...rest } = props;
     return (
-      <section className={cn('rounded-xl border border-border bg-card p-6', className)} {...rest}>
+      <section
+        className={cn(
+          'rounded-2xl border border-border bg-card p-6 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]',
+          className,
+        )}
+        {...rest}
+      >
         {children}
       </section>
     );
   }
   const { as: _as, className, children, ...rest } = props;
   return (
-    <div className={cn('rounded-xl border border-border bg-card p-6', className)} {...rest}>
+    <div
+      className={cn(
+        'rounded-2xl border border-border bg-card p-6 dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]',
+        className,
+      )}
+      {...rest}
+    >
       {children}
     </div>
   );

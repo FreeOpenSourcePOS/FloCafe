@@ -16,8 +16,8 @@ updating UI:
 | Role | CSS variable | Tailwind utilities | Notes |
 | --- | --- | --- | --- |
 | Page surface | `--background`, `--foreground` | `bg-background`, `text-foreground` | Switches automatically under `.dark` |
-| Elevated surface | `--card`, `--card-foreground`, `--panel` | `bg-card`, `text-card-foreground`, `bg-panel` | Use for cards, modals, and panel shells |
-| Popovers & menus | `--popover`, `--popover-foreground` | `bg-popover`, `text-popover-foreground` | Dropdowns, tooltips, and floating overlays |
+| Elevated surface | `--card`, `--card-foreground`, `--panel` | `bg-card`, `text-card-foreground`, `bg-panel` | Use for cards, sheets, drawers, and panel shells |
+| Popovers & overlays | `--popover`, `--popover-foreground` | `bg-popover`, `text-popover-foreground` | Dialogs, dropdowns, tooltips, toasts, and floating overlays |
 | Primary action | `--primary`, `--primary-foreground` | `bg-primary`, `text-primary-foreground` | Neutral high-contrast button fill |
 | Secondary & muted | `--secondary`, `--muted`, `--muted-foreground` | `bg-secondary`, `bg-muted`, `text-muted-foreground` | Subtle fills and secondary labels |
 | Hover & selection | `--accent`, `--selected-row` | `bg-accent`, `bg-selected-row` | Interactive hover and active list rows |
@@ -36,8 +36,11 @@ for `--flo-accent-source`, `--flo-accent-solid`, `--flo-accent-hover`, `--flo-ac
 
 - Do not hardcode `#3248FF` or raw hex colors in product components; use `bg-brand`, `text-brand`,
   `bg-brand-light`, or semantic surface tokens so user accent choices and dark mode stay consistent.
-- When pairing `bg-brand-light` with `text-brand`, add `dark:text-indigo-300` (or an accessible
-  dark-mode foreground token) for contrast on dark surfaces.
+- Under `.dark`, `text-brand` and (under `@media (hover: hover)`) `hover:text-brand` resolve to
+  `--flo-accent-dark-text` (fallback `oklch(0.75 0.14 268)`), and `hover:text-brand-hover` brightens
+  that value via `color-mix(in oklab, ..., white)` inside `:where(.dark)` in `globals.css`, keeping
+  contrast on dark and `bg-brand-light` surfaces while avoiding sticky touch hover and letting
+  explicit `dark:text-*` / `dark:hover:text-*` overrides take precedence.
 - Thermal and browser print renderers under `frontend/src/lib/printer/` and canvas print exports
   (`frontend/src/lib/table-qr-output.ts`) are intentionally exempt because 203 DPI thermal drivers
   require solid `#000` / `#fff`.

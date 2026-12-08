@@ -61,7 +61,8 @@ test('reserved customer is searchable, shown after reload, and linked to the din
       data: { number: tableName, capacity: 4 },
     });
     expect(tableResponse.ok()).toBeTruthy();
-    tableId = (await tableResponse.json()).table.id;
+    const createdTableId: string = (await tableResponse.json()).table.id;
+    tableId = createdTableId;
 
     await page.goto(`${BASE}/auth/login`);
     await page.locator('#email').fill('manager@flo.local');
@@ -71,10 +72,7 @@ test('reserved customer is searchable, shown after reload, and linked to the din
     await setLanguage(page, 'en');
 
     await page.goto(`${BASE}/tables`);
-    const tableCard = page
-      .locator('div.bg-card.rounded-xl.border')
-      .filter({ hasText: tableName })
-      .first();
+    const tableCard = page.getByTestId(`table-card-${createdTableId}`);
     await expect(tableCard).toBeVisible();
     await tableCard.getByRole('button', { name: 'Reserve' }).click();
 
@@ -117,10 +115,7 @@ test('reserved customer is searchable, shown after reload, and linked to the din
     await expect(tableCard).toContainText(customerPhone);
 
     await page.reload();
-    const reloadedTableCard = page
-      .locator('div.bg-card.rounded-xl.border')
-      .filter({ hasText: tableName })
-      .first();
+    const reloadedTableCard = page.getByTestId(`table-card-${createdTableId}`);
     await expect(reloadedTableCard).toContainText(customerName);
     await expect(reloadedTableCard).toContainText(customerPhone);
 

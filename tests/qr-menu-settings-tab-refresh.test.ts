@@ -915,6 +915,20 @@ async function testConnectGoogleDriveDoesNotBlockOnRemoteBackups() {
       if (request === 'react/jsx-runtime') return settingsHarness.jsxRuntime;
       if (request === 'use-intl') return { useTranslations: () => stableT };
       if (request === 'next/link') return StubComponent;
+      if (request === 'next/dynamic') {
+        return {
+          __esModule: true,
+          default: (loader: () => Promise<unknown>) => {
+            if (String(loader).includes('QrMenuSettingsTab')) {
+              return (props: any) => {
+                capturedQrProps = props;
+                return null;
+              };
+            }
+            return StubComponent;
+          },
+        };
+      }
       if (request === 'next/navigation') {
         return {
           useRouter: () => ({ push: () => {}, replace: () => {} }),

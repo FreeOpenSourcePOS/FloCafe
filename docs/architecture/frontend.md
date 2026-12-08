@@ -219,6 +219,26 @@ The group editor echoes each saved add-on's `tax_category_id`, `tax_behavior`, a
 `inherit_parent_tax_category` back on save, and sends `stock_quantity` only when the stock field was
 edited, so an ordinary save cannot overwrite stock moved since the editor opened.
 
+### Settings tabs load on demand
+
+`frontend/src/app/(dashboard)/settings/page.tsx` keeps
+[`GeneralSettingsTab`](../../frontend/src/components/settings/GeneralSettingsTab.tsx) eagerly
+imported so opening `/settings` renders the default Store Details tab without an extra chunk
+round-trip. Every other tab panel and modal dialog under `components/settings/` loads lazily via
+`next/dynamic` with `ssr: false` (compatible with the `output: 'export'` desktop build), using
+[`SettingsTabSkeleton`](../../frontend/src/components/settings/SettingsTabSkeleton.tsx) at the
+shared `max-w-5xl` shell width while a tab chunk loads and
+[`SettingsTabErrorBoundary`](../../frontend/src/components/settings/SettingsTabErrorBoundary.tsx)
+to isolate tab chunk or render failures without unmounting unsaved edits on the Settings page.
+
+Inactive Radix `TabsContent` panels do not mount their children, so heavy tab bundles stay unloaded
+until selected or deep-linked via `?tab=`. The `receipts-printers` tab keeps `forceMount` so
+in-progress printer drafts survive switching away and back, but gates rendering of
+[`PrintersSettingsTab`](../../frontend/src/components/settings/PrintersSettingsTab.tsx) on first
+visit so initial `/settings` load never fetches the printers chunk. Settings search highlights wait
+for `[data-setting-section="..."]` to appear after tab activation, so jumping straight into a
+lazy-loaded tab still scrolls to and highlights the target card.
+
 ### Charge identity is chosen, not typed
 
 [`ChargesSettingsCard`](../../frontend/src/components/settings/ChargesSettingsCard.tsx) offers Service,
@@ -844,13 +864,21 @@ frontend/src/
 │   ├── removal/                Delete, archive, and restore dialogs
 │   ├── sound/                  Alert banners and the per-device sound control
 │   ├── settings/               The settings screen's building blocks:
-│   │   BetaChannelToggle, ChargesSettingsCard, CountersSettingsTab,
-│   │   CurrencyResetDialog, DatabaseSettingsTab, GeneralSettingsTab,
-│   │   HealthCheckDialog, InitializeDatabaseDialog, LocalePreferencesPanel,
-│   │   MasterPinPrompt, PaymentMethodsSettings, PermissionAuditLog,
-│   │   SoundsSettingsTab,
-│   │   PermissionMatrix, PrintersSettingsTab, SettingsSectionCard,
-│   │   SettingsTabShell, TaxConfigurationPanel, Toggle, WhatsAppEnableCard
+│   │   AboutSettingsTab, AccountSettingsTab, AiSettingsTab, AppearanceSettingsTab,
+│   │   AutoUpdateCheckToggle, BetaChannelToggle, ChargesSettingsCard,
+│   │   CountersSettingsTab, CurrencyResetDialog, CustomerDisplayCard,
+│   │   CustomersSettingsTab, DatabaseSettingsTab, DemoSettingsTab,
+│   │   DiscountsSettingsTab, GeneralSettingsTab, HealthCheckDialog,
+│   │   InitializeDatabaseDialog, IntegrationsSettingsTab, InvoiceDesigner,
+│   │   KdsSettingsTab, KitchenStationsSettingsTab, LocalePreferencesPanel,
+│   │   LoyaltySettingsTab, MasterPinPrompt, MobileAccessSettingsTab,
+│   │   OfflineModeCard, OnlineOrderingSettingsTab, PaymentMethodsSettings,
+│   │   PermissionAuditLog, PermissionMatrix, PosWorkflowSettingsTab,
+│   │   PrintersSettingsTab, PrivacySettingsTab, QrMenuSettingsTab,
+│   │   SecureNetworkCard, ServerAppSettingsTab, SettingsSectionCard,
+│   │   SettingsTabErrorBoundary, SettingsTabShell, SettingsTabSkeleton,
+│   │   SoundsSettingsTab, TaxConfigurationPanel, Toggle, UpdatesSettingsTab,
+│   │   WhatsAppEnableCard
 │   ├── support/                The support hub: SupportTicketForm, DiagnosticsPanel; Support FloCafe (donation button, dialog, cards)
 │   ├── tables/                 Floorplan editor, table move modal, table turnover badge
 │   ├── ui/                     shadcn/ui primitives

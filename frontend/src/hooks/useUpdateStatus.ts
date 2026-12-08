@@ -10,17 +10,27 @@ export function useUpdateStatus() {
   // True only inside the Electron app; browser/LAN users never get update
   // controls (Settings hides them instead of showing a dead button).
   const [isElectron, setIsElectron] = useState(false);
+  const [electronChecked, setElectronChecked] = useState(
+    () => typeof window === 'undefined' || !window.electronAPI,
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.electronAPI) return;
+    let cancelled = false;
 
     // App info resolution confirms Electron host; keeps initial render
     // stable for static SSR export.
-    window.electronAPI.getAppInfo().then((info) => {
-      if ('error' in info) return;
-      setAppVersion(info.version);
-      setIsElectron(true);
-    });
+    window.electronAPI
+      .getAppInfo()
+      .then((info) => {
+        if (cancelled || 'error' in info) return;
+        setAppVersion(info.version);
+        setIsElectron(true);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setElectronChecked(true);
+      });
     let receivedLiveUpdateStatus = false;
     const unsubscribe = window.electronAPI.onUpdateStatus((status) => {
       receivedLiveUpdateStatus = true;
@@ -38,6 +48,7 @@ export function useUpdateStatus() {
       });
     });
     return () => {
+      cancelled = true;
       unsubscribe?.();
     };
   }, []);
@@ -73,6 +84,7 @@ export function useUpdateStatus() {
     updateStatus,
     appVersion,
     isElectron,
+    electronChecked,
     checkForUpdates,
     downloadUpdate,
     restartAndInstall,

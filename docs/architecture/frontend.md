@@ -1007,6 +1007,20 @@ The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard c
 `npm run build:frontend` is the check that catches a server-side construct: it is the only build
 that switches the export target on, so run it rather than a bare `next dev`.
 
+### Parallel browser tests
+
+`npm run test:e2e:browser:parallel` builds once, then runs the browser suite as three concurrent
+shards on one machine. Each shard is `scripts/ci/run-playwright-shard.cjs --mode=all` with its own
+service ports, its own temporary database from `tests/e2e-server.cjs`, and its own results
+folder (`PLAYWRIGHT_RESULTS_ROOT`), so shards do not share state. Specs are split by the same
+weighted partition CI uses. Demo and Electron specs are not included; run `npm run test:e2e:demo`
+for the Demo suite.
+
+Set `FLO_BROWSER_SHARDS=2` to use less memory, or a higher number to try more concurrency. After a
+successful build, set `FLO_BROWSER_REUSE_BUILD=1` to rerun against the same compiled code. Pass spec
+names, for example `npm run test:e2e:browser:parallel -- auth.spec.ts`, to run only those specs
+against one isolated server. The command prints the folder holding every shard's log.
+
 ### Lint engine
 
 Oxlint lints both scopes, pinned to an exact version in each `package.json`. `npm run lint:backend`

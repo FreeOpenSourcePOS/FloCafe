@@ -1,0 +1,77 @@
+App Store screenshot menu photos
+================================
+
+All files below are CC0 1.0 or public domain photographs from Wikimedia Commons,
+centre-cropped to a square. The eight remaining menu photos are in scripts/demo/assets/.
+
+- espresso.webp
+  Source: https://commons.wikimedia.org/wiki/File:Espresso_Coffee_01.jpg
+  Author: Jubair1985 | License: CC0
+
+- cappuccino.webp
+  Source: https://commons.wikimedia.org/wiki/File:Cappuccino_-_Wai_Kika_Moo_Kau_2024-01-13.jpg
+  Author: Andy Li | License: CC0
+
+- mocha.webp
+  Source: https://commons.wikimedia.org/wiki/File:Black_Mocha_-_Black_Mocha_2024-01-08.jpg
+  Author: Andy Li | License: CC0
+
+- chai.webp
+  Source: https://commons.wikimedia.org/wiki/File:Chai_Latte_-_The_Flour_Pot_Bakery_2026-05-20.jpg
+  Author: Andy Li | License: CC0
+
+- berry-smoothie.webp
+  Source: https://commons.wikimedia.org/wiki/File:Red_berry_smoothie_in_a_jar_(23698836144).jpg
+  Author: www.Pixel.la Free Stock Photos | License: CC0
+
+- kiwi-smoothie.webp
+  Source: https://commons.wikimedia.org/wiki/File:Kiwi_Smoothie.jpg
+  Author: rawpixel.com | License: CC0
+
+- cinnamon.webp
+  Source: https://commons.wikimedia.org/wiki/File:Cinnamon_Roll_-_Burnt,_Poyser_Street,_London_2026-06-04.jpg
+  Author: Andy Li | License: CC0
+
+- muffin.webp
+  Source: https://commons.wikimedia.org/wiki/File:Chocolate_muffin_-_Cosy_Cottage_2025-04-21.jpg
+  Author: Andy Li | License: CC0
+
+- banana-bread.webp
+  Source: https://commons.wikimedia.org/wiki/File:Dark_chocolate_%26_banana_loaf_-_Bread_%26_Milk_2024-06-27.jpg
+  Author: Andy Li | License: CC0
+
+- bagel.webp
+  Source: https://commons.wikimedia.org/wiki/File:Bagel_with_cream_cheese_-_Massachusetts.jpg
+  Author: Daderot | License: CC0
+
+- pancakes.webp
+  Source: https://commons.wikimedia.org/wiki/File:Pancakes_with_Berries_(Unsplash).jpg
+  Author: Herson Rodriguez hero | License: CC0
+
+- benedict.webp
+  Source: https://commons.wikimedia.org/wiki/File:Eggs_Benedict_-_the_M%26S_Caf%C3%A9.jpg
+  Author: Andy Li | License: CC0
+
+- salad.webp
+  Source: https://commons.wikimedia.org/wiki/File:Caesar_salad_with_chicken_-_Cambridge,_MA.jpg
+  Author: Daderot | License: CC0
+
+- acai.webp
+  Source: https://commons.wikimedia.org/wiki/File:Smoothie_bowlin_(Unsplash).jpg
+  Author: Ben Neale ben_neale | License: CC0
+
+- parfait.webp
+  Source: https://commons.wikimedia.org/wiki/File:Granola_and_yogurt_-_Bubbles_%2B_Brunch_2018_-_Sarah_Stierch_02.jpg
+  Author: Missvain | License: CC0
+
+- cheesecake.webp
+  Source: https://commons.wikimedia.org/wiki/File:Cheesecake_slice_(Los_Angeles)_July_2023.jpg
+  Author: Benoît Prieur | License: CC0
+
+- brownie.webp
+  Source: https://commons.wikimedia.org/wiki/File:Chocolate_Brownie_Decorated.jpg
+  Author: Miansari66 | License: CC0
+
+- tiramisu.webp
+  Source: https://commons.wikimedia.org/wiki/File:%D0%9C%D0%B0%D0%BA%D0%B5%D0%B4%D0%BE%D0%BD%D1%81%D0%BA%D0%B8_%D0%B4%D0%B5%D1%81%D0%B5%D1%80%D1%82_%D1%82%D0%B8%D1%80%D0%B0%D0%BC%D0%B8%D1%81%D1%83_(1).jpg
+  Author: Делфина | License: CC0

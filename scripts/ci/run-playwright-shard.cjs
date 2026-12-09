@@ -96,6 +96,9 @@ const TIER_GREP = '@ci-tier1|@ci-tier2';
 const TIER_GREP_INVERT =
   'FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale';
 
+// Relative to `frontend/`. Concurrent local shards set this so they do not clear each other's output.
+const RESULTS_ROOT = process.env.PLAYWRIGHT_RESULTS_ROOT || 'test-results';
+
 const SERVER_READY_TIMEOUT_MS = 120_000;
 const SERVER_POLL_INTERVAL_MS = 200;
 const SERVER_STOP_TIMEOUT_MS = 10_000;
@@ -412,7 +415,7 @@ function buildRunPlan({ mode, selectedSpecs, playwrightCli, index1, total }) {
           '--config=playwright.config.ts',
           '--project=chromium',
           '--pass-with-no-tests',
-          '--output=test-results/standard',
+          `--output=${RESULTS_ROOT}/standard`,
           `--grep-invert=${STANDARD_GREP_INVERT}`,
           ...serialPatterns,
         ],
@@ -434,7 +437,7 @@ function buildRunPlan({ mode, selectedSpecs, playwrightCli, index1, total }) {
           '--project=chromium-mocked',
           `--workers=${workers}`,
           '--pass-with-no-tests',
-          '--output=test-results/standard-mocked',
+          `--output=${RESULTS_ROOT}/standard-mocked`,
           `--grep-invert=${STANDARD_GREP_INVERT}`,
           ...mockedPatterns,
         ],
@@ -445,7 +448,7 @@ function buildRunPlan({ mode, selectedSpecs, playwrightCli, index1, total }) {
   if (mode === 'tier' || mode === 'all') {
     const tierModeArgs = [
       '--retries=0',
-      '--output=test-results/tier',
+      `--output=${RESULTS_ROOT}/tier`,
       `--grep=${TIER_GREP}`,
       `--grep-invert=${TIER_GREP_INVERT}`,
     ];
@@ -621,6 +624,7 @@ if (require.main === module) {
 module.exports = {
   MOCKED_PARALLEL_SPECS,
   SPEC_WEIGHTS,
+  TIER_GREP_INVERT,
   buildRunPlan,
   discoverBrowserSpecs,
   escapeSpecRegex,

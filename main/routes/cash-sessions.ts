@@ -40,6 +40,7 @@ import {
 } from './cash-closures';
 import { recordAudit } from '../services/audit-log';
 import { fromMinorUnits } from '../services/audit-amount';
+import { computeCashReportExtras } from '../services/cash-report-extras';
 
 const router = Router();
 
@@ -137,7 +138,7 @@ function closeSessionTxn(
       bill_count, refund_count,
       payment_methods_json, staff_sales_json, tax_components_json,
       pay_in_cents, pay_out_cents, safe_drop_cents, cash_movements_json,
-      z_number, closed_by, notes, created_at
+      z_number, closed_by, notes, created_at, extras_json
     ) VALUES (
       'session', ?, ?, ?,
       ?, ?, ?, ?,
@@ -145,7 +146,7 @@ function closeSessionTxn(
       ?, ?,
       ?, ?, ?,
       ?, ?, ?, ?,
-      ?, ?, ?, ?
+      ?, ?, ?, ?, ?
     )
   `,
     )
@@ -173,6 +174,7 @@ function closeSessionTxn(
       closerId,
       notes,
       closedAt,
+      JSON.stringify(computeCashReportExtras(db, session.opened_at, closedAt)),
     );
   const closureId = Number(insert.lastInsertRowid);
   db.prepare(

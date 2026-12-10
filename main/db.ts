@@ -10800,6 +10800,16 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     name: 'add_audit_log_category_severity_index',
     up: () => createAuditLogCategorySeverityIndex(db),
   },
+  {
+    version: 142,
+    name: 'add_cash_closures_extras_json',
+    up: () => {
+      // Z-only sections (discounts, voids, cancellations, sales by order type); NULL on older closes.
+      if (!getColumns(db, 'cash_closures').includes('extras_json')) {
+        db.exec('ALTER TABLE cash_closures ADD COLUMN extras_json TEXT');
+      }
+    },
+  },
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

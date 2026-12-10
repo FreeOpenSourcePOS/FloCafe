@@ -43,6 +43,17 @@ interface CashCloseExportBase {
   paymentMethods: CashClosePaymentExportRow[];
   staffSales: CashCloseStaffExportRow[];
   taxComponents?: CashCloseTaxComponentExportRow[];
+  extras?: CashCloseExtrasExport | null;
+  openExposure?: { orderCount: number; amount: number } | null;
+}
+
+export interface CashCloseExtrasExport {
+  discounts: number;
+  voidCount: number;
+  voided: number;
+  cancellationCount: number;
+  cancelled: number;
+  salesByOrderType: { type: string; count: number; total: number }[];
 }
 
 export interface CashCloseShiftExportMeta {
@@ -84,6 +95,10 @@ const MONEY_METRICS = new Set<string>([
   'Safe Drops',
   'Counted Cash',
   'Cash Variance',
+  'Discounts',
+  'Voided Total',
+  'Cancelled Total',
+  'Open Orders Balance',
 ]);
 
 function escapeHtml(value: unknown): string {
@@ -177,15 +192,41 @@ function baseReportMetrics(report: CashCloseExportBase): ReportMetric[] {
   ];
 }
 
+function extrasMetrics(report: CashCloseExportBase): ReportMetric[] {
+  const { extras, openExposure } = report;
+  return [
+    ...(openExposure
+      ? ([
+          ['Open Orders', openExposure.orderCount],
+          ['Open Orders Balance', openExposure.amount],
+        ] as ReportMetric[])
+      : []),
+    ...(extras
+      ? ([
+          ['Discounts', extras.discounts],
+          ['Voided Items', extras.voidCount],
+          ['Voided Total', extras.voided],
+          ['Cancelled Orders', extras.cancellationCount],
+          ['Cancelled Total', extras.cancelled],
+        ] as ReportMetric[])
+      : []),
+  ];
+}
+
 function xReportMetrics(report: XReportExport): ReportMetric[] {
   const base = baseReportMetrics(report);
-  if (!report.session) return base;
-  return [base[0], ['Shift', formatShiftScope(report.session)], ...base.slice(1)];
+  const status: ReportMetric = ['Report Status', 'X REPORT - INTERIM, NOT A DAY CLOSE'];
+  const head = report.session
+    ? [base[0], ['Shift', formatShiftScope(report.session)] as ReportMetric]
+    : [base[0]];
+  return [...head, status, ...base.slice(1), ...extrasMetrics(report)];
 }
 
 function zReportMetrics(report: ZReportExport): ReportMetric[] {
   return [
     ...baseReportMetrics(report),
+    ...extrasMetrics(report),
+    ['Report Status', `Z REPORT #${report.zNumber} - DAY CLOSED`],
     ['Z Number', report.zNumber],
     ['Closed At', report.closedAt],
     ['Closed By', report.closedBy],
@@ -205,6 +246,9 @@ function serializeCsv(metrics: ReportMetric[], report: CashCloseExportBase): str
   }
   for (const staff of report.staffSales) {
     lines.push(toCsvRow(['staff', '', staff.name, staff.role, staff.orderCount, staff.revenue]));
+  }
+  for (const row of report.extras?.salesByOrderType ?? []) {
+    lines.push(toCsvRow(['order_type', '', row.type, '', row.count, row.total]));
   }
   return `${lines.join('\n')}\n`;
 }
@@ -244,6 +288,17 @@ async function serializeXlsx(
   staff.views = [{ state: 'frozen', ySplit: 1 }];
   for (const row of report.staffSales) staff.addRow(row);
 
+  if (report.extras) {
+    const types = workbook.addWorksheet('Order Types');
+    types.columns = [
+      { header: 'Order Type', key: 'type', width: 24 },
+      { header: 'Bills', key: 'count', width: 12 },
+      { header: 'Total', key: 'total', width: 18 },
+    ];
+    types.getRow(1).font = { bold: true };
+    for (const row of report.extras.salesByOrderType) types.addRow(row);
+  }
+
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
@@ -257,10 +312,10 @@ function serializeHtml(
   const shiftScopeText = kind === 'x' && report.session ? formatShiftScope(report.session) : null;
   const titleText =
     kind === 'z' && typeof report.zNumber === 'number'
-      ? `Z Report #${report.zNumber} — ${report.businessDate}`
+      ? `Z Report #${report.zNumber} — DAY CLOSED — ${report.businessDate}`
       : shiftScopeText
-        ? `X Report (${shiftScopeText}) - ${report.businessDate}`
-        : `X Report — ${report.businessDate}`;
+        ? `X Report (${shiftScopeText}) - INTERIM - ${report.businessDate}`
+        : `X Report — INTERIM, NOT A DAY CLOSE — ${report.businessDate}`;
 
   const summaryRowsHtml = metrics
     .map(([metric, value]) => {
@@ -348,6 +403,30 @@ function serializeHtml(
           )
           .join('\n')
       : `<tr class="empty-row"><td colspan="4">No staff sales recorded</td></tr>`;
+
+  const orderTypeRows = report.extras?.salesByOrderType ?? [];
+  const orderTypeSectionHtml =
+    orderTypeRows.length > 0
+      ? `<section class="report-section" data-section="order-types">
+    <h2>Sales by Order Type</h2>
+    <table>
+      <thead><tr><th>Order type</th><th class="num">Bills</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        ${orderTypeRows
+          .map(
+            (
+              row,
+            ) => `<tr data-section="order-type" data-type="${escapeHtml(row.type)}" data-count="${escapeHtml(String(row.count))}" data-total="${escapeHtml(String(row.total))}">
+          <td data-col="type"><span dir="auto" class="bidi-text">${escapeHtml(row.type)}</span></td>
+          <td class="num" data-col="count">${formatCountWithExact(row.count, resolved)}</td>
+          <td class="num" data-col="total">${formatMoneyWithExact(row.total, resolved)}</td>
+        </tr>`,
+          )
+          .join('\n')}
+      </tbody>
+    </table>
+  </section>`
+      : '';
 
   return `<!doctype html>
 <html lang="${escapeHtml(resolved.locale)}">
@@ -494,6 +573,8 @@ function serializeHtml(
   </section>
 
   ${taxSectionHtml}
+
+  ${orderTypeSectionHtml}
 
   <section class="report-section" data-section="staff">
     <h2>Staff Sales</h2>

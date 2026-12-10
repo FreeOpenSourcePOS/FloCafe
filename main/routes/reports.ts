@@ -28,7 +28,13 @@ import {
   openSessionsBlockingDayClose,
   sessionBusinessDate,
 } from '../services/cash-day-close-guards';
-import type { CashSessionRow } from '../services/shift-session-gate';
+import { resolveRequestedCashSession } from '../services/cash-session-lookup';
+import {
+  parseStoredExtras,
+  xExportExtras,
+  xReportExtraFields,
+  zExportExtras,
+} from '../services/cash-report-extras';
 import type { AuthedRequest } from './cash-sessions';
 import {
   computeDayAggregates,
@@ -1292,46 +1298,6 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
 //   opening_float_cents. Consumers must not compare them directly; X is the
 //   live drawer expectation, Z is the point-in-time snapshot that bakes in the
 //   float.
-function resolveRequestedCashSession(
-  db: ReturnType<typeof getDatabase>,
-  req: Request,
-  res: Response,
-): CashSessionRow | null | 'responded' {
-  if (req.query.session_id === undefined || String(req.query.session_id).trim() === '') {
-    return null;
-  }
-  const sessionId = Number(req.query.session_id);
-  if (!Number.isInteger(sessionId) || sessionId <= 0) {
-    res.status(400).json({ error: 'Invalid session_id', code: 'session_id_invalid' });
-    return 'responded';
-  }
-  const session = db
-    .prepare(
-      `SELECT id, opened_by, opened_by_name, opened_at, opening_float_cents, status, closed_at, closed_by, closure_id
-       FROM cash_sessions WHERE id = ?`,
-    )
-    .get(sessionId) as CashSessionRow | undefined;
-  if (!session) {
-    res.status(404).json({ error: 'Shift not found', code: 'session_unavailable' });
-    return 'responded';
-  }
-  const actor = (req as AuthedRequest).user;
-  const actorRole = String(actor?.role || '');
-  const actorUserId = String(actor?.userId || '');
-  if (
-    actorRole !== 'owner' &&
-    actorRole !== 'manager' &&
-    String(session.opened_by) !== actorUserId
-  ) {
-    res.status(403).json({
-      error: "Only owners and managers can view another staff member's shift report",
-      code: 'shift_access_forbidden',
-    });
-    return 'responded';
-  }
-  return session;
-}
-
 router.get('/x-report', requirePermission('reports.view'), (req: Request, res: Response) => {
   try {
     const db = getDatabase();
@@ -1375,6 +1341,7 @@ router.get('/x-report', requirePermission('reports.view'), (req: Request, res: R
       );
       return res.json({
         xReport: {
+          ...xReportExtraFields(db, session.opened_at, sessionEnd),
           businessDate: shiftDate,
           periodStart: session.opened_at,
           periodEnd: sessionEnd,
@@ -1463,6 +1430,7 @@ router.get('/x-report', requirePermission('reports.view'), (req: Request, res: R
 
     res.json({
       xReport: {
+        ...xReportExtraFields(db, periodStart, periodEnd),
         businessDate: date,
         periodStart,
         periodEnd,
@@ -1569,6 +1537,7 @@ router.get('/z-report', requirePermission('reports.view'), (req: Request, res: R
         staff_sales: JSON.parse(row.staff_sales_json || '[]'),
         tax_components: JSON.parse(row.tax_components_json || '[]'),
         cash_movements: JSON.parse(row.cash_movements_json || '[]'),
+        extras: parseStoredExtras(row.extras_json),
         z_number: row.z_number,
         closed_by: row.closed_by,
         closed_by_name: userRow?.name ?? row.closed_by,
@@ -1716,6 +1685,7 @@ router.get(
         };
         filename = `x-report-${date}.${format}`;
       }
+      Object.assign(report, xExportExtras(db, report.periodStart, report.periodEnd));
       if (format === 'xlsx') {
         res.setHeader(
           'Content-Type',
@@ -1779,6 +1749,7 @@ router.get(
         payIn: row.pay_in_cents / minorFactor,
         payOut: row.pay_out_cents / minorFactor,
         safeDrops: row.safe_drop_cents / minorFactor,
+        ...zExportExtras(row.extras_json, minorFactor),
         paymentMethods: JSON.parse(row.payment_methods_json || '[]').map((payment: any) => ({
           method: payment.method,
           count: payment.count,

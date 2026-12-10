@@ -1,4 +1,5 @@
 'use client';
+import type { CashReportExtrasData } from '@/components/dashboard/CashReportExtras';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useAuthStore } from '@/store/auth';
@@ -64,6 +65,9 @@ interface XReport {
   priorClosedCashCents: number | null;
   priorBusinessDate: string | null;
   alreadyClosed: boolean;
+  interim?: boolean;
+  openExposure?: { orderCount: number; amountCents: number };
+  extras?: CashReportExtrasData;
   session?: {
     id: number;
     opened_by: string;
@@ -122,6 +126,7 @@ interface ZReport {
     amount_cents: number;
     reason: string | null;
   }[];
+  extras?: CashReportExtrasData | null;
   z_number: number;
   closed_by: string;
   closed_by_name: string;

@@ -1038,7 +1038,7 @@ async function run(): Promise<void> {
     await xWorkbook.xlsx.load(xXlsx.body);
     assert.deepEqual(
       xWorkbook.worksheets.map((sheet: any) => sheet.name),
-      ['Summary', 'Payments', 'Staff'],
+      ['Summary', 'Payments', 'Staff', 'Order Types'],
     );
     const xMetrics = new Map<string, unknown>();
     xWorkbook.getWorksheet('Summary').eachRow((row: any, rowNumber: number) => {
@@ -1305,7 +1305,7 @@ async function run(): Promise<void> {
     // \r\n before `endstream`, because FlateDecode streams ending in 0x0d (\r) followed by \nendstream
     // look like \r\nendstream and otherwise fail zlib.inflateSync with unexpected end of file.
     {
-      const titleText = 'X Report (Shift #1 - Cashier User) - 2026-09-28';
+      const titleText = 'X Report (Shift #1 - Cashier User) - INTERIM - 2026-09-28';
       const titleChars = Array.from(titleText);
       const glyphHex = titleChars.map((_, idx) => (idx + 1).toString(16).padStart(2, '0')).join('');
       const cmapLines = titleChars
@@ -1512,7 +1512,9 @@ endcmap`;
         'Z report PDF render passes pageSize and preferCSSPageSize=true',
       );
       assert.ok(
-        zPdfText.includes(`Z Report #${close.body.zReport.z_number} — ${businessDate}`),
+        zPdfText.includes(
+          `Z Report #${close.body.zReport.z_number} — DAY CLOSED — ${businessDate}`,
+        ),
         'Z report PDF contains Z report header',
       );
       const zPdfMetrics = parseHtmlSummaryMetrics(zPdfText);
@@ -1563,7 +1565,7 @@ endcmap`;
         '東京カフェ',
         'फ्लो कैफे',
         'Café Élégant',
-        `X Report — ${businessDate}`,
+        `X Report — INTERIM, NOT A DAY CLOSE — ${businessDate}`,
         '₹500.00',
         'cash',
         'VAT <Standard>',
@@ -1604,7 +1606,7 @@ endcmap`;
         '東京カフェ',
         'फ्लो कैफे',
         'Café Élégant',
-        `Z Report #${close.body.zReport.z_number} — ${businessDate}`,
+        `Z Report #${close.body.zReport.z_number} — DAY CLOSED — ${businessDate}`,
         `Z#${close.body.zReport.z_number}`,
         '=Formula Staff',
         'End of day <b>check</b>',
@@ -1902,7 +1904,7 @@ endcmap`;
       );
       const shiftLabel = `Shift #${shift1Id} - Cashier User`;
       assert.ok(
-        shift1Html.text.includes(`X Report (${shiftLabel}) - ${shiftExportDate}`),
+        shift1Html.text.includes(`X Report (${shiftLabel}) - INTERIM - ${shiftExportDate}`),
         'shift HTML title displays shift identity',
       );
       assert.ok(
@@ -1961,7 +1963,10 @@ endcmap`;
       if (isRealElectronRuntime) {
         const shift1PdfInfo = extractPdfInfo(shift1PdfBuffer);
         assert.ok(
-          pdfTextIncludesToken(shift1PdfInfo, `X Report (${shiftLabel}) - ${shiftExportDate}`),
+          pdfTextIncludesToken(
+            shift1PdfInfo,
+            `X Report (${shiftLabel}) - INTERIM - ${shiftExportDate}`,
+          ),
           'real Shift 1 PDF renders shift-scoped title',
         );
         assert.ok(

@@ -37,6 +37,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { CashReportExtrasSection, ReportStamp } from '@/components/dashboard/CashReportExtras';
 import { SendWhatsAppReportModal } from '@/components/dashboard/SendWhatsAppReportModal';
 
 /** Day-close wizard modal (steps 1 Revisar / 2 Contar / 3 Cerrar).
@@ -291,6 +292,7 @@ export function CashCloseModal({
                       </div>
                     )}
                     <div className="flex justify-end">{exportMenu('x')}</div>
+                    <ReportStamp kind="x" />
                     {(xReport.alreadyClosed || alreadyClosedOverride) && (
                       <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200">
                         <AlertTriangle size={16} className="shrink-0 mt-0.5" />
@@ -412,6 +414,11 @@ export function CashCloseModal({
                         </ul>
                       )}
                     </div>
+                    <CashReportExtrasSection
+                      extras={xReport.extras}
+                      openExposure={xReport.openExposure}
+                      fmtCents={(cents) => fmt(cents / minorFactor)}
+                    />
                   </>
                 )}
               </div>
@@ -539,6 +546,7 @@ export function CashCloseModal({
                     {t('closeAnotherDay')}
                   </button>
                 </div>
+                <ReportStamp kind="z" zNumber={closedZ.z_number} />
                 {closedZ.period_start && closedZ.period_end && (
                   <p className="text-xs text-muted-foreground">
                     {t('periodWindow', { start: closedZ.period_start, end: closedZ.period_end })}
@@ -585,6 +593,10 @@ export function CashCloseModal({
                     <p className="text-sm text-foreground whitespace-pre-wrap">{closedZ.notes}</p>
                   </div>
                 )}
+                <CashReportExtrasSection
+                  extras={closedZ.extras}
+                  fmtCents={(cents) => fmt(cents / minorFactor)}
+                />
                 <CashCloseTicketPreview
                   z={{
                     ...closedZ,

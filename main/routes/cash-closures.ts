@@ -45,6 +45,7 @@ import { requirePermission } from '../services/authorization';
 import * as whatsapp from '../services/whatsapp';
 import { nextZNumber } from '../db';
 import { getTenantCurrency } from '../services/refund';
+import { computeCashReportExtras, parseStoredJsonArray } from '../services/cash-report-extras';
 import { openSessionsBlockingDayClose } from '../services/cash-day-close-guards';
 import {
   getOpenSession,
@@ -323,18 +324,7 @@ function shapeZReportSnapshot(
   const userRow = db.prepare(`SELECT name FROM users WHERE id = ?`).get(row.closed_by) as
     | { name: string }
     | undefined;
-  const safeJson = (raw: string | null | undefined, field: string): any[] => {
-    if (typeof raw !== 'string') throw new Error(`Stored cash closure ${field} is missing`);
-    try {
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) throw new Error('expected an array');
-      return parsed;
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : 'invalid JSON';
-      console.error(`[CashClosures] Invalid stored ${field}:`, detail);
-      throw new Error(`Stored cash closure ${field} is invalid`);
-    }
-  };
+  const safeJson = parseStoredJsonArray;
   return {
     ...row,
     closed_by_name: userRow?.name ?? row.closed_by,
@@ -1536,6 +1526,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
       }
 
       const aggregates = computeDayAggregates(db, businessDate);
+      const extras = computeCashReportExtras(db, periodStart, periodEnd);
 
       // Snapshot math keeps every cash movement explicit (see
       // expectedCashFromAggregates); variance = counted − expected
@@ -1560,7 +1551,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
             bill_count, refund_count,
             payment_methods_json, staff_sales_json, tax_components_json,
             pay_in_cents, pay_out_cents, safe_drop_cents, cash_movements_json,
-            z_number, closed_by, notes, created_at
+            z_number, closed_by, notes, created_at, extras_json
           ) VALUES (
             'day', ?, ?, ?,
             ?, ?, ?, ?,
@@ -1568,7 +1559,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
             ?, ?,
             ?, ?, ?,
             ?, ?, ?, ?,
-            ?, ?, ?, ?
+            ?, ?, ?, ?, ?
           )
         `,
         ).run(
@@ -1595,6 +1586,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
           closedBy,
           notes,
           createdAt,
+          JSON.stringify(extras),
         );
       } catch (err: any) {
         // Race: another writer slipped through between the SELECT and this
@@ -1669,6 +1661,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
         pay_out_cents: aggregates.payOutCents,
         safe_drop_cents: aggregates.safeDropCents,
         cash_movements: aggregates.cashMovements,
+        extras,
         z_number: zNumber,
         closed_by: closedBy,
         notes,

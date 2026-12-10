@@ -702,6 +702,27 @@ To save, send the same CSV and category changes with `mode: "confirm"` and the p
 categories they use in a single transaction. Omitting `mode` uses the direct import contract
 and requires referenced categories to exist.
 
+### Inventory CSV
+
+Router: `main/routes/inventory-csv.ts`. Full path: `/api/inventory-csv`. Every route requires
+`catalog.import-export`. Exports carry `flo_csv_encoding=quote-v1`, and imports apply the Menu CSV
+size, row, column and cell limits.
+
+| Method | Path                | Parameters | Response |
+| ------ | ------------------- | ---------- | -------- |
+| `GET`  | `/template/:type`   | path: `type` (`supplies` or `recipes`) | Header and Harbor & Bean example rows. `supplies`: `name,base_unit,opening_stock,low_stock_threshold,is_active`. `recipes` (one row per recipe line): `product,category,category_parent,yield,supply,quantity,unit`. |
+| `GET`  | `/export/:type`     | path: `type` | `text/csv` attachment. Supplies export current stock as `opening_stock`; recipes export one row per line. |
+| `POST` | `/import/supplies`  | body: `csv`, `dryRun`, `reviewToken` | Creates missing supplies and skips names that already exist (case-insensitive), so a re-import never changes stock. Opening stock is written as a `count` movement with reason `csv_import` and the acting user. |
+| `POST` | `/import/recipes`   | body: `csv`, `dryRun`, `reviewToken`, `mode` (`skip` or `replace`), `createMissingSupplies` | Resolves products by name (narrowed by `category` and `category_parent`; an ambiguous name is a row error) and supplies by name. Units must convert to the supply's base unit (g/kg, ml/l, each) or the row fails. A recipe with any bad row is not saved. `skip` leaves existing recipes alone; `replace` overwrites them. With `createMissingSupplies`, unknown supplies are created with the row's unit as base unit and zero stock. |
+| `GET`  | `/batches`          | none | Recent import batches with `undone_at`. |
+| `POST` | `/batches/:id/undo` | path: `id` | Restores replaced recipes, removes recipes and supplies the batch created, and reverses its opening stock. `409` with `conflicts` when a created supply has later stock movements or recipe links, when a newer import changed the same recipes, or when the batch was already undone. |
+
+A request with `dryRun: true` returns the plan (`toSave` or `toCreate`, `skippedExisting`, `errors`,
+and for recipes `suppliesToCreate` and `unlinked`: products with no recipe and supplies used by no
+recipe) plus a `reviewToken`. A commit without the matching `reviewToken` for the same file and
+options returns `409` with `code: "review_required"`. A commit returns `201` with the counts and a
+`batchId`.
+
 ### Settings
 
 Router: `main/routes/settings.ts`. Full path: `/api/settings`.

@@ -38,6 +38,7 @@ import { connectRoutes } from './connect';
 import { tableQrRoutes } from './table-qr';
 import { databaseToolsRoutes } from './database-tools';
 import { menuCsvRoutes } from './menu-csv';
+import { inventoryCsvRoutes } from './inventory-csv';
 import { taxPackRoutes } from './tax-packs';
 import { heldOrderRoutes } from './held-orders';
 import { printTemplateRoutes } from './print-templates';
@@ -150,6 +151,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/table-qr', tableQrRoutes);
   app.use('/api/db-tools', databaseToolsRoutes);
   app.use('/api/menu-csv', menuCsvRoutes);
+  app.use('/api/inventory-csv', inventoryCsvRoutes);
   app.use('/api/tax-packs', taxPackRoutes);
   app.use('/api/held-orders', heldOrderRoutes);
   app.use('/api/print-templates', printTemplateRoutes);

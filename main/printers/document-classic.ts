@@ -17,14 +17,8 @@ import {
   isThermalTextRepresentable,
   type ThermalPrinterCapabilities,
 } from '../../shared/print/thermal-capabilities';
-import {
-  concatBytes,
-  encodeGsV0Band,
-  rasterCapabilityEnabled,
-  type RasterSemanticLineGroup,
-  type RasterTextLayout,
-} from '../../shared/print/raster';
-import { getLogoRasterBands } from '../../shared/print/image-raster';
+import { type RasterSemanticLineGroup, type RasterTextLayout } from '../../shared/print/raster';
+import { receiptLogoLines } from './receipt-logo-lines';
 import {
   displayCellWidth,
   padToDisplayCells,
@@ -544,19 +538,7 @@ export function renderBillDocumentToClassicLines(
     switch (block.kind) {
       case 'business-header': {
         const segment = segmentOf('business-header');
-        const logoCapabilities = options.logoCapabilities ?? options.capabilities;
-        if (
-          block.logoRaster &&
-          (logoCapabilities === undefined || rasterCapabilityEnabled(logoCapabilities))
-        ) {
-          const widthDots = logoCapabilities?.raster?.widthDots ?? (cols <= 32 ? 384 : 576);
-          const maxBandHeight = logoCapabilities?.raster?.maxBandHeight ?? 200;
-          const bands = getLogoRasterBands(block.logoRaster, widthDots, maxBandHeight);
-          if (bands.length > 0) {
-            const rawBytes = concatBytes(bands.map((band) => encodeGsV0Band(band, maxBandHeight)));
-            segment.main.push(`{RAW_BYTES:${Buffer.from(rawBytes).toString('base64')}}`);
-          }
-        }
+        segment.main.push(...receiptLogoLines(block, { ...options, cols, compact: false }));
         if (block.name) {
           segment.main.push(
             '{STORE_NAME}{CENTER}{BOLD}{DOUBLE_HEIGHT}{DOUBLE_WIDTH}' +

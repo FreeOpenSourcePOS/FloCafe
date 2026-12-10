@@ -448,6 +448,7 @@
     "reportVoids": "Bidhaa zilizobatilishwa (void)",
     "reportCancellations": "Oda zilizoghairiwa",
     "reportSalesByOrderType": "Mauzo kwa aina ya oda",
+    "printXReport": "Chapisha ripoti ya X",
     "refundsCount": "Marejesho {count}",
     "ticketNoPayments": "Hakuna malipo kwa siku hii",
     "shiftLoadFailed": "Imeshindikana kupakia hali ya zamu.",

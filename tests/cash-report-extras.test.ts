@@ -176,6 +176,53 @@ async function main() {
       'Z html lists sales by order type',
     );
 
+    console.log('Thermal print');
+    const thermal = require('../main/printers/thermal');
+    const { parseStoredExtras } = require('../main/services/cash-report-extras');
+    const storedRow = db
+      .prepare(`SELECT * FROM cash_closures WHERE business_date = ?`)
+      .get(date) as any;
+    const zText = thermal.escPosToText(
+      thermal.buildZReportBody({
+        ...storedRow,
+        payment_methods: [],
+        staff_sales: [],
+        tax_components: [],
+        extras: parseStoredExtras(storedRow.extras_json),
+      }),
+    );
+    assertOrThrow(/day closed/i.test(zText), 'Z print is stamped day closed');
+    assertOrThrow(!/interim/i.test(zText), 'Z print is never stamped interim');
+    assertOrThrow(zText.includes('Discounts'), 'Z print lists discounts');
+    assertOrThrow(zText.includes('Voided items (1)'), 'Z print lists voids with a count');
+    assertOrThrow(zText.includes('Cancelled orders (1)'), 'Z print lists cancellations');
+    assertOrThrow(zText.includes('Sales by order type'), 'Z print lists order types');
+    assertOrThrow(
+      zText.includes('Signature') || zText.includes('signature'),
+      'Z keeps its signature',
+    );
+
+    db.prepare(
+      `INSERT INTO printers (name, connection_type, ip_address, port, is_default) VALUES ('t', 'network', '127.0.0.1', 9100, 1)`,
+    ).run();
+    let printedX: any = null;
+    thermal.printZReport = async (z: any) => {
+      printedX = z;
+      return { ok: true, bytes: thermal.buildZReportBody(z) };
+    };
+    const xPrint = await request(app).post(`/api/reports/x-report/print?date=${date}`).set(auth);
+    assertEqualOrThrow(xPrint.status, 200, 'X print responds');
+    assertEqualOrThrow(printedX?.__kind, 'x', 'X print is built as the interim report');
+    const xText = thermal.escPosToText(thermal.buildZReportBody(printedX));
+    assertOrThrow(/x report/i.test(xText), 'X print is titled X');
+    assertOrThrow(/interim/i.test(xText), 'X print is stamped interim');
+    assertOrThrow(!/day closed/i.test(xText), 'X print is never stamped day closed');
+    assertOrThrow(
+      !/Z#|Counted cash|Operator signature|Z report/.test(xText),
+      'X print has no Z-only lines',
+    );
+    assertOrThrow(xText.includes('Open orders'), 'X print shows open-order exposure');
+
     console.log('Z close made before the sections existed');
     db.prepare('UPDATE cash_closures SET extras_json = NULL WHERE business_date = ?').run(date);
     const legacy = await request(app).get(`/api/reports/z-report?date=${date}`).set(auth);

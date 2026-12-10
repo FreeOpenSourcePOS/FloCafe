@@ -448,6 +448,7 @@
     "reportVoids": "منسوخ (ویوڈ) آئٹمز",
     "reportCancellations": "منسوخ شدہ آرڈرز",
     "reportSalesByOrderType": "آرڈر کی قسم کے مطابق فروخت",
+    "printXReport": "ایکس رپورٹ پرنٹ کریں",
     "refundsCount": "{count} رقم کی واپسیاں",
     "ticketNoPayments": "اس دن کوئی ادائیگی نہیں",
     "shiftLoadFailed": "شفٹ کی حالت لوڈ نہیں ہو سکی۔",

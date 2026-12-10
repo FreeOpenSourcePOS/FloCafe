@@ -447,6 +447,7 @@
     "reportVoids": "Món đã hủy (void)",
     "reportCancellations": "Đơn đã hủy",
     "reportSalesByOrderType": "Doanh thu theo loại đơn",
+    "printXReport": "In báo cáo X",
     "refundsCount": "{count} lần hoàn tiền",
     "ticketNoPayments": "Không có thanh toán trong ngày này",
     "shiftLoadFailed": "Không thể tải trạng thái ca.",

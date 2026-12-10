@@ -448,6 +448,7 @@
     "reportVoids": "Item sing di-void",
     "reportCancellations": "Pesenan sing dibatalake",
     "reportSalesByOrderType": "Dodolan miturut jinis pesenan",
+    "printXReport": "Cithak laporan X",
     "refundsCount": "{count} balekake dhuwit",
     "ticketNoPayments": "Ora ana pambayaran sing dicathet",
     "shiftLoadFailed": "Ora bisa muat kahanan shift.",

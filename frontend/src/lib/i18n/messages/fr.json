@@ -448,6 +448,7 @@
     "reportVoids": "Lignes annulées",
     "reportCancellations": "Commandes annulées",
     "reportSalesByOrderType": "Ventes par type de commande",
+    "printXReport": "Imprimer le rapport X",
     "refundsCount": "{count} remboursements",
     "ticketNoPayments": "Aucun paiement ce jour",
     "shiftLoadFailed": "Impossible de charger le statut du poste.",

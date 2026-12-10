@@ -448,6 +448,7 @@
     "reportVoids": "Voided items",
     "reportCancellations": "Cancelled orders",
     "reportSalesByOrderType": "Sales by order type",
+    "printXReport": "Print X report",
     "refundsCount": "{count} refunds",
     "ticketNoPayments": "No payments for this day",
     "shiftLoadFailed": "Could not load shift status.",

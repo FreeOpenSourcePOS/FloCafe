@@ -448,6 +448,7 @@
     "reportVoids": "취소(void)된 항목",
     "reportCancellations": "취소된 주문",
     "reportSalesByOrderType": "주문 유형별 매출",
+    "printXReport": "X 보고서 인쇄",
     "refundsCount": "환불 {count}건",
     "ticketNoPayments": "이날은 결제가 없습니다",
     "shiftLoadFailed": "근무 상태를 불러올 수 없습니다.",

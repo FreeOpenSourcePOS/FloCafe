@@ -448,6 +448,7 @@
     "reportVoids": "ਰੱਦ (ਵੌਇਡ) ਕੀਤੀਆਂ ਆਈਟਮਾਂ",
     "reportCancellations": "ਰੱਦ ਕੀਤੇ ਆਰਡਰ",
     "reportSalesByOrderType": "ਆਰਡਰ ਕਿਸਮ ਅਨੁਸਾਰ ਵਿਕਰੀ",
+    "printXReport": "X ਰਿਪੋਰਟ ਪ੍ਰਿੰਟ ਕਰੋ",
     "refundsCount": "{count} ਰਿਫੰਡ",
     "ticketNoPayments": "ਇਸ ਦਿਨ ਲਈ ਕੋਈ ਭੁਗਤਾਨ ਨਹੀਂ",
     "shiftLoadFailed": "ਸ਼ਿਫਟ ਸਥਿਤੀ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ।",

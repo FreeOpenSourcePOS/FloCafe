@@ -448,6 +448,7 @@
     "reportVoids": "रद्द (वॉइड) किए गए आइटम",
     "reportCancellations": "रद्द किए गए ऑर्डर",
     "reportSalesByOrderType": "ऑर्डर प्रकार के अनुसार बिक्री",
+    "printXReport": "X रिपोर्ट प्रिंट करें",
     "refundsCount": "{count} रिफंड",
     "ticketNoPayments": "इस दिन के लिए कोई भुगतान नहीं",
     "shiftLoadFailed": "शिफ्ट स्थिति लोड नहीं की जा सकी.",

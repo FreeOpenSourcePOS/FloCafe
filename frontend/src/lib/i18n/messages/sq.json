@@ -448,6 +448,7 @@
     "reportVoids": "Artikuj të anuluar (void)",
     "reportCancellations": "Porosi të anuluara",
     "reportSalesByOrderType": "Shitjet sipas llojit të porosisë",
+    "printXReport": "Printo raportin X",
     "refundsCount": "{count} rimbursimet",
     "ticketNoPayments": "Nuk ka pagesa për këtë ditë",
     "shiftLoadFailed": "Statusi i ndërrimit nuk mund të ngarkohej.",

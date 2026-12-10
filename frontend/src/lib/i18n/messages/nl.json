@@ -448,6 +448,7 @@
     "reportVoids": "Geannuleerde regels (void)",
     "reportCancellations": "Geannuleerde bestellingen",
     "reportSalesByOrderType": "Omzet per besteltype",
+    "printXReport": "X-rapport afdrukken",
     "refundsCount": "{count} terugbetalingen",
     "ticketNoPayments": "Geen betalingen voor deze dag",
     "shiftLoadFailed": "Kan de dienststatus niet laden.",

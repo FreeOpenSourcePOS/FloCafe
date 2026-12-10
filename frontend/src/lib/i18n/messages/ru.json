@@ -448,6 +448,7 @@
     "reportVoids": "Аннулированные позиции",
     "reportCancellations": "Отменённые заказы",
     "reportSalesByOrderType": "Продажи по типу заказа",
+    "printXReport": "Распечатать X-отчёт",
     "refundsCount": "Возвратов: {count}",
     "ticketNoPayments": "За этот день платежей нет",
     "shiftLoadFailed": "Не удалось загрузить статус смены.",

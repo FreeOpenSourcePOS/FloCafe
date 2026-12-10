@@ -448,6 +448,7 @@
     "reportVoids": "العناصر المُبطلة",
     "reportCancellations": "الطلبات الملغاة",
     "reportSalesByOrderType": "المبيعات حسب نوع الطلب",
+    "printXReport": "طباعة تقرير X",
     "refundsCount": "{count} عمليات استرداد الأموال",
     "ticketNoPayments": "لا توجد مدفوعات لهذا اليوم",
     "shiftLoadFailed": "تعذر تحميل حالة الوردية.",

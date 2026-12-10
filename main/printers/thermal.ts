@@ -114,6 +114,7 @@ import {
 import {
   bilingualLabelLines,
   buildZReportDocument,
+  zExtrasSnapshot,
   containsRtlScript,
   layoutStyledUnit,
   optionalPaymentAmount,
@@ -125,6 +126,16 @@ import {
   type ZReportDocument,
   type ZReportPrintData,
 } from '../../shared/print';
+import {
+  zLaidOutLabel,
+  zLayoutContext,
+  pushZReportEmpty,
+  pushZReportHeading,
+  pushZReportLabelValue,
+  pushZReportRow,
+  pushZReportSectionHeading,
+  pushZReportTextValue,
+} from './z-report-layout';
 import {
   type PrintWarning,
   type RasterLineUnit,
@@ -4509,6 +4520,9 @@ function buildZReportDocumentLines(
     businessAddress: safeMultiline(settings.business_address),
     taxRegistrationNumber: safeLine(settings.tax_registration_number),
     isReprint: !!z?.__isReprint,
+    kind: z?.__kind === 'x' ? 'x' : 'z',
+    extras: zExtrasSnapshot(z?.extras),
+    openExposure: z?.open_exposure ?? null,
   };
   const zDocument = buildZReportDocument(documentData, {
     languages,
@@ -4548,18 +4562,26 @@ function buildZReportDocumentLines(
     );
   sections.push('');
 
+  const titleSuffix = (text: string, marker?: string): string =>
+    `${text}${zDocument.kind === 'x' ? '' : ` #${zDocument.header.zNumber.text}`}${marker ? ` (${marker})` : ''}`;
+  const { title, reprintMarker } = zDocument.header;
   const titleLabel: SemanticLabel = {
-    primary: `${zDocument.header.title.primary} #${zDocument.header.zNumber.text}${zDocument.header.reprintMarker ? ` (${zDocument.header.reprintMarker.primary})` : ''}`,
-    ...(zDocument.header.title.secondary
-      ? {
-          secondary: `${zDocument.header.title.secondary} #${zDocument.header.zNumber.text}${zDocument.header.reprintMarker?.secondary ? ` (${zDocument.header.reprintMarker.secondary})` : ''}`,
-        }
+    primary: titleSuffix(title.primary, reprintMarker?.primary),
+    ...(title.secondary
+      ? { secondary: titleSuffix(title.secondary, reprintMarker?.secondary) }
       : {}),
   };
   for (const line of layoutStyledUnit({ label: titleLabel, field: 'Z report title' }, zContext)
     .lines) {
     sections.push(
       '{CENTER}{BOLD}' + normalizeThermalText(line, printer?.capabilities) + '{/BOLD}{/CENTER}',
+    );
+  }
+  for (const line of zLaidOutLabel(zDocument.stamp, zContext)) {
+    sections.push(
+      '{CENTER}{BOLD}** ' +
+        normalizeThermalText(line, printer?.capabilities) +
+        ' **{/BOLD}{/CENTER}',
     );
   }
   sections.push('');
@@ -4601,25 +4623,28 @@ function buildZReportDocumentLines(
   );
   sections.push('');
 
+  const pushCountRows = (rows: ZReportDocument['payments']['rows']): void => {
+    for (const row of rows) {
+      const withCount = (text: string, countText?: string): string =>
+        `${text} ${(countText ?? '').replace('{count}', String(row.count))}`;
+      pushZReportRow(
+        sections,
+        {
+          primary: withCount(row.label.primary, row.countLabel.primary),
+          ...(row.label.secondary && row.countLabel.secondary
+            ? { secondary: withCount(row.label.secondary, row.countLabel.secondary) }
+            : {}),
+        },
+        formatAmount(row.totalCents),
+        zContext,
+        rasterGroups,
+      );
+    }
+  };
   pushZReportSectionHeading(sections, zDocument.payments.heading, zContext);
   if (zDocument.payments.rows.length === 0)
     pushZReportEmpty(sections, zDocument.payments.none, zContext);
-  for (const row of zDocument.payments.rows) {
-    pushZReportRow(
-      sections,
-      {
-        primary: `${row.label.primary} ${row.countLabel.primary.replace('{count}', String(row.count))}`,
-        ...(row.label.secondary && row.countLabel.secondary
-          ? {
-              secondary: `${row.label.secondary} ${row.countLabel.secondary.replace('{count}', String(row.count))}`,
-            }
-          : {}),
-      },
-      formatAmount(row.totalCents),
-      zContext,
-      rasterGroups,
-    );
-  }
+  pushCountRows(zDocument.payments.rows);
   sections.push('');
 
   pushZReportSectionHeading(sections, zDocument.refunds.heading, zContext);
@@ -4655,71 +4680,82 @@ function buildZReportDocumentLines(
 
   pushZReportSectionHeading(sections, zDocument.staff.heading, zContext);
   if (zDocument.staff.rows.length === 0) pushZReportEmpty(sections, zDocument.staff.none, zContext);
-  for (const row of zDocument.staff.rows) {
-    pushZReportRow(
-      sections,
-      {
-        primary: `${row.label.primary} ${row.countLabel.primary.replace('{count}', String(row.count))}`,
-        ...(row.label.secondary && row.countLabel.secondary
-          ? {
-              secondary: `${row.label.secondary} ${row.countLabel.secondary.replace('{count}', String(row.count))}`,
-            }
-          : {}),
-      },
-      formatAmount(row.totalCents),
-      zContext,
-      rasterGroups,
-    );
-  }
+  pushCountRows(zDocument.staff.rows);
   sections.push('');
 
+  if (zDocument.extras) {
+    for (const row of zDocument.extras.rows) {
+      const count = row.count === null ? '' : ` (${row.count})`;
+      pushZReportRow(
+        sections,
+        {
+          primary: `${row.label.primary}${count}`,
+          ...(row.label.secondary ? { secondary: `${row.label.secondary}${count}` } : {}),
+        },
+        formatAmount(row.cents),
+        zContext,
+        rasterGroups,
+      );
+    }
+    if (zDocument.extras.orderTypes.rows.length > 0) {
+      sections.push('');
+      pushZReportSectionHeading(sections, zDocument.extras.orderTypes.heading, zContext);
+      pushCountRows(zDocument.extras.orderTypes.rows);
+    }
+    sections.push('');
+  }
+
+  const isX = zDocument.kind === 'x';
   sections.push(bar);
   pushZReportHeading(sections, zDocument.cash.expected.label, zContext, true);
   sections.push('{FINANCIAL}' + rightAlign(formatAmount(zDocument.cash.expected.cents), cols));
-  pushZReportHeading(sections, zDocument.cash.counted.label, zContext, true);
-  sections.push('{FINANCIAL}' + rightAlign(formatAmount(zDocument.cash.counted.cents), cols));
-  sections.push(bar);
-  const varianceLabel: SemanticLabel = {
-    primary: `${zDocument.cash.variance.label.primary}  ${formatAmount(zDocument.cash.variance.cents)}`,
-    ...(zDocument.cash.variance.label.secondary
-      ? {
-          secondary: `${zDocument.cash.variance.label.secondary}  ${formatAmount(zDocument.cash.variance.cents)}`,
-        }
-      : {}),
-  };
-  for (const line of zLaidOutLabel(varianceLabel, zContext)) {
-    sections.push(
-      '{CENTER}{FINANCIAL}{BOLD}' +
-        normalizeThermalText(line, printer?.capabilities) +
-        '{/BOLD}{/CENTER}',
-    );
+  if (!isX) {
+    pushZReportHeading(sections, zDocument.cash.counted.label, zContext, true);
+    sections.push('{FINANCIAL}' + rightAlign(formatAmount(zDocument.cash.counted.cents), cols));
+    sections.push(bar);
+    const varianceLabel: SemanticLabel = {
+      primary: `${zDocument.cash.variance.label.primary}  ${formatAmount(zDocument.cash.variance.cents)}`,
+      ...(zDocument.cash.variance.label.secondary
+        ? {
+            secondary: `${zDocument.cash.variance.label.secondary}  ${formatAmount(zDocument.cash.variance.cents)}`,
+          }
+        : {}),
+    };
+    for (const line of zLaidOutLabel(varianceLabel, zContext)) {
+      sections.push(
+        '{CENTER}{FINANCIAL}{BOLD}' +
+          normalizeThermalText(line, printer?.capabilities) +
+          '{/BOLD}{/CENTER}',
+      );
+    }
   }
   sections.push(dash);
   sections.push('');
 
-  if (zDocument.operator.name)
-    pushZReportTextValue(
-      sections,
-      zDocument.operator.label,
-      zDocument.operator.name.text,
-      zContext,
-    );
-  const signatureLines = zLaidOutLabel(zDocument.operator.signatureLabel, zContext);
-  const inlineSignature =
-    signatureLines.length === 1
-      ? normalizeThermalText(signatureLines[0], printer?.capabilities)
-      : null;
-  const remainingSigCols =
-    inlineSignature === null ? 0 : cols - thermalDisplayWidth(inlineSignature) - 1;
-  if (inlineSignature !== null && remainingSigCols >= 8) {
-    sections.push(inlineSignature + ' ' + '_'.repeat(remainingSigCols));
-  } else {
-    for (const line of signatureLines)
-      sections.push(normalizeThermalText(line, printer?.capabilities));
-    sections.push('_'.repeat(cols));
+  if (!isX) {
+    if (zDocument.operator.name)
+      pushZReportTextValue(
+        sections,
+        zDocument.operator.label,
+        zDocument.operator.name.text,
+        zContext,
+      );
+    const signatureLines = zLaidOutLabel(zDocument.operator.signatureLabel, zContext);
+    const inlineSignature =
+      signatureLines.length === 1
+        ? normalizeThermalText(signatureLines[0], printer?.capabilities)
+        : null;
+    const remainingSigCols =
+      inlineSignature === null ? 0 : cols - thermalDisplayWidth(inlineSignature) - 1;
+    if (inlineSignature !== null && remainingSigCols >= 8) {
+      sections.push(inlineSignature + ' ' + '_'.repeat(remainingSigCols));
+    } else {
+      for (const line of signatureLines)
+        sections.push(normalizeThermalText(line, printer?.capabilities));
+      sections.push('_'.repeat(cols));
+    }
+    sections.push('');
   }
-  sections.push('');
-
   for (const line of bilingualLabelLines(
     zDocument.footer,
     selectBilingualFit(zDocument.footer, cols),
@@ -4727,8 +4763,8 @@ function buildZReportDocumentLines(
     sections.push('{CENTER}' + normalizeThermalText(line, printer?.capabilities) + '{/CENTER}');
   }
   sections.push(
-    '{CENTER}Z#' +
-      zDocument.header.zNumber.text +
+    '{CENTER}' +
+      (isX ? 'X' : 'Z#' + zDocument.header.zNumber.text) +
       ' - ' +
       normalizeThermalText(documentData.businessDate, printer?.capabilities) +
       '{/CENTER}',
@@ -4778,208 +4814,6 @@ export function buildZReportBody(
     },
     warnings,
   );
-}
-
-function zLayoutContext(
-  columns: number,
-  document: ZReportDocument,
-  capabilities?: ThermalPrinterCapabilities,
-): ThermalLayoutContext {
-  return {
-    logicalColumns: columns,
-    direction: document.direction.base,
-    languages: document.languages,
-    capabilities,
-  };
-}
-
-function zLabelVariants(label: SemanticLabel, columns: number): string[] {
-  return [...bilingualLabelLines(label, selectBilingualFit(label, columns))];
-}
-
-function zLaidOutLabel(label: SemanticLabel, context: ThermalLayoutContext): string[] {
-  return [...layoutStyledUnit({ label, field: 'Z report label' }, context).lines];
-}
-
-function pushZReportHeading(
-  lines: string[],
-  label: SemanticLabel,
-  context: ThermalLayoutContext,
-  financial = false,
-): void {
-  const layout = layoutStyledUnit({ label, field: 'Z report section' }, context);
-  for (const line of layout.lines)
-    lines.push(
-      (financial ? '{FINANCIAL}' : '') +
-        '{BOLD}' +
-        normalizeThermalText(line, context.capabilities) +
-        '{/BOLD}',
-    );
-}
-
-function pushZReportSectionHeading(
-  lines: string[],
-  label: SemanticLabel,
-  context: ThermalLayoutContext,
-): void {
-  pushZReportHeading(lines, label, context);
-}
-
-function pushZReportEmpty(
-  lines: string[],
-  label: SemanticLabel,
-  context: ThermalLayoutContext,
-): void {
-  const indentedContext = { ...context, logicalColumns: Math.max(1, context.logicalColumns - 2) };
-  for (const line of zLaidOutLabel(label, indentedContext)) {
-    lines.push('  ' + normalizeThermalText(line, context.capabilities));
-  }
-}
-
-function pushZReportLabelValue(
-  lines: string[],
-  label: SemanticLabel,
-  value: string,
-  context: ThermalLayoutContext,
-  financial = false,
-  rasterGroups?: RasterSemanticLineGroup[],
-): void {
-  const columns = context.logicalColumns;
-  const normalizedValue = normalizeThermalText(value, context.capabilities);
-  const labelLines = zLaidOutLabel(label, context);
-  const normalizedFirstLabel =
-    labelLines.length === 1 ? normalizeThermalText(labelLines[0], context.capabilities) : '';
-  const lineIndex = lines.length;
-  const leftText =
-    labelLines.length === 1
-      ? normalizedFirstLabel
-      : zLabelVariants(label, columns)
-          .map((variant) => normalizeThermalText(variant, context.capabilities))
-          .join('  ');
-  let formattedLine: string;
-  if (
-    labelLines.length === 1 &&
-    thermalDisplayWidth(normalizedFirstLabel) + 1 + thermalDisplayWidth(normalizedValue) <= columns
-  ) {
-    formattedLine =
-      normalizedFirstLabel +
-      rightAlign(normalizedValue, columns - thermalDisplayWidth(normalizedFirstLabel));
-    lines.push((financial ? '{FINANCIAL}' : '') + formattedLine);
-  } else {
-    for (const line of labelLines)
-      lines.push(
-        (financial ? '{FINANCIAL}' : '') + normalizeThermalText(line, context.capabilities),
-      );
-    for (const line of wrapText(normalizedValue, columns))
-      lines.push((financial ? '{FINANCIAL}' : '') + rightAlign(line, columns));
-    formattedLine = `${leftText} ${normalizedValue}`;
-  }
-  if (rasterGroups && lines.length > lineIndex) {
-    rasterGroups.push({
-      groupId: `z-label-value-${lineIndex}`,
-      lineIndex,
-      lineCount: lines.length - lineIndex,
-      sourceLines: [formattedLine],
-      sourceControlLines: [lines[lineIndex]],
-      sourceLayouts: [
-        {
-          kind: 'financial-summary',
-          columns: [
-            { text: leftText, align: 'left' },
-            { text: normalizedValue, align: 'right' },
-          ],
-        },
-      ],
-      ...(financial
-        ? {
-            financial: true,
-            financialSourceLines: [true],
-          }
-        : {}),
-    });
-  }
-}
-
-function pushZReportTextValue(
-  lines: string[],
-  label: SemanticLabel,
-  value: string,
-  context: ThermalLayoutContext,
-): void {
-  const labelWithValue: SemanticLabel = {
-    primary: `${label.primary} ${value}`,
-    ...(label.secondary ? { secondary: `${label.secondary} ${value}` } : {}),
-  };
-  for (const line of zLaidOutLabel(labelWithValue, context)) {
-    lines.push(normalizeThermalText(line, context.capabilities));
-  }
-}
-
-function pushZReportRow(
-  lines: string[],
-  label: SemanticLabel,
-  value: string,
-  context: ThermalLayoutContext,
-  rasterGroups?: RasterSemanticLineGroup[],
-): void {
-  const prefix = '  ';
-  const columns = context.logicalColumns;
-  const normalizedValue = normalizeThermalText(value, context.capabilities);
-  const labelContext = { ...context, logicalColumns: Math.max(1, columns - prefix.length) };
-  const labelLines = zLaidOutLabel(label, labelContext);
-  const normalizedFirstLabel =
-    labelLines.length === 1 ? normalizeThermalText(labelLines[0], context.capabilities) : '';
-  const lineIndex = lines.length;
-  const leftText =
-    prefix +
-    (labelLines.length === 1
-      ? normalizedFirstLabel
-      : zLabelVariants(label, labelContext.logicalColumns)
-          .map((variant) => normalizeThermalText(variant, context.capabilities))
-          .join('  '));
-  let formattedLine: string;
-  if (
-    labelLines.length === 1 &&
-    prefix.length +
-      thermalDisplayWidth(normalizedFirstLabel) +
-      1 +
-      thermalDisplayWidth(normalizedValue) <=
-      columns
-  ) {
-    formattedLine =
-      leftText +
-      rightAlign(
-        normalizedValue,
-        columns - prefix.length - thermalDisplayWidth(normalizedFirstLabel),
-      );
-    lines.push('{FINANCIAL}' + formattedLine);
-  } else {
-    for (const line of labelLines)
-      lines.push('{FINANCIAL}' + prefix + normalizeThermalText(line, context.capabilities));
-    for (const line of wrapText(normalizedValue, columns))
-      lines.push('{FINANCIAL}' + rightAlign(line, columns));
-    formattedLine = `${leftText} ${normalizedValue}`;
-  }
-  if (rasterGroups && lines.length > lineIndex) {
-    rasterGroups.push({
-      groupId: `z-row-${lineIndex}`,
-      lineIndex,
-      lineCount: lines.length - lineIndex,
-      sourceLines: [formattedLine],
-      sourceControlLines: [lines[lineIndex]],
-      financial: true,
-      financialSourceLines: [true],
-      sourceLayouts: [
-        {
-          kind: 'financial-summary',
-          columns: [
-            { text: leftText, align: 'left' },
-            { text: normalizedValue, align: 'right' },
-          ],
-        },
-      ],
-    });
-  }
 }
 
 /**
@@ -5058,7 +4892,7 @@ export async function printZReport(
     if (hasFinancialPrintWarning(warnings)) {
       return { ok: false, detail: makeFinancialPrintRefusalMessage(warnings), warnings };
     }
-    const data = appendCashDrawerPulse(baseBody);
+    const data = z?.__kind === 'x' ? baseBody : appendCashDrawerPulse(baseBody);
     let result: DispatchResult;
     switch (printer.connection_type) {
       case 'network':

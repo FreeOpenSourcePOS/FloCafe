@@ -436,6 +436,7 @@
     "reportVoids": "取消（ボイド）した商品",
     "reportCancellations": "キャンセルした注文",
     "reportSalesByOrderType": "注文タイプ別売上",
+    "printXReport": "Xレポートを印刷",
     "refundsCount": "{count}件の返金",
     "ticketNoPayments": "この日の支払いはありません",
     "exportSales": "売上をエクスポート",

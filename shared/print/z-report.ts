@@ -26,6 +26,15 @@ export interface ZReportStaffSnapshot {
   readonly revenue?: number;
 }
 
+export interface ZReportExtrasSnapshot {
+  readonly discountCents: number;
+  readonly voidCount: number;
+  readonly voidedCents: number;
+  readonly cancellationCount: number;
+  readonly cancelledCents: number;
+  readonly salesByOrderType: readonly { type: string; count: number; totalCents: number }[];
+}
+
 /** Stored cash-closure truth normalized for the print document builder. */
 export interface ZReportPrintData {
   readonly zNumber: string | number;
@@ -49,6 +58,10 @@ export interface ZReportPrintData {
   readonly businessAddress: string;
   readonly taxRegistrationNumber: string;
   readonly isReprint: boolean;
+  /** 'x' prints the interim live report; default 'z' prints the stored day close. */
+  readonly kind?: 'x' | 'z';
+  readonly extras?: ZReportExtrasSnapshot | null;
+  readonly openExposure?: { readonly orderCount: number; readonly amountCents: number } | null;
 }
 
 export interface ZReportContext {
@@ -89,8 +102,21 @@ export interface ZReportSection<T> {
   readonly rows: readonly T[];
 }
 
+export interface ZReportExtrasRow {
+  readonly label: SemanticLabel;
+  readonly count: number | null;
+  readonly cents: number;
+}
+
 export interface ZReportDocument {
   readonly version: 1;
+  readonly kind: 'x' | 'z';
+  /** Interim vs day-closed stamp printed under the title. */
+  readonly stamp: SemanticLabel;
+  readonly extras: {
+    readonly rows: readonly ZReportExtrasRow[];
+    readonly orderTypes: ZReportSection<ZReportPaymentRow>;
+  } | null;
   readonly direction: DirectionSpec;
   readonly languages: ResolvedPrintLanguages;
   readonly header: {
@@ -125,6 +151,13 @@ export interface ZReportDocument {
   };
   readonly footer: SemanticLabel;
 }
+
+const ORDER_TYPE_CONCEPTS: Readonly<Record<string, LabelConceptId>> = Object.freeze({
+  dine_in: 'pos.orderTypeDineIn',
+  delivery: 'pos.orderTypeDelivery',
+  online: 'pos.orderTypeOnline',
+  takeaway: 'pos.orderTypeTakeaway',
+});
 
 const PAYMENT_METHOD_CONCEPTS: Readonly<Record<string, LabelConceptId>> = Object.freeze({
   cash: 'pos.methodCash',
@@ -161,38 +194,100 @@ function numberOrZero(value: unknown): number {
 }
 
 /** Build a typed, localized Z-report document from stored closure truth. */
-export function buildZReportDocument(data: ZReportPrintData, context: ZReportContext): ZReportDocument {
+export function buildZReportDocument(
+  data: ZReportPrintData,
+  context: ZReportContext,
+): ZReportDocument {
   const direction = context.baseDirection;
-  const periodLabel = (conceptId: LabelConceptId, value: string): ZReportPeriodRow => Object.freeze({
-    label: label(context, conceptId),
-    value: directionalText(value, direction),
+  const periodLabel = (conceptId: LabelConceptId, value: string): ZReportPeriodRow =>
+    Object.freeze({
+      label: label(context, conceptId),
+      value: directionalText(value, direction),
+    });
+  const paymentRows = data.paymentMethods.map((row) =>
+    Object.freeze({
+      method: row.method,
+      label: paymentLabel(context, row.method),
+      countLabel: label(context, 'print.zReport.paymentCount'),
+      count: numberOrZero(row.count),
+      totalCents: numberOrZero(row.totalCents ?? row.total),
+    }),
+  );
+  const taxRows = data.taxComponents.map((row) =>
+    Object.freeze({
+      label: literalLabel(String(row.title ?? row.label ?? '')),
+      amount: numberOrZero(row.amount),
+    }),
+  );
+  const staffRows = data.staffSales.map((row) =>
+    Object.freeze({
+      method: String(row.name ?? row.userId ?? ''),
+      label: literalLabel(String(row.name ?? row.userId ?? '')),
+      countLabel: label(context, 'print.zReport.paymentCount'),
+      count: numberOrZero(row.orderCount ?? row.orders),
+      totalCents: numberOrZero(row.revenueCents ?? row.revenue),
+    }),
+  );
+
+  const isX = data.kind === 'x';
+  const extrasRows: ZReportExtrasRow[] = [];
+  if (isX && data.openExposure) {
+    extrasRows.push({
+      label: label(context, 'dashboard.reportOpenOrders'),
+      count: numberOrZero(data.openExposure.orderCount),
+      cents: numberOrZero(data.openExposure.amountCents),
+    });
+  }
+  if (data.extras) {
+    extrasRows.push(
+      {
+        label: label(context, 'dashboard.reportDiscounts'),
+        count: null,
+        cents: numberOrZero(data.extras.discountCents),
+      },
+      {
+        label: label(context, 'dashboard.reportVoids'),
+        count: numberOrZero(data.extras.voidCount),
+        cents: numberOrZero(data.extras.voidedCents),
+      },
+      {
+        label: label(context, 'dashboard.reportCancellations'),
+        count: numberOrZero(data.extras.cancellationCount),
+        cents: numberOrZero(data.extras.cancelledCents),
+      },
+    );
+  }
+  const orderTypeRows = (data.extras?.salesByOrderType ?? []).map((row) => {
+    const concept = ORDER_TYPE_CONCEPTS[row.type];
+    return Object.freeze({
+      method: row.type,
+      label: concept ? label(context, concept) : literalLabel(row.type),
+      countLabel: label(context, 'print.zReport.paymentCount'),
+      count: numberOrZero(row.count),
+      totalCents: numberOrZero(row.totalCents),
+    });
   });
-  const paymentRows = data.paymentMethods.map((row) => Object.freeze({
-    method: row.method,
-    label: paymentLabel(context, row.method),
-    countLabel: label(context, 'print.zReport.paymentCount'),
-    count: numberOrZero(row.count),
-    totalCents: numberOrZero(row.totalCents ?? row.total),
-  }));
-  const taxRows = data.taxComponents.map((row) => Object.freeze({
-    label: literalLabel(String(row.title ?? row.label ?? '')),
-    amount: numberOrZero(row.amount),
-  }));
-  const staffRows = data.staffSales.map((row) => Object.freeze({
-    method: String(row.name ?? row.userId ?? ''),
-    label: literalLabel(String(row.name ?? row.userId ?? '')),
-    countLabel: label(context, 'print.zReport.paymentCount'),
-    count: numberOrZero(row.orderCount ?? row.orders),
-    totalCents: numberOrZero(row.revenueCents ?? row.revenue),
-  }));
 
   return Object.freeze({
     version: 1 as const,
+    kind: isX ? ('x' as const) : ('z' as const),
+    stamp: label(context, isX ? 'dashboard.reportInterimNote' : 'dashboard.reportDayClosedNote'),
+    extras:
+      extrasRows.length > 0 || orderTypeRows.length > 0
+        ? Object.freeze({
+            rows: Object.freeze(extrasRows),
+            orderTypes: Object.freeze({
+              heading: label(context, 'dashboard.reportSalesByOrderType'),
+              none: label(context, 'print.zReport.none'),
+              rows: Object.freeze(orderTypeRows),
+            }),
+          })
+        : null,
     direction: resolveDirectionSpec(direction),
     languages: context.languages,
     header: Object.freeze({
-      title: label(context, 'print.zReport.title'),
-      zNumber: directionalText(String(data.zNumber), direction),
+      title: isX ? label(context, 'dashboard.xReport') : label(context, 'print.zReport.title'),
+      zNumber: directionalText(isX ? '' : String(data.zNumber), direction),
       reprintMarker: data.isReprint ? label(context, 'receipt.reprint') : null,
       businessName: optionalValue(data.businessName, direction),
       businessAddress: optionalValue(data.businessAddress, direction),
@@ -203,12 +298,24 @@ export function buildZReportDocument(data: ZReportPrintData, context: ZReportCon
       periodLabel('print.zReport.periodStart', data.periodStart),
       periodLabel('print.zReport.periodEnd', data.periodEnd),
     ]),
-    openingFloat: Object.freeze({ label: label(context, 'print.zReport.openingFloat'), cents: numberOrZero(data.openingFloatCents) }),
+    openingFloat: Object.freeze({
+      label: label(context, 'print.zReport.openingFloat'),
+      cents: numberOrZero(data.openingFloatCents),
+    }),
     cashMovements: Object.freeze({
       heading: label(context, 'print.zReport.cashMovements'),
-      payIn: Object.freeze({ label: label(context, 'print.zReport.payIn'), cents: numberOrZero(data.payInCents) }),
-      payOut: Object.freeze({ label: label(context, 'print.zReport.payOut'), cents: numberOrZero(data.payOutCents) }),
-      safeDrop: Object.freeze({ label: label(context, 'print.zReport.safeDrop'), cents: numberOrZero(data.safeDropCents) }),
+      payIn: Object.freeze({
+        label: label(context, 'print.zReport.payIn'),
+        cents: numberOrZero(data.payInCents),
+      }),
+      payOut: Object.freeze({
+        label: label(context, 'print.zReport.payOut'),
+        cents: numberOrZero(data.payOutCents),
+      }),
+      safeDrop: Object.freeze({
+        label: label(context, 'print.zReport.safeDrop'),
+        cents: numberOrZero(data.safeDropCents),
+      }),
     }),
     payments: Object.freeze({
       heading: label(context, 'print.zReport.payments'),
@@ -233,9 +340,18 @@ export function buildZReportDocument(data: ZReportPrintData, context: ZReportCon
       rows: Object.freeze(staffRows),
     }),
     cash: Object.freeze({
-      expected: Object.freeze({ label: label(context, 'print.zReport.expectedCash'), cents: numberOrZero(data.expectedCashCents) }),
-      counted: Object.freeze({ label: label(context, 'print.zReport.countedCash'), cents: numberOrZero(data.countedCashCents) }),
-      variance: Object.freeze({ label: label(context, 'print.zReport.variance'), cents: numberOrZero(data.varianceCents) }),
+      expected: Object.freeze({
+        label: label(context, 'print.zReport.expectedCash'),
+        cents: numberOrZero(data.expectedCashCents),
+      }),
+      counted: Object.freeze({
+        label: label(context, 'print.zReport.countedCash'),
+        cents: numberOrZero(data.countedCashCents),
+      }),
+      variance: Object.freeze({
+        label: label(context, 'print.zReport.variance'),
+        cents: numberOrZero(data.varianceCents),
+      }),
     }),
     operator: Object.freeze({
       label: label(context, 'print.zReport.closedBy'),
@@ -243,5 +359,28 @@ export function buildZReportDocument(data: ZReportPrintData, context: ZReportCon
       signatureLabel: label(context, 'print.zReport.operatorSignature'),
     }),
     footer: label(context, 'print.zReport.footer'),
+  });
+}
+
+/** Normalizes a stored or live extras object (snake or camel money keys) for the print document. */
+export function zExtrasSnapshot(raw: unknown): ZReportExtrasSnapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  return Object.freeze({
+    discountCents: numberOrZero(r.discountCents),
+    voidCount: numberOrZero(r.voidCount),
+    voidedCents: numberOrZero(r.voidedCents),
+    cancellationCount: numberOrZero(r.cancellationCount),
+    cancelledCents: numberOrZero(r.cancelledCents),
+    salesByOrderType: Object.freeze(
+      (Array.isArray(r.salesByOrderType) ? r.salesByOrderType : []).map(
+        (row: Record<string, unknown> | null) =>
+          Object.freeze({
+            type: String(row?.type ?? ''),
+            count: numberOrZero(row?.count),
+            totalCents: numberOrZero(row?.total_cents ?? row?.totalCents),
+          }),
+      ),
+    ),
   });
 }

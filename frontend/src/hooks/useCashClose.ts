@@ -10,7 +10,7 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
 import { getCurrencyMinorUnitFactor } from '@/lib/countries';
 import { extractApiErrorMessage, isRequestCanceled } from '@/lib/api-error';
-import { printCashClosure } from '@/lib/cash-closure-print';
+import { printCashClosure, printXReport } from '@/lib/cash-closure-print';
 import { displayAmountToCents } from '@/lib/money';
 import { businessDateForInstant } from '@shared/business-date';
 import { downloadBlob } from '@/lib/download';
@@ -635,6 +635,18 @@ export function useCashClose() {
       setPrintingZ(false);
     }
   };
+  const printX = async (): Promise<boolean> => {
+    if (!xReport) return false;
+    setPrintingZ(true);
+    try {
+      return await printXReport(
+        { date: xReport.businessDate, sessionId: selectedSessionId },
+        { successMessage: t('printXReport'), unknownErrorMessage: tCommon('somethingWrong') },
+      );
+    } finally {
+      setPrintingZ(false);
+    }
+  };
   return {
     closeOpen,
     setCloseOpen,
@@ -676,6 +688,7 @@ export function useCashClose() {
     todayLocal,
     submitClose,
     printZ,
+    printX,
     whatsAppOpen: whatsAppReportType !== null,
     setWhatsAppOpen: (open: boolean) => {
       if (!open) setWhatsAppReportType(null);

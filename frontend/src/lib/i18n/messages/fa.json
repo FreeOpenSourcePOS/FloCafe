@@ -448,6 +448,7 @@
     "reportVoids": "اقلام ابطال‌شده",
     "reportCancellations": "سفارش‌های لغوشده",
     "reportSalesByOrderType": "فروش بر اساس نوع سفارش",
+    "printXReport": "چاپ گزارش X",
     "refundsCount": "{count} بازپرداخت",
     "ticketNoPayments": "در این روز پرداختی نشده",
     "shiftLoadFailed": "بارگیری وضعیت شیفت ممکن نبود.",

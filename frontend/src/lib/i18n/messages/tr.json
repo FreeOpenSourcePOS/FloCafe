@@ -448,6 +448,7 @@
     "reportVoids": "İptal edilen kalemler (void)",
     "reportCancellations": "İptal edilen siparişler",
     "reportSalesByOrderType": "Sipariş türüne göre satışlar",
+    "printXReport": "X raporunu yazdır",
     "refundsCount": "{count} iade",
     "ticketNoPayments": "Bu gün ödeme yok",
     "shiftLoadFailed": "Vardiya durumu yüklenemedi.",

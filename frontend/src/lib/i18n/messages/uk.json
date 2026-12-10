@@ -448,6 +448,7 @@
     "reportVoids": "Анульовані позиції",
     "reportCancellations": "Скасовані замовлення",
     "reportSalesByOrderType": "Продажі за типом замовлення",
+    "printXReport": "Друкувати X-звіт",
     "refundsCount": "Повернень: {count}",
     "ticketNoPayments": "За цей день платежів немає",
     "shiftLoadFailed": "Не вдалося завантажити статус зміни.",

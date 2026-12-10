@@ -436,6 +436,7 @@
     "reportVoids": "作废商品",
     "reportCancellations": "已取消订单",
     "reportSalesByOrderType": "按订单类型统计销售",
+    "printXReport": "打印 X 报表",
     "refundsCount": "{count} 笔退款",
     "ticketNoPayments": "当天无付款",
     "exportSales": "导出销售数据",

@@ -90,6 +90,7 @@ export function CashCloseModal({
     todayLocal,
     submitClose,
     printZ,
+    printX,
     canSendWhatsApp,
     canViewSettings,
     openWhatsAppReport,
@@ -291,7 +292,18 @@ export function CashCloseModal({
                         </select>
                       </div>
                     )}
-                    <div className="flex justify-end">{exportMenu('x')}</div>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={printingZ}
+                        onClick={() => void printX()}
+                      >
+                        <Printer size={14} />
+                        {t('printXReport')}
+                      </Button>
+                      {exportMenu('x')}
+                    </div>
                     <ReportStamp kind="x" />
                     {(xReport.alreadyClosed || alreadyClosedOverride) && (
                       <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200">

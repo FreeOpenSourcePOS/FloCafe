@@ -436,6 +436,7 @@
     "reportVoids": "作廢品項",
     "reportCancellations": "已取消訂單",
     "reportSalesByOrderType": "依訂單類型統計銷售",
+    "printXReport": "列印 X 報表",
     "refundsCount": "{count} 筆退款",
     "ticketNoPayments": "當天無付款",
     "exportSales": "匯出銷售資料",

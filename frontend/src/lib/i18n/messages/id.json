@@ -448,6 +448,7 @@
     "reportVoids": "Item yang di-void",
     "reportCancellations": "Pesanan dibatalkan",
     "reportSalesByOrderType": "Penjualan menurut jenis pesanan",
+    "printXReport": "Cetak laporan X",
     "refundsCount": "{count} pengembalian dana",
     "ticketNoPayments": "Tidak ada pembayaran untuk hari ini",
     "shiftLoadFailed": "Tidak dapat memuat status shift.",

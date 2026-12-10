@@ -28,6 +28,7 @@ import {
   openSessionsBlockingDayClose,
   sessionBusinessDate,
 } from '../services/cash-day-close-guards';
+import { printXReport } from '../services/x-report-print';
 import { resolveRequestedCashSession } from '../services/cash-session-lookup';
 import {
   parseStoredExtras,
@@ -1491,6 +1492,28 @@ router.get('/x-report', requirePermission('reports.view'), (req: Request, res: R
       .json({ error: error.statusCode ? error.message : 'Internal server error' });
   }
 });
+
+// POST /x-report/print — interim X report on the default thermal printer (no drawer pulse, never a close).
+router.post(
+  '/x-report/print',
+  requirePermission('reports.view'),
+  requirePermission('printing.execute'),
+  async (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const session = resolveRequestedCashSession(db, req, res);
+      if (session === 'responded') return;
+      const date = reportDate(req.query.date, reportToday());
+      const signal = getHttpRequestSignal(req);
+      const out = await printXReport(db, { session, date, bounds: reportDayBounds(date), signal });
+      res.status(out.status).json(out.body);
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] X report print error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
 
 // ── GET /z-report — stored day-close snapshot (cierre de caja, issue #649) ──────
 // Reads the immutable `cash_closures` row for the requested business date.

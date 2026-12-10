@@ -448,6 +448,7 @@
     "reportVoids": "Articoli annullati",
     "reportCancellations": "Ordini annullati",
     "reportSalesByOrderType": "Vendite per tipo di ordine",
+    "printXReport": "Stampa rapporto X",
     "refundsCount": "{count} rimborsi",
     "ticketNoPayments": "Nessun pagamento per questa giornata",
     "shiftLoadFailed": "Impossibile caricare lo stato del turno.",

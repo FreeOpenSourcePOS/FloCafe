@@ -448,6 +448,7 @@
     "reportVoids": "বাতিল (ভয়েড) করা আইটেম",
     "reportCancellations": "বাতিল অর্ডার",
     "reportSalesByOrderType": "অর্ডারের ধরন অনুযায়ী বিক্রয়",
+    "printXReport": "X রিপোর্ট প্রিন্ট করুন",
     "refundsCount": "{count} ফেরত",
     "ticketNoPayments": "এই দিনের জন্য কোন পেমেন্ট",
     "shiftLoadFailed": "শিফট স্ট্যাটাস লোড করা যায়নি।",

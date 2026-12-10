@@ -448,6 +448,7 @@
     "reportVoids": "รายการที่ยกเลิก (void)",
     "reportCancellations": "ออเดอร์ที่ยกเลิก",
     "reportSalesByOrderType": "ยอดขายตามประเภทออเดอร์",
+    "printXReport": "พิมพ์รายงาน X",
     "refundsCount": "คืนเงิน {count} รายการ",
     "ticketNoPayments": "ไม่มีการชำระเงินในวันนี้",
     "shiftLoadFailed": "ไม่สามารถโหลดสถานะกะได้",

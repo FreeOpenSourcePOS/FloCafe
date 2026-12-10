@@ -448,6 +448,7 @@
     "reportVoids": "ரத்து (வாய்டு) செய்யப்பட்ட பொருட்கள்",
     "reportCancellations": "ரத்து செய்யப்பட்ட ஆர்டர்கள்",
     "reportSalesByOrderType": "ஆர்டர் வகை வாரியாக விற்பனை",
+    "printXReport": "X அறிக்கையை அச்சிடு",
     "refundsCount": "{count} திரும்பப்பெறுதல்கள்",
     "ticketNoPayments": "இந்த நாளுக்கான கட்டணங்கள் எதுவும் இல்லை",
     "shiftLoadFailed": "ஷிப்ட் நிலையை ஏற்ற முடியவில்லை.",

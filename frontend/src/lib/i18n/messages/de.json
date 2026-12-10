@@ -448,6 +448,7 @@
     "reportVoids": "Stornierte Positionen",
     "reportCancellations": "Stornierte Bestellungen",
     "reportSalesByOrderType": "Umsatz nach Bestellart",
+    "printXReport": "X-Bericht drucken",
     "refundsCount": "{count} Erstattungen",
     "ticketNoPayments": "Keine Zahlungen an diesem Tag",
     "shiftLoadFailed": "Schichtstatus konnte nicht geladen werden.",

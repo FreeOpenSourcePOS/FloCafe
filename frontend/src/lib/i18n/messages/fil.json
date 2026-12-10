@@ -448,6 +448,7 @@
     "reportVoids": "Mga na-void na item",
     "reportCancellations": "Mga kinanselang order",
     "reportSalesByOrderType": "Benta ayon sa uri ng order",
+    "printXReport": "I-print ang X report",
     "refundsCount": "{count} refundo",
     "ticketNoPayments": "Walang bayad sa araw na ito",
     "shiftLoadFailed": "Hindi ma-load ang status ng shift.",

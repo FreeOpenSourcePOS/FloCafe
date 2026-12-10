@@ -448,6 +448,7 @@
     "reportVoids": "రద్దు (వాయిడ్) చేసిన వస్తువులు",
     "reportCancellations": "రద్దు చేసిన ఆర్డర్లు",
     "reportSalesByOrderType": "ఆర్డర్ రకం వారీగా అమ్మకాలు",
+    "printXReport": "X నివేదికను ప్రింట్ చేయండి",
     "refundsCount": "రీఫండ్లు: {count}",
     "ticketNoPayments": "ఈ రోజుకు చెల్లింపులు లేవు",
     "shiftLoadFailed": "షిఫ్ట్ స్థితిని లోడ్ చేయడం సాధ్యం కాలేదు.",

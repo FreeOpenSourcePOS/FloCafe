@@ -723,6 +723,27 @@ recipe) plus a `reviewToken`. A commit without the matching `reviewToken` for th
 options returns `409` with `code: "review_required"`. A commit returns `201` with the counts and a
 `batchId`.
 
+### Drive-through and customer profile
+
+Routers: `main/routes/drive-through.ts` (`/api/drive-through`) and `main/routes/customer-profile.ts` (mounted under `/api/customers`).
+
+`POST /api/orders` accepts `type: "drive_through"` with an optional `drive_through` object (`lane`, `call_out_name`, `vehicle_colour`, `vehicle_make`, `vehicle_model`, `vehicle_plate`, `customer_vehicle_id`); every field is optional and the saved values are a snapshot stored in `order_drive_through`. The type may use `dispatch_policy: "on_payment"`.
+
+| Method   | Path                                  | Authorization                              | Response |
+| -------- | ------------------------------------- | ------------------------------------------ | -------- |
+| `GET`    | `/api/drive-through/orders/:id`       | `orders.create` or `orders.status.update`  | The order's drive-through snapshot. |
+| `POST`   | `/api/drive-through/orders/:id/arrived`   | same | Stamps `arrived_at` once. |
+| `POST`   | `/api/drive-through/orders/:id/handed-off` | same | Stamps `handed_off_at` once. |
+| `GET`    | `/api/drive-through/stats`            | same | Per-lane counts and average seconds to hand-off, plus cars still waiting. |
+| `GET`    | `/api/customers/birthdays`            | `customers.view` | Birthdays in the next `days` (default 7, max 31). |
+| `GET`    | `/api/customers/vehicles/lookup`      | `customers.view` | Regulars matched by exact plate or name/nickname substring. |
+| `GET`    | `/api/customers/:id/profile`          | `customers.view` | Birthday, anniversary, nickname, consent, dietary note, and vehicles. |
+| `PUT`    | `/api/customers/:id/profile`          | `customers.edit` | Updates the supplied fields. Dates are `YYYY-MM-DD` (not future, 1900 or later) or `--MM-DD`; consent needs a channel and is timestamped. |
+| `POST`   | `/api/customers/:id/vehicles`         | `customers.edit` | Adds a vehicle. |
+| `DELETE` | `/api/customers/:id/vehicles/:vehicleId` | `customers.edit` | Removes a vehicle. |
+
+Anonymising a customer clears these fields, deletes their vehicles, and blanks the drive-through snapshots of their orders.
+
 ### Settings
 
 Router: `main/routes/settings.ts`. Full path: `/api/settings`.

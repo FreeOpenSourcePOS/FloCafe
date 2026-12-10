@@ -37,7 +37,7 @@ import { tryDeletePaymentCredentials } from './services/online-payments/credenti
 import { isDemoMode } from './demo/runtime';
 import { getContextIntegration } from './services/change-context';
 import { createAuditLogCategorySeverityIndex, createAuditLogSchema } from './services/audit-schema';
-import { createInventoryCsvBatchesTable } from './db-inventory-csv';
+import * as extra from './db-extra-migrations';
 
 const USER_ROLE_SQL_CHECK = `CHECK (role IN (${ROLE_KEYS.map((role) => `'${role}'`).join(', ')}))`;
 
@@ -10811,7 +10811,8 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
-  { version: 143, name: 'add_inventory_csv_batches', up: () => createInventoryCsvBatchesTable(db) },
+  { version: 143, name: 'add_inventory_csv_batches', up: () => extra.csvBatches(db) },
+  { version: 144, name: 'add_customer_profile_and_drive_through', up: () => extra.profileDt(db) },
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

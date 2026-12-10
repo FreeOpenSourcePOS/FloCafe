@@ -19,6 +19,8 @@ import { tableRoutes } from './tables';
 import { kitchenStationRoutes } from './kitchen-stations';
 import { kitchenRoutes } from './kitchen';
 import { customerRoutes, parseCustomer, getWalletBalance } from './customers';
+import { customerProfileRoutes } from './customer-profile';
+import { driveThroughRoutes } from './drive-through';
 import { staffRoutes } from './staff';
 import { settingsRoutes } from './settings';
 import { diagnosticsPromptRoutes } from './diagnostics-prompt';
@@ -129,7 +131,9 @@ export function registerRoutes(app: Express): void {
   app.use('/api/recipes', recipeRoutes);
   app.use('/api/tables', tableRoutes);
   app.use('/api/kitchen-stations', kitchenStationRoutes);
+  app.use('/api/customers', customerProfileRoutes);
   app.use('/api/customers', customerRoutes);
+  app.use('/api/drive-through', driveThroughRoutes);
   app.use('/api/staff', staffRoutes); // users with POS roles
   app.use('/api/users', staffRoutes); // same router, dual-mounted
   // Registered before the settings wildcard, which would otherwise swallow it.

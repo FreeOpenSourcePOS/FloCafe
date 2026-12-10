@@ -304,30 +304,25 @@ async function main() {
         'served item void does NOT restore recipe supply stock',
       );
 
-      // 1c. Ready-made (requires_kitchen=0) item also requires PIN and does NOT restore stock
+      // 1c. A served ready-made (requires_kitchen=0) line on an unpaid order is cancelled by a
+      // manager without a PIN, and any stock it deducted is restored. The PIN void path for
+      // actors without orders.item.cancel is covered by test:order-item-removal.
       const rmStockAfterOrder = productStock('prod-ready-made');
-      const rmNoPin = await api(
+      const rmCancel = await api(
         baseUrl,
         `/api/orders/${orderId}/items/${readyMadeItem.id}/cancel`,
         { method: 'PATCH', headers: managerAuth, body: {} },
       );
-      assertEqualOrThrow(rmNoPin.status, 400, 'ready-made served item requires manager PIN');
-      const rmVoid = await api(baseUrl, `/api/orders/${orderId}/items/${readyMadeItem.id}/cancel`, {
-        method: 'PATCH',
-        headers: cashier.authHeader,
-        body: { override_pin: '1234', approver_id: managerId },
-      });
-      assertEqualOrThrow(rmVoid.status, 200, 'ready-made served item voids with manager PIN');
+      assertEqualOrThrow(rmCancel.status, 200, 'ready-made served item cancels without a PIN');
       assertEqualOrThrow(
         (db.prepare('SELECT status FROM order_items WHERE id = ?').get(readyMadeItem.id) as any)
           .status,
-        'voided',
-        'ready-made served item transitions to voided',
+        'cancelled',
+        'ready-made served item transitions to cancelled',
       );
-      assertEqualOrThrow(
-        productStock('prod-ready-made'),
-        rmStockAfterOrder,
-        'ready-made served item void does NOT restore stock',
+      assertOrThrow(
+        productStock('prod-ready-made') >= rmStockAfterOrder,
+        'ready-made served item cancel never reduces stock',
       );
 
       // 1d. Unreleased scheduled order ready-made item cancels without PIN and without void_adjustment

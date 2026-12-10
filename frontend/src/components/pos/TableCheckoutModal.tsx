@@ -14,6 +14,8 @@ import { useAuthStore } from '@/store/auth';
 import { tenantCan } from '@/lib/permissions';
 import MoveTableModal from '@/components/tables/MoveTableModal';
 import EditOrderItemModal from '@/components/orders/EditOrderItemModal';
+import { ItemRemovalActions } from '@/components/orders/ItemRemovalActions';
+import { useOrderItemRemoval } from '@/hooks/use-order-item-removal';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
 import {
   canCheckoutOrder,
@@ -77,6 +79,13 @@ export default function TableCheckoutModal({
     return fmt(Number.isFinite(subtotal) ? subtotal : 0);
   };
   const [order, setOrder] = useState<Order | null>(null);
+  const itemRemoval = useOrderItemRemoval(order?.id ?? 0, () => {
+    if (!order) return;
+    api
+      .get(`/orders/${order.id}`)
+      .then(({ data }) => setOrder(data.order as Order))
+      .catch(() => toast.error(t('loadOrderFailed')));
+  });
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [addingItems, setAddingItems] = useState(false);
@@ -410,6 +419,7 @@ export default function TableCheckoutModal({
 
   return (
     <>
+      {itemRemoval.dialogs}
       {editingItem && (
         <EditOrderItemModal
           orderId={order.id}
@@ -508,6 +518,13 @@ export default function TableCheckoutModal({
                     <span className="text-xs font-semibold tabular-nums text-foreground ms-2 pt-0.5">
                       {formatItemTotal(item.total, item.subtotal)}
                     </span>
+                    <ItemRemovalActions
+                      order={order}
+                      item={item}
+                      onCancel={() => itemRemoval.cancelItem(item)}
+                      onVoid={() => itemRemoval.startVoid(item)}
+                      compact
+                    />
                     {canEditItems && order.bill?.payment_status !== 'paid' && (
                       <button
                         type="button"

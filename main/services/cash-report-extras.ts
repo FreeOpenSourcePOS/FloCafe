@@ -2,6 +2,7 @@ import type { getDatabase } from '../db';
 import { getCurrencyMinorUnitFactor } from '../countries';
 import { getTenantCurrency } from './refund';
 import type { CashCloseExtrasExport } from './cash-close-export';
+import { channelMoneyBreakdown, type ChannelMoneyRow } from './partners/money';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -12,6 +13,8 @@ export interface CashReportExtras {
   cancellationCount: number;
   cancelledCents: number;
   salesByOrderType: { type: string; count: number; total_cents: number }[];
+  /** Partner orders settled in the window; absent on closes made before it was stored. */
+  partnerSales?: ChannelMoneyRow[];
 }
 
 export interface OpenOrderExposure {
@@ -76,6 +79,7 @@ export function computeCashReportExtras(db: Db, start: string, end: string): Cas
       count: Number(row.c),
       total_cents: cents(row.t, factor),
     })),
+    partnerSales: channelMoneyBreakdown(db, paidOrders, [start, end], true),
   };
 }
 

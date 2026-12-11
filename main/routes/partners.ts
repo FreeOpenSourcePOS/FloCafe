@@ -25,6 +25,7 @@ import {
   partnerOrderMetaFor,
   resolvePendingOrder,
 } from '../services/partners/inbound';
+import { partnerOrderMoneyFor, setPartnerOrderMoney } from '../services/partners/money';
 import { startPartnerStatusPush } from '../services/partners/status-push';
 import { startPartnerStockSync } from '../services/partners/stock-sync';
 import { startPartnerPushRetry } from '../services/partners/push-queue';
@@ -174,6 +175,32 @@ router.get(
   requirePermission('orders.read'),
   handle((req, res) => {
     res.json({ meta: partnerOrderMetaFor(getDatabase(), Number(req.params.id)) });
+  }),
+);
+
+router.get(
+  '/orders/:id/money',
+  requirePermission('reports.view'),
+  handle((req, res) => {
+    res.json({ money: partnerOrderMoneyFor(getDatabase(), Number(req.params.id)) });
+  }),
+);
+
+router.put(
+  '/orders/:id/money',
+  manage,
+  handle((req, res) => {
+    const orderId = Number(req.params.id);
+    const money = setPartnerOrderMoney(getDatabase(), orderId, req.body ?? {}, 'owner');
+    withTxn(() =>
+      recordAudit({
+        action: 'partner.updated',
+        entityId: String(orderId),
+        entityName: `order:${orderId}`,
+        details: { order_id: orderId, money: true },
+      }),
+    );
+    res.json({ money });
   }),
 );
 

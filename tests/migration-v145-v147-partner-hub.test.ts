@@ -114,6 +114,39 @@ function main() {
     're-run leaves orders alone',
   );
 
+  // v148 widens the queue kinds, keeps queued rows, and re-running is a no-op
+  const insertKind = (kind: string) =>
+    db
+      .prepare(
+        "INSERT INTO partner_push_queue (dedupe_key, provider, kind, payload_json, next_attempt_at) VALUES (?, 'mock', ?, '{}', 0)",
+      )
+      .run(`k-${kind}`, kind);
+  for (const kind of ['menu', 'store']) insertKind(kind);
+  let refused = false;
+  try {
+    insertKind('bogus');
+  } catch {
+    refused = true;
+  }
+  assertOrThrow(refused, 'unknown queue kinds are still refused');
+  const Database = require('better-sqlite3');
+  const old = new Database(':memory:');
+  old.exec(
+    "CREATE TABLE partner_push_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, dedupe_key TEXT NOT NULL UNIQUE, provider TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('status', 'availability')), payload_json TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, next_attempt_at INTEGER NOT NULL, last_error TEXT, created_at TEXT)",
+  );
+  old
+    .prepare(
+      "INSERT INTO partner_push_queue (dedupe_key, provider, kind, payload_json, attempts, next_attempt_at) VALUES ('s1', 'mock', 'status', '{\"a\":1}', 3, 5)",
+    )
+    .run();
+  const { partnerPushQueueKinds } = require('../main/db-extra-migrations');
+  partnerPushQueueKinds(old);
+  partnerPushQueueKinds(old);
+  const kept = old.prepare('SELECT * FROM partner_push_queue').all() as any[];
+  assertEqualOrThrow(kept.length, 1, 'queued row survives v148');
+  assertEqualOrThrow(kept[0].attempts, 3, 'queued attempts survive v148');
+  old.close();
+
   closeDatabase();
   fs.rmSync(activeTestDir, { recursive: true, force: true });
   console.log('all migration v145-v147 checks passed');

@@ -173,6 +173,34 @@ export function partnerPushQueue(db: Database.Database): void {
   `);
 }
 
+/** Migration 148: the push queue also carries menu and store-open pushes. */
+export function partnerPushQueueKinds(db: Database.Database): void {
+  const sql = (
+    db.prepare("SELECT sql FROM sqlite_master WHERE name = 'partner_push_queue'").get() as
+      | { sql: string }
+      | undefined
+  )?.sql;
+  if (!sql || sql.includes("'menu'")) return;
+  db.exec(`
+    ALTER TABLE partner_push_queue RENAME TO partner_push_queue_old;
+    CREATE TABLE partner_push_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dedupe_key TEXT NOT NULL UNIQUE,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('status', 'availability', 'menu', 'store')),
+      payload_json TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      next_attempt_at INTEGER NOT NULL,
+      last_error TEXT,
+      created_at TEXT
+    );
+    INSERT INTO partner_push_queue
+      SELECT id, dedupe_key, provider, kind, payload_json, attempts, next_attempt_at, last_error, created_at
+      FROM partner_push_queue_old;
+    DROP TABLE partner_push_queue_old;
+  `);
+}
+
 type Entry = { version: number; name: string; up: () => void };
 
 /** Registry entries 141 to 147, kept here so main/db.ts does not grow. */
@@ -196,10 +224,37 @@ export function migrations141To147(getDb: () => Database.Database): Entry[] {
         }
       },
     },
-    { version: 143, name: 'add_inventory_csv_batches', up: () => csvBatches(getDb()) },
-    { version: 144, name: 'add_customer_profile_and_drive_through', up: () => profileDt(getDb()) },
+    {
+      version: 143,
+      name: 'add_inventory_csv_batches',
+      up: () => csvBatches(getDb()),
+    },
+    {
+      version: 144,
+      name: 'add_customer_profile_and_drive_through',
+      up: () => profileDt(getDb()),
+    },
     { version: 145, name: 'add_partner_hub', up: () => partnerHub(getDb()) },
-    { version: 146, name: 'add_partner_order_meta', up: () => partnerOrderMeta(getDb()) },
-    { version: 147, name: 'add_partner_push_queue', up: () => partnerPushQueue(getDb()) },
+    {
+      version: 146,
+      name: 'add_partner_order_meta',
+      up: () => partnerOrderMeta(getDb()),
+    },
+    {
+      version: 147,
+      name: 'add_partner_push_queue',
+      up: () => partnerPushQueue(getDb()),
+    },
+  ];
+}
+
+/** Registry entry 148. */
+export function migrations148(getDb: () => Database.Database): Entry[] {
+  return [
+    {
+      version: 148,
+      name: 'partner_push_queue_menu_kinds',
+      up: () => partnerPushQueueKinds(getDb()),
+    },
   ];
 }

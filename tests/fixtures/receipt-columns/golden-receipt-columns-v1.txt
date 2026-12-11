@@ -40,9 +40,10 @@ rule=32 maxFontA=32 max=32
 029 19A |12 Marina Boulevard|
 030 14A |Ph: 9876543210|
 031 18A |GSTIN: GSTIN123456|
-032 00A ||
+032 10A |Thank you!|
 033 00A ||
-034 30  |Powered by FloPOS (flopos.com)|
+034 00A ||
+035 30  |Powered by FloPOS (flopos.com)|
 === backend classic 42 columns ===
 rule=42 maxFontA=42 max=42
 001 30  |Flo Parity Cafe|
@@ -74,9 +75,10 @@ rule=42 maxFontA=42 max=42
 027 19A |12 Marina Boulevard|
 028 14A |Ph: 9876543210|
 029 18A |GSTIN: GSTIN123456|
-030 00A ||
+030 10A |Thank you!|
 031 00A ||
-032 30  |Powered by FloPOS (flopos.com)|
+032 00A ||
+033 30  |Powered by FloPOS (flopos.com)|
 === backend classic 48 columns ===
 rule=48 maxFontA=48 max=48
 001 30  |Flo Parity Cafe|
@@ -106,9 +108,10 @@ rule=48 maxFontA=48 max=48
 025 19A |12 Marina Boulevard|
 026 14A |Ph: 9876543210|
 027 18A |GSTIN: GSTIN123456|
-028 00A ||
+028 10A |Thank you!|
 029 00A ||
-030 30  |Powered by FloPOS (flopos.com)|
+030 00A ||
+031 30  |Powered by FloPOS (flopos.com)|
 === backend compact 32 columns ===
 rule=32 maxFontA=32 max=32
 001 15A |Flo Parity Cafe|

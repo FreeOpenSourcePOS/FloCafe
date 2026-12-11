@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "{name} の数量を減らす",
     "increaseAddonQuantity": "{name} の数量を増やす",
-    "orderTypeDriveThrough": "ドライブスルー"
+    "orderTypeDriveThrough": "ドライブスルー",
+    "dtCallOutName": "お名前または呼び出し名",
+    "dtColour": "車の色",
+    "dtMake": "メーカーと車種",
+    "dtPlate": "ナンバー（任意）",
+    "dtLane": "レーン",
+    "dtFindRegular": "常連を検索（名前またはナンバー）",
+    "dtColourWhite": "白",
+    "dtColourBlack": "黒",
+    "dtColourSilver": "シルバー",
+    "dtColourRed": "赤",
+    "dtColourBlue": "青",
+    "dtColourGreen": "緑",
+    "profileBirthday": "誕生日",
+    "profileNickname": "ニックネーム",
+    "profileDietary": "食事・アレルギーのメモ",
+    "profileConsent": "マーケティング連絡に同意",
+    "profileVehicles": "車両"
   },
   "printTest": {
     "amt": "金額",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropboxから切断済み",
     "dropboxNotConfigured": "このビルドではDropboxが設定されていません。",
     "storeTimezoneRequired": "店舗のタイムゾーンがまだ設定されていません。一般設定で設定してからもう一度お試しください。",
-    "printerConfigIncomplete": "既定のプリンター設定が不完全です。レシートとプリンター設定でIPアドレスと接続方式を確認してください。"
+    "printerConfigIncomplete": "既定のプリンター設定が不完全です。レシートとプリンター設定でIPアドレスと接続方式を確認してください。",
+    "dtSettingsTitle": "ドライブスルー",
+    "dtEnable": "ドライブスルー注文を有効にする",
+    "dtShowPlate": "レーンでナンバーを尋ねる",
+    "dtPrintPlate": "伝票にナンバーを印刷する"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

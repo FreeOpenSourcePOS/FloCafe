@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Kurangi jumlah {name}",
     "increaseAddonQuantity": "Tambah jumlah {name}",
-    "orderTypeDriveThrough": "Drive-thru"
+    "orderTypeDriveThrough": "Drive-thru",
+    "dtCallOutName": "Nama atau panggilan",
+    "dtColour": "Warna mobil",
+    "dtMake": "Merek dan model",
+    "dtPlate": "Pelat (opsional)",
+    "dtLane": "Jalur",
+    "dtFindRegular": "Cari pelanggan tetap (nama atau pelat)",
+    "dtColourWhite": "Putih",
+    "dtColourBlack": "Hitam",
+    "dtColourSilver": "Perak",
+    "dtColourRed": "Merah",
+    "dtColourBlue": "Biru",
+    "dtColourGreen": "Hijau",
+    "profileBirthday": "Ulang tahun",
+    "profileNickname": "Nama panggilan",
+    "profileDietary": "Catatan diet atau alergi",
+    "profileConsent": "Setuju menerima pesan pemasaran",
+    "profileVehicles": "Kendaraan"
   },
   "printTest": {
     "amt": "Jml",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox terputus",
     "dropboxNotConfigured": "Dropbox belum dikonfigurasi untuk build ini.",
     "storeTimezoneRequired": "Zona waktu toko belum dikonfigurasi. Atur di pengaturan Umum lalu coba lagi.",
-    "printerConfigIncomplete": "Konfigurasi printer default belum lengkap. Periksa alamat IP dan jenis koneksinya di pengaturan Struk & Printer."
+    "printerConfigIncomplete": "Konfigurasi printer default belum lengkap. Periksa alamat IP dan jenis koneksinya di pengaturan Struk & Printer.",
+    "dtSettingsTitle": "Drive-thru",
+    "dtEnable": "Aktifkan pesanan drive-thru",
+    "dtShowPlate": "Tanyakan pelat di jalur",
+    "dtPrintPlate": "Cetak pelat pada tiket"
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",

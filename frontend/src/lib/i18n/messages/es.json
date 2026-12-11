@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Reducir la cantidad de {name}",
     "increaseAddonQuantity": "Aumentar la cantidad de {name}",
-    "orderTypeDriveThrough": "Autoservicio en coche"
+    "orderTypeDriveThrough": "Autoservicio en coche",
+    "dtCallOutName": "Nombre o llamado",
+    "dtColour": "Color del auto",
+    "dtMake": "Marca y modelo",
+    "dtPlate": "Matrícula (opcional)",
+    "dtLane": "Carril",
+    "dtFindRegular": "Buscar cliente habitual (nombre o matrícula)",
+    "dtColourWhite": "Blanco",
+    "dtColourBlack": "Negro",
+    "dtColourSilver": "Plateado",
+    "dtColourRed": "Rojo",
+    "dtColourBlue": "Azul",
+    "dtColourGreen": "Verde",
+    "profileBirthday": "Cumpleaños",
+    "profileNickname": "Apodo",
+    "profileDietary": "Nota de dieta o alergias",
+    "profileConsent": "Acepta mensajes de marketing",
+    "profileVehicles": "Vehículos"
   },
   "printTest": {
     "amt": "Total",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox desconectado",
     "dropboxNotConfigured": "Dropbox no está configurado en esta compilación.",
     "storeTimezoneRequired": "La zona horaria de la tienda aún no está configurada. Configúrela en la pestaña General e inténtelo de nuevo.",
-    "printerConfigIncomplete": "La configuración de la impresora predeterminada está incompleta. Compruebe su dirección IP y tipo de conexión en Recibos e Impresoras."
+    "printerConfigIncomplete": "La configuración de la impresora predeterminada está incompleta. Compruebe su dirección IP y tipo de conexión en Recibos e Impresoras.",
+    "dtSettingsTitle": "Autoservicio en coche",
+    "dtEnable": "Activar pedidos en autoservicio",
+    "dtShowPlate": "Pedir la matrícula en el carril",
+    "dtPrintPlate": "Imprimir la matrícula en los tickets"
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",

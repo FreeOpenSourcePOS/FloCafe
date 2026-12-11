@@ -734,6 +734,8 @@ Routers: `main/routes/drive-through.ts` (`/api/drive-through`) and `main/routes/
 | `GET`    | `/api/drive-through/orders/:id`       | `orders.create` or `orders.status.update`  | The order's drive-through snapshot. |
 | `POST`   | `/api/drive-through/orders/:id/arrived`   | same | Stamps `arrived_at` once. |
 | `POST`   | `/api/drive-through/orders/:id/handed-off` | same | Stamps `handed_off_at` once. |
+| `GET`    | `/api/drive-through/config`           | same | `{ enabled, show_plate, print_plate }`, all off by default. |
+| `PUT`    | `/api/drive-through/config`           | `settings.manage` and owner role | Updates the supplied booleans. The POS shows the Drive-through order type only when `enabled` is true. |
 | `GET`    | `/api/drive-through/stats`            | same | Per-lane counts and average seconds to hand-off, plus cars still waiting. |
 | `GET`    | `/api/customers/birthdays`            | `customers.view` | Birthdays in the next `days` (default 7, max 31). |
 | `GET`    | `/api/customers/vehicles/lookup`      | `customers.view` | Regulars matched by exact plate or name/nickname substring. |

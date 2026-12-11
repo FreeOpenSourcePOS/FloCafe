@@ -1,9 +1,11 @@
 import { Router, Request, Response } from 'express';
 import { getDatabase, withTxn } from '../db';
-import { requireAnyPermission } from '../services/authorization';
+import { requireAnyPermission, requirePermission } from '../services/authorization';
 import {
   DriveThroughError,
+  getDriveThroughConfig,
   getOrderDriveThrough,
+  saveDriveThroughConfig,
   markDriveThroughStage,
 } from '../services/drive-through';
 
@@ -17,6 +19,23 @@ function fail(res: Response, error: unknown) {
   console.error('[API] Drive-through error:', error);
   return res.status(500).json({ error: 'Internal server error' });
 }
+
+router.get('/config', guard, (_req: Request, res: Response) => {
+  res.json({ config: getDriveThroughConfig(getDatabase()) });
+});
+
+router.put('/config', requirePermission('settings.manage'), (req: Request, res: Response) => {
+  try {
+    const user = (req as Request & { user?: { role?: string } }).user;
+    if (user?.role !== 'owner')
+      return res
+        .status(403)
+        .json({ error: 'Only the store owner can change drive-through settings' });
+    res.json({ config: saveDriveThroughConfig(getDatabase(), req.body) });
+  } catch (error) {
+    fail(res, error);
+  }
+});
 
 router.get('/orders/:id', guard, (req: Request, res: Response) => {
   const row = getOrderDriveThrough(getDatabase(), Number(req.params.id));

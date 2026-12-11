@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Rage adadin {name}",
     "increaseAddonQuantity": "Ƙara adadin {name}",
-    "orderTypeDriveThrough": "Hidimar Mota"
+    "orderTypeDriveThrough": "Hidimar Mota",
+    "dtCallOutName": "Suna ko kira",
+    "dtColour": "Launin mota",
+    "dtMake": "Kamfani da samfuri",
+    "dtPlate": "Lambar mota (zaɓi)",
+    "dtLane": "Layi",
+    "dtFindRegular": "Nemo abokin ciniki na kullum (suna ko lambar mota)",
+    "dtColourWhite": "Fari",
+    "dtColourBlack": "Baƙi",
+    "dtColourSilver": "Azurfa",
+    "dtColourRed": "Ja",
+    "dtColourBlue": "Shuɗi",
+    "dtColourGreen": "Kore",
+    "profileBirthday": "Ranar haihuwa",
+    "profileNickname": "Sunan laƙabi",
+    "profileDietary": "Bayanin abinci ko rashin lafiya",
+    "profileConsent": "Ya yarda da saƙonnin talla",
+    "profileVehicles": "Motoci"
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "An cire haɗin Dropbox",
     "dropboxNotConfigured": "Ba a saita Dropbox don wannan sigar ba.",
     "storeTimezoneRequired": "Ba a saita yankin lokacin shago ba tukuna. Saita shi a saitunan Gama-gari sannan ka sake gwadawa.",
-    "printerConfigIncomplete": "Saitin tsohuwar firinta bai cika ba. Duba adireshin IP da nau'in haɗinta a saitunan Rasitoci & Firintoci."
+    "printerConfigIncomplete": "Saitin tsohuwar firinta bai cika ba. Duba adireshin IP da nau'in haɗinta a saitunan Rasitoci & Firintoci.",
+    "dtSettingsTitle": "Hidimar Mota",
+    "dtEnable": "Kunna odar hidimar mota",
+    "dtShowPlate": "Tambayi lambar mota a layi",
+    "dtPrintPlate": "Buga lambar mota a tikiti"
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",

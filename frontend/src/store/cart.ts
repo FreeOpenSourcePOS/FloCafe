@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { EMPTY_DRIVE_THROUGH, type DriveThroughDraft } from '@/lib/drive-through';
 import type { Customer, Product, Addon, CartItem, ProductVariant } from '@/lib/types';
 import { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 import { cartLineUnitPrice, normalizeOverridePrice } from '@/lib/cart-price';
@@ -20,6 +21,7 @@ interface CartState {
   customerSource: 'explicit' | 'reservation' | null;
   guestCount: number;
   deliveryAddress: string;
+  driveThrough: DriveThroughDraft;
   /** '' is unknown; 'pending', 'cash', 'card', or a custom method name otherwise. */
   expectedPaymentMethod: string;
   /** Configured-method identity for a custom choice; built-ins and sentinels keep it null. */
@@ -53,6 +55,7 @@ interface CartState {
   clearPriceOverrides: () => void;
   updateQuantity: (cartItemId: string, quantity: number) => void;
   clearCart: () => void;
+  setDriveThrough: (patch: Partial<DriveThroughDraft>) => void;
   loadItems: (
     items: CartItem[],
     tableId: string | null,
@@ -100,6 +103,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   customerSource: null,
   guestCount: 1,
   deliveryAddress: '',
+  driveThrough: { ...EMPTY_DRIVE_THROUGH },
   expectedPaymentMethod: '',
   expectedPaymentMethodId: null,
   deliveryNote: '',
@@ -292,6 +296,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       customerSource: null,
       guestCount: 1,
       orderType: 'dine_in',
+      driveThrough: { ...EMPTY_DRIVE_THROUGH },
       deliveryAddress: '',
       expectedPaymentMethod: '',
       expectedPaymentMethodId: null,
@@ -337,6 +342,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   setOrderType: (type) =>
     set((state) => ({
       orderType: type,
+      driveThrough: type === 'drive_through' ? state.driveThrough : { ...EMPTY_DRIVE_THROUGH },
       deliveryAddress: type !== 'delivery' ? '' : state.deliveryAddress,
       expectedPaymentMethod: type !== 'delivery' ? '' : state.expectedPaymentMethod,
       expectedPaymentMethodId: type !== 'delivery' ? null : state.expectedPaymentMethodId,
@@ -385,6 +391,8 @@ export const useCartStore = create<CartState>((set, get) => ({
       customerSource: customer ? 'reservation' : null,
     }),
   setGuestCount: (count) => set({ guestCount: count }),
+  setDriveThrough: (patch) =>
+    set((state) => ({ driveThrough: { ...state.driveThrough, ...patch } })),
   setDeliveryAddress: (address) => set({ deliveryAddress: address }),
   setExpectedPaymentMethod: (method, methodId) =>
     set({ expectedPaymentMethod: method, expectedPaymentMethodId: methodId ?? null }),

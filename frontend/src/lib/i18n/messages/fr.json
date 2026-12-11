@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Diminuer la quantité de {name}",
     "increaseAddonQuantity": "Augmenter la quantité de {name}",
-    "orderTypeDriveThrough": "Drive"
+    "orderTypeDriveThrough": "Drive",
+    "dtCallOutName": "Nom ou appel",
+    "dtColour": "Couleur de la voiture",
+    "dtMake": "Marque et modèle",
+    "dtPlate": "Plaque (facultatif)",
+    "dtLane": "Voie",
+    "dtFindRegular": "Trouver un habitué (nom ou plaque)",
+    "dtColourWhite": "Blanc",
+    "dtColourBlack": "Noir",
+    "dtColourSilver": "Argent",
+    "dtColourRed": "Rouge",
+    "dtColourBlue": "Bleu",
+    "dtColourGreen": "Vert",
+    "profileBirthday": "Anniversaire",
+    "profileNickname": "Surnom",
+    "profileDietary": "Note alimentaire ou allergies",
+    "profileConsent": "Accepte les messages marketing",
+    "profileVehicles": "Véhicules"
   },
   "printTest": {
     "amt": "Montant",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox déconnecté",
     "dropboxNotConfigured": "Dropbox n'est pas configuré pour cette version.",
     "storeTimezoneRequired": "Le fuseau horaire de la boutique n'est pas encore configuré. Définissez-le dans les paramètres Général puis réessayez.",
-    "printerConfigIncomplete": "La configuration de l'imprimante par défaut est incomplète. Vérifiez son adresse IP et son type de connexion dans Reçus et imprimantes."
+    "printerConfigIncomplete": "La configuration de l'imprimante par défaut est incomplète. Vérifiez son adresse IP et son type de connexion dans Reçus et imprimantes.",
+    "dtSettingsTitle": "Drive",
+    "dtEnable": "Activer les commandes au drive",
+    "dtShowPlate": "Demander la plaque à la voie",
+    "dtPrintPlate": "Imprimer la plaque sur les tickets"
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",

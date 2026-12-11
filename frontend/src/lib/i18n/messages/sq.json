@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Zvogëlo sasinë e {name}",
     "increaseAddonQuantity": "Rrit sasinë e {name}",
-    "orderTypeDriveThrough": "Shërbim në makinë"
+    "orderTypeDriveThrough": "Shërbim në makinë",
+    "dtCallOutName": "Emri ose thirrja",
+    "dtColour": "Ngjyra e makinës",
+    "dtMake": "Marka dhe modeli",
+    "dtPlate": "Targa (opsionale)",
+    "dtLane": "Korsia",
+    "dtFindRegular": "Gjej klient të rregullt (emër ose targë)",
+    "dtColourWhite": "E bardhë",
+    "dtColourBlack": "E zezë",
+    "dtColourSilver": "Argjend",
+    "dtColourRed": "E kuqe",
+    "dtColourBlue": "Blu",
+    "dtColourGreen": "E gjelbër",
+    "profileBirthday": "Ditëlindja",
+    "profileNickname": "Pseudonimi",
+    "profileDietary": "Shënim dietë ose alergji",
+    "profileConsent": "Ka pranuar mesazhet e marketingut",
+    "profileVehicles": "Automjetet"
   },
   "printTest": {
     "amt": "Shuma",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox u shkëput",
     "dropboxNotConfigured": "Dropbox nuk është konfiguruar për këtë version.",
     "storeTimezoneRequired": "Zona kohore e dyqanit nuk është konfiguruar ende. Vendoseni te cilësimet Gjeneral dhe provoni përsëri.",
-    "printerConfigIncomplete": "Konfigurimi i printerit të parazgjedhur është i paplotë. Kontrolloni adresën IP dhe llojin e lidhjes te Dëftesë dhe printerë."
+    "printerConfigIncomplete": "Konfigurimi i printerit të parazgjedhur është i paplotë. Kontrolloni adresën IP dhe llojin e lidhjes te Dëftesë dhe printerë.",
+    "dtSettingsTitle": "Shërbim në makinë",
+    "dtEnable": "Aktivizo porositë në makinë",
+    "dtShowPlate": "Kërko targën në korsi",
+    "dtPrintPlate": "Printo targën në bileta"
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",

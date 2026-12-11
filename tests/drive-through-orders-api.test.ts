@@ -141,6 +141,25 @@ async function main() {
   assertOrThrow(stats.body.waiting.length >= 1, 'waiting cars listed');
   check('stage and stats routes');
 
+  const cfg0 = await request(app).get('/api/drive-through/config').set(auth);
+  assertEqualOrThrow(cfg0.body.config.enabled, false, 'disabled by default');
+  const cfg1 = await request(app)
+    .put('/api/drive-through/config')
+    .set(auth)
+    .send({ enabled: true, show_plate: true });
+  assertEqualOrThrow(cfg1.body.config.enabled, true, 'enabled');
+  assertEqualOrThrow(
+    cfg1.body.config.print_plate,
+    false,
+    'plate printing stays off unless enabled',
+  );
+  const cfgBad = await request(app)
+    .put('/api/drive-through/config')
+    .set(auth)
+    .send({ enabled: 'yes' });
+  assertEqualOrThrow(cfgBad.status, 400, 'non-boolean refused');
+  check('drive-through config');
+
   const imp = (csv: string) =>
     request(app).post('/api/customers/import-csv').set(auth).send({ csv });
   const legacy = await imp('name,phone\nOld Timer,+919876500001\n');

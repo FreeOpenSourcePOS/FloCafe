@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Уменьшить количество: {name}",
     "increaseAddonQuantity": "Увеличить количество: {name}",
-    "orderTypeDriveThrough": "Автокасса"
+    "orderTypeDriveThrough": "Автокасса",
+    "dtCallOutName": "Имя или позывной",
+    "dtColour": "Цвет автомобиля",
+    "dtMake": "Марка и модель",
+    "dtPlate": "Номер (необязательно)",
+    "dtLane": "Полоса",
+    "dtFindRegular": "Найти постоянного клиента (имя или номер)",
+    "dtColourWhite": "Белый",
+    "dtColourBlack": "Чёрный",
+    "dtColourSilver": "Серебристый",
+    "dtColourRed": "Красный",
+    "dtColourBlue": "Синий",
+    "dtColourGreen": "Зелёный",
+    "profileBirthday": "День рождения",
+    "profileNickname": "Прозвище",
+    "profileDietary": "Заметка о питании или аллергии",
+    "profileConsent": "Согласен на маркетинговые сообщения",
+    "profileVehicles": "Автомобили"
   },
   "printTest": {
     "amt": "Сумма",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox отключён",
     "dropboxNotConfigured": "Dropbox не настроен для этой сборки.",
     "storeTimezoneRequired": "Часовой пояс заведения ещё не настроен. Укажите его в разделе «Общие сведения» и повторите попытку.",
-    "printerConfigIncomplete": "Настройка принтера по умолчанию не завершена. Проверьте его IP-адрес и тип подключения в разделе «Чеки и принтеры»."
+    "printerConfigIncomplete": "Настройка принтера по умолчанию не завершена. Проверьте его IP-адрес и тип подключения в разделе «Чеки и принтеры».",
+    "dtSettingsTitle": "Автокасса",
+    "dtEnable": "Включить заказы через автокассу",
+    "dtShowPlate": "Спрашивать номер на полосе",
+    "dtPrintPlate": "Печатать номер на чеках"
   },
   "setup": {
     "alreadyCompleted": "Настройка этой установки уже завершена. Перенаправление на вход…",

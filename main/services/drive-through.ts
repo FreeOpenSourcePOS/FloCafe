@@ -250,3 +250,50 @@ function kdsDriveThrough(order: { id: number; type?: string }) {
 export function dtKds(order: { id: number; type?: string }) {
   return { drive_through: kdsDriveThrough(order) };
 }
+
+export interface DriveThroughConfig {
+  enabled: boolean;
+  show_plate: boolean;
+  print_plate: boolean;
+}
+
+const CONFIG_KEY = 'drive_through_config';
+const CONFIG_DEFAULTS: DriveThroughConfig = {
+  enabled: false,
+  show_plate: false,
+  print_plate: false,
+};
+
+export function getDriveThroughConfig(db: Db): DriveThroughConfig {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(CONFIG_KEY) as
+    | { value: string }
+    | undefined;
+  try {
+    const parsed = row ? JSON.parse(row.value) : {};
+    return {
+      enabled: parsed.enabled === true,
+      show_plate: parsed.show_plate === true,
+      print_plate: parsed.print_plate === true,
+    };
+  } catch {
+    return { ...CONFIG_DEFAULTS };
+  }
+}
+
+/** Only the three booleans are accepted; anything else is a 400. */
+export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfig {
+  const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const next = { ...getDriveThroughConfig(db) };
+  for (const key of Object.keys(CONFIG_DEFAULTS) as (keyof DriveThroughConfig)[]) {
+    if (key in input) {
+      if (typeof input[key] !== 'boolean')
+        throw new DriveThroughError(400, `${key} must be true or false`, 'config_invalid');
+      next[key] = input[key] as boolean;
+    }
+  }
+  db.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  ).run(CONFIG_KEY, JSON.stringify(next), now());
+  return next;
+}

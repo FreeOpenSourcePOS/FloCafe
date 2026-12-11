@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Bawasan ang dami ng {name}",
     "increaseAddonQuantity": "Dagdagan ang dami ng {name}",
-    "orderTypeDriveThrough": "Serbisyo sa Sasakyan"
+    "orderTypeDriveThrough": "Serbisyo sa Sasakyan",
+    "dtCallOutName": "Pangalan o tawag",
+    "dtColour": "Kulay ng sasakyan",
+    "dtMake": "Brand at modelo",
+    "dtPlate": "Plaka (opsyonal)",
+    "dtLane": "Linya",
+    "dtFindRegular": "Maghanap ng suki (pangalan o plaka)",
+    "dtColourWhite": "Puti",
+    "dtColourBlack": "Itim",
+    "dtColourSilver": "Pilak",
+    "dtColourRed": "Pula",
+    "dtColourBlue": "Asul",
+    "dtColourGreen": "Berde",
+    "profileBirthday": "Kaarawan",
+    "profileNickname": "Palayaw",
+    "profileDietary": "Tala sa pagkain o allergy",
+    "profileConsent": "Pumayag sa mga mensaheng pang-marketing",
+    "profileVehicles": "Mga sasakyan"
   },
   "printTest": {
     "amt": "Halaga",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Nadiskonekta ang Dropbox",
     "dropboxNotConfigured": "Hindi naka-configure ang Dropbox para sa build na ito.",
     "storeTimezoneRequired": "Hindi pa naka-configure ang timezone ng tindahan. Itakda ito sa mga setting ng Pangkalahatan at subukang muli.",
-    "printerConfigIncomplete": "Hindi kumpleto ang configuration ng default na printer. Suriin ang IP address at uri ng koneksyon nito sa Mga Resibo & Mga Printer."
+    "printerConfigIncomplete": "Hindi kumpleto ang configuration ng default na printer. Suriin ang IP address at uri ng koneksyon nito sa Mga Resibo & Mga Printer.",
+    "dtSettingsTitle": "Serbisyo sa Sasakyan",
+    "dtEnable": "I-enable ang mga order sa sasakyan",
+    "dtShowPlate": "Itanong ang plaka sa linya",
+    "dtPrintPlate": "I-print ang plaka sa mga tiket"
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",

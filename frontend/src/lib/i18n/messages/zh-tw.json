@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "減少 {name} 的數量",
     "increaseAddonQuantity": "增加 {name} 的數量",
-    "orderTypeDriveThrough": "得來速"
+    "orderTypeDriveThrough": "得來速",
+    "dtCallOutName": "姓名或叫號名",
+    "dtColour": "車輛顏色",
+    "dtMake": "品牌與型號",
+    "dtPlate": "車牌（選填）",
+    "dtLane": "車道",
+    "dtFindRegular": "尋找常客（姓名或車牌）",
+    "dtColourWhite": "白色",
+    "dtColourBlack": "黑色",
+    "dtColourSilver": "銀色",
+    "dtColourRed": "紅色",
+    "dtColourBlue": "藍色",
+    "dtColourGreen": "綠色",
+    "profileBirthday": "生日",
+    "profileNickname": "暱稱",
+    "profileDietary": "飲食或過敏備註",
+    "profileConsent": "同意接收行銷訊息",
+    "profileVehicles": "車輛"
   },
   "printTest": {
     "amt": "金額",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox 已中斷連線",
     "dropboxNotConfigured": "此版本未設定 Dropbox。",
     "storeTimezoneRequired": "尚未設定門市時區。請在「通用」設定中設定後再試一次。",
-    "printerConfigIncomplete": "預設印表機設定不完整。請在「收據與印表機」設定中檢查其 IP 位址和連線類型。"
+    "printerConfigIncomplete": "預設印表機設定不完整。請在「收據與印表機」設定中檢查其 IP 位址和連線類型。",
+    "dtSettingsTitle": "得來速",
+    "dtEnable": "啟用得來速訂單",
+    "dtShowPlate": "在車道詢問車牌",
+    "dtPrintPlate": "在單據上列印車牌"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",

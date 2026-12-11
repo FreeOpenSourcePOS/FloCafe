@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "ลดจำนวน {name}",
     "increaseAddonQuantity": "เพิ่มจำนวน {name}",
-    "orderTypeDriveThrough": "ไดร์ฟทรู"
+    "orderTypeDriveThrough": "ไดร์ฟทรู",
+    "dtCallOutName": "ชื่อหรือชื่อเรียก",
+    "dtColour": "สีรถ",
+    "dtMake": "ยี่ห้อและรุ่น",
+    "dtPlate": "ทะเบียน (ไม่บังคับ)",
+    "dtLane": "ช่องทาง",
+    "dtFindRegular": "ค้นหาลูกค้าประจำ (ชื่อหรือทะเบียน)",
+    "dtColourWhite": "ขาว",
+    "dtColourBlack": "ดำ",
+    "dtColourSilver": "เงิน",
+    "dtColourRed": "แดง",
+    "dtColourBlue": "น้ำเงิน",
+    "dtColourGreen": "เขียว",
+    "profileBirthday": "วันเกิด",
+    "profileNickname": "ชื่อเล่น",
+    "profileDietary": "หมายเหตุอาหารหรือการแพ้",
+    "profileConsent": "ยินยอมรับข้อความการตลาด",
+    "profileVehicles": "ยานพาหนะ"
   },
   "printTest": {
     "amt": "จำนวนเงิน",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "ตัดการเชื่อมต่อ Dropbox แล้ว",
     "dropboxNotConfigured": "ยังไม่ได้ตั้งค่า Dropbox สำหรับบิลด์นี้",
     "storeTimezoneRequired": "ยังไม่ได้ตั้งค่าเขตเวลาของร้านค้า กรุณาตั้งค่าในแท็บทั่วไปแล้วลองอีกครั้ง",
-    "printerConfigIncomplete": "การตั้งค่าเครื่องพิมพ์เริ่มต้นยังไม่สมบูรณ์ กรุณาตรวจสอบที่อยู่ IP และประเภทการเชื่อมต่อในการตั้งค่าใบเสร็จและเครื่องพิมพ์"
+    "printerConfigIncomplete": "การตั้งค่าเครื่องพิมพ์เริ่มต้นยังไม่สมบูรณ์ กรุณาตรวจสอบที่อยู่ IP และประเภทการเชื่อมต่อในการตั้งค่าใบเสร็จและเครื่องพิมพ์",
+    "dtSettingsTitle": "ไดร์ฟทรู",
+    "dtEnable": "เปิดใช้ออเดอร์ไดร์ฟทรู",
+    "dtShowPlate": "ถามทะเบียนที่ช่องทาง",
+    "dtPrintPlate": "พิมพ์ทะเบียนบนใบสั่ง"
   },
   "setup": {
     "alreadyCompleted": "ตั้งค่าการติดตั้งนี้เสร็จสมบูรณ์แล้ว กำลังกลับไปหน้าเข้าสู่ระบบ…",

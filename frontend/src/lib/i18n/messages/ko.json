@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} 수량 줄이기",
     "increaseAddonQuantity": "{name} 수량 늘리기",
-    "orderTypeDriveThrough": "드라이브스루"
+    "orderTypeDriveThrough": "드라이브스루",
+    "dtCallOutName": "이름 또는 호출명",
+    "dtColour": "차량 색상",
+    "dtMake": "제조사 및 모델",
+    "dtPlate": "번호판(선택)",
+    "dtLane": "차선",
+    "dtFindRegular": "단골 찾기(이름 또는 번호판)",
+    "dtColourWhite": "흰색",
+    "dtColourBlack": "검정",
+    "dtColourSilver": "은색",
+    "dtColourRed": "빨강",
+    "dtColourBlue": "파랑",
+    "dtColourGreen": "초록",
+    "profileBirthday": "생일",
+    "profileNickname": "별명",
+    "profileDietary": "식이 또는 알레르기 메모",
+    "profileConsent": "마케팅 메시지 수신 동의",
+    "profileVehicles": "차량"
   },
   "printTest": {
     "amt": "금액",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox 연결 끊김",
     "dropboxNotConfigured": "이 빌드에는 Dropbox가 설정되어 있지 않습니다.",
     "storeTimezoneRequired": "매장 시간대가 아직 설정되지 않았습니다. 일반 설정에서 시간대를 지정한 뒤 다시 시도하세요.",
-    "printerConfigIncomplete": "기본 프린터 설정이 완료되지 않았습니다. 영수증 및 프린터 설정에서 IP 주소와 연결 방식을 확인하세요."
+    "printerConfigIncomplete": "기본 프린터 설정이 완료되지 않았습니다. 영수증 및 프린터 설정에서 IP 주소와 연결 방식을 확인하세요.",
+    "dtSettingsTitle": "드라이브스루",
+    "dtEnable": "드라이브스루 주문 사용",
+    "dtShowPlate": "차선에서 번호판 묻기",
+    "dtPrintPlate": "주문서에 번호판 인쇄"
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",

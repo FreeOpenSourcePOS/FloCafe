@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Menge von {name} verringern",
     "increaseAddonQuantity": "Menge von {name} erhöhen",
-    "orderTypeDriveThrough": "Drive-in"
+    "orderTypeDriveThrough": "Drive-in",
+    "dtCallOutName": "Name oder Aufruf",
+    "dtColour": "Fahrzeugfarbe",
+    "dtMake": "Marke und Modell",
+    "dtPlate": "Kennzeichen (optional)",
+    "dtLane": "Spur",
+    "dtFindRegular": "Stammkunde suchen (Name oder Kennzeichen)",
+    "dtColourWhite": "Weiß",
+    "dtColourBlack": "Schwarz",
+    "dtColourSilver": "Silber",
+    "dtColourRed": "Rot",
+    "dtColourBlue": "Blau",
+    "dtColourGreen": "Grün",
+    "profileBirthday": "Geburtstag",
+    "profileNickname": "Spitzname",
+    "profileDietary": "Ernährungs- oder Allergiehinweis",
+    "profileConsent": "Marketing-Nachrichten zugestimmt",
+    "profileVehicles": "Fahrzeuge"
   },
   "printTest": {
     "amt": "Betrag",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox getrennt",
     "dropboxNotConfigured": "Dropbox ist für diese Version nicht konfiguriert.",
     "storeTimezoneRequired": "Die Zeitzone des Betriebs ist noch nicht konfiguriert. Legen Sie sie in den Einstellungen unter Allgemein fest und versuchen Sie es erneut.",
-    "printerConfigIncomplete": "Die Konfiguration des Standarddruckers ist unvollständig. Prüfen Sie IP-Adresse und Verbindungstyp unter Belege und Drucker."
+    "printerConfigIncomplete": "Die Konfiguration des Standarddruckers ist unvollständig. Prüfen Sie IP-Adresse und Verbindungstyp unter Belege und Drucker.",
+    "dtSettingsTitle": "Drive-in",
+    "dtEnable": "Drive-in-Bestellungen aktivieren",
+    "dtShowPlate": "Kennzeichen an der Spur abfragen",
+    "dtPrintPlate": "Kennzeichen auf Belegen drucken"
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

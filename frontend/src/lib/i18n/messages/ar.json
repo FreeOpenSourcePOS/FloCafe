@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "إنقاص كمية {name}",
     "increaseAddonQuantity": "زيادة كمية {name}",
-    "orderTypeDriveThrough": "خدمة السيارات"
+    "orderTypeDriveThrough": "خدمة السيارات",
+    "dtCallOutName": "الاسم أو النداء",
+    "dtColour": "لون السيارة",
+    "dtMake": "الطراز والموديل",
+    "dtPlate": "اللوحة (اختياري)",
+    "dtLane": "المسار",
+    "dtFindRegular": "ابحث عن عميل دائم (الاسم أو اللوحة)",
+    "dtColourWhite": "أبيض",
+    "dtColourBlack": "أسود",
+    "dtColourSilver": "فضي",
+    "dtColourRed": "أحمر",
+    "dtColourBlue": "أزرق",
+    "dtColourGreen": "أخضر",
+    "profileBirthday": "تاريخ الميلاد",
+    "profileNickname": "اللقب",
+    "profileDietary": "ملاحظة غذائية أو حساسية",
+    "profileConsent": "وافق على الرسائل التسويقية",
+    "profileVehicles": "المركبات"
   },
   "printTest": {
     "amt": "المبلغ",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox غير متصل",
     "dropboxNotConfigured": "لم يتم إعداد Dropbox لهذا الإصدار.",
     "storeTimezoneRequired": "لم يتم تكوين المنطقة الزمنية للمتجر بعد. اضبطها في إعدادات عام ثم حاول مرة أخرى.",
-    "printerConfigIncomplete": "إعدادات الطابعة الافتراضية غير مكتملة. تحقق من عنوان IP ونوع الاتصال في إعدادات الإيصالات والطابعات."
+    "printerConfigIncomplete": "إعدادات الطابعة الافتراضية غير مكتملة. تحقق من عنوان IP ونوع الاتصال في إعدادات الإيصالات والطابعات.",
+    "dtSettingsTitle": "خدمة السيارات",
+    "dtEnable": "تفعيل طلبات خدمة السيارات",
+    "dtShowPlate": "اطلب اللوحة عند المسار",
+    "dtPrintPlate": "اطبع اللوحة على التذاكر"
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",

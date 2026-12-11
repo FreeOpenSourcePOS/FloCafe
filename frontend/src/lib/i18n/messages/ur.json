@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} کی مقدار کم کریں",
     "increaseAddonQuantity": "{name} کی مقدار بڑھائیں",
-    "orderTypeDriveThrough": "ڈرائیو تھرو"
+    "orderTypeDriveThrough": "ڈرائیو تھرو",
+    "dtCallOutName": "نام یا پکار",
+    "dtColour": "گاڑی کا رنگ",
+    "dtMake": "میک اور ماڈل",
+    "dtPlate": "نمبر پلیٹ (اختیاری)",
+    "dtLane": "لین",
+    "dtFindRegular": "مستقل گاہک تلاش کریں (نام یا پلیٹ)",
+    "dtColourWhite": "سفید",
+    "dtColourBlack": "سیاہ",
+    "dtColourSilver": "چاندی",
+    "dtColourRed": "سرخ",
+    "dtColourBlue": "نیلا",
+    "dtColourGreen": "سبز",
+    "profileBirthday": "سالگرہ",
+    "profileNickname": "عرفیت",
+    "profileDietary": "غذائی یا الرجی نوٹ",
+    "profileConsent": "مارکیٹنگ پیغامات کی رضامندی",
+    "profileVehicles": "گاڑیاں"
   },
   "printTest": {
     "amt": "رقم",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox منقطع ہے",
     "dropboxNotConfigured": "اس بلڈ کے لیے Dropbox ترتیب نہیں دیا گیا۔",
     "storeTimezoneRequired": "اسٹور کا ٹائم زون ابھی سیٹ نہیں کیا گیا۔ اسے عمومی ترتیبات میں سیٹ کریں اور دوبارہ کوشش کریں۔",
-    "printerConfigIncomplete": "ڈیفالٹ پرنٹر کی ترتیب نامکمل ہے۔ رسیدیں اور پرنٹرز کی ترتیبات میں اس کا IP پتہ اور کنکشن کی قسم چیک کریں۔"
+    "printerConfigIncomplete": "ڈیفالٹ پرنٹر کی ترتیب نامکمل ہے۔ رسیدیں اور پرنٹرز کی ترتیبات میں اس کا IP پتہ اور کنکشن کی قسم چیک کریں۔",
+    "dtSettingsTitle": "ڈرائیو تھرو",
+    "dtEnable": "ڈرائیو تھرو آرڈرز فعال کریں",
+    "dtShowPlate": "لین پر نمبر پلیٹ پوچھیں",
+    "dtPrintPlate": "ٹکٹوں پر نمبر پلیٹ پرنٹ کریں"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",

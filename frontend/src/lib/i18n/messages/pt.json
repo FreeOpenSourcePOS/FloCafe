@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Diminuir a quantidade de {name}",
     "increaseAddonQuantity": "Aumentar a quantidade de {name}",
-    "orderTypeDriveThrough": "Drive-thru"
+    "orderTypeDriveThrough": "Drive-thru",
+    "dtCallOutName": "Nome ou chamada",
+    "dtColour": "Cor do carro",
+    "dtMake": "Marca e modelo",
+    "dtPlate": "Placa (opcional)",
+    "dtLane": "Faixa",
+    "dtFindRegular": "Buscar cliente frequente (nome ou placa)",
+    "dtColourWhite": "Branco",
+    "dtColourBlack": "Preto",
+    "dtColourSilver": "Prata",
+    "dtColourRed": "Vermelho",
+    "dtColourBlue": "Azul",
+    "dtColourGreen": "Verde",
+    "profileBirthday": "Aniversário",
+    "profileNickname": "Apelido",
+    "profileDietary": "Nota alimentar ou alergias",
+    "profileConsent": "Aceitou mensagens de marketing",
+    "profileVehicles": "Veículos"
   },
   "printTest": {
     "amt": "Total",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox desconectado",
     "dropboxNotConfigured": "O Dropbox não está configurado nesta versão.",
     "storeTimezoneRequired": "O fuso horário da loja ainda não foi configurado. Defina-o nas configurações de Geral e tente novamente.",
-    "printerConfigIncomplete": "A configuração da impressora padrão está incompleta. Verifique o endereço IP e o tipo de conexão em Comprovantes e Impressoras."
+    "printerConfigIncomplete": "A configuração da impressora padrão está incompleta. Verifique o endereço IP e o tipo de conexão em Comprovantes e Impressoras.",
+    "dtSettingsTitle": "Drive-thru",
+    "dtEnable": "Ativar pedidos drive-thru",
+    "dtShowPlate": "Pedir a placa na faixa",
+    "dtPrintPlate": "Imprimir a placa nos tickets"
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",

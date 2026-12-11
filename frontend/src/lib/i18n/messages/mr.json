@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} चे प्रमाण कमी करा",
     "increaseAddonQuantity": "{name} चे प्रमाण वाढवा",
-    "orderTypeDriveThrough": "ड्राइव्ह-थ्रू"
+    "orderTypeDriveThrough": "ड्राइव्ह-थ्रू",
+    "dtCallOutName": "नाव किंवा हाक",
+    "dtColour": "गाडीचा रंग",
+    "dtMake": "कंपनी आणि मॉडेल",
+    "dtPlate": "नंबर प्लेट (ऐच्छिक)",
+    "dtLane": "लेन",
+    "dtFindRegular": "नेहमीचा ग्राहक शोधा (नाव किंवा प्लेट)",
+    "dtColourWhite": "पांढरा",
+    "dtColourBlack": "काळा",
+    "dtColourSilver": "चंदेरी",
+    "dtColourRed": "लाल",
+    "dtColourBlue": "निळा",
+    "dtColourGreen": "हिरवा",
+    "profileBirthday": "वाढदिवस",
+    "profileNickname": "टोपणनाव",
+    "profileDietary": "आहार किंवा ॲलर्जी नोंद",
+    "profileConsent": "विपणन संदेशांना संमती",
+    "profileVehicles": "वाहने"
   },
   "printTest": {
     "amt": "रक्कम",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox डिस्कनेक्ट झाले",
     "dropboxNotConfigured": "या बिल्डसाठी Dropbox कॉन्फिगर केलेले नाही.",
     "storeTimezoneRequired": "दुकानाचा टाइमझोन अद्याप सेट केलेला नाही. सामान्य सेटिंग्जमध्ये तो सेट करा आणि पुन्हा प्रयत्न करा.",
-    "printerConfigIncomplete": "डीफॉल्ट प्रिंटरची मांडणी अपूर्ण आहे. पावत्या आणि प्रिंटर्स सेटिंग्जमध्ये त्याचा IP पत्ता आणि कनेक्शन प्रकार तपासा."
+    "printerConfigIncomplete": "डीफॉल्ट प्रिंटरची मांडणी अपूर्ण आहे. पावत्या आणि प्रिंटर्स सेटिंग्जमध्ये त्याचा IP पत्ता आणि कनेक्शन प्रकार तपासा.",
+    "dtSettingsTitle": "ड्राइव्ह-थ्रू",
+    "dtEnable": "ड्राइव्ह-थ्रू ऑर्डर सुरू करा",
+    "dtShowPlate": "लेनवर प्लेट विचारा",
+    "dtPrintPlate": "तिकिटांवर प्लेट छापा"
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",

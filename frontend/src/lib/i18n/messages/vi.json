@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Giảm số lượng {name}",
     "increaseAddonQuantity": "Tăng số lượng {name}",
-    "orderTypeDriveThrough": "Mua tại xe"
+    "orderTypeDriveThrough": "Mua tại xe",
+    "dtCallOutName": "Tên hoặc tên gọi",
+    "dtColour": "Màu xe",
+    "dtMake": "Hãng và mẫu xe",
+    "dtPlate": "Biển số (tùy chọn)",
+    "dtLane": "Làn",
+    "dtFindRegular": "Tìm khách quen (tên hoặc biển số)",
+    "dtColourWhite": "Trắng",
+    "dtColourBlack": "Đen",
+    "dtColourSilver": "Bạc",
+    "dtColourRed": "Đỏ",
+    "dtColourBlue": "Xanh dương",
+    "dtColourGreen": "Xanh lá",
+    "profileBirthday": "Sinh nhật",
+    "profileNickname": "Biệt danh",
+    "profileDietary": "Ghi chú ăn uống hoặc dị ứng",
+    "profileConsent": "Đồng ý nhận tin tiếp thị",
+    "profileVehicles": "Phương tiện"
   },
   "printTest": {
     "amt": "Số tiền",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Đã ngắt kết nối Dropbox",
     "dropboxNotConfigured": "Dropbox chưa được cấu hình cho bản dựng này.",
     "storeTimezoneRequired": "Múi giờ cửa hàng chưa được thiết lập. Hãy cấu hình trong mục Chung rồi thử lại.",
-    "printerConfigIncomplete": "Cấu hình máy in mặc định chưa đầy đủ. Kiểm tra địa chỉ IP và loại kết nối trong mục Biên nhận và máy in."
+    "printerConfigIncomplete": "Cấu hình máy in mặc định chưa đầy đủ. Kiểm tra địa chỉ IP và loại kết nối trong mục Biên nhận và máy in.",
+    "dtSettingsTitle": "Mua tại xe",
+    "dtEnable": "Bật đơn mua tại xe",
+    "dtShowPlate": "Hỏi biển số tại làn",
+    "dtPrintPlate": "In biển số trên phiếu"
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

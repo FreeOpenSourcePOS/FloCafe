@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Kurangi jumlah {name}",
     "increaseAddonQuantity": "Tambah jumlah {name}",
-    "orderTypeDriveThrough": "Drive-thru"
+    "orderTypeDriveThrough": "Drive-thru",
+    "dtCallOutName": "Jeneng utawa celuk",
+    "dtColour": "Warna mobil",
+    "dtMake": "Merek lan model",
+    "dtPlate": "Plat (opsional)",
+    "dtLane": "Jalur",
+    "dtFindRegular": "Golek langganan tetep (jeneng utawa plat)",
+    "dtColourWhite": "Putih",
+    "dtColourBlack": "Ireng",
+    "dtColourSilver": "Perak",
+    "dtColourRed": "Abang",
+    "dtColourBlue": "Biru",
+    "dtColourGreen": "Ijo",
+    "profileBirthday": "Ulang taun",
+    "profileNickname": "Jeneng cilik",
+    "profileDietary": "Cathetan diet utawa alergi",
+    "profileConsent": "Setuju nampa pesen pemasaran",
+    "profileVehicles": "Kendaraan"
   },
   "printTest": {
     "amt": "Gng",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox diputus",
     "dropboxNotConfigured": "Dropbox durung disetel kanggo build iki.",
     "storeTimezoneRequired": "Zona wektu warung durung disetel. Setel ing pangaturan Umum banjur coba maneh.",
-    "printerConfigIncomplete": "Pangaturan printer gawan durung jangkep. Priksa alamat IP lan jinis sambungane ing pangaturan Struk & Printer."
+    "printerConfigIncomplete": "Pangaturan printer gawan durung jangkep. Priksa alamat IP lan jinis sambungane ing pangaturan Struk & Printer.",
+    "dtSettingsTitle": "Drive-thru",
+    "dtEnable": "Aktifake pesenan drive-thru",
+    "dtShowPlate": "Takon plat ing jalur",
+    "dtPrintPlate": "Cithak plat ing tiket"
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

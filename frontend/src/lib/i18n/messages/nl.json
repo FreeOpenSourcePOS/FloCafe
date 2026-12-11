@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Aantal {name} verlagen",
     "increaseAddonQuantity": "Aantal {name} verhogen",
-    "orderTypeDriveThrough": "Autoloket"
+    "orderTypeDriveThrough": "Autoloket",
+    "dtCallOutName": "Naam of afroep",
+    "dtColour": "Autokleur",
+    "dtMake": "Merk en model",
+    "dtPlate": "Kenteken (optioneel)",
+    "dtLane": "Rijstrook",
+    "dtFindRegular": "Vaste klant zoeken (naam of kenteken)",
+    "dtColourWhite": "Wit",
+    "dtColourBlack": "Zwart",
+    "dtColourSilver": "Zilver",
+    "dtColourRed": "Rood",
+    "dtColourBlue": "Blauw",
+    "dtColourGreen": "Groen",
+    "profileBirthday": "Verjaardag",
+    "profileNickname": "Bijnaam",
+    "profileDietary": "Dieet- of allergienotitie",
+    "profileConsent": "Akkoord met marketingberichten",
+    "profileVehicles": "Voertuigen"
   },
   "printTest": {
     "amt": "Bedrag",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox losgekoppeld",
     "dropboxNotConfigured": "Dropbox is niet geconfigureerd voor deze build.",
     "storeTimezoneRequired": "De tijdzone van de winkel is nog niet ingesteld. Stel deze in onder Algemeen en probeer het opnieuw.",
-    "printerConfigIncomplete": "De configuratie van de standaardprinter is onvolledig. Controleer het IP-adres en verbindingstype onder Bonnen en printers."
+    "printerConfigIncomplete": "De configuratie van de standaardprinter is onvolledig. Controleer het IP-adres en verbindingstype onder Bonnen en printers.",
+    "dtSettingsTitle": "Autoloket",
+    "dtEnable": "Autoloketbestellingen inschakelen",
+    "dtShowPlate": "Kenteken vragen aan de rijstrook",
+    "dtPrintPlate": "Kenteken op bonnen afdrukken"
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",

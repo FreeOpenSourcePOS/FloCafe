@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Diminuisci quantità di {name}",
     "increaseAddonQuantity": "Aumenta quantità di {name}",
-    "orderTypeDriveThrough": "Servizio in auto"
+    "orderTypeDriveThrough": "Servizio in auto",
+    "dtCallOutName": "Nome o chiamata",
+    "dtColour": "Colore dell’auto",
+    "dtMake": "Marca e modello",
+    "dtPlate": "Targa (facoltativa)",
+    "dtLane": "Corsia",
+    "dtFindRegular": "Trova un cliente abituale (nome o targa)",
+    "dtColourWhite": "Bianco",
+    "dtColourBlack": "Nero",
+    "dtColourSilver": "Argento",
+    "dtColourRed": "Rosso",
+    "dtColourBlue": "Blu",
+    "dtColourGreen": "Verde",
+    "profileBirthday": "Compleanno",
+    "profileNickname": "Soprannome",
+    "profileDietary": "Nota alimentare o allergie",
+    "profileConsent": "Accetta messaggi di marketing",
+    "profileVehicles": "Veicoli"
   },
   "printTest": {
     "amt": "Importo",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox disconnesso",
     "dropboxNotConfigured": "Dropbox non è configurato per questa versione.",
     "storeTimezoneRequired": "Il fuso orario del negozio non è ancora configurato. Impostalo nelle impostazioni Generali e riprova.",
-    "printerConfigIncomplete": "La configurazione della stampante predefinita è incompleta. Controlla l'indirizzo IP e il tipo di connessione in Ricevute e stampanti."
+    "printerConfigIncomplete": "La configurazione della stampante predefinita è incompleta. Controlla l'indirizzo IP e il tipo di connessione in Ricevute e stampanti.",
+    "dtSettingsTitle": "Servizio in auto",
+    "dtEnable": "Attiva ordini in auto",
+    "dtShowPlate": "Chiedi la targa in corsia",
+    "dtPrintPlate": "Stampa la targa sugli scontrini"
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",

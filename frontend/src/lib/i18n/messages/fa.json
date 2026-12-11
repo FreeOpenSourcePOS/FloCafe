@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} ‎+{price}",
     "decreaseAddonQuantity": "کاهش تعداد {name}",
     "increaseAddonQuantity": "افزایش تعداد {name}",
-    "orderTypeDriveThrough": "درایو‌ثرو"
+    "orderTypeDriveThrough": "درایو‌ثرو",
+    "dtCallOutName": "نام یا نام صدا‌زدن",
+    "dtColour": "رنگ خودرو",
+    "dtMake": "مدل و نوع",
+    "dtPlate": "پلاک (اختیاری)",
+    "dtLane": "خط",
+    "dtFindRegular": "یافتن مشتری ثابت (نام یا پلاک)",
+    "dtColourWhite": "سفید",
+    "dtColourBlack": "سیاه",
+    "dtColourSilver": "نقره‌ای",
+    "dtColourRed": "قرمز",
+    "dtColourBlue": "آبی",
+    "dtColourGreen": "سبز",
+    "profileBirthday": "تاریخ تولد",
+    "profileNickname": "لقب",
+    "profileDietary": "یادداشت رژیم غذایی یا آلرژی",
+    "profileConsent": "موافق دریافت پیام‌های بازاریابی",
+    "profileVehicles": "خودروها"
   },
   "printTest": {
     "amt": "مبلغ",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "اتصال دراپ‌باکس قطع شد",
     "dropboxNotConfigured": "دراپ‌باکس برای این نسخه پیکربندی نشده است.",
     "storeTimezoneRequired": "منطقه زمانی فروشگاه هنوز پیکربندی نشده است. آن را در تنظیمات عمومی تعیین کنید و دوباره تلاش کنید.",
-    "printerConfigIncomplete": "پیکربندی چاپگر پیش‌فرض کامل نیست. نشانی IP و نوع اتصال آن را در تنظیمات رسیدها و چاپگرها بررسی کنید."
+    "printerConfigIncomplete": "پیکربندی چاپگر پیش‌فرض کامل نیست. نشانی IP و نوع اتصال آن را در تنظیمات رسیدها و چاپگرها بررسی کنید.",
+    "dtSettingsTitle": "درایو‌ثرو",
+    "dtEnable": "فعال‌سازی سفارش درایو‌ثرو",
+    "dtShowPlate": "درخواست پلاک در خط",
+    "dtPrintPlate": "چاپ پلاک روی برگه‌ها"
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",

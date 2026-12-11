@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਘਟਾਓ",
     "increaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਵਧਾਓ",
-    "orderTypeDriveThrough": "ਡਰਾਈਵ-ਥਰੂ"
+    "orderTypeDriveThrough": "ਡਰਾਈਵ-ਥਰੂ",
+    "dtCallOutName": "ਨਾਮ ਜਾਂ ਪੁਕਾਰ",
+    "dtColour": "ਗੱਡੀ ਦਾ ਰੰਗ",
+    "dtMake": "ਕੰਪਨੀ ਅਤੇ ਮਾਡਲ",
+    "dtPlate": "ਨੰਬਰ ਪਲੇਟ (ਵਿਕਲਪਿਕ)",
+    "dtLane": "ਲੇਨ",
+    "dtFindRegular": "ਨਿਯਮਿਤ ਗਾਹਕ ਲੱਭੋ (ਨਾਮ ਜਾਂ ਪਲੇਟ)",
+    "dtColourWhite": "ਚਿੱਟਾ",
+    "dtColourBlack": "ਕਾਲਾ",
+    "dtColourSilver": "ਚਾਂਦੀ",
+    "dtColourRed": "ਲਾਲ",
+    "dtColourBlue": "ਨੀਲਾ",
+    "dtColourGreen": "ਹਰਾ",
+    "profileBirthday": "ਜਨਮ ਦਿਨ",
+    "profileNickname": "ਉਪਨਾਮ",
+    "profileDietary": "ਖੁਰਾਕ ਜਾਂ ਐਲਰਜੀ ਨੋਟ",
+    "profileConsent": "ਮਾਰਕੀਟਿੰਗ ਸੁਨੇਹਿਆਂ ਲਈ ਸਹਿਮਤ",
+    "profileVehicles": "ਵਾਹਨ"
   },
   "printTest": {
     "amt": "ਰਕਮ",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox ਡਿਸਕਨੈਕਟ ਹੈ",
     "dropboxNotConfigured": "ਇਸ ਬਿਲਡ ਲਈ Dropbox ਸੰਰਚਿਤ ਨਹੀਂ ਹੈ।",
     "storeTimezoneRequired": "ਦੁਕਾਨ ਦਾ ਸਮਾਂ ਖੇਤਰ ਅਜੇ ਸੈੱਟ ਨਹੀਂ ਕੀਤਾ ਗਿਆ। ਆਮ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਸਨੂੰ ਸੈੱਟ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
-    "printerConfigIncomplete": "ਡਿਫਾਲਟ ਪ੍ਰਿੰਟਰ ਦੀ ਸੈਟਿੰਗ ਅਧੂਰੀ ਹੈ। ਰਸੀਦਾਂ ਅਤੇ ਪ੍ਰਿੰਟਰ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਸਦਾ IP ਪਤਾ ਅਤੇ ਕਨੈਕਸ਼ਨ ਕਿਸਮ ਜਾਂਚੋ।"
+    "printerConfigIncomplete": "ਡਿਫਾਲਟ ਪ੍ਰਿੰਟਰ ਦੀ ਸੈਟਿੰਗ ਅਧੂਰੀ ਹੈ। ਰਸੀਦਾਂ ਅਤੇ ਪ੍ਰਿੰਟਰ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਸਦਾ IP ਪਤਾ ਅਤੇ ਕਨੈਕਸ਼ਨ ਕਿਸਮ ਜਾਂਚੋ।",
+    "dtSettingsTitle": "ਡਰਾਈਵ-ਥਰੂ",
+    "dtEnable": "ਡਰਾਈਵ-ਥਰੂ ਆਰਡਰ ਚਾਲੂ ਕਰੋ",
+    "dtShowPlate": "ਲੇਨ ਤੇ ਪਲੇਟ ਪੁੱਛੋ",
+    "dtPrintPlate": "ਟਿਕਟਾਂ ਤੇ ਪਲੇਟ ਛਾਪੋ"
   },
   "setup": {
     "alreadyCompleted": "ਇਸ ਇੰਸਟਾਲ ਉੱਤੇ ਸੈੱਟਅੱਪ ਪਹਿਲਾਂ ਹੀ ਪੂਰਾ ਹੋ ਚੁੱਕਾ ਹੈ। ਲੌਗਇਨ ਉੱਤੇ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",

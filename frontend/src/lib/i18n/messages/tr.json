@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} miktarını azalt",
     "increaseAddonQuantity": "{name} miktarını artır",
-    "orderTypeDriveThrough": "Arabaya servis"
+    "orderTypeDriveThrough": "Arabaya servis",
+    "dtCallOutName": "Ad veya çağrı adı",
+    "dtColour": "Araç rengi",
+    "dtMake": "Marka ve model",
+    "dtPlate": "Plaka (isteğe bağlı)",
+    "dtLane": "Şerit",
+    "dtFindRegular": "Müdavim bul (ad veya plaka)",
+    "dtColourWhite": "Beyaz",
+    "dtColourBlack": "Siyah",
+    "dtColourSilver": "Gümüş",
+    "dtColourRed": "Kırmızı",
+    "dtColourBlue": "Mavi",
+    "dtColourGreen": "Yeşil",
+    "profileBirthday": "Doğum günü",
+    "profileNickname": "Takma ad",
+    "profileDietary": "Beslenme veya alerji notu",
+    "profileConsent": "Pazarlama mesajlarını kabul etti",
+    "profileVehicles": "Araçlar"
   },
   "printTest": {
     "amt": "Tutar",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox bağlantısı kesildi",
     "dropboxNotConfigured": "Dropbox bu sürüm için yapılandırılmamış.",
     "storeTimezoneRequired": "Mağaza saat dilimi henüz yapılandırılmadı. Genel Ayarlar bölümünden ayarlayıp tekrar deneyin.",
-    "printerConfigIncomplete": "Varsayılan yazıcı yapılandırması eksik. Fiş & Yazıcılar ayarlarından IP adresini ve bağlantı türünü kontrol edin."
+    "printerConfigIncomplete": "Varsayılan yazıcı yapılandırması eksik. Fiş & Yazıcılar ayarlarından IP adresini ve bağlantı türünü kontrol edin.",
+    "dtSettingsTitle": "Arabaya servis",
+    "dtEnable": "Arabaya servis siparişlerini aç",
+    "dtShowPlate": "Şeritte plakayı sor",
+    "dtPrintPlate": "Plakayı fişlerde yazdır"
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",

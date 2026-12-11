@@ -1,5 +1,6 @@
 'use client';
 
+import { DriveThroughSettingsCard } from './DriveThroughSettingsCard';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
 import { Layers, Plus, Edit2, Trash2, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
@@ -421,6 +422,8 @@ export function CountersSettingsTab({ isOwner }: Props) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <DriveThroughSettingsCard isOwner={isOwner} />
 
       <RemovalDialog
         target={removal}

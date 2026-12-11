@@ -1,11 +1,11 @@
 import type { AppendAttemptStorage } from './append-attempt';
+import { orderTypeFields } from './drive-through';
 import { ORDER_CREATE_DISPLAY_CODES } from '../../../shared/order-create-display-codes';
 import {
   cartItemToOrderItem,
   type OrderItemPayload,
   type OrderItemSource,
 } from './cart-order-item';
-
 export { ORDER_CREATE_DISPLAY_CODES };
 
 /** Global key used by builds before prepaid attempts became user scoped. */
@@ -136,7 +136,7 @@ export function buildCartFingerprintFromState(
   return JSON.stringify({
     table_id: cartState.tableId,
     customer_id: cartState.customerId,
-    type: cartState.orderType,
+    ...orderTypeFields(cartState),
     guest_count: cartState.guestCount,
     special_instructions: cartState.orderNotes,
     scheduled_for:

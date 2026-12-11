@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} அளவைக் குறை",
     "increaseAddonQuantity": "{name} அளவைக் கூட்டு",
-    "orderTypeDriveThrough": "டிரைவ்-த்ரூ"
+    "orderTypeDriveThrough": "டிரைவ்-த்ரூ",
+    "dtCallOutName": "பெயர் அல்லது அழைப்பு",
+    "dtColour": "கார் நிறம்",
+    "dtMake": "தயாரிப்பு மற்றும் மாடல்",
+    "dtPlate": "எண் பலகை (விருப்பம்)",
+    "dtLane": "பாதை",
+    "dtFindRegular": "வழக்கமான வாடிக்கையாளரைத் தேடு (பெயர் அல்லது எண்)",
+    "dtColourWhite": "வெள்ளை",
+    "dtColourBlack": "கருப்பு",
+    "dtColourSilver": "வெள்ளி",
+    "dtColourRed": "சிவப்பு",
+    "dtColourBlue": "நீலம்",
+    "dtColourGreen": "பச்சை",
+    "profileBirthday": "பிறந்தநாள்",
+    "profileNickname": "செல்லப்பெயர்",
+    "profileDietary": "உணவு அல்லது ஒவ்வாமை குறிப்பு",
+    "profileConsent": "சந்தைப்படுத்தல் செய்திகளுக்கு ஒப்புதல்",
+    "profileVehicles": "வாகனங்கள்"
   },
   "printTest": {
     "amt": "தொகை",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox இணைப்பு துண்டிக்கப்பட்டது",
     "dropboxNotConfigured": "இந்த உருவாக்கத்திற்கு Dropbox அமைக்கப்படவில்லை.",
     "storeTimezoneRequired": "கடையின் நேர மண்டலம் இன்னும் அமைக்கப்படவில்லை. பொது அமைப்புகளில் அதை அமைத்து மீண்டும் முயற்சிக்கவும்.",
-    "printerConfigIncomplete": "இயல்புநிலை பிரிண்டர் அமைப்பு முழுமையடையவில்லை. ரசீதுகள் மற்றும் பிரிண்டர்கள் அமைப்புகளில் அதன் IP முகவரி மற்றும் இணைப்பு வகையைச் சரிபார்க்கவும்."
+    "printerConfigIncomplete": "இயல்புநிலை பிரிண்டர் அமைப்பு முழுமையடையவில்லை. ரசீதுகள் மற்றும் பிரிண்டர்கள் அமைப்புகளில் அதன் IP முகவரி மற்றும் இணைப்பு வகையைச் சரிபார்க்கவும்.",
+    "dtSettingsTitle": "டிரைவ்-த்ரூ",
+    "dtEnable": "டிரைவ்-த்ரூ ஆர்டர்களை இயக்கு",
+    "dtShowPlate": "பாதையில் எண் பலகையைக் கேள்",
+    "dtPrintPlate": "டிக்கெட்டில் எண் பலகையை அச்சிடு"
   },
   "setup": {
     "alreadyCompleted": "இந்த நிறுவலில் அமைப்பு ஏற்கனவே முடிக்கப்பட்டுவிட்டது. உள்நுழைவுக்குத் திருப்பி விடப்படுகிறது…",

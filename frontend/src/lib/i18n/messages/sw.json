@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Punguza idadi ya {name}",
     "increaseAddonQuantity": "Ongeza idadi ya {name}",
-    "orderTypeDriveThrough": "Huduma ya Gari"
+    "orderTypeDriveThrough": "Huduma ya Gari",
+    "dtCallOutName": "Jina au wito",
+    "dtColour": "Rangi ya gari",
+    "dtMake": "Chapa na modeli",
+    "dtPlate": "Namba ya gari (hiari)",
+    "dtLane": "Njia",
+    "dtFindRegular": "Tafuta mteja wa kawaida (jina au namba)",
+    "dtColourWhite": "Nyeupe",
+    "dtColourBlack": "Nyeusi",
+    "dtColourSilver": "Fedha",
+    "dtColourRed": "Nyekundu",
+    "dtColourBlue": "Buluu",
+    "dtColourGreen": "Kijani",
+    "profileBirthday": "Siku ya kuzaliwa",
+    "profileNickname": "Jina la utani",
+    "profileDietary": "Dokezo la lishe au mzio",
+    "profileConsent": "Amekubali ujumbe wa uuzaji",
+    "profileVehicles": "Magari"
   },
   "printTest": {
     "amt": "Kiasi",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox imetenganishwa",
     "dropboxNotConfigured": "Dropbox haijasanidiwa kwa toleo hili.",
     "storeTimezoneRequired": "Saa za eneo la duka bado hazijawekwa. Ziweke katika mipangilio ya Ya Jumla kisha ujaribu tena.",
-    "printerConfigIncomplete": "Mpangilio wa printa chaguomsingi haujakamilika. Kagua anwani yake ya IP na aina ya muunganisho katika Risiti na Printa."
+    "printerConfigIncomplete": "Mpangilio wa printa chaguomsingi haujakamilika. Kagua anwani yake ya IP na aina ya muunganisho katika Risiti na Printa.",
+    "dtSettingsTitle": "Huduma ya Gari",
+    "dtEnable": "Washa oda za huduma ya gari",
+    "dtShowPlate": "Uliza namba ya gari njiani",
+    "dtPrintPlate": "Chapisha namba ya gari kwenye tiketi"
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",

@@ -1371,7 +1371,24 @@
     "addonRunningPrice": "{name} ×{count, number} +{price}",
     "decreaseAddonQuantity": "Decrease {name} quantity",
     "increaseAddonQuantity": "Increase {name} quantity",
-    "orderTypeDriveThrough": "Drive-through"
+    "orderTypeDriveThrough": "Drive-through",
+    "dtCallOutName": "Name or call-out",
+    "dtColour": "Car colour",
+    "dtMake": "Make and model",
+    "dtPlate": "Plate (optional)",
+    "dtLane": "Lane",
+    "dtFindRegular": "Find a regular (name or plate)",
+    "dtColourWhite": "White",
+    "dtColourBlack": "Black",
+    "dtColourSilver": "Silver",
+    "dtColourRed": "Red",
+    "dtColourBlue": "Blue",
+    "dtColourGreen": "Green",
+    "profileBirthday": "Birthday",
+    "profileNickname": "Nickname",
+    "profileDietary": "Dietary or allergy note",
+    "profileConsent": "Agreed to marketing messages",
+    "profileVehicles": "Vehicles"
   },
   "printTest": {
     "amt": "Amt",
@@ -2860,7 +2877,11 @@
     "dropboxDisconnected": "Dropbox disconnected",
     "dropboxNotConfigured": "Dropbox is not configured for this build.",
     "storeTimezoneRequired": "Store timezone is not configured yet. Set it in General settings and try again.",
-    "printerConfigIncomplete": "The default printer configuration is incomplete. Check its IP address and connection type in Receipts & Printers settings."
+    "printerConfigIncomplete": "The default printer configuration is incomplete. Check its IP address and connection type in Receipts & Printers settings.",
+    "dtSettingsTitle": "Drive-through",
+    "dtEnable": "Enable drive-through orders",
+    "dtShowPlate": "Ask for the plate at the lane",
+    "dtPrintPlate": "Print the plate on tickets"
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",

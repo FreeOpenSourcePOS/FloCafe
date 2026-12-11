@@ -747,6 +747,8 @@ Routers: `main/routes/drive-through.ts` (`/api/drive-through`) and `main/routes/
 
 `POST /api/customers/import-csv` also reads the optional columns `birthday` (or `date of birth`), `anniversary`, `nickname` and `dietary note`. A row with an invalid or future date is counted as invalid. Marketing consent is never imported, so it must be recorded per customer. CSVs without these columns import as before.
 
+The Integration API accepts `type: "drive_through"` on `POST /api/integrations/v1/orders` (including with `payment`) and returns it. An optional `drive_through` object (`lane`, `call_out_name`, `vehicle_*`) needs the `customers:read` scope, and the same object (plate included) is returned on order reads only with that scope.
+
 Anonymising a customer clears these fields, deletes their vehicles, and blanks the drive-through snapshots of their orders.
 
 ### Settings

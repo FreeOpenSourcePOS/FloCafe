@@ -193,6 +193,10 @@ function seedHarborBean(db, referenceDate = new Date()) {
     ['kot_printing_enabled', 'true'],
     ['channel_orders_enabled', 'true'],
     [
+      'drive_through_config',
+      JSON.stringify({ enabled: true, show_plate: false, print_plate: false }),
+    ],
+    [
       'ordering_site_settings',
       JSON.stringify({
         mode: 'order',
@@ -574,6 +578,7 @@ function seedHarborBean(db, referenceDate = new Date()) {
     );
     const taxAmount = Number((subtotal * 0.075).toFixed(2));
     const total = Number((subtotal + taxAmount).toFixed(2));
+    const type = idx % 3 === 2 && ord.type === 'takeaway' ? 'drive_through' : ord.type;
     const num = `ORD-HIST-${String(idx + 1).padStart(3, '0')}`;
     const billNum = `BILL-HIST-${String(idx + 1).padStart(3, '0')}`;
 
@@ -584,9 +589,30 @@ function seedHarborBean(db, referenceDate = new Date()) {
           subtotal, tax_amount, total, created_at, updated_at
         ) VALUES (?, ?, 'user-cashier', ?, 'completed', ?, ?, ?, ?, ?)
       `)
-      .run(num, ord.customerId, ord.type, subtotal, taxAmount, total, ts, ts);
+      .run(num, ord.customerId, type, subtotal, taxAmount, total, ts, ts);
 
     const orderId = res.lastInsertRowid;
+    if (type === 'drive_through') {
+      const car = [
+        ['Blue', 'Honda'],
+        ['White', 'Toyota'],
+        ['Red', 'Mazda'],
+      ][idx % 3];
+      db.prepare(`
+        INSERT INTO order_drive_through (order_id, lane, call_out_name, vehicle_colour, vehicle_make,
+                                         arrived_at, handed_off_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        orderId,
+        String(1 + (idx % 2)),
+        ['Sam', 'Priya', 'Leo'][idx % 3],
+        car[0],
+        car[1],
+        ts,
+        ts,
+        ts,
+      );
+    }
     for (const [pId, pName, unitPrice, qty] of ord.items) {
       const lineSub = Number((unitPrice * qty).toFixed(2));
       const lineTax = Number((lineSub * 0.075).toFixed(2));

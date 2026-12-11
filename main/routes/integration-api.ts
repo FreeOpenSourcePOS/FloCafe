@@ -219,7 +219,10 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     summary: 'Create an order; a payment also needs payments:record',
     created: true,
     body: {
-      type: { type: 'string', enum: ['takeaway', 'dine_in', 'delivery', 'online'] },
+      type: {
+        type: 'string',
+        enum: ['takeaway', 'dine_in', 'delivery', 'online', 'drive_through'],
+      },
       items: list({
         type: 'object',
         required: ['product_id', 'quantity'],
@@ -239,6 +242,19 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
       delivery_address: text,
       delivery_note: text,
       scheduled_for: { type: 'string', format: 'date-time' },
+      drive_through: {
+        type: 'object',
+        description:
+          'Optional lane, call_out_name and vehicle_* fields for drive_through orders; needs customers:read',
+        properties: {
+          lane: text,
+          call_out_name: text,
+          vehicle_colour: text,
+          vehicle_make: text,
+          vehicle_model: text,
+          vehicle_plate: text,
+        },
+      },
       payment: paymentSchema,
     },
     required: ['type', 'items'],

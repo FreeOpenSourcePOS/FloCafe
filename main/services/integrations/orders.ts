@@ -2,6 +2,7 @@
  * Orders from outside systems. Creation, payment and cancellation run the same
  * handlers as the POS, so prices, tax, stock and the prepayment rules apply.
  */
+import { ON_PAYMENT_ORDER_TYPES, type OrderTypeId } from '../../../shared/order-types';
 import { autoPrintReleasedOrderKot } from '../../routes/printers';
 import { createHash } from 'node:crypto';
 import type { Request } from 'express';
@@ -36,6 +37,7 @@ const ORDER_FIELDS = [
   'delivery_note',
   'scheduled_for',
   'payment',
+  'drive_through',
 ] as const;
 const MAX_ITEMS = 100;
 
@@ -187,11 +189,11 @@ export async function createOrder(context: WriteContext, body: unknown) {
   const type = textInput(input.type, 'type', 20);
   const payment = input.payment === undefined ? null : parsePayment(context, input.payment);
   if (payment) {
-    if (type !== 'takeaway' && type !== 'dine_in') {
+    if (!ON_PAYMENT_ORDER_TYPES.includes(type as OrderTypeId)) {
       throw new IntegrationError(
         409,
         'payment_not_supported',
-        'A paid order must be takeaway or dine_in',
+        'A paid order must be takeaway, dine_in or drive_through',
       );
     }
     if (getSettingValue('multi_counter_enabled') !== 'true') {
@@ -201,6 +203,11 @@ export async function createOrder(context: WriteContext, body: unknown) {
         'Turn on multi-counter ordering in the POS to accept paid orders',
       );
     }
+  }
+  if (input.drive_through !== undefined && !context.key.scopes.has('customers:read')) {
+    throw new IntegrationError(403, 'missing_scope', 'drive_through needs customers:read', {
+      scope: 'customers:read',
+    });
   }
   const tableId = optionalText(input.table_id, 'table_id', 100);
   if (tableId && !db.prepare('SELECT 1 FROM tables WHERE id = ? AND is_active = 1').get(tableId)) {
@@ -249,6 +256,7 @@ export async function createOrder(context: WriteContext, body: unknown) {
       delivery_address: optionalText(input.delivery_address, 'delivery_address', 500),
       delivery_note: optionalText(input.delivery_note, 'delivery_note', 500),
       scheduled_for: input.scheduled_for,
+      drive_through: input.drive_through,
       online_platform: context.key.externalSystem,
       ...(payment ? { dispatch_policy: 'on_payment' } : {}),
     },

@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Scansiona per ordinare"
+    },
+    "partner": {
+      "pickupCode": "Codice di ritiro",
+      "byPartner": "Consegna con fattorino partner",
+      "byUs": "Consegna nostra",
+      "customerPickup": "Ritiro del cliente"
     }
   },
   "products": {

@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Sipariş için tarayın"
+    },
+    "partner": {
+      "pickupCode": "Teslim alma kodu",
+      "byPartner": "Ortak kurye teslim eder",
+      "byUs": "Kendimiz teslim ederiz",
+      "customerPickup": "Müşteri gelip alır"
     }
   },
   "products": {

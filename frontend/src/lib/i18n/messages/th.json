@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "สแกนเพื่อสั่งอาหาร"
+    },
+    "partner": {
+      "pickupCode": "รหัสรับสินค้า",
+      "byPartner": "จัดส่งโดยไรเดอร์พาร์ทเนอร์",
+      "byUs": "จัดส่งเอง",
+      "customerPickup": "ลูกค้ารับเอง"
     }
   },
   "products": {

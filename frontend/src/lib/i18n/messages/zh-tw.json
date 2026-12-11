@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "掃描點餐"
+    },
+    "partner": {
+      "pickupCode": "取餐碼",
+      "byPartner": "由合作夥伴外送員配送",
+      "byUs": "自行配送",
+      "customerPickup": "顧客自取"
     }
   },
   "products": {

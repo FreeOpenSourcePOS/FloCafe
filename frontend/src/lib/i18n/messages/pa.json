@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "ਆਰਡਰ ਲਈ ਸਕੈਨ ਕਰੋ"
+    },
+    "partner": {
+      "pickupCode": "ਪਿਕਅੱਪ ਕੋਡ",
+      "byPartner": "ਪਾਰਟਨਰ ਰਾਈਡਰ ਦੁਆਰਾ ਡਿਲੀਵਰੀ",
+      "byUs": "ਅਸੀਂ ਆਪ ਡਿਲੀਵਰ ਕਰਾਂਗੇ",
+      "customerPickup": "ਗਾਹਕ ਆਪ ਲੈ ਜਾਵੇਗਾ"
     }
   },
   "products": {

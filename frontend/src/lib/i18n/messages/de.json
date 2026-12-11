@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Zum Bestellen scannen"
+    },
+    "partner": {
+      "pickupCode": "Abholcode",
+      "byPartner": "Lieferung durch Partner-Fahrer",
+      "byUs": "Eigene Lieferung",
+      "customerPickup": "Selbstabholung"
     }
   },
   "products": {

@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Pindai kanggo pesen"
+    },
+    "partner": {
+      "pickupCode": "Kode pengambilan",
+      "byPartner": "Diterke kurir mitra",
+      "byUs": "Diterke dhewe",
+      "customerPickup": "Dijupuk pelanggan"
     }
   },
   "products": {

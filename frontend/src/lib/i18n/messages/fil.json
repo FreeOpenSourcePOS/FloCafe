@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "I-scan para umorder"
+    },
+    "partner": {
+      "pickupCode": "Code sa pagkuha",
+      "byPartner": "Ihahatid ng rider ng partner",
+      "byUs": "Kami ang maghahatid",
+      "customerPickup": "Kukunin ng customer"
     }
   },
   "products": {

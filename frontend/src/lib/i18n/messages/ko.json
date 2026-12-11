@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "스캔하여 주문"
+    },
+    "partner": {
+      "pickupCode": "픽업 코드",
+      "byPartner": "파트너 라이더 배달",
+      "byUs": "직접 배달",
+      "customerPickup": "고객 픽업"
     }
   },
   "products": {

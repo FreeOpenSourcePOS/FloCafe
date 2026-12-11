@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Scan om te bestellen"
+    },
+    "partner": {
+      "pickupCode": "Afhaalcode",
+      "byPartner": "Bezorgd door bezorger van partner",
+      "byUs": "Zelf bezorgd",
+      "customerPickup": "Afhalen door klant"
     }
   },
   "products": {

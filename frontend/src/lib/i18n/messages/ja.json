@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "スキャンして注文"
+    },
+    "partner": {
+      "pickupCode": "受け取りコード",
+      "byPartner": "パートナーのライダーが配達",
+      "byUs": "自店で配達",
+      "customerPickup": "お客様のお受け取り"
     }
   },
   "products": {

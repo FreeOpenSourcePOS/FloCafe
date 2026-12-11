@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Скануйте, щоб замовити"
+    },
+    "partner": {
+      "pickupCode": "Код отримання",
+      "byPartner": "Доставляє кур’єр партнера",
+      "byUs": "Доставляємо самі",
+      "customerPickup": "Самовивіз"
     }
   },
   "products": {

@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Leia para pedir"
+    },
+    "partner": {
+      "pickupCode": "Código de retirada",
+      "byPartner": "Entrega por entregador parceiro",
+      "byUs": "Entrega própria",
+      "customerPickup": "Retirada pelo cliente"
     }
   },
   "products": {

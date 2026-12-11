@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Pindai untuk memesan"
+    },
+    "partner": {
+      "pickupCode": "Kode pengambilan",
+      "byPartner": "Diantar kurir mitra",
+      "byUs": "Diantar sendiri",
+      "customerPickup": "Diambil pelanggan"
     }
   },
   "products": {

@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Skano për të porositur"
+    },
+    "partner": {
+      "pickupCode": "Kodi i marrjes",
+      "byPartner": "Dorëzohet nga postieri i partnerit",
+      "byUs": "Dorëzojmë vetë",
+      "customerPickup": "Merret nga klienti"
     }
   },
   "products": {

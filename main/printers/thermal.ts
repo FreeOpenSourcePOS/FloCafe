@@ -1267,14 +1267,7 @@ export async function printKOT(
     const dtOrder = { ...order, ...driveThroughTicketFields(db, order, lane) };
     const kotOrder = {
       ...dtOrder,
-      ...partnerTicketFields(
-        db,
-        dtOrder,
-        printLabel(
-          normalizePrintLanguage(language ?? biz?.language),
-          'print.deliverySlip.cashOnDelivery',
-        ),
-      ),
+      ...partnerTicketFields(db, dtOrder, language ?? biz?.language),
       show_large_order_number: showLargeOrderNumber,
     };
     let data: Buffer;
@@ -1412,10 +1405,7 @@ export async function printDeliverySlip(
       ...partnerTicketFields(
         db,
         order as { id?: number; special_instructions?: string | null },
-        printLabel(
-          normalizePrintLanguage(language ?? storeLanguage),
-          'print.deliverySlip.cashOnDelivery',
-        ),
+        language ?? storeLanguage,
       ),
     } as DeliverySlipOrderRow;
     const renderWith = (caps: ThermalPrinterCapabilities) =>

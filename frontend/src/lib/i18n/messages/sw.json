@@ -1557,6 +1557,12 @@
     },
     "tableQr": {
       "scanToOrder": "Changanua ili kuagiza"
+    },
+    "partner": {
+      "pickupCode": "Msimbo wa kuchukua",
+      "byPartner": "Itawasilishwa na dereva wa mshirika",
+      "byUs": "Tunawasilisha wenyewe",
+      "customerPickup": "Mteja atachukua"
     }
   },
   "products": {

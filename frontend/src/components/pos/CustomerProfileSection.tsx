@@ -34,11 +34,12 @@ const inputClass =
   'w-full min-h-11 px-3 py-2 text-sm border border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand outline-none';
 
 interface Props {
-  customerId: string | number;
+  /** Absent while creating: vehicles need a saved customer. */
+  customerId?: string | number;
   profile: CustomerProfileDraft;
   onChange: (profile: CustomerProfileDraft) => void;
-  vehicles: CustomerVehicle[];
-  onVehiclesChange: (vehicles: CustomerVehicle[]) => void;
+  vehicles?: CustomerVehicle[];
+  onVehiclesChange?: (vehicles: CustomerVehicle[]) => void;
 }
 
 /** Optional customer details. Consent is a deliberate opt-in; the server timestamps it. */
@@ -46,8 +47,8 @@ export default function CustomerProfileSection({
   customerId,
   profile,
   onChange,
-  vehicles,
-  onVehiclesChange,
+  vehicles = [],
+  onVehiclesChange = () => undefined,
 }: Props) {
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
@@ -56,6 +57,7 @@ export default function CustomerProfileSection({
   const [colour, setColour] = useState('');
 
   const addVehicle = async () => {
+    if (customerId === undefined) return;
     const [make = '', ...model] = makeModel.trim().split(' ');
     try {
       const { data } = await api.post(`/customers/${customerId}/vehicles`, {
@@ -75,6 +77,7 @@ export default function CustomerProfileSection({
   };
 
   const removeVehicle = async (id: string) => {
+    if (customerId === undefined) return;
     try {
       await api.delete(`/customers/${customerId}/vehicles/${id}`);
       onVehiclesChange(vehicles.filter((v) => v.id !== id));
@@ -141,60 +144,62 @@ export default function CustomerProfileSection({
         />
         {t('profileConsent')}
       </label>
-      <fieldset>
-        <legend className="block text-xs font-medium text-muted-foreground mb-1">
-          {t('profileVehicles')}
-        </legend>
-        <ul className="space-y-1 mb-2">
-          {vehicles.map((v) => (
-            <li key={v.id} className="flex items-center justify-between text-sm">
-              <span dir="auto">
-                {[v.colour, v.make, v.model, v.plate].filter(Boolean).join(' ')}
-              </span>
-              <button
-                type="button"
-                onClick={() => void removeVehicle(v.id)}
-                className="touch-target rounded-full text-muted-foreground"
-                aria-label={tCommon('remove')}
-              >
-                <X size={16} />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="grid grid-cols-3 gap-2">
-          <input
-            aria-label={t('dtPlate')}
-            placeholder={t('dtPlate')}
-            value={plate}
-            dir="ltr"
-            onChange={(e) => setPlate(e.target.value)}
-            className={inputClass}
-          />
-          <input
-            aria-label={t('dtMake')}
-            placeholder={t('dtMake')}
-            value={makeModel}
-            onChange={(e) => setMakeModel(e.target.value)}
-            className={inputClass}
-          />
-          <input
-            aria-label={t('dtColour')}
-            placeholder={t('dtColour')}
-            value={colour}
-            onChange={(e) => setColour(e.target.value)}
-            className={inputClass}
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => void addVehicle()}
-          disabled={!plate.trim() && !makeModel.trim() && !colour.trim()}
-          className="mt-2 min-h-11 px-4 text-sm rounded-lg border border-border disabled:opacity-50"
-        >
-          {tCommon('add')}
-        </button>
-      </fieldset>
+      {customerId !== undefined && (
+        <fieldset>
+          <legend className="block text-xs font-medium text-muted-foreground mb-1">
+            {t('profileVehicles')}
+          </legend>
+          <ul className="space-y-1 mb-2">
+            {vehicles.map((v) => (
+              <li key={v.id} className="flex items-center justify-between text-sm">
+                <span dir="auto">
+                  {[v.colour, v.make, v.model, v.plate].filter(Boolean).join(' ')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void removeVehicle(v.id)}
+                  className="touch-target rounded-full text-muted-foreground"
+                  aria-label={tCommon('remove')}
+                >
+                  <X size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              aria-label={t('dtPlate')}
+              placeholder={t('dtPlate')}
+              value={plate}
+              dir="ltr"
+              onChange={(e) => setPlate(e.target.value)}
+              className={inputClass}
+            />
+            <input
+              aria-label={t('dtMake')}
+              placeholder={t('dtMake')}
+              value={makeModel}
+              onChange={(e) => setMakeModel(e.target.value)}
+              className={inputClass}
+            />
+            <input
+              aria-label={t('dtColour')}
+              placeholder={t('dtColour')}
+              value={colour}
+              onChange={(e) => setColour(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => void addVehicle()}
+            disabled={!plate.trim() && !makeModel.trim() && !colour.trim()}
+            className="mt-2 min-h-11 px-4 text-sm rounded-lg border border-border disabled:opacity-50"
+          >
+            {tCommon('add')}
+          </button>
+        </fieldset>
+      )}
     </div>
   );
 }

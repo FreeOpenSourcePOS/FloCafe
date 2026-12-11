@@ -7,6 +7,10 @@ import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth';
+import CustomerProfileSection, {
+  EMPTY_PROFILE,
+  type CustomerProfileDraft,
+} from './CustomerProfileSection';
 import { useTranslations } from 'use-intl';
 import { dialCodeFor, normalizeOptionalPhone } from '@/lib/phone';
 import { countryName } from '@/lib/countries';
@@ -44,6 +48,7 @@ export default function CreateCustomerModal({
   // reach the user as a message rather than a silently shortened address.
   const [address, setAddress] = useState('');
   const [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState<CustomerProfileDraft>(EMPTY_PROFILE);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -81,6 +86,21 @@ export default function CreateCustomerModal({
         country_code: norm.countryCode ?? '',
         address: address.trim(),
       });
+      const p = profile;
+      if (p.birthday.trim() || p.nickname.trim() || p.dietary_note.trim() || p.marketing_consent) {
+        try {
+          await api.put(`/customers/${data.customer.id}/profile`, {
+            birthday: p.birthday.trim() || null,
+            nickname: p.nickname.trim() || null,
+            dietary_note: p.dietary_note.trim() || null,
+            ...(p.marketing_consent
+              ? { marketing_consent: true, marketing_consent_channel: p.marketing_consent_channel }
+              : {}),
+          });
+        } catch {
+          toast.error(t('customerUpdateFailed'));
+        }
+      }
       onCreated(data.customer);
       toast.success(t('customerCreated'));
       onClose();
@@ -106,7 +126,7 @@ export default function CreateCustomerModal({
       aria-labelledby="create-customer-modal-title"
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >
-      <div className="bg-card rounded-2xl w-full max-w-sm p-5 shadow-xl">
+      <div className="bg-card rounded-2xl w-full max-w-sm p-5 shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h3 id="create-customer-modal-title" className="text-lg font-bold text-foreground">
             {t('addCustomer')}
@@ -173,6 +193,7 @@ export default function CreateCustomerModal({
               className="w-full min-h-11 px-3 py-2 text-sm border border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand outline-none"
             />
           </div>
+          <CustomerProfileSection profile={profile} onChange={setProfile} />
         </div>
         <div className="flex gap-2 mt-5">
           <Button variant="outline" onClick={onClose} disabled={saving} className="flex-1">

@@ -1,5 +1,7 @@
 'use client';
 
+import CustomerProfileSection from '@/components/pos/CustomerProfileSection';
+import { useCustomerProfileForm } from '@/hooks/use-customer-profile-form';
 import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
@@ -84,6 +86,7 @@ export default function CustomersPage() {
   const [bulkSelection, setBulkSelection] = useState<BulkSelection | null>(null);
   const tRemoval = useTranslations('removal');
   const canRemoveCustomers = tenantCan(currentTenant, 'customers.cleanup');
+  const profileForm = useCustomerProfileForm();
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
   const [form, setForm] = useState({
@@ -164,6 +167,7 @@ export default function CustomersPage() {
 
   const openAdd = () => {
     setEditingCustomer(null);
+    profileForm.reset();
 
     setForm({
       name: '',
@@ -178,6 +182,8 @@ export default function CustomersPage() {
 
   const openEdit = (c: Customer) => {
     setEditingCustomer(c);
+    profileForm.reset();
+    void profileForm.load(c.id);
 
     setForm({
       name: c.name,
@@ -212,9 +218,14 @@ export default function CustomersPage() {
     try {
       if (editingCustomer) {
         await api.put(`/customers/${editingCustomer.id}`, payload);
+        await profileForm.save(editingCustomer.id);
         toast.success(tCustomer('updated'));
       } else {
-        await api.post('/customers', payload);
+        const { data } = await api.post('/customers', payload);
+        // The customer exists now, so a refused profile must not keep the form open for a duplicate.
+        await profileForm
+          .save(data.customer.id)
+          .catch(() => toast.error(tPos('customerUpdateFailed')));
         toast.success(tCustomer('added'));
       }
       setShowForm(false);
@@ -756,6 +767,13 @@ export default function CustomersPage() {
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand resize-none"
+              />
+              <CustomerProfileSection
+                customerId={editingCustomer?.id}
+                profile={profileForm.profile}
+                onChange={profileForm.setProfile}
+                vehicles={profileForm.vehicles}
+                onVehiclesChange={profileForm.setVehicles}
               />
               <Button type="submit" className="w-full">
                 {editingCustomer ? tCustomer('update') : tCustomer('add')}

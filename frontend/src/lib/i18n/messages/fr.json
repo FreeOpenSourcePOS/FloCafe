@@ -1390,7 +1390,10 @@
     "profileConsent": "Accepte les messages marketing",
     "profileVehicles": "Véhicules",
     "dtCarArrived": "Voiture à la fenêtre",
-    "dtHandedOff": "Remis"
+    "dtHandedOff": "Remis",
+    "bdToday": "Anniversaire aujourd’hui",
+    "bdSoon": "Anniversaire dans {days} jours",
+    "bdListTitle": "Anniversaires de la semaine"
   },
   "printTest": {
     "amt": "Montant",

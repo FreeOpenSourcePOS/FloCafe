@@ -1390,7 +1390,10 @@
     "profileConsent": "同意接收行銷訊息",
     "profileVehicles": "車輛",
     "dtCarArrived": "車輛到窗口",
-    "dtHandedOff": "已交付"
+    "dtHandedOff": "已交付",
+    "bdToday": "今天生日",
+    "bdSoon": "{days}天後生日",
+    "bdListTitle": "本週生日"
   },
   "printTest": {
     "amt": "金額",

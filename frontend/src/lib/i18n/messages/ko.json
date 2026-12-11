@@ -1390,7 +1390,10 @@
     "profileConsent": "마케팅 메시지 수신 동의",
     "profileVehicles": "차량",
     "dtCarArrived": "차량 창구 도착",
-    "dtHandedOff": "전달 완료"
+    "dtHandedOff": "전달 완료",
+    "bdToday": "오늘 생일",
+    "bdSoon": "{days}일 후 생일",
+    "bdListTitle": "이번 주 생일"
   },
   "printTest": {
     "amt": "금액",

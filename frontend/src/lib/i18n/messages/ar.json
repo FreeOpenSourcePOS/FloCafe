@@ -1390,7 +1390,10 @@
     "profileConsent": "وافق على الرسائل التسويقية",
     "profileVehicles": "المركبات",
     "dtCarArrived": "السيارة عند النافذة",
-    "dtHandedOff": "تم التسليم"
+    "dtHandedOff": "تم التسليم",
+    "bdToday": "عيد ميلاد اليوم",
+    "bdSoon": "عيد ميلاد بعد {days} أيام",
+    "bdListTitle": "أعياد ميلاد هذا الأسبوع"
   },
   "printTest": {
     "amt": "المبلغ",

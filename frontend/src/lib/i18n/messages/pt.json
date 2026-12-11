@@ -1390,7 +1390,10 @@
     "profileConsent": "Aceitou mensagens de marketing",
     "profileVehicles": "Veículos",
     "dtCarArrived": "Carro na janela",
-    "dtHandedOff": "Entregue"
+    "dtHandedOff": "Entregue",
+    "bdToday": "Aniversário hoje",
+    "bdSoon": "Aniversário em {days} dias",
+    "bdListTitle": "Aniversários desta semana"
   },
   "printTest": {
     "amt": "Total",

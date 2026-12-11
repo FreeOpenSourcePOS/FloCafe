@@ -1390,7 +1390,10 @@
     "profileConsent": "Згоден на маркетингові повідомлення",
     "profileVehicles": "Автомобілі",
     "dtCarArrived": "Авто біля вікна",
-    "dtHandedOff": "Видано"
+    "dtHandedOff": "Видано",
+    "bdToday": "Сьогодні день народження",
+    "bdSoon": "День народження через {days} дн.",
+    "bdListTitle": "Дні народження цього тижня"
   },
   "printTest": {
     "amt": "Сума",

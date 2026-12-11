@@ -1390,7 +1390,10 @@
     "profileConsent": "मार्केटिंग संदेशों की सहमति",
     "profileVehicles": "वाहन",
     "dtCarArrived": "कार खिड़की पर",
-    "dtHandedOff": "सौंप दिया"
+    "dtHandedOff": "सौंप दिया",
+    "bdToday": "आज जन्मदिन है",
+    "bdSoon": "{days} दिन में जन्मदिन",
+    "bdListTitle": "इस सप्ताह के जन्मदिन"
   },
   "printTest": {
     "amt": "राशि",

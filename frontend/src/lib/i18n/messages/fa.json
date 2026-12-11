@@ -1390,7 +1390,10 @@
     "profileConsent": "موافق دریافت پیام‌های بازاریابی",
     "profileVehicles": "خودروها",
     "dtCarArrived": "خودرو کنار پنجره",
-    "dtHandedOff": "تحویل داده شد"
+    "dtHandedOff": "تحویل داده شد",
+    "bdToday": "امروز تولد است",
+    "bdSoon": "تولد تا {days} روز دیگر",
+    "bdListTitle": "تولدهای این هفته"
   },
   "printTest": {
     "amt": "مبلغ",

@@ -1390,7 +1390,10 @@
     "profileConsent": "विपणन संदेशांना संमती",
     "profileVehicles": "वाहने",
     "dtCarArrived": "गाडी खिडकीवर",
-    "dtHandedOff": "सुपूर्द केले"
+    "dtHandedOff": "सुपूर्द केले",
+    "bdToday": "आज वाढदिवस",
+    "bdSoon": "{days} दिवसांत वाढदिवस",
+    "bdListTitle": "या आठवड्यातील वाढदिवस"
   },
   "printTest": {
     "amt": "रक्कम",

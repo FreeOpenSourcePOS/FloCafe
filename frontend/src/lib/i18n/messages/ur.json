@@ -1390,7 +1390,10 @@
     "profileConsent": "مارکیٹنگ پیغامات کی رضامندی",
     "profileVehicles": "گاڑیاں",
     "dtCarArrived": "گاڑی کھڑکی پر",
-    "dtHandedOff": "حوالے کر دیا"
+    "dtHandedOff": "حوالے کر دیا",
+    "bdToday": "آج سالگرہ ہے",
+    "bdSoon": "سالگرہ {days} دن میں",
+    "bdListTitle": "اس ہفتے کی سالگرہیں"
   },
   "printTest": {
     "amt": "رقم",

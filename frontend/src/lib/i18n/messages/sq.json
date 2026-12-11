@@ -1390,7 +1390,10 @@
     "profileConsent": "Ka pranuar mesazhet e marketingut",
     "profileVehicles": "Automjetet",
     "dtCarArrived": "Makina te dritarja",
-    "dtHandedOff": "Dorëzuar"
+    "dtHandedOff": "Dorëzuar",
+    "bdToday": "Ditëlindja sot",
+    "bdSoon": "Ditëlindja pas {days} ditësh",
+    "bdListTitle": "Ditëlindjet e kësaj jave"
   },
   "printTest": {
     "amt": "Shuma",

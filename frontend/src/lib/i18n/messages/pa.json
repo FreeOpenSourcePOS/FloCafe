@@ -1390,7 +1390,10 @@
     "profileConsent": "ਮਾਰਕੀਟਿੰਗ ਸੁਨੇਹਿਆਂ ਲਈ ਸਹਿਮਤ",
     "profileVehicles": "ਵਾਹਨ",
     "dtCarArrived": "ਗੱਡੀ ਖਿੜਕੀ ਤੇ",
-    "dtHandedOff": "ਸੌਂਪ ਦਿੱਤਾ"
+    "dtHandedOff": "ਸੌਂਪ ਦਿੱਤਾ",
+    "bdToday": "ਅੱਜ ਜਨਮ ਦਿਨ ਹੈ",
+    "bdSoon": "{days} ਦਿਨਾਂ ਵਿੱਚ ਜਨਮ ਦਿਨ",
+    "bdListTitle": "ਇਸ ਹਫ਼ਤੇ ਦੇ ਜਨਮ ਦਿਨ"
   },
   "printTest": {
     "amt": "ਰਕਮ",

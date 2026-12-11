@@ -1390,7 +1390,10 @@
     "profileConsent": "சந்தைப்படுத்தல் செய்திகளுக்கு ஒப்புதல்",
     "profileVehicles": "வாகனங்கள்",
     "dtCarArrived": "கார் ஜன்னலில்",
-    "dtHandedOff": "ஒப்படைக்கப்பட்டது"
+    "dtHandedOff": "ஒப்படைக்கப்பட்டது",
+    "bdToday": "இன்று பிறந்தநாள்",
+    "bdSoon": "{days} நாட்களில் பிறந்தநாள்",
+    "bdListTitle": "இந்த வார பிறந்தநாட்கள்"
   },
   "printTest": {
     "amt": "தொகை",

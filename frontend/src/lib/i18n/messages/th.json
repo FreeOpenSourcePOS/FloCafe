@@ -1390,7 +1390,10 @@
     "profileConsent": "ยินยอมรับข้อความการตลาด",
     "profileVehicles": "ยานพาหนะ",
     "dtCarArrived": "รถถึงช่องรับ",
-    "dtHandedOff": "ส่งมอบแล้ว"
+    "dtHandedOff": "ส่งมอบแล้ว",
+    "bdToday": "วันเกิดวันนี้",
+    "bdSoon": "วันเกิดในอีก {days} วัน",
+    "bdListTitle": "วันเกิดสัปดาห์นี้"
   },
   "printTest": {
     "amt": "จำนวนเงิน",

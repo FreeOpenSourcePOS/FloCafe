@@ -1390,7 +1390,10 @@
     "profileConsent": "मार्केटिङ सन्देशमा सहमति",
     "profileVehicles": "सवारी साधन",
     "dtCarArrived": "गाडी झ्यालमा",
-    "dtHandedOff": "हस्तान्तरण गरियो"
+    "dtHandedOff": "हस्तान्तरण गरियो",
+    "bdToday": "आज जन्मदिन",
+    "bdSoon": "{days} दिनमा जन्मदिन",
+    "bdListTitle": "यस हप्ताका जन्मदिन"
   },
   "printTest": {
     "amt": "रकम",

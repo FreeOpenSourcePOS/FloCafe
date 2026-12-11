@@ -1390,7 +1390,10 @@
     "profileConsent": "Согласен на маркетинговые сообщения",
     "profileVehicles": "Автомобили",
     "dtCarArrived": "Авто у окна",
-    "dtHandedOff": "Выдано"
+    "dtHandedOff": "Выдано",
+    "bdToday": "Сегодня день рождения",
+    "bdSoon": "День рождения через {days} дн.",
+    "bdListTitle": "Дни рождения на этой неделе"
   },
   "printTest": {
     "amt": "Сумма",

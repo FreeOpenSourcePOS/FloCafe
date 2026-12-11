@@ -1,5 +1,6 @@
 'use client';
 
+import BirthdayBadge from './BirthdayBadge';
 import { useState, useRef, useEffect } from 'react';
 import api from '@/lib/api';
 import { useCartStore } from '@/store/cart';
@@ -340,6 +341,7 @@ export default function CustomerSearch({
                 </span>
               )}
               {hasTags && <TagBadges counts={customer.tag_counts!} />}
+              <BirthdayBadge customerId={customer.id} />
             </button>
             <button
               onClick={handleClear}
@@ -399,6 +401,7 @@ export default function CustomerSearch({
           </span>
         )}
         {hasTags && <TagBadges counts={customer.tag_counts!} />}
+        <BirthdayBadge customerId={customer.id} />
         {editingCustomer && (
           <EditCustomerModal
             customer={customer}

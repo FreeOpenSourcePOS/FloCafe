@@ -1390,7 +1390,10 @@
     "profileConsent": "Đồng ý nhận tin tiếp thị",
     "profileVehicles": "Phương tiện",
     "dtCarArrived": "Xe đã đến cửa",
-    "dtHandedOff": "Đã giao"
+    "dtHandedOff": "Đã giao",
+    "bdToday": "Hôm nay sinh nhật",
+    "bdSoon": "Sinh nhật sau {days} ngày",
+    "bdListTitle": "Sinh nhật tuần này"
   },
   "printTest": {
     "amt": "Số tiền",

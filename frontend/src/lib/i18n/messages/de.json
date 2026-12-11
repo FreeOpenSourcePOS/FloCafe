@@ -1390,7 +1390,10 @@
     "profileConsent": "Marketing-Nachrichten zugestimmt",
     "profileVehicles": "Fahrzeuge",
     "dtCarArrived": "Auto am Schalter",
-    "dtHandedOff": "Übergeben"
+    "dtHandedOff": "Übergeben",
+    "bdToday": "Heute Geburtstag",
+    "bdSoon": "Geburtstag in {days} Tagen",
+    "bdListTitle": "Geburtstage diese Woche"
   },
   "printTest": {
     "amt": "Betrag",

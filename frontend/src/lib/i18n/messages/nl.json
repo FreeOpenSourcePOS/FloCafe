@@ -1390,7 +1390,10 @@
     "profileConsent": "Akkoord met marketingberichten",
     "profileVehicles": "Voertuigen",
     "dtCarArrived": "Auto aan het loket",
-    "dtHandedOff": "Overhandigd"
+    "dtHandedOff": "Overhandigd",
+    "bdToday": "Vandaag jarig",
+    "bdSoon": "Jarig over {days} dagen",
+    "bdListTitle": "Verjaardagen deze week"
   },
   "printTest": {
     "amt": "Bedrag",

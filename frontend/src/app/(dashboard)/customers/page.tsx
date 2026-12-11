@@ -1,5 +1,6 @@
 'use client';
 
+import BirthdaysThisWeek from '@/components/customers/BirthdaysThisWeek';
 import CustomerProfileSection from '@/components/pos/CustomerProfileSection';
 import { useCustomerProfileForm } from '@/hooks/use-customer-profile-form';
 import { useState, useEffect } from 'react';
@@ -253,6 +254,7 @@ export default function CustomersPage() {
 
   return (
     <div className="dashboard-scroll-shell flex h-full min-h-0 flex-col">
+      <BirthdaysThisWeek />
       <div className="mb-6 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4">
           <h1 className="text-2xl font-bold text-foreground">{tNav('customers')}</h1>

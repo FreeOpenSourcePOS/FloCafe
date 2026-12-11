@@ -1390,7 +1390,10 @@
     "profileConsent": "Setuju nampa pesen pemasaran",
     "profileVehicles": "Kendaraan",
     "dtCarArrived": "Mobil ing jendela",
-    "dtHandedOff": "Wis diparingake"
+    "dtHandedOff": "Wis diparingake",
+    "bdToday": "Ulang taun dina iki",
+    "bdSoon": "Ulang taun {days} dina maneh",
+    "bdListTitle": "Ulang taun minggu iki"
   },
   "printTest": {
     "amt": "Gng",

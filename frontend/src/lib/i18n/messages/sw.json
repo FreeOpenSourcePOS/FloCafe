@@ -1390,7 +1390,10 @@
     "profileConsent": "Amekubali ujumbe wa uuzaji",
     "profileVehicles": "Magari",
     "dtCarArrived": "Gari dirishani",
-    "dtHandedOff": "Imekabidhiwa"
+    "dtHandedOff": "Imekabidhiwa",
+    "bdToday": "Siku ya kuzaliwa leo",
+    "bdSoon": "Siku ya kuzaliwa baada ya siku {days}",
+    "bdListTitle": "Siku za kuzaliwa wiki hii"
   },
   "printTest": {
     "amt": "Kiasi",

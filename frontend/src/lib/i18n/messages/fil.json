@@ -1390,7 +1390,10 @@
     "profileConsent": "Pumayag sa mga mensaheng pang-marketing",
     "profileVehicles": "Mga sasakyan",
     "dtCarArrived": "Nasa bintana ang sasakyan",
-    "dtHandedOff": "Naibigay na"
+    "dtHandedOff": "Naibigay na",
+    "bdToday": "Kaarawan ngayon",
+    "bdSoon": "Kaarawan sa {days} araw",
+    "bdListTitle": "Mga kaarawan ngayong linggo"
   },
   "printTest": {
     "amt": "Halaga",

@@ -1390,7 +1390,10 @@
     "profileConsent": "Setuju menerima pesan pemasaran",
     "profileVehicles": "Kendaraan",
     "dtCarArrived": "Mobil di jendela",
-    "dtHandedOff": "Sudah diserahkan"
+    "dtHandedOff": "Sudah diserahkan",
+    "bdToday": "Ulang tahun hari ini",
+    "bdSoon": "Ulang tahun {days} hari lagi",
+    "bdListTitle": "Ulang tahun minggu ini"
   },
   "printTest": {
     "amt": "Jml",

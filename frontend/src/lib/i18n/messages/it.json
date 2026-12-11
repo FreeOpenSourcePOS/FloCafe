@@ -1390,7 +1390,10 @@
     "profileConsent": "Accetta messaggi di marketing",
     "profileVehicles": "Veicoli",
     "dtCarArrived": "Auto allo sportello",
-    "dtHandedOff": "Consegnato"
+    "dtHandedOff": "Consegnato",
+    "bdToday": "Compleanno oggi",
+    "bdSoon": "Compleanno tra {days} giorni",
+    "bdListTitle": "Compleanni di questa settimana"
   },
   "printTest": {
     "amt": "Importo",

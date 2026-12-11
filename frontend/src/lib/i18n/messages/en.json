@@ -1390,7 +1390,10 @@
     "profileConsent": "Agreed to marketing messages",
     "profileVehicles": "Vehicles",
     "dtCarArrived": "Car at window",
-    "dtHandedOff": "Handed off"
+    "dtHandedOff": "Handed off",
+    "bdToday": "Birthday today",
+    "bdSoon": "Birthday in {days} days",
+    "bdListTitle": "Birthdays this week"
   },
   "printTest": {
     "amt": "Amt",

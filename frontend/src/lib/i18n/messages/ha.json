@@ -1390,7 +1390,10 @@
     "profileConsent": "Ya yarda da saƙonnin talla",
     "profileVehicles": "Motoci",
     "dtCarArrived": "Mota tana taga",
-    "dtHandedOff": "An ba da shi"
+    "dtHandedOff": "An ba da shi",
+    "bdToday": "Ranar haihuwa yau",
+    "bdSoon": "Ranar haihuwa nan da kwana {days}",
+    "bdListTitle": "Ranakun haihuwa na wannan mako"
   },
   "printTest": {
     "amt": "Kuɗi",

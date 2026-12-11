@@ -1390,7 +1390,10 @@
     "profileConsent": "マーケティング連絡に同意",
     "profileVehicles": "車両",
     "dtCarArrived": "車が窓口に到着",
-    "dtHandedOff": "お渡し済み"
+    "dtHandedOff": "お渡し済み",
+    "bdToday": "今日は誕生日",
+    "bdSoon": "誕生日まであと{days}日",
+    "bdListTitle": "今週の誕生日"
   },
   "printTest": {
     "amt": "金額",

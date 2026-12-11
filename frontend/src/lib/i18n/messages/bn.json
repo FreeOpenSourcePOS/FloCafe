@@ -1390,7 +1390,10 @@
     "profileConsent": "মার্কেটিং বার্তায় সম্মত",
     "profileVehicles": "যানবাহন",
     "dtCarArrived": "গাড়ি জানালায়",
-    "dtHandedOff": "হস্তান্তর হয়েছে"
+    "dtHandedOff": "হস্তান্তর হয়েছে",
+    "bdToday": "আজ জন্মদিন",
+    "bdSoon": "{days} দিনে জন্মদিন",
+    "bdListTitle": "এই সপ্তাহের জন্মদিন"
   },
   "printTest": {
     "amt": "এএমটি",

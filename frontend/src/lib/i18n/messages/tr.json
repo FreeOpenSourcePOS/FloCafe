@@ -1390,7 +1390,10 @@
     "profileConsent": "Pazarlama mesajlarını kabul etti",
     "profileVehicles": "Araçlar",
     "dtCarArrived": "Araç pencerede",
-    "dtHandedOff": "Teslim edildi"
+    "dtHandedOff": "Teslim edildi",
+    "bdToday": "Bugün doğum günü",
+    "bdSoon": "{days} gün sonra doğum günü",
+    "bdListTitle": "Bu haftanın doğum günleri"
   },
   "printTest": {
     "amt": "Tutar",

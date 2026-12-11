@@ -101,7 +101,12 @@ export const PARTNERS: readonly PartnerDefinition[] = [
     docsUrl: null,
     verifiedAt: '2026-12-11',
   },
-  requestAccess('chowdeck', 'Chowdeck', ['NG']),
+  {
+    ...requestAccess('chowdeck', 'Chowdeck', ['NG']),
+    onboarding:
+      'Chowdeck has a public API (orders, menu, delivery). Create an API key in the Chowdeck dashboard under Settings > Developers. The adapter is not available yet.',
+    docsUrl: 'https://chowdeck-api.readme.io',
+  },
   requestAccess('zomato', 'Zomato', ['IN']),
   requestAccess('swiggy', 'Swiggy', ['IN']),
 ];

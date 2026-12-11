@@ -1307,7 +1307,7 @@ router.post(
         points_redeemed: pointsRedeemed,
         points_balance: pointsBalance,
         trim_decimals: settings.printer_trim_decimals === 'true',
-        timezone: settings.timezone || '',
+        timezone: settings.timezone || getCountryByCode(country)?.timezone || '',
         show_name: settings.bill_show_name !== 'false',
         show_address: settings.bill_show_address !== 'false',
         show_phone: settings.bill_show_phone !== 'false',

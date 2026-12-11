@@ -2186,14 +2186,12 @@ export default function PaymentModal({
   };
 
   const handleShareWhatsApp = async () => {
-    if (!cartCustomer?.phone) {
-      toast.error(tWhatsappSend('customerPhoneRequired'));
-      return;
-    }
     try {
       const opened = await shareBillViaWhatsApp(
         completionBill,
-        { phone: cartCustomer.phone, country_code: cartCustomer.country_code },
+        cartCustomer?.phone
+          ? { phone: cartCustomer.phone, country_code: cartCustomer.country_code }
+          : null,
         tenantForShare,
         { pointsEarned },
         locale,
@@ -3943,28 +3941,28 @@ export default function PaymentModal({
                   <Printer size={16} className="me-2" />
                   {tOrders('printReceiptTitle')}
                 </Button>
-                {cartCustomer?.phone &&
-                  (isWhatsAppReady ? (
-                    <Button
-                      onClick={handleSendWhatsApp}
-                      disabled={sendingWa}
-                      className="min-h-11 w-full rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
-                      size="lg"
-                    >
-                      <Send size={16} className="me-2" />
-                      {sendingWa ? t('processingPayment') : t('sendViaWhatsApp')}
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={handleShareWhatsApp}
-                      variant="outline"
-                      className="min-h-11 w-full rounded-xl border-emerald-500/35 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
-                      size="lg"
-                    >
-                      <Send size={16} className="me-2" />
-                      {tCommon('shareViaWhatsApp')}
-                    </Button>
-                  ))}
+                {/* Without a customer phone, wa.me opens WhatsApp's own contact picker. */}
+                {cartCustomer?.phone && isWhatsAppReady ? (
+                  <Button
+                    onClick={handleSendWhatsApp}
+                    disabled={sendingWa}
+                    className="min-h-11 w-full rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+                    size="lg"
+                  >
+                    <Send size={16} className="me-2" />
+                    {sendingWa ? t('processingPayment') : t('sendViaWhatsApp')}
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={handleShareWhatsApp}
+                    variant="outline"
+                    className="min-h-11 w-full rounded-xl border-emerald-500/35 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+                    size="lg"
+                  >
+                    <Send size={16} className="me-2" />
+                    {tCommon('shareViaWhatsApp')}
+                  </Button>
+                )}
                 <Button
                   ref={doneButtonRef}
                   onClick={onPaid}

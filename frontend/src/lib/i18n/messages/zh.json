@@ -1395,7 +1395,8 @@
     "bdSoon": "{days}天后生日",
     "bdListTitle": "本周生日",
     "bdPerkLabel": "生日积分倍数",
-    "bdPerkHelp": "客户生日当天获得的积分会乘以该倍数。1 表示关闭。"
+    "bdPerkHelp": "客户生日当天获得的积分会乘以该倍数。1 表示关闭。",
+    "orderTypesTitle": "按类型统计订单"
   },
   "printTest": {
     "amt": "金额",

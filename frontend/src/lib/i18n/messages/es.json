@@ -1395,7 +1395,8 @@
     "bdSoon": "Cumpleaños en {days} días",
     "bdListTitle": "Cumpleaños de esta semana",
     "bdPerkLabel": "Multiplicador de puntos de cumpleaños",
-    "bdPerkHelp": "Los puntos de fidelidad ganados en el cumpleaños del cliente se multiplican por este valor. 1 significa desactivado."
+    "bdPerkHelp": "Los puntos de fidelidad ganados en el cumpleaños del cliente se multiplican por este valor. 1 significa desactivado.",
+    "orderTypesTitle": "Pedidos por tipo"
   },
   "printTest": {
     "amt": "Total",

@@ -1395,7 +1395,8 @@
     "bdSoon": "Jarig over {days} dagen",
     "bdListTitle": "Verjaardagen deze week",
     "bdPerkLabel": "Verjaardagspuntenvermenigvuldiger",
-    "bdPerkHelp": "Spaarpunten op de verjaardag van een klant worden hiermee vermenigvuldigd. 1 betekent uit."
+    "bdPerkHelp": "Spaarpunten op de verjaardag van een klant worden hiermee vermenigvuldigd. 1 betekent uit.",
+    "orderTypesTitle": "Bestellingen per type"
   },
   "printTest": {
     "amt": "Bedrag",

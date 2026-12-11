@@ -1395,7 +1395,8 @@
     "bdSoon": "Birthday in {days} days",
     "bdListTitle": "Birthdays this week",
     "bdPerkLabel": "Birthday points multiplier",
-    "bdPerkHelp": "Loyalty points earned on a customer’s birthday are multiplied by this. 1 means off."
+    "bdPerkHelp": "Loyalty points earned on a customer’s birthday are multiplied by this. 1 means off.",
+    "orderTypesTitle": "Orders by type"
   },
   "printTest": {
     "amt": "Amt",

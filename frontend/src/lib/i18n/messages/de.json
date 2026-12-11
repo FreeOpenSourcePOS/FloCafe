@@ -1395,7 +1395,8 @@
     "bdSoon": "Geburtstag in {days} Tagen",
     "bdListTitle": "Geburtstage diese Woche",
     "bdPerkLabel": "Geburtstags-Punktefaktor",
-    "bdPerkHelp": "Treuepunkte am Geburtstag eines Kunden werden mit diesem Wert multipliziert. 1 bedeutet aus."
+    "bdPerkHelp": "Treuepunkte am Geburtstag eines Kunden werden mit diesem Wert multipliziert. 1 bedeutet aus.",
+    "orderTypesTitle": "Bestellungen nach Art"
   },
   "printTest": {
     "amt": "Betrag",

@@ -256,14 +256,20 @@ async function main() {
       await workbook.xlsx.load(buf);
       assertEqual(
         workbook.worksheets.length,
-        5,
-        'xlsx has Summary + Daily + Taxes + Items + Payments',
+        6,
+        'xlsx has Summary + Daily + Taxes + Items + Payments + Order types',
       );
       assertEqual(workbook.worksheets[0].name, 'Summary', 'sheet 0 is Summary');
       assertEqual(workbook.worksheets[1].name, 'Daily', 'sheet 1 is Daily');
       assertEqual(workbook.worksheets[2].name, 'Taxes', 'sheet 2 is Taxes');
       assertEqual(workbook.worksheets[3].name, 'Items', 'sheet 3 is Items');
       assertEqual(workbook.worksheets[4].name, 'Payments', 'sheet 4 is Payments');
+      assertEqual(workbook.worksheets[5].name, 'Order types', 'sheet 5 is Order types');
+      assertEqual(
+        String(workbook.worksheets[5].getRow(1).getCell(1).value),
+        'order_type',
+        'order type sheet header',
+      );
 
       // Summary metrics
       const summarySheet = workbook.getWorksheet('Summary')!;

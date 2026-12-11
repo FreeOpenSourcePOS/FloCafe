@@ -1395,7 +1395,8 @@
     "bdSoon": "Ditëlindja pas {days} ditësh",
     "bdListTitle": "Ditëlindjet e kësaj jave",
     "bdPerkLabel": "Shumëzuesi i pikëve të ditëlindjes",
-    "bdPerkHelp": "Pikët e besnikërisë të fituara në ditëlindjen e klientit shumëzohen me këtë vlerë. 1 do të thotë i çaktivizuar."
+    "bdPerkHelp": "Pikët e besnikërisë të fituara në ditëlindjen e klientit shumëzohen me këtë vlerë. 1 do të thotë i çaktivizuar.",
+    "orderTypesTitle": "Porositë sipas llojit"
   },
   "printTest": {
     "amt": "Shuma",

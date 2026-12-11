@@ -1395,7 +1395,8 @@
     "bdSoon": "Compleanno tra {days} giorni",
     "bdListTitle": "Compleanni di questa settimana",
     "bdPerkLabel": "Moltiplicatore punti compleanno",
-    "bdPerkHelp": "I punti fedeltà guadagnati nel giorno del compleanno del cliente sono moltiplicati per questo valore. 1 significa disattivato."
+    "bdPerkHelp": "I punti fedeltà guadagnati nel giorno del compleanno del cliente sono moltiplicati per questo valore. 1 significa disattivato.",
+    "orderTypesTitle": "Ordini per tipo"
   },
   "printTest": {
     "amt": "Importo",

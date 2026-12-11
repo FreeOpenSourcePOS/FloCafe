@@ -1395,7 +1395,8 @@
     "bdSoon": "{days}일 후 생일",
     "bdListTitle": "이번 주 생일",
     "bdPerkLabel": "생일 포인트 배율",
-    "bdPerkHelp": "고객 생일에 적립되는 포인트에 이 배율이 곱해집니다. 1은 꺼짐입니다."
+    "bdPerkHelp": "고객 생일에 적립되는 포인트에 이 배율이 곱해집니다. 1은 꺼짐입니다.",
+    "orderTypesTitle": "유형별 주문"
   },
   "printTest": {
     "amt": "금액",

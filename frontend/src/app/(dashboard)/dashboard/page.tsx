@@ -40,6 +40,7 @@ import { useCashClose } from '@/hooks/useCashClose';
 import toast from 'react-hot-toast';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
+import { OrderTypesCard } from '@/components/dashboard/OrderTypesCard';
 import { PriceExceptionsCard } from '@/components/dashboard/PriceExceptionsCard';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
@@ -1252,6 +1253,10 @@ export default function DashboardPage() {
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="mt-5">
+            <OrderTypesCard startDate={range.startDate} endDate={range.endDate} />
           </div>
 
           <div className="mt-5">

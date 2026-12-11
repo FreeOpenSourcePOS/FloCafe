@@ -1395,7 +1395,8 @@
     "bdSoon": "{days} gün sonra doğum günü",
     "bdListTitle": "Bu haftanın doğum günleri",
     "bdPerkLabel": "Doğum günü puan çarpanı",
-    "bdPerkHelp": "Müşterinin doğum gününde kazanılan sadakat puanları bununla çarpılır. 1 kapalı demektir."
+    "bdPerkHelp": "Müşterinin doğum gününde kazanılan sadakat puanları bununla çarpılır. 1 kapalı demektir.",
+    "orderTypesTitle": "Türe göre siparişler"
   },
   "printTest": {
     "amt": "Tutar",

@@ -1395,7 +1395,8 @@
     "bdSoon": "Siku ya kuzaliwa baada ya siku {days}",
     "bdListTitle": "Siku za kuzaliwa wiki hii",
     "bdPerkLabel": "Kigawe cha pointi za siku ya kuzaliwa",
-    "bdPerkHelp": "Pointi za uaminifu zinazopatikana siku ya kuzaliwa ya mteja huzidishwa kwa nambari hii. 1 inamaanisha imezimwa."
+    "bdPerkHelp": "Pointi za uaminifu zinazopatikana siku ya kuzaliwa ya mteja huzidishwa kwa nambari hii. 1 inamaanisha imezimwa.",
+    "orderTypesTitle": "Oda kwa aina"
   },
   "printTest": {
     "amt": "Kiasi",

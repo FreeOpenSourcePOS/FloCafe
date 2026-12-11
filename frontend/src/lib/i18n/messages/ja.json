@@ -1395,7 +1395,8 @@
     "bdSoon": "誕生日まであと{days}日",
     "bdListTitle": "今週の誕生日",
     "bdPerkLabel": "誕生日ポイント倍率",
-    "bdPerkHelp": "お客様の誕生日に獲得するポイントにこの倍率を掛けます。1はオフです。"
+    "bdPerkHelp": "お客様の誕生日に獲得するポイントにこの倍率を掛けます。1はオフです。",
+    "orderTypesTitle": "種別ごとの注文"
   },
   "printTest": {
     "amt": "金額",

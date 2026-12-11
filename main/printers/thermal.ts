@@ -1623,7 +1623,7 @@ export async function printPaymentTicket(
         '{CENTER}{BOLD}PAYMENT TICKET{/BOLD}{/CENTER}',
         `{CENTER}Ticket #: ${normalizeThermalText(safePrinterText(String(order.order_number)), caps)}{/CENTER}`,
         '-'.repeat(cols),
-        `Type: ${order.type === 'dine_in' ? 'Dine In' : 'Takeaway'}`,
+        `Type: ${{ dine_in: 'Dine In', drive_through: 'Drive-Through' }[order.type as string] ?? 'Takeaway'}`,
       ];
       const rasterGroups: RasterSemanticLineGroup[] = [];
 

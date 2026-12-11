@@ -1395,7 +1395,8 @@
     "bdSoon": "Ulang taun {days} dina maneh",
     "bdListTitle": "Ulang taun minggu iki",
     "bdPerkLabel": "Pangaliné poin ulang taun",
-    "bdPerkHelp": "Poin kasetyan sing dikumpulaké ing dina ulang taun pelanggan diping karo angka iki. 1 tegesé mati."
+    "bdPerkHelp": "Poin kasetyan sing dikumpulaké ing dina ulang taun pelanggan diping karo angka iki. 1 tegesé mati.",
+    "orderTypesTitle": "Pesenan miturut jinis"
   },
   "printTest": {
     "amt": "Gng",

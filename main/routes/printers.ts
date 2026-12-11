@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { callOutNameFor } from '../services/drive-through';
+import { partnerReceiptLines } from '../services/partners/ticket';
 import {
   getDatabase,
   now,
@@ -1324,6 +1325,7 @@ router.post(
       // Resolves primary and optional secondary receipt languages from tenant policy.
       const receiptLanguages = resolveTenantReceiptLanguages(db);
       console.log('[Print Bill] Preparing receipt', { template: billTemplate || 'classic' });
+      order.partner_lines = partnerReceiptLines(db, order, receiptLanguages.primary);
 
       if (preview === true) {
         // Previews and prints share the same document formatting pipeline.
@@ -1349,8 +1351,6 @@ router.post(
         });
       }
 
-      // Use existing printReceipt function with template support
-      console.log('[Print Bill] Calling printReceipt...');
       const result = await printReceiptDetailed(
         order,
         bill,

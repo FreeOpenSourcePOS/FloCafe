@@ -3432,6 +3432,9 @@ function escposLineTemplateV1Lines(
       capabilities,
     );
   }
+  for (const extra of Array.isArray(order?.partner_lines) ? order.partner_lines : []) {
+    pushWrapped(lines, normalize(safePrinterText(String(extra))), cols, lang, capabilities);
+  }
   lines.push(dash);
   lines.push(pluginItemHeader(layout, cols, lang, capabilities));
   lines.push(dash);

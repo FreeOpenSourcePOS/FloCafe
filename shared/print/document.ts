@@ -29,6 +29,7 @@
  * by #449.
  */
 
+import { toFiniteNumber, toTruncatedCount } from './document-numbers';
 import { formatInstagramHandle } from '../instagram';
 import type { BilingualLabel } from './bilingual';
 import type { DirectionSpec } from './direction';
@@ -122,6 +123,8 @@ export interface OrderSnapshot {
   readonly externalOrderId: string;
   /** Address confirmed for this delivery; empty on every order that is not a delivery. */
   readonly deliveryAddress: string;
+  /** Partner-order facts (pickup code, who delivers, cash on delivery), one line each. */
+  readonly partnerLines?: readonly string[];
   readonly items: readonly OrderItemSnapshot[];
 }
 
@@ -296,6 +299,8 @@ export interface CustomerBlock {
   readonly phone: DirectionalText | null;
   /** The order's delivery address, the only address a customer block prints. */
   readonly address: DirectionalText | null;
+  /** Partner-order fact lines printed under the customer details. */
+  readonly extraLines: readonly DirectionalText[];
   /** Labels for layouts that render labeled customer lines (compact). */
   readonly nameLabel: SemanticLabel;
   readonly phoneLabel: SemanticLabel;
@@ -504,22 +509,12 @@ function kotOrderTypeValue(labels: LabelContext, value: string): string {
   return resolveSemanticLabel(labels, conceptId).primary;
 }
 
-function toTruncatedCount(value: unknown): number {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) && numeric > 0 ? Math.floor(numeric) : 0;
-}
-
 function optionalDirectional(
   text: string | undefined | null,
   base: TextDirection,
 ): DirectionalText | null {
   if (text === undefined || text === null || String(text).length === 0) return null;
   return directionalText(String(text), base);
-}
-
-function toFiniteNumber(value: unknown): number {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : 0;
 }
 
 /** Coerce a persisted optional payment amount; absent or invalid values stay undefined. */
@@ -655,6 +650,9 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     name: business.showCustomerName ? optionalDirectional(business.customerName, base) : null,
     phone: business.showCustomerPhone ? optionalDirectional(business.customerPhone, base) : null,
     address: deliveryAddress.length > 0 ? directionalText(deliveryAddress, base) : null,
+    extraLines: Object.freeze(
+      (order.partnerLines ?? []).map((line) => directionalText(line, base)),
+    ),
     nameLabel: resolveSemanticLabel(labels, 'pos.customer'),
     phoneLabel: resolveSemanticLabel(labels, 'print.numberShort'),
     addressLabel: resolveSemanticLabel(labels, 'print.deliverySlip.address'),

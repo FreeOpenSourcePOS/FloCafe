@@ -8,6 +8,7 @@ import {
   resolveTenantCurrency,
 } from '../countries';
 import { resolveTaxComponents } from '../services/tax-components';
+import { partnerLinesOf, pushWrappedDetails } from './document-detail-lines';
 import { printLabel, isGeneratedPrintLanguage } from '../print/print-labels.generated';
 import type { PrintConceptId } from '../../shared/print/concepts';
 import type { PrinterCutMode } from './profiles';
@@ -141,6 +142,7 @@ export function buildBillPrintData(
       onlinePlatform: safeLine(order?.online_platform),
       externalOrderId: safeLine(order?.external_order_id),
       deliveryAddress: safeMultiline(order?.delivery_address),
+      partnerLines: partnerLinesOf(order, safeLine),
       items: items.map((item: any) => ({
         productName: safeLine(
           formatVariantItemHeading(
@@ -651,14 +653,12 @@ export function renderBillDocumentToClassicLines(
           segment.sourceLines.main.push(phone);
           segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
         }
-        if (block.address) {
-          const labeled = labelOf(block.addressLabel) + ': ' + block.address.text;
-          // Wrapped, not truncated, so a long address stays readable end to end.
-          const addressStart = segment.main.length;
-          pushWrapped(segment.main, labeled, cols, options.language, options.capabilities);
-          segment.sourceLines.main.push(labeled);
-          segment.sourceControlLines.main.push(segment.main[addressStart] ?? '');
-        }
+        // Wrapped, not truncated, so a long address stays readable end to end.
+        const details = [
+          ...(block.address ? [labelOf(block.addressLabel) + ': ' + block.address.text] : []),
+          ...block.extraLines.map((extra) => extra.text),
+        ];
+        pushWrappedDetails(segment, details, cols, options.language, options.capabilities);
         if (segment.main.length > start)
           segment.groups.push({
             groupId: 'customer',

@@ -703,15 +703,13 @@ function getDbInitializedMarkerPath(): string {
 }
 
 /** One startup line: whether this launch opens existing data or creates a new database. */
-function logDatabaseStartupState(dbPath: string, schemaVersion: number | undefined): void {
+function logDatabaseStartupState(dbPath: string, existed: boolean, schemaVersion?: number): void {
   try {
-    const dbExists = fs.existsSync(dbPath);
-    const dbSizeBytes = dbExists ? fs.statSync(dbPath).size : 0;
-    const markerExists = fs.existsSync(getDbInitializedMarkerPath());
+    const dbSizeBytes = fs.existsSync(dbPath) ? fs.statSync(dbPath).size : 0;
     log.info(
-      `[DB] Startup data state: userData=${app.getPath('userData')} db_exists=${dbExists} ` +
-        `db_size_bytes=${dbSizeBytes} marker_exists=${markerExists} ` +
-        `schema_version=${schemaVersion ?? 'none'} created_new=${!dbExists}`,
+      `[DB] Startup data state: userData=${app.getPath('userData')} db_exists_before_open=${existed} ` +
+        `db_size_bytes=${dbSizeBytes} marker_exists=${fs.existsSync(getDbInitializedMarkerPath())} ` +
+        `schema_version=${schemaVersion ?? 'none'} created_new=${!existed}`,
     );
   } catch {
     /* logging must never block startup */
@@ -2540,10 +2538,11 @@ function initializeDatabase(
     );
   }
 
-  logDatabaseStartupState(dbPath, preflight?.schemaVersion);
+  const existedBeforeOpen = fs.existsSync(dbPath);
   console.log(`[DB] Opening database at: ${dbPath}`);
   dbHealthError = null;
   db = new Database(dbPath);
+  logDatabaseStartupState(dbPath, existedBeforeOpen, preflight?.schemaVersion);
   instrumentDatabase(db);
   settingsRevision += 1;
   registerOrderSearchFunctions(db);

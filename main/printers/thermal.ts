@@ -7,7 +7,7 @@ import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { getDatabase, getSettingValue, parseDbTimestamp } from '../db';
 import { createValidatedPrinterLookup, validateNetworkPrinterTarget } from './network-target';
-import { logPrintJobLine, type PrintJobLogInput } from './print-job-log';
+import { logPrintJob, startPrintJob } from './print-job-log';
 import {
   PrinterCutMode,
   resolvePrinterProfile,
@@ -1451,7 +1451,7 @@ export async function printDeliverySlipDetailed(
   ...args: Parameters<typeof printDeliverySlip>
 ): Promise<PrintResult> {
   const id = correlationId();
-  const startedAt = Date.now();
+  const started = startPrintJob(getPrinterConfig);
   try {
     const dispatch = await printDeliverySlip(...args);
     const result: PrintResult = dispatch.ok
@@ -1477,7 +1477,7 @@ export async function printDeliverySlipDetailed(
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
         };
-    logPrintJob('delivery_slip', result, startedAt, args[4]);
+    logPrintJob('delivery_slip', result, started, args[4]);
     if (!result.ok) reportPrintFailure('delivery_slip', result, args[4]);
     else capturePostHogPrintRecovered({ kind: 'delivery_slip', ...result });
     return result;
@@ -1492,7 +1492,7 @@ export async function printDeliverySlipDetailed(
       failureClass: classifyPrintFailure(detail),
       platformErrorCode: extractPlatformErrorCode(detail),
     };
-    logPrintJob('delivery_slip', result, startedAt, args[4]);
+    logPrintJob('delivery_slip', result, started, args[4]);
     reportPrintFailure('delivery_slip', result, args[4]);
     return result;
   }
@@ -1845,7 +1845,7 @@ export async function printPaymentTicketDetailed(
   ...args: Parameters<typeof printPaymentTicket>
 ): Promise<PaymentTicketPrintResult> {
   const id = correlationId();
-  const startedAt = Date.now();
+  const started = startPrintJob(getPrinterConfig);
   try {
     const dispatch = await printPaymentTicket(...args);
     const stage =
@@ -1879,7 +1879,7 @@ export async function printPaymentTicketDetailed(
     logPrintJob(
       'payment_ticket',
       result,
-      startedAt,
+      started,
       args[2]?.targetPrinter,
       !(dispatch.preview || dispatch.connection_type === 'webusb'),
     );
@@ -1897,28 +1897,10 @@ export async function printPaymentTicketDetailed(
       failureClass: classifyPrintFailure(detail),
       platformErrorCode: extractPlatformErrorCode(detail),
     };
-    logPrintJob('payment_ticket', result, startedAt, args[2]?.targetPrinter);
+    logPrintJob('payment_ticket', result, started, args[2]?.targetPrinter);
     reportPrintFailure('payment_ticket', result, args[2]?.targetPrinter);
     return result;
   }
-}
-
-/** One support log line per print job (receipt, KOT, delivery slip, payment ticket). */
-function logPrintJob(
-  kind: PrintJobLogInput['kind'],
-  result: PrintResult,
-  startedAt: number,
-  printerOverride?: Record<string, unknown> | null,
-  dispatched = true,
-): void {
-  logPrintJobLine({
-    kind,
-    result,
-    startedAt,
-    printerOverride,
-    getConfig: getPrinterConfig,
-    dispatched,
-  });
 }
 
 /**
@@ -1976,7 +1958,7 @@ export async function printReceiptDetailed(
   ...args: Parameters<typeof printReceipt>
 ): Promise<PrintResult> {
   const id = correlationId();
-  const startedAt = Date.now();
+  const started = startPrintJob(getPrinterConfig);
   try {
     const dispatch = await printReceipt(...args);
     const stage =
@@ -2004,7 +1986,7 @@ export async function printReceiptDetailed(
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
         };
-    logPrintJob('receipt', result, startedAt);
+    logPrintJob('receipt', result, started);
     if (!result.ok) reportPrintFailure('receipt', result);
     else capturePostHogPrintRecovered({ kind: 'receipt', ...result });
     return result;
@@ -2019,7 +2001,7 @@ export async function printReceiptDetailed(
       failureClass: classifyPrintFailure(detail),
       platformErrorCode: extractPlatformErrorCode(detail),
     };
-    logPrintJob('receipt', result, startedAt);
+    logPrintJob('receipt', result, started);
     reportPrintFailure('receipt', result);
     return result;
   }
@@ -2027,7 +2009,7 @@ export async function printReceiptDetailed(
 
 export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Promise<PrintResult> {
   const id = correlationId();
-  const startedAt = Date.now();
+  const started = startPrintJob(getPrinterConfig);
   try {
     const dispatch = await printKOT(...args);
     const result: PrintResult = dispatch.ok
@@ -2053,7 +2035,7 @@ export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Pr
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
         };
-    logPrintJob('kot', result, startedAt, args[4]);
+    logPrintJob('kot', result, started, args[4]);
     if (!result.ok) reportPrintFailure('kot', result, args[4]);
     else capturePostHogPrintRecovered({ kind: 'kot', ...result });
     return result;
@@ -2068,7 +2050,7 @@ export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Pr
       failureClass: classifyPrintFailure(detail),
       platformErrorCode: extractPlatformErrorCode(detail),
     };
-    logPrintJob('kot', result, startedAt, args[4]);
+    logPrintJob('kot', result, started, args[4]);
     reportPrintFailure('kot', result, args[4]);
     return result;
   }

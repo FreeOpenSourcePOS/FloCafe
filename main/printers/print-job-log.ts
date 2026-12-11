@@ -59,21 +59,28 @@ export function formatPrintJobLogLine(input: PrintJobLogInput): string {
 type PrinterRecord = Record<string, unknown>;
 
 /** Writes the job's line to app.log. Logging must never fail a print, so errors are swallowed. */
+/** Captured before dispatch, so the logged printer is the one the job was sent to. */
+export type PrintJobStart = { startedAt: number; config: PrinterRecord | null };
+
+export function startPrintJob(getConfig: () => unknown): PrintJobStart {
+  let config: PrinterRecord | null = null;
+  try {
+    config = getConfig() as PrinterRecord | null;
+  } catch {
+    /* best-effort only */
+  }
+  return { startedAt: Date.now(), config };
+}
+
 export function logPrintJobLine(input: {
   kind: PrintJobLogInput['kind'];
   result: PrintJobLogResult;
-  startedAt: number;
+  start: PrintJobStart;
   printerOverride?: PrinterRecord | null;
-  getConfig: () => unknown;
   dispatched: boolean;
 }): void {
   try {
-    let config: PrinterRecord | null = null;
-    try {
-      config = input.getConfig() as PrinterRecord | null;
-    } catch {
-      /* best-effort only */
-    }
+    const config = input.start.config;
     const pick = (key: string): unknown => input.printerOverride?.[key] ?? config?.[key];
     const configured = pick('connection_type');
     const transport: PrintJobLogInput['transport'] =
@@ -89,7 +96,7 @@ export function logPrintJobLine(input: {
       printerName: typeof name === 'string' ? name : undefined,
       host: transport === 'network' ? String(ip ?? '') || undefined : undefined,
       port: transport === 'network' ? Number(pick('port')) || 9100 : undefined,
-      durationMs: Date.now() - input.startedAt,
+      durationMs: Date.now() - input.start.startedAt,
       dispatched: input.dispatched,
     });
     if (input.result.ok) log.info(line);
@@ -97,4 +104,15 @@ export function logPrintJobLine(input: {
   } catch {
     /* logging must never fail a print */
   }
+}
+
+/** One support log line per print job; the printer is the snapshot taken before dispatch. */
+export function logPrintJob(
+  kind: PrintJobLogInput['kind'],
+  result: PrintJobLogResult,
+  started: PrintJobStart,
+  printerOverride?: PrinterRecord | null,
+  dispatched = true,
+): void {
+  logPrintJobLine({ kind, result, start: started, printerOverride, dispatched });
 }

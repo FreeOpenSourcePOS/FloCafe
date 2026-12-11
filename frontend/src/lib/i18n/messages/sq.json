@@ -4022,7 +4022,9 @@
       "online_payment": "Pagesat online",
       "dropbox": "Kopja në Dropbox",
       "connect": "Raportet live të FloConnect",
-      "ai_mcp": "Serveri lokal MCP"
+      "ai_mcp": "Serveri lokal MCP",
+      "partner": "Partner dërgese",
+      "delivery_job": "Detyrë dërgese"
     },
     "verb": {
       "created": "Krijuar",
@@ -4032,8 +4034,8 @@
       "imported": "I importuar",
       "assigned": "Stafi i caktuar",
       "replaced": "Zëvendësuar",
-      "connected": "Lidhur",
-      "disconnected": "I shkëputur",
+      "connected": "U lidh",
+      "disconnected": "U shkëput",
       "sent": "Dërguar",
       "updated": "U ndryshua",
       "deleted": "U fshi",

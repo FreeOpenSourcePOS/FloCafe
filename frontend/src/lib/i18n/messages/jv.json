@@ -4022,7 +4022,9 @@
       "online_payment": "Pembayaran online",
       "dropbox": "Serep Dropbox",
       "connect": "Laporan langsung FloConnect",
-      "ai_mcp": "Server MCP lokal"
+      "ai_mcp": "Server MCP lokal",
+      "partner": "Mitra pangiriman",
+      "delivery_job": "Tugas pangiriman"
     },
     "verb": {
       "created": "Digawe",
@@ -4032,8 +4034,8 @@
       "imported": "Diimpor",
       "assigned": "Staf ditugasake",
       "replaced": "Diganti",
-      "connected": "Nyambung",
-      "disconnected": "Kapedhot",
+      "connected": "Disambungake",
+      "disconnected": "Dipedhot",
       "sent": "Kakirim",
       "updated": "Diowahi",
       "deleted": "Dibusak",

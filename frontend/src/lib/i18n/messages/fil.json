@@ -4022,7 +4022,9 @@
       "online_payment": "Mga online na bayad",
       "dropbox": "Backup sa Dropbox",
       "connect": "Mga live na ulat ng FloConnect",
-      "ai_mcp": "Lokal na MCP server"
+      "ai_mcp": "Lokal na MCP server",
+      "partner": "Kasosyo sa paghahatid",
+      "delivery_job": "Trabaho sa paghahatid"
     },
     "verb": {
       "created": "Nagawa",
@@ -4032,7 +4034,7 @@
       "imported": "Na-import",
       "assigned": "Nakatalagang staff",
       "replaced": "Napalitan",
-      "connected": "Konektado Na",
+      "connected": "Nakakonekta",
       "disconnected": "Nadiskonekta",
       "sent": "Naipadala",
       "updated": "Binago",

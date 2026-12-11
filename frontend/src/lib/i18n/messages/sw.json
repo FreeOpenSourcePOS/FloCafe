@@ -4022,7 +4022,9 @@
       "online_payment": "Malipo ya mtandaoni",
       "dropbox": "Nakala ya Dropbox",
       "connect": "Ripoti za moja kwa moja za FloConnect",
-      "ai_mcp": "Seva ya MCP ya ndani"
+      "ai_mcp": "Seva ya MCP ya ndani",
+      "partner": "Mshirika wa uwasilishaji",
+      "delivery_job": "Kazi ya uwasilishaji"
     },
     "verb": {
       "created": "Imeundwa",
@@ -4033,7 +4035,7 @@
       "assigned": "Wafanyakazi waliokabidhiwa",
       "replaced": "Imebadilishwa",
       "connected": "Imeunganishwa",
-      "disconnected": "Imetenganishwa",
+      "disconnected": "Imekatwa",
       "sent": "Imetumwa",
       "updated": "Imebadilishwa",
       "deleted": "Imefutwa",

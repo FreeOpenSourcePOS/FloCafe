@@ -4022,7 +4022,9 @@
       "online_payment": "Online-Zahlungen",
       "dropbox": "Dropbox-Sicherung",
       "connect": "FloConnect-Liveberichte",
-      "ai_mcp": "Lokaler MCP-Server"
+      "ai_mcp": "Lokaler MCP-Server",
+      "partner": "Lieferpartner",
+      "delivery_job": "Lieferauftrag"
     },
     "verb": {
       "created": "Erstellt",

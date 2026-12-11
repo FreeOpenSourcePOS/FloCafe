@@ -4022,7 +4022,9 @@
       "online_payment": "آن لائن ادائیگیاں",
       "dropbox": "Dropbox بیک اپ",
       "connect": "FloConnect لائیو رپورٹس",
-      "ai_mcp": "مقامی MCP سرور"
+      "ai_mcp": "مقامی MCP سرور",
+      "partner": "ڈیلیوری پارٹنر",
+      "delivery_job": "ڈیلیوری کام"
     },
     "verb": {
       "created": "بنایا گیا",
@@ -4032,8 +4034,8 @@
       "imported": "درآمد شدہ",
       "assigned": "مقرر شدہ ملازمین",
       "replaced": "تبدیل شدہ",
-      "connected": "منسلک ہے",
-      "disconnected": "منسلک منقطع ہے",
+      "connected": "منسلک ہوا",
+      "disconnected": "منقطع ہوا",
       "sent": "بھیجا گیا",
       "updated": "تبدیل ہوا",
       "deleted": "حذف ہوا",

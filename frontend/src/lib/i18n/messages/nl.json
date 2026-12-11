@@ -4022,7 +4022,9 @@
       "online_payment": "Online betalingen",
       "dropbox": "Back-up in Dropbox",
       "connect": "FloConnect live rapporten",
-      "ai_mcp": "Lokale MCP-server"
+      "ai_mcp": "Lokale MCP-server",
+      "partner": "Bezorgpartner",
+      "delivery_job": "Bezorgopdracht"
     },
     "verb": {
       "created": "Gemaakt",
@@ -4032,8 +4034,8 @@
       "imported": "Geïmporteerd",
       "assigned": "Personeel toegewezen",
       "replaced": "Vervangen",
-      "connected": "Aangesloten",
-      "disconnected": "Niet verbonden",
+      "connected": "Verbonden",
+      "disconnected": "Verbroken",
       "sent": "Verzonden",
       "updated": "Gewijzigd",
       "deleted": "Verwijderd",

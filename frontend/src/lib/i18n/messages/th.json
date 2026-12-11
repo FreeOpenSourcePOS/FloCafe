@@ -4022,7 +4022,9 @@
       "online_payment": "การชำระเงินออนไลน์",
       "dropbox": "ข้อมูลสำรองบน Dropbox",
       "connect": "รายงานสดของ FloConnect",
-      "ai_mcp": "เซิร์ฟเวอร์ MCP ในเครื่อง"
+      "ai_mcp": "เซิร์ฟเวอร์ MCP ในเครื่อง",
+      "partner": "พาร์ทเนอร์จัดส่ง",
+      "delivery_job": "งานจัดส่ง"
     },
     "verb": {
       "created": "สร้างแล้ว",
@@ -4033,7 +4035,7 @@
       "assigned": "พนักงานที่กำหนด",
       "replaced": "แทนที่แล้ว",
       "connected": "เชื่อมต่อแล้ว",
-      "disconnected": "ไม่ได้เชื่อมต่อ",
+      "disconnected": "ตัดการเชื่อมต่อแล้ว",
       "sent": "ส่งแล้ว",
       "updated": "แก้ไขแล้ว",
       "deleted": "ลบแล้ว",

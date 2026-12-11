@@ -795,8 +795,8 @@ export async function acceptChannelOrder(
       'Idempotency-Key': `channel-${id}`,
       ...(row.payment_state === 'paid' ? { 'X-Flo-Channel-Prepaid': '1' } : {}),
     };
-    const marketplace = row.source.startsWith('orderflow:')
-      ? row.source.slice('orderflow:'.length)
+    const marketplace = /^(orderflow|partner):/.test(row.source)
+      ? row.source.replace(/^\w+:/, '')
       : null;
 
     const appendTo =

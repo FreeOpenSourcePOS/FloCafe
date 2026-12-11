@@ -4022,7 +4022,9 @@
       "online_payment": "在线支付",
       "dropbox": "Dropbox 备份",
       "connect": "FloConnect 实时报表",
-      "ai_mcp": "本地 MCP 服务器"
+      "ai_mcp": "本地 MCP 服务器",
+      "partner": "配送合作伙伴",
+      "delivery_job": "配送任务"
     },
     "verb": {
       "created": "已创建",

@@ -4022,7 +4022,9 @@
       "online_payment": "Pagamentos online",
       "dropbox": "Backup no Dropbox",
       "connect": "Relatórios ao vivo do FloConnect",
-      "ai_mcp": "Servidor MCP local"
+      "ai_mcp": "Servidor MCP local",
+      "partner": "Parceiro de entrega",
+      "delivery_job": "Tarefa de entrega"
     },
     "verb": {
       "created": "Criado",

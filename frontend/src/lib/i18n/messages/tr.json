@@ -4022,7 +4022,9 @@
       "online_payment": "Çevrimiçi ödemeler",
       "dropbox": "Dropbox yedeği",
       "connect": "FloConnect canlı raporlar",
-      "ai_mcp": "Yerel MCP sunucusu"
+      "ai_mcp": "Yerel MCP sunucusu",
+      "partner": "Teslimat ortağı",
+      "delivery_job": "Teslimat işi"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -4033,7 +4035,7 @@
       "assigned": "Atanan Personel",
       "replaced": "Değiştirildi",
       "connected": "Bağlandı",
-      "disconnected": "Bağlantı Kesildi",
+      "disconnected": "Bağlantı kesildi",
       "sent": "Gönderildi",
       "updated": "Değiştirildi",
       "deleted": "Silindi",

@@ -4022,7 +4022,9 @@
       "online_payment": "Pembayaran online",
       "dropbox": "Cadangan Dropbox",
       "connect": "Laporan langsung FloConnect",
-      "ai_mcp": "Server MCP lokal"
+      "ai_mcp": "Server MCP lokal",
+      "partner": "Mitra pengiriman",
+      "delivery_job": "Tugas pengiriman"
     },
     "verb": {
       "created": "Dibuat",

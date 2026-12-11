@@ -4022,7 +4022,9 @@
       "online_payment": "Biyan kuɗi ta intanet",
       "dropbox": "Ajiyar Dropbox",
       "connect": "Rahotannin FloConnect kai tsaye",
-      "ai_mcp": "Sabar MCP ta gida"
+      "ai_mcp": "Sabar MCP ta gida",
+      "partner": "Abokin isar da kaya",
+      "delivery_job": "Aikin isar da kaya"
     },
     "verb": {
       "created": "An ƙirƙira",
@@ -4033,7 +4035,7 @@
       "assigned": "Ma'aikatan da aka ware",
       "replaced": "An sauya",
       "connected": "An haɗa",
-      "disconnected": "An cire haɗi",
+      "disconnected": "An cire haɗin",
       "sent": "An aika",
       "updated": "An canza",
       "deleted": "An goge",

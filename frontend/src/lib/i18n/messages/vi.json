@@ -4022,7 +4022,9 @@
       "online_payment": "Thanh toán trực tuyến",
       "dropbox": "Sao lưu Dropbox",
       "connect": "Báo cáo trực tiếp FloConnect",
-      "ai_mcp": "Máy chủ MCP cục bộ"
+      "ai_mcp": "Máy chủ MCP cục bộ",
+      "partner": "Đối tác giao hàng",
+      "delivery_job": "Công việc giao hàng"
     },
     "verb": {
       "created": "Đã tạo",

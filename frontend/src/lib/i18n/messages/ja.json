@@ -4022,7 +4022,9 @@
       "online_payment": "オンライン決済",
       "dropbox": "Dropbox のバックアップ",
       "connect": "FloConnect ライブレポート",
-      "ai_mcp": "ローカルMCPサーバー"
+      "ai_mcp": "ローカルMCPサーバー",
+      "partner": "配達パートナー",
+      "delivery_job": "配達ジョブ"
     },
     "verb": {
       "created": "作成済み",
@@ -4032,8 +4034,8 @@
       "imported": "インポート済み",
       "assigned": "担当スタッフ",
       "replaced": "差替済み",
-      "connected": "接続済み",
-      "disconnected": "切断済み",
+      "connected": "接続しました",
+      "disconnected": "切断しました",
       "sent": "送信済み",
       "updated": "変更",
       "deleted": "削除",

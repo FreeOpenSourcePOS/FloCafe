@@ -4022,7 +4022,9 @@
       "online_payment": "線上付款",
       "dropbox": "Dropbox 備份",
       "connect": "FloConnect 即時報表",
-      "ai_mcp": "本機 MCP 伺服器"
+      "ai_mcp": "本機 MCP 伺服器",
+      "partner": "外送合作夥伴",
+      "delivery_job": "外送任務"
     },
     "verb": {
       "created": "已建立",
@@ -4033,7 +4035,7 @@
       "assigned": "已指派員工",
       "replaced": "已取代",
       "connected": "已連線",
-      "disconnected": "已斷開",
+      "disconnected": "已中斷連線",
       "sent": "已傳送",
       "updated": "已修改",
       "deleted": "已刪除",

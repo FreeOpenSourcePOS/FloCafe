@@ -4022,7 +4022,9 @@
       "online_payment": "Онлайн-платежі",
       "dropbox": "Копія в Dropbox",
       "connect": "Онлайн-звіти FloConnect",
-      "ai_mcp": "Локальний MCP-сервер"
+      "ai_mcp": "Локальний MCP-сервер",
+      "partner": "Партнер із доставки",
+      "delivery_job": "Завдання доставки"
     },
     "verb": {
       "created": "Створено",

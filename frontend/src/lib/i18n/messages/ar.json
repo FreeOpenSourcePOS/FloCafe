@@ -4022,7 +4022,9 @@
       "online_payment": "المدفوعات عبر الإنترنت",
       "dropbox": "نسخة Dropbox الاحتياطية",
       "connect": "تقارير FloConnect المباشرة",
-      "ai_mcp": "خادم MCP المحلي"
+      "ai_mcp": "خادم MCP المحلي",
+      "partner": "شريك التوصيل",
+      "delivery_job": "مهمة توصيل"
     },
     "verb": {
       "created": "تم إنشاؤه",
@@ -4032,8 +4034,8 @@
       "imported": "مستورد",
       "assigned": "الموظفون المعينون",
       "replaced": "مستبدل",
-      "connected": "متصل",
-      "disconnected": "غير متصل",
+      "connected": "تم الاتصال",
+      "disconnected": "تم قطع الاتصال",
       "sent": "تم الإرسال",
       "updated": "تم التعديل",
       "deleted": "تم الحذف",

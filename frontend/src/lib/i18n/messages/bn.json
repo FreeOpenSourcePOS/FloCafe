@@ -4022,7 +4022,9 @@
       "online_payment": "অনলাইন পেমেন্ট",
       "dropbox": "Dropbox ব্যাকআপ",
       "connect": "FloConnect লাইভ রিপোর্ট",
-      "ai_mcp": "স্থানীয় MCP সার্ভার"
+      "ai_mcp": "স্থানীয় MCP সার্ভার",
+      "partner": "ডেলিভারি পার্টনার",
+      "delivery_job": "ডেলিভারি কাজ"
     },
     "verb": {
       "created": "তৈরি হয়েছে",
@@ -4032,8 +4034,8 @@
       "imported": "আমদানিকৃত",
       "assigned": "কর্মী নিয়োগ",
       "replaced": "প্রতিস্থাপিত",
-      "connected": "সংযুক্ত",
-      "disconnected": "সংযোগ বিচ্ছিন্ন",
+      "connected": "সংযুক্ত হয়েছে",
+      "disconnected": "বিচ্ছিন্ন হয়েছে",
       "sent": "পাঠানো হয়েছে",
       "updated": "পরিবর্তিত",
       "deleted": "মোছা হয়েছে",

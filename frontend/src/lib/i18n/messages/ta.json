@@ -4022,7 +4022,9 @@
       "online_payment": "ஆன்லைன் கட்டணங்கள்",
       "dropbox": "Dropbox காப்புப்பிரதி",
       "connect": "FloConnect நேரலை அறிக்கைகள்",
-      "ai_mcp": "உள்ளூர் MCP சேவையகம்"
+      "ai_mcp": "உள்ளூர் MCP சேவையகம்",
+      "partner": "விநியோக கூட்டாளர்",
+      "delivery_job": "விநியோகப் பணி"
     },
     "verb": {
       "created": "உருவாக்கப்பட்டது",

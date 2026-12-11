@@ -1,0 +1,41 @@
+import { getDatabase } from '../../db';
+import { subscribeDomainEvents } from '../domain-events';
+import { adapterFor } from './adapters';
+import { getConnection } from './connections';
+
+const STATUS_BY_EVENT: Record<string, string> = {
+  'channel_order.accepted': 'accepted',
+  'channel_order.rejected': 'rejected',
+  'channel_order.expired': 'rejected',
+};
+
+/** Pushes accept and reject decisions on partner orders back to the partner; failures never block the POS. */
+export function startPartnerStatusPush(): () => void {
+  return subscribeDomainEvents(async (event) => {
+    const status = STATUS_BY_EVENT[event.type];
+    const data = event.data as { source?: string; display_number?: string };
+    if (!status || !data.source?.startsWith('partner:')) return;
+    const provider = data.source.slice('partner:'.length);
+    const db = getDatabase();
+    const connection = getConnection(db, provider);
+    const adapter = adapterFor(provider);
+    if (!connection?.capabilities.orderStatusPush || !adapter?.pushOrderStatus) return;
+    const row = db
+      .prepare(
+        'SELECT gateway_order_id FROM channel_orders WHERE source = ? AND display_number = ?',
+      )
+      .get(data.source, data.display_number) as { gateway_order_id: string } | undefined;
+    if (!row) return;
+    try {
+      await adapter.pushOrderStatus(row.gateway_order_id, status);
+      db.prepare('UPDATE partner_connections SET last_error = NULL WHERE provider = ?').run(
+        provider,
+      );
+    } catch (error) {
+      db.prepare('UPDATE partner_connections SET last_error = ? WHERE provider = ?').run(
+        (error instanceof Error ? error.message : 'Status push failed').slice(0, 300),
+        provider,
+      );
+    }
+  });
+}

@@ -63,3 +63,79 @@ export function profileDt(db: Database.Database): void {
     );
   `);
 }
+
+/** Migration 145: partner hub connections, menu mappings, held orders and delivery jobs. */
+export function partnerHub(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_connections (
+      provider TEXT PRIMARY KEY,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      capabilities_json TEXT NOT NULL DEFAULT '{}',
+      store_ref TEXT,
+      status TEXT NOT NULL DEFAULT 'disconnected',
+      last_sync_at TEXT,
+      last_error TEXT,
+      created_at TEXT,
+      updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS partner_menu_mappings (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('item', 'modifier')),
+      external_id TEXT NOT NULL,
+      product_id TEXT,
+      variant_id TEXT,
+      addon_id TEXT,
+      created_at TEXT,
+      UNIQUE (provider, kind, external_id)
+    );
+    CREATE TABLE IF NOT EXISTS partner_pending_orders (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      external_order_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      unmapped_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'needs_mapping' CHECK (status IN ('needs_mapping', 'released', 'discarded')),
+      created_at TEXT,
+      released_at TEXT,
+      UNIQUE (provider, external_order_id)
+    );
+    CREATE TABLE IF NOT EXISTS delivery_jobs (
+      id TEXT PRIMARY KEY,
+      order_id INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      external_id TEXT,
+      status TEXT NOT NULL DEFAULT 'requested',
+      rider_name TEXT,
+      rider_phone TEXT,
+      rider_vehicle TEXT,
+      tracking_url TEXT,
+      quote_minor INTEGER,
+      customer_fee_minor INTEGER NOT NULL DEFAULT 0,
+      partner_fee_minor INTEGER NOT NULL DEFAULT 0,
+      eta_at TEXT,
+      proof_code TEXT,
+      failure_reason TEXT,
+      requested_at TEXT,
+      picked_up_at TEXT,
+      delivered_at TEXT,
+      created_at TEXT,
+      updated_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_delivery_jobs_order ON delivery_jobs(order_id);
+    CREATE TABLE IF NOT EXISTS delivery_job_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      payload_json TEXT,
+      occurred_at TEXT,
+      UNIQUE (provider, event_id)
+    );
+  `);
+  const orderColumns = new Set(
+    (db.prepare('PRAGMA table_info(orders)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!orderColumns.has('fulfilled_by')) db.exec('ALTER TABLE orders ADD COLUMN fulfilled_by TEXT');
+}

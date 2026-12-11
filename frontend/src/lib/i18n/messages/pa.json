@@ -4022,7 +4022,9 @@
       "online_payment": "ਔਨਲਾਈਨ ਭੁਗਤਾਨ",
       "dropbox": "Dropbox ਬੈਕਅੱਪ",
       "connect": "FloConnect ਲਾਈਵ ਰਿਪੋਰਟਾਂ",
-      "ai_mcp": "ਸਥਾਨਕ MCP ਸਰਵਰ"
+      "ai_mcp": "ਸਥਾਨਕ MCP ਸਰਵਰ",
+      "partner": "ਡਿਲੀਵਰੀ ਭਾਈਵਾਲ",
+      "delivery_job": "ਡਿਲੀਵਰੀ ਕੰਮ"
     },
     "verb": {
       "created": "ਬਣਾਇਆ ਗਿਆ",
@@ -4032,8 +4034,8 @@
       "imported": "ਇੰਪੋਰਟ ਕੀਤਾ ਗਿਆ",
       "assigned": "ਨਿਰਧਾਰਤ ਸਟਾਫ",
       "replaced": "ਬਦਲਿਆ ਗਿਆ",
-      "connected": "ਕਨੈਕਟਡ",
-      "disconnected": "ਡਿਸਕਨੈਕਟਡ",
+      "connected": "ਜੁੜ ਗਿਆ",
+      "disconnected": "ਵੱਖ ਕੀਤਾ ਗਿਆ",
       "sent": "ਭੇਜਿਆ ਗਿਆ",
       "updated": "ਬਦਲਿਆ",
       "deleted": "ਮਿਟਾਇਆ",

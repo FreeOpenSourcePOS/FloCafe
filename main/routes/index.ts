@@ -66,6 +66,7 @@ import { demoModeGuard } from '../demo/guard';
 import { demoRoutes } from './demo';
 import { integrationApiRoutes } from './integration-api';
 import { channelOrderRoutes } from './channel-orders';
+import { partnerRoutes } from './partners';
 import { integrationRoutes } from './integrations';
 import { aiRoutes } from './ai';
 import { aiMcpRoutes } from './ai-mcp';
@@ -173,6 +174,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/integrations/v1', integrationApiRoutes);
   app.use('/api/integrations', integrationRoutes);
   app.use('/api/channel-orders', channelOrderRoutes);
+  app.use('/api/partners', partnerRoutes);
   app.use('/api/ai/mcp', aiMcpRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/online-payments', onlinePaymentRoutes);

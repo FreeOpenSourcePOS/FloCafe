@@ -4092,7 +4092,9 @@
       "online_payment": "Online payments",
       "dropbox": "Dropbox backup",
       "connect": "FloConnect live reports",
-      "ai_mcp": "Local MCP server"
+      "ai_mcp": "Local MCP server",
+      "partner": "Delivery partner",
+      "delivery_job": "Delivery job"
     },
     "verb": {
       "created": "Created",

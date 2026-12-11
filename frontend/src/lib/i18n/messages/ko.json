@@ -4022,7 +4022,9 @@
       "online_payment": "온라인 결제",
       "dropbox": "Dropbox 백업",
       "connect": "FloConnect 실시간 보고서",
-      "ai_mcp": "로컬 MCP 서버"
+      "ai_mcp": "로컬 MCP 서버",
+      "partner": "배달 파트너",
+      "delivery_job": "배달 작업"
     },
     "verb": {
       "created": "생성됨",
@@ -4033,7 +4035,7 @@
       "assigned": "배정된 직원",
       "replaced": "교체됨",
       "connected": "연결됨",
-      "disconnected": "연결 안 됨",
+      "disconnected": "연결 해제됨",
       "sent": "보냄",
       "updated": "변경됨",
       "deleted": "삭제됨",

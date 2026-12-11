@@ -4022,7 +4022,9 @@
       "online_payment": "ఆన్లైన్ చెల్లింపులు",
       "dropbox": "Dropbox బ్యాకప్",
       "connect": "FloConnect ప్రత్యక్ష నివేదికలు",
-      "ai_mcp": "స్థానిక MCP సర్వర్"
+      "ai_mcp": "స్థానిక MCP సర్వర్",
+      "partner": "డెలివరీ భాగస్వామి",
+      "delivery_job": "డెలివరీ పని"
     },
     "verb": {
       "created": "సృష్టించబడింది",

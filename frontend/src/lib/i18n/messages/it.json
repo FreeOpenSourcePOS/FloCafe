@@ -4022,7 +4022,9 @@
       "online_payment": "Pagamenti online",
       "dropbox": "Backup su Dropbox",
       "connect": "Report in tempo reale FloConnect",
-      "ai_mcp": "Server MCP locale"
+      "ai_mcp": "Server MCP locale",
+      "partner": "Partner di consegna",
+      "delivery_job": "Consegna"
     },
     "verb": {
       "created": "Creato",
@@ -4032,8 +4034,8 @@
       "imported": "Importato",
       "assigned": "Personale assegnato",
       "replaced": "Sostituita",
-      "connected": "Connesso",
-      "disconnected": "Disconnesso",
+      "connected": "Collegato",
+      "disconnected": "Scollegato",
       "sent": "Inviato",
       "updated": "Modificato",
       "deleted": "Eliminato",

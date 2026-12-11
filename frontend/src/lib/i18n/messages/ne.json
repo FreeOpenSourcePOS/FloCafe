@@ -4022,7 +4022,9 @@
       "online_payment": "अनलाइन भुक्तानी",
       "dropbox": "Dropbox ब्याकअप",
       "connect": "FloConnect प्रत्यक्ष रिपोर्टहरू",
-      "ai_mcp": "स्थानीय MCP सर्भर"
+      "ai_mcp": "स्थानीय MCP सर्भर",
+      "partner": "डेलिभरी साझेदार",
+      "delivery_job": "डेलिभरी कार्य"
     },
     "verb": {
       "created": "सिर्जना गरियो",
@@ -4032,8 +4034,8 @@
       "imported": "आयात गरिएको",
       "assigned": "कर्मचारी खटाइएको छ",
       "replaced": "प्रतिस्थापित",
-      "connected": "जडान भयो",
-      "disconnected": "विच्छेद भयो",
+      "connected": "जोडियो",
+      "disconnected": "विच्छेद गरियो",
       "sent": "पठाइयो",
       "updated": "परिवर्तन गरियो",
       "deleted": "हटाइयो",

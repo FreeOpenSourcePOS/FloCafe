@@ -1,5 +1,5 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import { kdsOrderExtras } from './kds-order-extras';
+import { withKdsExtras } from './kds-order-extras';
 import {
   ACTIVE_RELEASED_KDS_ORDER_IDS_SQL,
   completeSettledReleasedOrderIfServed,
@@ -884,12 +884,7 @@ export function buildActiveOrdersSnapshot(
       items = items.map((item: any) => projectKdsItem(item, restrictedPayload));
 
       const table = order.table_name ? { name: order.table_name } : null;
-      return {
-        ...projectKdsOrder(order, restrictedPayload),
-        items,
-        table,
-        ...kdsOrderExtras(order),
-      };
+      return withKdsExtras({ ...projectKdsOrder(order, restrictedPayload), items, table }, order);
     })
     .filter((order: any) => order.items.length > 0);
 

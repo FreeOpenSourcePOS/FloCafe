@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { createAuditLogCategorySeverityIndex } from './services/audit-schema';
 
 /** Undo ledger for supplies and recipes CSV imports (migration 143). */
 export function csvBatches(db: Database.Database): void {
@@ -170,4 +171,35 @@ export function partnerPushQueue(db: Database.Database): void {
       created_at TEXT
     );
   `);
+}
+
+type Entry = { version: number; name: string; up: () => void };
+
+/** Registry entries 141 to 147, kept here so main/db.ts does not grow. */
+export function migrations141To147(getDb: () => Database.Database): Entry[] {
+  return [
+    {
+      version: 141,
+      name: 'add_audit_log_category_severity_index',
+      up: () => createAuditLogCategorySeverityIndex(getDb()),
+    },
+    {
+      version: 142,
+      name: 'add_cash_closures_extras_json',
+      up: () => {
+        // Z-only sections (discounts, voids, cancellations, sales by order type); NULL on older closes.
+        const columns = getDb().prepare('PRAGMA table_info(cash_closures)').all() as {
+          name: string;
+        }[];
+        if (!columns.some((column) => column.name === 'extras_json')) {
+          getDb().exec('ALTER TABLE cash_closures ADD COLUMN extras_json TEXT');
+        }
+      },
+    },
+    { version: 143, name: 'add_inventory_csv_batches', up: () => csvBatches(getDb()) },
+    { version: 144, name: 'add_customer_profile_and_drive_through', up: () => profileDt(getDb()) },
+    { version: 145, name: 'add_partner_hub', up: () => partnerHub(getDb()) },
+    { version: 146, name: 'add_partner_order_meta', up: () => partnerOrderMeta(getDb()) },
+    { version: 147, name: 'add_partner_push_queue', up: () => partnerPushQueue(getDb()) },
+  ];
 }

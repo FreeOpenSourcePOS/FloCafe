@@ -36,7 +36,7 @@ import {
 import { tryDeletePaymentCredentials } from './services/online-payments/credentials';
 import { isDemoMode } from './demo/runtime';
 import { getContextIntegration } from './services/change-context';
-import { createAuditLogCategorySeverityIndex, createAuditLogSchema } from './services/audit-schema';
+import { createAuditLogSchema } from './services/audit-schema';
 import * as extra from './db-extra-migrations';
 
 const USER_ROLE_SQL_CHECK = `CHECK (role IN (${ROLE_KEYS.map((role) => `'${role}'`).join(', ')}))`;
@@ -10812,26 +10812,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
-  {
-    version: 141,
-    name: 'add_audit_log_category_severity_index',
-    up: () => createAuditLogCategorySeverityIndex(db),
-  },
-  {
-    version: 142,
-    name: 'add_cash_closures_extras_json',
-    up: () => {
-      // Z-only sections (discounts, voids, cancellations, sales by order type); NULL on older closes.
-      if (!getColumns(db, 'cash_closures').includes('extras_json')) {
-        db.exec('ALTER TABLE cash_closures ADD COLUMN extras_json TEXT');
-      }
-    },
-  },
-  { version: 143, name: 'add_inventory_csv_batches', up: () => extra.csvBatches(db) },
-  { version: 144, name: 'add_customer_profile_and_drive_through', up: () => extra.profileDt(db) },
-  { version: 145, name: 'add_partner_hub', up: () => extra.partnerHub(db) },
-  { version: 146, name: 'add_partner_order_meta', up: () => extra.partnerOrderMeta(db) },
-  { version: 147, name: 'add_partner_push_queue', up: () => extra.partnerPushQueue(db) },
+  ...extra.migrations141To147(() => db),
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

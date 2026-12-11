@@ -114,6 +114,17 @@ const cases: Array<[string, () => void]> = [
     },
   ],
   [
+    'the repeat gate keeps heartbeat and command counters apart for the same message',
+    () => {
+      const gate = new RepeatedErrorLogGate();
+      assert.equal(gate.next('heartbeat: fetch failed'), 1);
+      assert.equal(gate.next('command: fetch failed'), 1);
+      gate.reset('heartbeat: ');
+      assert.equal(gate.next('heartbeat: fetch failed'), 1);
+      assert.equal(gate.next('command: fetch failed'), 0);
+    },
+  ],
+  [
     'serverErrorReason returns the server error text, sanitized and capped',
     () => {
       assert.equal(

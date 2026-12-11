@@ -2798,7 +2798,7 @@ export class CloudSyncService {
         const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         if (this.cloudDeletionInProgress || this.shutdownRequested) return;
         if (!res.ok) throw new Error(`heartbeat failed (${res.status})${serverErrorReason(data)}`);
-        this.repeatedErrorLogs.reset('heartbeat');
+        this.repeatedErrorLogs.reset('heartbeat: ');
         this.upsertSettings({
           cloud_connected: 'true',
           cloud_last_error: '',
@@ -2806,7 +2806,7 @@ export class CloudSyncService {
         });
         this.applyFeatures(data.features);
       } catch (err) {
-        this.markError((err as Error).message);
+        this.markError((err as Error).message, 'heartbeat');
       }
     });
   }
@@ -2843,10 +2843,10 @@ export class CloudSyncService {
             return;
           await this.executeCommand(command, abortController.signal);
         }
-        this.repeatedErrorLogs.reset('command');
+        this.repeatedErrorLogs.reset('command: ');
       } catch (err) {
         if (!this.shutdownRequested && !abortController.signal.aborted)
-          this.markError((err as Error).message);
+          this.markError((err as Error).message, 'command');
       } finally {
         this.pollingCommands = false;
         if (this.commandPollAbortController === abortController)
@@ -3439,7 +3439,7 @@ export class CloudSyncService {
     }
   }
 
-  private markError(message: string) {
+  private markError(message: string, scope = 'general') {
     if (this.cloudDeletionInProgress || this.shutdownRequested) return;
     const settings = this.readSettings(getDatabase());
     if (settings.cloud_services_disabled_by_user === 'true') return;
@@ -3447,7 +3447,7 @@ export class CloudSyncService {
       cloud_connected: 'false',
       cloud_last_error: 'Cloud service request failed',
     });
-    const occurrence = this.repeatedErrorLogs.next(message);
+    const occurrence = this.repeatedErrorLogs.next(`${scope}: ${message}`);
     if (occurrence === 1) log.warn('[CloudSync]', message);
     else if (occurrence > 1) log.warn(`[CloudSync] ${message} (repeated ${occurrence} times)`);
   }

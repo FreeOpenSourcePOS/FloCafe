@@ -187,6 +187,7 @@ const BORROWED_KEYS = [
   'pos.orderNumber',
   'pos.orderTypeDineIn',
   'pos.orderTypeDriveThrough',
+  'pos.dtLane',
   'pos.orderTypeDelivery',
   'pos.orderTypeOnline',
   'pos.orderTypeTakeaway',

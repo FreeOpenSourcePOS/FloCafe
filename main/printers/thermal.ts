@@ -1,4 +1,5 @@
 import * as net from 'net';
+import { driveThroughTicketFields } from '../services/drive-through';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -1260,7 +1261,12 @@ export async function printKOT(
       typeof order?.show_large_order_number === 'boolean'
         ? order.show_large_order_number
         : getSettingValue('bill_show_large_order_number') !== 'false';
-    const kotOrder = { ...order, show_large_order_number: showLargeOrderNumber };
+    const lane = printLabel(normalizePrintLanguage(language ?? biz?.language), 'pos.dtLane');
+    const kotOrder = {
+      ...order,
+      ...driveThroughTicketFields(db, order, lane),
+      show_large_order_number: showLargeOrderNumber,
+    };
     let data: Buffer;
     if (rasterCapabilityEnabled(capabilities)) {
       const documentResult = renderKotViaDocument(kotOrder, items, stationName, {

@@ -26,7 +26,8 @@ const { getJWTSecret } = require('../main/routes/auth');
 const { orderRoutes } = require('../main/routes/orders');
 const { customerRoutes } = require('../main/routes/customers');
 const { driveThroughRoutes } = require('../main/routes/drive-through');
-const { dtKds } = require('../main/services/drive-through');
+const { dtKds, driveThroughTicketFields } = require('../main/services/drive-through');
+const { renderKotViaDocument } = require('../main/printers/document-kot');
 const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 
 async function main() {
@@ -98,6 +99,35 @@ async function main() {
   );
   check('drive-through order with snapshot');
 
+  const kotText = (printPlate: boolean) => {
+    setting(
+      'drive_through_config',
+      JSON.stringify({ enabled: true, show_plate: true, print_plate: printPlate }),
+    );
+    const order = { id, type: 'drive_through', order_number: 'ORD-1', created_at: ts, items: [] };
+    const merged = { ...order, ...driveThroughTicketFields(db, order, 'Lane') };
+    const out = renderKotViaDocument(
+      merged,
+      [{ product_name: 'Coffee', quantity: 1, status: 'pending' }],
+      'Kitchen',
+      {
+        columns: 48,
+        language: 'en',
+        useUnicode: false,
+        arabicShaping: false,
+        cutMode: 'full',
+      },
+    );
+    return out.lines.join('\n');
+  };
+  const withoutPlate = kotText(false);
+  assertOrThrow(withoutPlate.includes('Lane 1'), 'lane printed');
+  assertOrThrow(withoutPlate.includes('Blue'), 'car printed');
+  assertOrThrow(withoutPlate.includes('Sam'), 'call-out name printed');
+  assertOrThrow(!withoutPlate.includes('XY 99'), 'plate hidden by default');
+  assertOrThrow(kotText(true).includes('XY 99'), 'plate printed when the owner enables it');
+  check('kitchen ticket lines');
+
   const bare = await create({ type: 'drive_through', items });
   assertEqualOrThrow(bare.status, 201, 'no capture fields required');
   check('all capture fields optional');
@@ -141,6 +171,7 @@ async function main() {
   assertOrThrow(stats.body.waiting.length >= 1, 'waiting cars listed');
   check('stage and stats routes');
 
+  db.prepare("DELETE FROM settings WHERE key = 'drive_through_config'").run();
   const cfg0 = await request(app).get('/api/drive-through/config').set(auth);
   assertEqualOrThrow(cfg0.body.config.enabled, false, 'disabled by default');
   const cfg1 = await request(app)

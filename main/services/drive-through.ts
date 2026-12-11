@@ -297,3 +297,41 @@ export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfi
   ).run(CONFIG_KEY, JSON.stringify(next), now());
   return next;
 }
+
+/**
+ * Extra ticket fields for a drive-through order: the call-out name stands in for a missing customer,
+ * and one line (lane, car, plate only when the owner enabled printing it) joins the order note.
+ */
+export function driveThroughTicketFields(
+  db: Db,
+  order: {
+    id?: number;
+    type?: string;
+    special_instructions?: string | null;
+    customer?: { name?: string } | null;
+    customer_name?: string | null;
+  },
+  laneLabel: string,
+): Record<string, string> {
+  if (order?.type !== 'drive_through' || typeof order.id !== 'number') return {};
+  const row = getOrderDriveThrough(db, order.id) as Record<string, string | null> | null;
+  if (!row) return {};
+  const config = getDriveThroughConfig(db);
+  const car = [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ');
+  const line = [
+    row.lane ? `${laneLabel} ${row.lane}` : '',
+    car,
+    config.print_plate ? (row.vehicle_plate ?? '') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const fields: Record<string, string> = {};
+  if (line) {
+    fields.special_instructions = [order.special_instructions?.trim(), line]
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (row.call_out_name && !order.customer?.name && !order.customer_name)
+    fields.customer_name = row.call_out_name;
+  return fields;
+}

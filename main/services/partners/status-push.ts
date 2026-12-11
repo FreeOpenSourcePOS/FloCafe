@@ -17,6 +17,13 @@ export function startPartnerStatusPush(): () => void {
     if (!status || !data.source?.startsWith('partner:')) return;
     const provider = data.source.slice('partner:'.length);
     const db = getDatabase();
+    const orderId = (event.data as { order_id?: string }).order_id;
+    if (status === 'accepted' && orderId) {
+      db.prepare(
+        `UPDATE orders SET fulfilled_by = (SELECT fulfilled_by FROM partner_order_meta m
+           JOIN channel_orders c ON c.id = m.channel_order_id WHERE c.order_id = ?) WHERE id = ?`,
+      ).run(Number(orderId), Number(orderId));
+    }
     const connection = getConnection(db, provider);
     const adapter = adapterFor(provider);
     if (!connection?.capabilities.orderStatusPush || !adapter?.pushOrderStatus) return;

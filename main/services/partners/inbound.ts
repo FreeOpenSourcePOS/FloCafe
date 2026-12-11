@@ -117,7 +117,33 @@ export async function ingestPartnerOrder(
     note: handoffNote(order),
     items: lines,
   });
+  db.prepare(
+    `INSERT OR IGNORE INTO partner_order_meta
+       (channel_order_id, provider, external_order_id, fulfilled_by, pickup_code, payment, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    channel.id,
+    provider,
+    order.external_order_id,
+    order.fulfilled_by,
+    order.pickup_code ?? null,
+    order.payment,
+    now(),
+  );
   return { state: 'received', channel_order_id: channel.id, duplicate };
+}
+
+/** What the partner told us about a POS order: who delivers it, the handoff code and how it was paid. */
+export function partnerOrderMetaFor(db: Db, orderId: number) {
+  return (
+    (db
+      .prepare(
+        `SELECT m.provider, m.external_order_id, m.fulfilled_by, m.pickup_code, m.payment
+         FROM partner_order_meta m JOIN channel_orders c ON c.id = m.channel_order_id
+         WHERE c.order_id = ?`,
+      )
+      .get(orderId) as Row | undefined) ?? null
+  );
 }
 
 export function listPendingMappings(db: Db, provider?: string) {

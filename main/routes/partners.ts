@@ -22,9 +22,11 @@ import {
 import {
   ingestPartnerOrder,
   listPendingMappings,
+  partnerOrderMetaFor,
   resolvePendingOrder,
 } from '../services/partners/inbound';
 import { startPartnerStatusPush } from '../services/partners/status-push';
+import { pushProductAvailability } from '../services/partners/availability';
 import { nextMockOrder } from '../services/partners/mock-adapter';
 
 /** Accept and reject decisions on partner orders are pushed back to the partner. */
@@ -147,6 +149,27 @@ router.post(
   handle(async (req, res) => {
     const mappings = Array.isArray(req.body?.mappings) ? req.body.mappings : [];
     res.json({ result: await resolvePendingOrder(String(req.params.id), mappings) });
+  }),
+);
+
+router.post(
+  '/availability',
+  requirePermission('orders.status.update'),
+  handle(async (req, res) => {
+    if (typeof req.body?.product_id !== 'string' || typeof req.body?.in_stock !== 'boolean') {
+      throw new PartnerError(400, 'product_id and in_stock are required', 'invalid_input');
+    }
+    res.json({
+      results: await pushProductAvailability(getDatabase(), req.body.product_id, req.body.in_stock),
+    });
+  }),
+);
+
+router.get(
+  '/orders/:id/meta',
+  requirePermission('orders.read'),
+  handle((req, res) => {
+    res.json({ meta: partnerOrderMetaFor(getDatabase(), Number(req.params.id)) });
   }),
 );
 

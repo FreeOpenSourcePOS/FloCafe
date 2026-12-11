@@ -41,6 +41,8 @@ export interface PartnerDefinition {
   verifiedAt: string | null;
   /** Shown only for installs that already depend on it. */
   legacy?: boolean;
+  /** The partner pushes events to a gateway webhook URL (`partner-<id>`), verified by its adapter. */
+  inboundWebhook?: boolean;
 }
 
 const none = Object.fromEntries(PARTNER_CAPABILITY_KEYS.map((k) => [k, false])) as Record<
@@ -69,6 +71,7 @@ export const PARTNERS: readonly PartnerDefinition[] = [
   {
     id: 'mock',
     name: 'Demo partner (simulated)',
+    inboundWebhook: true,
     countries: ['*'],
     level: 'automated',
     status: 'verified',
@@ -124,3 +127,10 @@ export function partnersForCountry(country: string, legacyIds: readonly string[]
       (p.countries.includes('*') || p.countries.includes(code)),
   );
 }
+
+/** Gateway webhook provider id for a partner; payment providers never start with this prefix. */
+export const PARTNER_WEBHOOK_PREFIX = 'partner-';
+export const partnerWebhookId = (id: string) => `${PARTNER_WEBHOOK_PREFIX}${id}`;
+export const PARTNER_WEBHOOK_IDS: readonly string[] = PARTNERS.filter((p) => p.inboundWebhook).map(
+  (p) => partnerWebhookId(p.id),
+);

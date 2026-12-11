@@ -45,6 +45,16 @@ export interface PartnerJobUpdate {
   failure_reason?: string | null;
 }
 
+export interface PartnerWebhookResult {
+  orders: PartnerInboundOrder[];
+  jobUpdates: { external_id: string; update: PartnerJobUpdate }[];
+}
+
+export interface AvailabilityItem {
+  external_id: string;
+  in_stock: boolean;
+}
+
 /** Each adapter implements only the capabilities its partner's real API offers. */
 export interface PartnerAdapter {
   id: string;
@@ -54,4 +64,11 @@ export interface PartnerAdapter {
   quote?(request: PartnerDispatchRequest): Promise<PartnerQuote>;
   dispatch?(request: PartnerDispatchRequest): Promise<PartnerJobUpdate>;
   cancel?(externalId: string): Promise<PartnerJobUpdate>;
+  /** Verifies the partner's signature and turns a pushed webhook into orders and delivery updates. */
+  parseWebhook?(
+    rawBody: Buffer,
+    headers: Record<string, string | string[]>,
+    credentials: Record<string, string>,
+  ): PartnerWebhookResult;
+  pushAvailability?(credentials: Record<string, string>, items: AvailabilityItem[]): Promise<void>;
 }

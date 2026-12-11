@@ -139,3 +139,18 @@ export function partnerHub(db: Database.Database): void {
   );
   if (!orderColumns.has('fulfilled_by')) db.exec('ALTER TABLE orders ADD COLUMN fulfilled_by TEXT');
 }
+
+/** Migration 146: what a partner told us about an order (who delivers, handoff code, how it was paid). */
+export function partnerOrderMeta(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_order_meta (
+      channel_order_id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      external_order_id TEXT NOT NULL,
+      fulfilled_by TEXT NOT NULL,
+      pickup_code TEXT,
+      payment TEXT NOT NULL,
+      created_at TEXT
+    );
+  `);
+}

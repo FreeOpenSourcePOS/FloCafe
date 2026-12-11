@@ -38,6 +38,9 @@ const mock = require('../main/services/partners/mock-adapter');
 const { startPartnerStatusPush } = require('../main/services/partners/status-push');
 const { dispatchPendingEvents } = require('../main/services/domain-events');
 const channel = require('../main/services/channel-orders');
+const { processPartnerWebhook } = require('../main/services/partners/webhooks');
+const availability = require('../main/services/partners/availability');
+const { isKnownWebhookProvider } = require('../gateway/src/webhooks');
 const { partnersForCountry } = require('../shared/partners');
 
 async function refuses(fn: () => unknown, status: number, label: string) {
@@ -179,6 +182,86 @@ async function main() {
   );
   const platform = db.prepare('SELECT online_platform FROM orders ORDER BY id DESC LIMIT 1').get();
   assertEqualOrThrow(platform.online_platform, 'mock', 'platform pricing key is the partner');
+
+  // Partner facts are kept and copied onto the order
+  const meta = inbound.partnerOrderMetaFor(
+    db,
+    Number(
+      db.prepare('SELECT order_id FROM channel_orders WHERE id = ?').get(released.channel_order_id)
+        .order_id,
+    ),
+  );
+  assertEqualOrThrow(meta.fulfilled_by, 'platform', 'partner says who delivers');
+  assertOrThrow(String(meta.pickup_code).length > 0, 'pickup code kept');
+  assertEqualOrThrow(
+    db.prepare('SELECT fulfilled_by FROM orders ORDER BY id DESC LIMIT 1').get().fulfilled_by,
+    'platform',
+    'fulfilled_by written on acceptance',
+  );
+
+  // Signed webhooks relayed by the gateway
+  assertOrThrow(isKnownWebhookProvider('partner-mock'), 'gateway accepts the partner webhook path');
+  assertOrThrow(
+    !isKnownWebhookProvider('partner-zomato'),
+    'unlisted partners are refused by the gateway',
+  );
+  const body = Buffer.from(JSON.stringify({ type: 'order', order: mock.nextMockOrder(true) }));
+  await refuses(
+    () =>
+      processPartnerWebhook({
+        providerId: 'partner-mock',
+        rawBody: body,
+        headers: { 'x-mock-signature': 'x' },
+      }),
+    401,
+    'bad signature refused',
+  );
+  const signed = { 'x-mock-signature': mock.mockSign(body, 'SECRET-KEY-1234') };
+  const hooked = await processPartnerWebhook({
+    providerId: 'partner-mock',
+    rawBody: body,
+    headers: signed,
+  });
+  assertEqualOrThrow(hooked.orders, 1, 'signed webhook creates an order');
+  const replay = await processPartnerWebhook({
+    providerId: 'partner-mock',
+    rawBody: body,
+    headers: signed,
+  });
+  assertEqualOrThrow(replay.accepted, true, 'replay is harmless');
+  assertEqualOrThrow(
+    db.prepare("SELECT COUNT(*) c FROM channel_orders WHERE source = 'partner:mock'").get().c,
+    3,
+    'replay did not create a second order',
+  );
+  await refuses(
+    () => processPartnerWebhook({ providerId: 'payment-x', rawBody: body, headers: signed }),
+    404,
+    'not a partner path',
+  );
+
+  // Availability push
+  const mapped = db
+    .prepare(
+      "SELECT product_id FROM partner_menu_mappings WHERE provider = 'mock' AND kind = 'item' LIMIT 1",
+    )
+    .get();
+  const sync = await availability.pushProductAvailability(db, mapped.product_id, false);
+  assertEqualOrThrow(sync.length, 0, 'no push without the availability capability');
+  hub.setPartnerCapabilities(db, 'mock', {
+    inboundOrders: true,
+    orderStatusPush: true,
+    outboundDispatch: true,
+    quote: true,
+    availabilitySync: true,
+  });
+  const pushed = await availability.pushProductAvailability(db, mapped.product_id, false);
+  assertEqualOrThrow(pushed[0].ok, true, 'availability pushed once enabled');
+  assertEqualOrThrow(
+    mock.mockStockPushes().at(-1).in_stock,
+    false,
+    'out of stock reached the partner',
+  );
 
   // Dispatch
   const orderId = Number(

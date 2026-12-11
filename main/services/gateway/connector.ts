@@ -4,6 +4,8 @@
  * allow-list, and tells the gateway about the menu, whether it is taking orders,
  * and what became of each order. Nothing here listens on a port.
  */
+import { PARTNER_WEBHOOK_PREFIX } from '../../../shared/partners';
+import { processPartnerWebhook } from '../partners/webhooks';
 import { randomUUID } from 'node:crypto';
 import { WebSocket, type RawData } from 'ws';
 import { app } from 'electron';
@@ -583,12 +585,16 @@ export class GatewayConnector {
         if (rawBody.length > 256 * 1024) {
           throw new ChannelOrderError(413, 'webhook_too_large', 'Webhook payload is too large');
         }
-        return runAsChannel(`payment:${payload.provider_id}`, 'Online payment webhook', () =>
-          processOnlinePaymentWebhook({
-            providerId: payload.provider_id,
-            rawBody,
-            headers: payload.headers,
-          }),
+        const partnerEvent = payload.provider_id.startsWith(PARTNER_WEBHOOK_PREFIX);
+        return runAsChannel(
+          `${partnerEvent ? 'partner' : 'payment'}:${payload.provider_id}`,
+          partnerEvent ? 'Partner webhook' : 'Online payment webhook',
+          () =>
+            (partnerEvent ? processPartnerWebhook : processOnlinePaymentWebhook)({
+              providerId: payload.provider_id,
+              rawBody,
+              headers: payload.headers,
+            }),
         ).catch((error) => {
           const status = (error as { statusCode?: number }).statusCode;
           if (status && status >= 400 && status < 500) {

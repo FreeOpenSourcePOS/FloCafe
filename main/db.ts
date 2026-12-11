@@ -10814,6 +10814,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
   { version: 143, name: 'add_inventory_csv_batches', up: () => extra.csvBatches(db) },
   { version: 144, name: 'add_customer_profile_and_drive_through', up: () => extra.profileDt(db) },
   { version: 145, name: 'add_partner_hub', up: () => extra.partnerHub(db) },
+  { version: 146, name: 'add_partner_order_meta', up: () => extra.partnerOrderMeta(db) },
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

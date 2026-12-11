@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { PartnerError } from './credentials';
 import type {
   PartnerAdapter,
   PartnerDispatchRequest,
@@ -15,6 +16,16 @@ export const MOCK_MENU = [
 
 let orderCounter = 0;
 const pushed: { externalOrderId: string; status: string }[] = [];
+
+const stocked: { external_id: string; in_stock: boolean }[] = [];
+
+export function mockStockPushes() {
+  return stocked.slice();
+}
+
+export function mockSign(rawBody: Buffer, secret: string): string {
+  return createHmac('sha256', secret).update(rawBody).digest('hex');
+}
 
 export function mockPushedStatuses() {
   return pushed.slice();
@@ -66,6 +77,30 @@ export const mockAdapter: PartnerAdapter = {
       eta_minutes: 20,
       proof_code: String(4000 + (request.order_id % 1000)),
     };
+  },
+  parseWebhook(rawBody, headers, credentials) {
+    const given = String(headers['x-mock-signature'] ?? '');
+    const expected = mockSign(rawBody, credentials.api_key ?? '');
+    const ok =
+      given.length === expected.length &&
+      timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+    if (!ok) throw new PartnerError(401, 'Bad signature', 'bad_signature');
+    let body: any;
+    try {
+      body = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      throw new PartnerError(400, 'Invalid JSON', 'invalid_webhook');
+    }
+    return {
+      orders: body?.type === 'order' && body.order ? [body.order] : [],
+      jobUpdates:
+        body?.type === 'delivery' && body.update
+          ? [{ external_id: String(body.update.external_id), update: body.update }]
+          : [],
+    };
+  },
+  async pushAvailability(_credentials, items) {
+    stocked.push(...items);
   },
   async cancel(externalId) {
     return { event_id: randomUUID(), external_id: externalId, status: 'cancelled' };

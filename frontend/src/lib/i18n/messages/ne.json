@@ -298,7 +298,8 @@
     "orderTypeDineIn": "डाइन-इन",
     "orderTypeOnline": "अनलाइन",
     "orderTypeDelivery": "डेलिभरी",
-    "atLeastOneOrderType": "कम्तीमा एउटा अर्डर प्रकार छान्नुहोस्"
+    "atLeastOneOrderType": "कम्तीमा एउटा अर्डर प्रकार छान्नुहोस्",
+    "orderTypeDriveThrough": "ड्राइभ-थ्रु"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "बन्दको विवरणमा बिक्री र भुक्तानीको सारांश हुन्छ। उत्पादन प्रतिवेदनले पूरै व्यावसायिक दिन समेट्छ।",
@@ -440,6 +441,15 @@
     "closeStepCount": "गणना गर्नुहोस्",
     "closeStepDone": "बन्द गर्नुहोस्",
     "xReportSales": "आज बिक्री",
+    "reportInterimNote": "अन्तरिम, दिन बन्द होइन",
+    "reportDayClosedNote": "दिन बन्द भयो",
+    "reportOpenOrders": "खुला अर्डरहरू",
+    "reportOpenOrdersDetail": "{count} भुक्तानी नभएका · {amount}",
+    "reportDiscounts": "छुट",
+    "reportVoids": "रद्द (भोइड) गरिएका वस्तु",
+    "reportCancellations": "रद्द गरिएका अर्डर",
+    "reportSalesByOrderType": "अर्डर प्रकार अनुसार बिक्री",
+    "printXReport": "X रिपोर्ट प्रिन्ट गर्नुहोस्",
     "refundsCount": "{count} फिर्ता",
     "ticketNoPayments": "यस दिनको लागि कुनै भुक्तानी छैन",
     "shiftLoadFailed": "शिफ्ट स्थिति लोड गर्न सकिएन।",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "सबैमा मिल्दा अर्डर देखाउनुहोस्",
     "orderSettledBanner": "भुक्तानी पूरा भयो",
     "nextActiveOrder": "अर्को अर्डर",
-    "viewInCompleted": "सम्पन्नमा हेर्नुहोस्"
+    "viewInCompleted": "सम्पन्नमा हेर्नुहोस्",
+    "driveThrough": "ड्राइभ-थ्रु"
   },
   "pos": {
     "addCustomer": "ग्राहक थप्नुहोस्",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "एड-अन समूह भरिएको छ",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} को परिमाण घटाउनुहोस्",
-    "increaseAddonQuantity": "{name} को परिमाण बढाउनुहोस्"
+    "increaseAddonQuantity": "{name} को परिमाण बढाउनुहोस्",
+    "orderTypeDriveThrough": "ड्राइभ-थ्रु",
+    "dtCallOutName": "नाम वा बोलावट",
+    "dtColour": "गाडीको रङ",
+    "dtMake": "निर्माता र मोडेल",
+    "dtPlate": "नम्बर प्लेट (ऐच्छिक)",
+    "dtLane": "लेन",
+    "dtFindRegular": "नियमित ग्राहक खोज्नुहोस् (नाम वा प्लेट)",
+    "dtColourWhite": "सेतो",
+    "dtColourBlack": "कालो",
+    "dtColourSilver": "चाँदी",
+    "dtColourRed": "रातो",
+    "dtColourBlue": "निलो",
+    "dtColourGreen": "हरियो",
+    "profileBirthday": "जन्मदिन",
+    "profileNickname": "उपनाम",
+    "profileDietary": "खानपान वा एलर्जी टिप्पणी",
+    "profileConsent": "मार्केटिङ सन्देशमा सहमति",
+    "profileVehicles": "सवारी साधन",
+    "dtCarArrived": "गाडी झ्यालमा",
+    "dtHandedOff": "हस्तान्तरण गरियो",
+    "bdToday": "आज जन्मदिन",
+    "bdSoon": "{days} दिनमा जन्मदिन",
+    "bdListTitle": "यस हप्ताका जन्मदिन",
+    "bdPerkLabel": "जन्मदिन पोइन्ट गुणक",
+    "bdPerkHelp": "ग्राहकको जन्मदिनमा पाइने लोयल्टी पोइन्ट यो सङ्ख्याले गुणा हुन्छ। १ को अर्थ बन्द हो।",
+    "orderTypesTitle": "प्रकार अनुसार अर्डर"
   },
   "printTest": {
     "amt": "रकम",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox विच्छेद भयो",
     "dropboxNotConfigured": "यो बिल्डका लागि Dropbox कन्फिगर गरिएको छैन।",
     "storeTimezoneRequired": "पसलको समय क्षेत्र अझै सेट गरिएको छैन। सामान्य सेटिङमा यसलाई सेट गरेर फेरि प्रयास गर्नुहोस्।",
-    "printerConfigIncomplete": "डिफल्ट प्रिन्टरको कन्फिगरेसन अधुरो छ। रसिद र प्रिन्टरहरू सेटिङमा यसको IP ठेगाना र जडान प्रकार जाँच गर्नुहोस्।"
+    "printerConfigIncomplete": "डिफल्ट प्रिन्टरको कन्फिगरेसन अधुरो छ। रसिद र प्रिन्टरहरू सेटिङमा यसको IP ठेगाना र जडान प्रकार जाँच गर्नुहोस्।",
+    "dtSettingsTitle": "ड्राइभ-थ्रु",
+    "dtEnable": "ड्राइभ-थ्रु अर्डर सक्रिय गर्नुहोस्",
+    "dtShowPlate": "लेनमा प्लेट सोध्नुहोस्",
+    "dtPrintPlate": "टिकटमा प्लेट छाप्नुहोस्"
   },
   "setup": {
     "alreadyCompleted": "यस स्थापनामा सेटअप पहिले नै पूरा भइसकेको छ। लगइन गर्न रिडिरेक्ट गर्दै...",
@@ -3610,7 +3651,8 @@
       "thresholdVisits": "हरेक N भ्रमण",
       "ruleZReportDayCloseHint": "दिन बन्द भएपछि धनीले तोकेको फोन नम्बरमा स्वचालित रूपमा Z प्रतिवेदन पठाउनुहोस्।",
       "zReportOwnerOnlyHint": "यो नियम स्टोर धनीले मात्र परिवर्तन गर्न सक्छन्।",
-      "zReportRecipientLabel": "प्राप्तकर्ता फोन (E.164)"
+      "zReportRecipientLabel": "प्राप्तकर्ता फोन (E.164)",
+      "ruleBirthdayHint": "सहमति दिएका ग्राहकलाई जन्मदिनमा शुभकामना पठाउँछ। प्रोफाइलमा WhatsApp मार्केटिङ सहमति चाहिन्छ।"
     },
     "blocklist": {
       "addCta": "थप्नुहोस्",
@@ -3708,6 +3750,7 @@
     },
     "rule": {
       "after_payment": "भुक्तानीपछि स्वतः रसिद",
+      "birthday": "जन्मदिनको शुभकामना",
       "broadcast": "ग्राहक समूह प्रसारण",
       "feedback_delay": "प्रतिक्रिया फलो-अप",
       "nth_visit": "भ्रमण उपलब्धि",
@@ -3979,7 +4022,9 @@
       "online_payment": "अनलाइन भुक्तानी",
       "dropbox": "Dropbox ब्याकअप",
       "connect": "FloConnect प्रत्यक्ष रिपोर्टहरू",
-      "ai_mcp": "स्थानीय MCP सर्भर"
+      "ai_mcp": "स्थानीय MCP सर्भर",
+      "partner": "डेलिभरी साझेदार",
+      "delivery_job": "डेलिभरी कार्य"
     },
     "verb": {
       "created": "सिर्जना गरियो",
@@ -3989,8 +4034,8 @@
       "imported": "आयात गरिएको",
       "assigned": "कर्मचारी खटाइएको छ",
       "replaced": "प्रतिस्थापित",
-      "connected": "जडान भयो",
-      "disconnected": "विच्छेद भयो",
+      "connected": "जोडियो",
+      "disconnected": "विच्छेद गरियो",
       "sent": "पठाइयो",
       "updated": "परिवर्तन गरियो",
       "deleted": "हटाइयो",
@@ -4058,7 +4103,8 @@
       "server_changed": "सर्भर परिवर्तन गरियो",
       "device_paired": "फोन जोडियो",
       "device_revoked": "फोनको पहुँच रद्द गरियो",
-      "tool_called": "उपकरण कल गरियो"
+      "tool_called": "उपकरण कल गरियो",
+      "import_undone": "आयात पूर्ववत गरियो"
     },
     "title": "अडिट लग",
     "subtitle": "कसले के गर्यो, कहिले र कहाँबाट।",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "सेवा सुरु गर्नुअघि प्रिन्टर, सेवा र ब्याकअप जाँच गर्नुहोस्।",
     "tipAiRecipesTitle": "AI स्ल्याश रेसिपी",
     "tipAiRecipesDesc": "दैनिक प्रोम्प्ट एकै ट्यापमा पाउन AI सहायकमा / टाइप गर्नुहोस्।"
+  },
+  "partners": {
+    "title": "डेलिभरी साझेदार",
+    "description": "अर्डर प्राप्त गर्न र राइडर पठाउन मार्केटप्लेस वा डेलिभरी कम्पनी जोड्नुहोस्।",
+    "everywhere": "जताततै",
+    "connectedBadge": "जोडिएको",
+    "accessRequired": "जोड्नु अघि यो साझेदारले तपाईंको API पहुँच स्वीकृत गर्नुपर्छ।",
+    "testAndConnect": "जाँचेर जोड्नुहोस्",
+    "disconnect": "विच्छेद गर्नुहोस्",
+    "capReceive": "अर्डर प्राप्त गर्नुहोस्",
+    "capStatus": "अर्डरको स्थिति फिर्ता पठाउनुहोस्",
+    "capMenu": "मेनु सिङ्क गर्नुहोस्",
+    "capDispatch": "डेलिभरी पठाउनुहोस्",
+    "capQuote": "डेलिभरी कोट तुलना गर्नुहोस्",
+    "simulate": "अर्डर अनुकरण गर्नुहोस्",
+    "simulateUnmatched": "नमिलेको आइटमसहित अर्डर अनुकरण गर्नुहोस्",
+    "mappingTitle": "आइटम मिलान पर्खिरहेका अर्डर",
+    "mappingHelp": "साझेदारका हरेक आइटम मेनु उत्पादनसँग मिलाउनुहोस्। सबै मिलेपछि अर्डर जारी हुन्छ।",
+    "chooseProduct": "उत्पादन छान्नुहोस्",
+    "matchRelease": "मिलाएर जारी गर्नुहोस्",
+    "dispatchTitle": "डेलिभरी साझेदारलाई पठाउनुहोस्",
+    "sendRider": "राइडर पठाउनुहोस्",
+    "cancelRider": "राइडर रद्द गर्नुहोस्",
+    "minutes": "{minutes} मिनेट",
+    "noPartner": "कुनै डेलिभरी साझेदार जोडिएको छैन।",
+    "rider": "राइडर {name}",
+    "statusRequested": "अनुरोध गरियो",
+    "statusAssigned": "राइडर तोकियो",
+    "statusPickedUp": "उठाइयो",
+    "statusDelivered": "पुर्याइयो",
+    "statusCancelled": "रद्द गरियो",
+    "statusFailed": "असफल",
+    "failed": "त्यो काम गरेन। फेरि प्रयास गर्नुहोस्।",
+    "pickupCode": "पिकअप कोड {code}",
+    "byPartner": "साझेदारले डेलिभरी गर्छ",
+    "byRestaurant": "तपाईंले डेलिभरी गर्नुहुन्छ",
+    "cashDue": "डेलिभरीमा नगद"
   }
 }

@@ -85,6 +85,7 @@ import {
   type PriceOverrideInput,
 } from '../services/item-price-override';
 import { notifyKdsUpdate, notifyOrderUpdated } from '../services/kds';
+import * as dt from '../services/drive-through';
 import { isOrderPrepaid } from '../services/service-model';
 import { cloudSync } from '../services/cloud-sync';
 import {
@@ -2023,14 +2024,13 @@ router.post(
             ),
           );
       }
-
-      if (!type || !['dine_in', 'takeaway', 'delivery', 'online'].includes(type)) {
+      if (!dt.isOrderType(type)) {
         return res
           .status(400)
           .json(
             orderRefusal(
               req,
-              'Valid type is required (dine_in, takeaway, delivery, online)',
+              'Valid type is required (dine_in, takeaway, delivery, online, drive_through)',
               'invalid_type',
             ),
           );
@@ -2063,18 +2063,17 @@ router.post(
             ),
           );
       }
-      if (isOnPayment && !['takeaway', 'dine_in'].includes(type)) {
+      if (isOnPayment && !dt.ON_PAYMENT_ORDER_TYPES.includes(type)) {
         return res
           .status(400)
           .json(
             orderRefusal(
               req,
-              'Multi-counter payment flow is only supported for takeaway and dine-in orders',
+              'Multi-counter payment flow is only supported for takeaway, dine-in and drive-through orders',
               'dispatch_policy_unsupported',
             ),
           );
       }
-
       const derivedCheckoutStage = isOnPayment ? 'awaiting_payment' : 'paid';
       if (checkout_stage !== undefined && checkout_stage !== null) {
         if (
@@ -2543,6 +2542,7 @@ router.post(
           );
 
         const orderId = orderResult.lastInsertRowid;
+        dt.saveOrderDriveThrough(db, orderId, type, req.body.drive_through, orderCustomerId);
 
         let subtotal = 0;
         let totalTax = 0;

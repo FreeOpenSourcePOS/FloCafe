@@ -1,5 +1,7 @@
 'use client';
 
+import KdsDriveThroughBadge from './KdsDriveThroughBadge';
+import KdsPartnerBadge from './KdsPartnerBadge';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { Clock } from 'lucide-react';
@@ -259,6 +261,8 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
                 ? tOrders(ORDER_TYPE_LABEL_KEYS[order.type as OrderType])
                 : order.type}
             </Badge>
+            <KdsDriveThroughBadge info={order.drive_through} />
+            <KdsPartnerBadge info={order.partner} />
             {order.table?.name && (
               <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
             )}
@@ -357,6 +361,8 @@ function VoidedColumn({
               <Ltr as="span" className="font-extrabold text-lg tracking-tight shrink-0">
                 #{order.order_number}
               </Ltr>
+              <KdsDriveThroughBadge info={order.drive_through} />
+              <KdsPartnerBadge info={order.partner} />
               {order.table?.name && (
                 <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
               )}

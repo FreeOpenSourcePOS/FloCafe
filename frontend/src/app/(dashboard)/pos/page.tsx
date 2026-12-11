@@ -24,7 +24,6 @@ import type {
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import { useConfirm } from '@/hooks/use-confirm';
 import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
-
 import ProductGrid from '@/components/pos/ProductGrid';
 import CartPanel from '@/components/pos/CartPanel';
 import AddonModal from '@/components/pos/AddonModal';
@@ -120,6 +119,7 @@ import {
   resolveRetryScheduledFor,
   buildCartFingerprintFromState,
 } from '@/lib/order-attempt';
+import { orderTypeFields, supportsSendToPayment } from '@/lib/pos-order-types';
 import {
   buildPosSupportTicketRequestBody,
   buildPrinterOperationFailureSupportPayload,
@@ -131,7 +131,6 @@ import {
   type PosFailureSupportMetadata,
   type SupportErrorContextSnapshot,
 } from '@/lib/operation-failure';
-
 // Loaded on demand: the menu printer pulls the thermal print kernel in, which the
 // POS has no use for until the merchant opens the dialog.
 const PrintMenuModal = dynamic(() => import('@/components/products/PrintMenuModal'), {
@@ -1943,7 +1942,7 @@ export default function POSPage() {
     const unscheduledPostpaidOrderFingerprint = JSON.stringify({
       table_id: cartState.tableId,
       customer_id: cartState.customerId,
-      type: cartState.orderType,
+      ...orderTypeFields(cartState),
       guest_count: cartState.guestCount,
       special_instructions: cartState.orderNotes || undefined,
       online_platform:
@@ -2492,7 +2491,7 @@ export default function POSPage() {
         const orderPayload = {
           table_id: cart.tableId,
           customer_id: cart.customerId,
-          type: cart.orderType,
+          ...orderTypeFields(cart),
           guest_count: cart.guestCount,
           special_instructions: cart.orderNotes || undefined,
           online_platform:
@@ -2784,7 +2783,7 @@ export default function POSPage() {
       return;
     }
     if (isSendingToPaymentRef.current) return;
-    if (cart.orderType !== 'takeaway' && cart.orderType !== 'dine_in') {
+    if (!supportsSendToPayment(cart.orderType)) {
       toast.error(
         cart.orderType === 'delivery' ? t('sendToPaymentDeliveryError') : t('placeOrderFailed'),
       );
@@ -2853,7 +2852,7 @@ export default function POSPage() {
       if (!savePostpaidAttempt(attempt, originUserId)) throw new OrderAttemptStorageError();
 
       const orderPayload = {
-        type: cart.orderType,
+        ...orderTypeFields(cart),
         table_id: cart.orderType === 'dine_in' ? cart.tableId : undefined,
         customer_id: cart.customerId || undefined,
         guest_count: cart.orderType === 'dine_in' ? cart.guestCount : undefined,
@@ -3262,7 +3261,7 @@ export default function POSPage() {
           {
             table_id: cart.tableId,
             customer_id: cart.customerId,
-            type: cart.orderType,
+            ...orderTypeFields(cart),
             guest_count: cart.guestCount,
             special_instructions: cart.orderNotes || undefined,
             online_platform:
@@ -3866,7 +3865,7 @@ export default function POSPage() {
 
   /** Switching to another table or order type from the floor never carries unsent items or add-items mode along. */
   const leaveOrderForFloorTarget = async (
-    orderType: 'dine_in' | 'takeaway' | 'delivery' | 'online',
+    orderType: Parameters<typeof evaluateFloorTargetTransition>[0]['targetOrderType'],
     tableId: string | null,
     options?: {
       replacesCart?: boolean;

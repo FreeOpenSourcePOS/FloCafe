@@ -298,7 +298,8 @@
     "orderTypeDineIn": "ਡਾਈਨ-ਇਨ",
     "orderTypeOnline": "ਆਨਲਾਈਨ",
     "orderTypeDelivery": "ਡਿਲੀਵਰੀ",
-    "atLeastOneOrderType": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਆਰਡਰ ਕਿਸਮ ਚੁਣੋ"
+    "atLeastOneOrderType": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਆਰਡਰ ਕਿਸਮ ਚੁਣੋ",
+    "orderTypeDriveThrough": "ਡਰਾਈਵ-ਥਰੂ"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "ਬੰਦ ਰਿਪੋਰਟ ਵਿਕਰੀ ਅਤੇ ਭੁਗਤਾਨਾਂ ਦਾ ਸਾਰ ਦਿੰਦੀ ਹੈ। ਉਤਪਾਦ ਰਿਪੋਰਟ ਪੂਰੇ ਕਾਰੋਬਾਰੀ ਦਿਨ ਦੀ ਹੈ।",
@@ -440,6 +441,15 @@
     "closeStepCount": "ਗਿਣਤੀ",
     "closeStepDone": "ਬੰਦ ਕਰੋ",
     "xReportSales": "ਅੱਜ ਦੀ ਵਿਕਰੀ",
+    "reportInterimNote": "ਅੰਤਰਿਮ, ਦਿਨ ਦੀ ਸਮਾਪਤੀ ਨਹੀਂ",
+    "reportDayClosedNote": "ਦਿਨ ਬੰਦ ਹੋ ਗਿਆ",
+    "reportOpenOrders": "ਖੁੱਲ੍ਹੇ ਆਰਡਰ",
+    "reportOpenOrdersDetail": "{count} ਅਦਾਇਗੀ ਰਹਿਤ · {amount}",
+    "reportDiscounts": "ਛੋਟਾਂ",
+    "reportVoids": "ਰੱਦ (ਵੌਇਡ) ਕੀਤੀਆਂ ਆਈਟਮਾਂ",
+    "reportCancellations": "ਰੱਦ ਕੀਤੇ ਆਰਡਰ",
+    "reportSalesByOrderType": "ਆਰਡਰ ਕਿਸਮ ਅਨੁਸਾਰ ਵਿਕਰੀ",
+    "printXReport": "X ਰਿਪੋਰਟ ਪ੍ਰਿੰਟ ਕਰੋ",
     "refundsCount": "{count} ਰਿਫੰਡ",
     "ticketNoPayments": "ਇਸ ਦਿਨ ਲਈ ਕੋਈ ਭੁਗਤਾਨ ਨਹੀਂ",
     "shiftLoadFailed": "ਸ਼ਿਫਟ ਸਥਿਤੀ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ।",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "ਸਭ ਵਿੱਚ ਮੇਲ ਖਾਂਦੇ ਆਰਡਰ ਦਿਖਾਓ",
     "orderSettledBanner": "ਭੁਗਤਾਨ ਪੂਰਾ ਹੋਇਆ",
     "nextActiveOrder": "ਅਗਲਾ ਆਰਡਰ",
-    "viewInCompleted": "ਪੂਰੇ ਹੋਏ ਵਿੱਚ ਦੇਖੋ"
+    "viewInCompleted": "ਪੂਰੇ ਹੋਏ ਵਿੱਚ ਦੇਖੋ",
+    "driveThrough": "ਡਰਾਈਵ-ਥਰੂ"
   },
   "pos": {
     "addCustomer": "ਗਾਹਕ ਜੋੜੋ",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "ਐਡ-ਆਨ ਸਮੂਹ ਭਰ ਗਿਆ ਹੈ",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਘਟਾਓ",
-    "increaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਵਧਾਓ"
+    "increaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਵਧਾਓ",
+    "orderTypeDriveThrough": "ਡਰਾਈਵ-ਥਰੂ",
+    "dtCallOutName": "ਨਾਮ ਜਾਂ ਪੁਕਾਰ",
+    "dtColour": "ਗੱਡੀ ਦਾ ਰੰਗ",
+    "dtMake": "ਕੰਪਨੀ ਅਤੇ ਮਾਡਲ",
+    "dtPlate": "ਨੰਬਰ ਪਲੇਟ (ਵਿਕਲਪਿਕ)",
+    "dtLane": "ਲੇਨ",
+    "dtFindRegular": "ਨਿਯਮਿਤ ਗਾਹਕ ਲੱਭੋ (ਨਾਮ ਜਾਂ ਪਲੇਟ)",
+    "dtColourWhite": "ਚਿੱਟਾ",
+    "dtColourBlack": "ਕਾਲਾ",
+    "dtColourSilver": "ਚਾਂਦੀ",
+    "dtColourRed": "ਲਾਲ",
+    "dtColourBlue": "ਨੀਲਾ",
+    "dtColourGreen": "ਹਰਾ",
+    "profileBirthday": "ਜਨਮ ਦਿਨ",
+    "profileNickname": "ਉਪਨਾਮ",
+    "profileDietary": "ਖੁਰਾਕ ਜਾਂ ਐਲਰਜੀ ਨੋਟ",
+    "profileConsent": "ਮਾਰਕੀਟਿੰਗ ਸੁਨੇਹਿਆਂ ਲਈ ਸਹਿਮਤ",
+    "profileVehicles": "ਵਾਹਨ",
+    "dtCarArrived": "ਗੱਡੀ ਖਿੜਕੀ ਤੇ",
+    "dtHandedOff": "ਸੌਂਪ ਦਿੱਤਾ",
+    "bdToday": "ਅੱਜ ਜਨਮ ਦਿਨ ਹੈ",
+    "bdSoon": "{days} ਦਿਨਾਂ ਵਿੱਚ ਜਨਮ ਦਿਨ",
+    "bdListTitle": "ਇਸ ਹਫ਼ਤੇ ਦੇ ਜਨਮ ਦਿਨ",
+    "bdPerkLabel": "ਜਨਮ ਦਿਨ ਪੁਆਇੰਟ ਗੁਣਕ",
+    "bdPerkHelp": "ਗਾਹਕ ਦੇ ਜਨਮ ਦਿਨ ਤੇ ਮਿਲਣ ਵਾਲੇ ਲੌਇਲਟੀ ਪੁਆਇੰਟ ਇਸ ਨਾਲ ਗੁਣਾ ਹੁੰਦੇ ਹਨ। 1 ਦਾ ਮਤਲਬ ਬੰਦ ਹੈ।",
+    "orderTypesTitle": "ਕਿਸਮ ਅਨੁਸਾਰ ਆਰਡਰ"
   },
   "printTest": {
     "amt": "ਰਕਮ",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox ਡਿਸਕਨੈਕਟ ਹੈ",
     "dropboxNotConfigured": "ਇਸ ਬਿਲਡ ਲਈ Dropbox ਸੰਰਚਿਤ ਨਹੀਂ ਹੈ।",
     "storeTimezoneRequired": "ਦੁਕਾਨ ਦਾ ਸਮਾਂ ਖੇਤਰ ਅਜੇ ਸੈੱਟ ਨਹੀਂ ਕੀਤਾ ਗਿਆ। ਆਮ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਸਨੂੰ ਸੈੱਟ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
-    "printerConfigIncomplete": "ਡਿਫਾਲਟ ਪ੍ਰਿੰਟਰ ਦੀ ਸੈਟਿੰਗ ਅਧੂਰੀ ਹੈ। ਰਸੀਦਾਂ ਅਤੇ ਪ੍ਰਿੰਟਰ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਸਦਾ IP ਪਤਾ ਅਤੇ ਕਨੈਕਸ਼ਨ ਕਿਸਮ ਜਾਂਚੋ।"
+    "printerConfigIncomplete": "ਡਿਫਾਲਟ ਪ੍ਰਿੰਟਰ ਦੀ ਸੈਟਿੰਗ ਅਧੂਰੀ ਹੈ। ਰਸੀਦਾਂ ਅਤੇ ਪ੍ਰਿੰਟਰ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਸਦਾ IP ਪਤਾ ਅਤੇ ਕਨੈਕਸ਼ਨ ਕਿਸਮ ਜਾਂਚੋ।",
+    "dtSettingsTitle": "ਡਰਾਈਵ-ਥਰੂ",
+    "dtEnable": "ਡਰਾਈਵ-ਥਰੂ ਆਰਡਰ ਚਾਲੂ ਕਰੋ",
+    "dtShowPlate": "ਲੇਨ ਤੇ ਪਲੇਟ ਪੁੱਛੋ",
+    "dtPrintPlate": "ਟਿਕਟਾਂ ਤੇ ਪਲੇਟ ਛਾਪੋ"
   },
   "setup": {
     "alreadyCompleted": "ਇਸ ਇੰਸਟਾਲ ਉੱਤੇ ਸੈੱਟਅੱਪ ਪਹਿਲਾਂ ਹੀ ਪੂਰਾ ਹੋ ਚੁੱਕਾ ਹੈ। ਲੌਗਇਨ ਉੱਤੇ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "ਹਰ N ਫੇਰੀਆਂ",
       "ruleZReportDayCloseHint": "ਦਿਨ ਬੰਦ ਕਰਨ ਤੋਂ ਬਾਅਦ ਮਾਲਕ ਵੱਲੋਂ ਨਿਰਧਾਰਤ ਫ਼ੋਨ ਨੰਬਰ ਉੱਤੇ ਆਪਣੇ ਆਪ Z-ਰਿਪੋਰਟ ਭੇਜੋ।",
       "zReportOwnerOnlyHint": "ਸਿਰਫ਼ ਸਟੋਰ ਮਾਲਕ ਹੀ ਇਸ ਨਿਯਮ ਨੂੰ ਬਦਲ ਸਕਦਾ ਹੈ।",
-      "zReportRecipientLabel": "ਪ੍ਰਾਪਤਕਰਤਾ ਫ਼ੋਨ (E.164)"
+      "zReportRecipientLabel": "ਪ੍ਰਾਪਤਕਰਤਾ ਫ਼ੋਨ (E.164)",
+      "ruleBirthdayHint": "ਸਹਿਮਤੀ ਦੇਣ ਵਾਲੇ ਗਾਹਕਾਂ ਨੂੰ ਜਨਮ ਦਿਨ ਤੇ ਵਧਾਈ ਭੇਜਦਾ ਹੈ। ਪ੍ਰੋਫਾਈਲ ਵਿੱਚ WhatsApp ਮਾਰਕੀਟਿੰਗ ਸਹਿਮਤੀ ਲੋੜੀਂਦੀ ਹੈ।"
     },
     "blocklist": {
       "addCta": "ਜੋੜੋ",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "ਭੁਗਤਾਨ ਤੋਂ ਬਾਅਦ ਆਟੋ ਰਸੀਦ",
+      "birthday": "ਜਨਮ ਦਿਨ ਦੀ ਵਧਾਈ",
       "broadcast": "ਗਾਹਕ ਸਮੂਹ ਬ੍ਰੌਡਕਾਸਟ",
       "feedback_delay": "ਫੀਡਬੈਕ ਫਾਲੋ-ਅੱਪ",
       "nth_visit": "ਫੇਰੀ ਮੀਲ-ਪੱਥਰ",
@@ -3979,7 +4022,9 @@
       "online_payment": "ਔਨਲਾਈਨ ਭੁਗਤਾਨ",
       "dropbox": "Dropbox ਬੈਕਅੱਪ",
       "connect": "FloConnect ਲਾਈਵ ਰਿਪੋਰਟਾਂ",
-      "ai_mcp": "ਸਥਾਨਕ MCP ਸਰਵਰ"
+      "ai_mcp": "ਸਥਾਨਕ MCP ਸਰਵਰ",
+      "partner": "ਡਿਲੀਵਰੀ ਭਾਈਵਾਲ",
+      "delivery_job": "ਡਿਲੀਵਰੀ ਕੰਮ"
     },
     "verb": {
       "created": "ਬਣਾਇਆ ਗਿਆ",
@@ -3989,8 +4034,8 @@
       "imported": "ਇੰਪੋਰਟ ਕੀਤਾ ਗਿਆ",
       "assigned": "ਨਿਰਧਾਰਤ ਸਟਾਫ",
       "replaced": "ਬਦਲਿਆ ਗਿਆ",
-      "connected": "ਕਨੈਕਟਡ",
-      "disconnected": "ਡਿਸਕਨੈਕਟਡ",
+      "connected": "ਜੁੜ ਗਿਆ",
+      "disconnected": "ਵੱਖ ਕੀਤਾ ਗਿਆ",
       "sent": "ਭੇਜਿਆ ਗਿਆ",
       "updated": "ਬਦਲਿਆ",
       "deleted": "ਮਿਟਾਇਆ",
@@ -4058,7 +4103,8 @@
       "server_changed": "ਸਰਵਰ ਬਦਲਿਆ ਗਿਆ",
       "device_paired": "ਫ਼ੋਨ ਜੋੜਿਆ ਗਿਆ",
       "device_revoked": "ਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਰੱਦ ਕੀਤੀ ਗਈ",
-      "tool_called": "ਟੂਲ ਕਾਲ ਕੀਤਾ ਗਿਆ"
+      "tool_called": "ਟੂਲ ਕਾਲ ਕੀਤਾ ਗਿਆ",
+      "import_undone": "ਆਯਾਤ ਵਾਪਸ ਲਿਆ ਗਿਆ"
     },
     "title": "ਆਡਿਟ ਲੌਗ",
     "subtitle": "ਕਿਸ ਨੇ ਕੀ ਕੀਤਾ, ਕਦੋਂ ਅਤੇ ਕਿੱਥੋਂ।",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "ਖੋਲ੍ਹਣ ਤੋਂ ਪਹਿਲਾਂ ਪ੍ਰਿੰਟਰ, ਸੇਵਾਵਾਂ ਅਤੇ ਬੈਕਅੱਪ ਦੀ ਜਾਂਚ ਕਰੋ।",
     "tipAiRecipesTitle": "AI ਸਲੈਸ਼ ਰੈਸਿਪੀਜ਼",
     "tipAiRecipesDesc": "ਰੋਜ਼ਾਨਾ ਪ੍ਰੌਮਪਟ ਇੱਕ ਟੈਪ ਵਿੱਚ ਖੋਲ੍ਹਣ ਲਈ AI ਸਹਾਇਕ ਵਿੱਚ / ਲਿਖੋ।"
+  },
+  "partners": {
+    "title": "ਡਿਲੀਵਰੀ ਭਾਈਵਾਲ",
+    "description": "ਆਰਡਰ ਲੈਣ ਅਤੇ ਰਾਈਡਰ ਭੇਜਣ ਲਈ ਮਾਰਕੀਟਪਲੇਸ ਜਾਂ ਡਿਲੀਵਰੀ ਕੰਪਨੀ ਜੋੜੋ।",
+    "everywhere": "ਹਰ ਥਾਂ",
+    "connectedBadge": "ਜੁੜਿਆ ਹੋਇਆ",
+    "accessRequired": "ਜੁੜਨ ਤੋਂ ਪਹਿਲਾਂ ਇਸ ਭਾਈਵਾਲ ਨੂੰ ਤੁਹਾਡੀ API ਪਹੁੰਚ ਮਨਜ਼ੂਰ ਕਰਨੀ ਪਵੇਗੀ।",
+    "testAndConnect": "ਜਾਂਚੋ ਅਤੇ ਜੋੜੋ",
+    "disconnect": "ਵੱਖ ਕਰੋ",
+    "capReceive": "ਆਰਡਰ ਪ੍ਰਾਪਤ ਕਰੋ",
+    "capStatus": "ਆਰਡਰ ਦੀ ਸਥਿਤੀ ਵਾਪਸ ਭੇਜੋ",
+    "capMenu": "ਮੀਨੂ ਸਿੰਕ ਕਰੋ",
+    "capDispatch": "ਡਿਲੀਵਰੀ ਭੇਜੋ",
+    "capQuote": "ਡਿਲੀਵਰੀ ਕੋਟ ਦੀ ਤੁਲਨਾ ਕਰੋ",
+    "simulate": "ਆਰਡਰ ਦੀ ਨਕਲ ਕਰੋ",
+    "simulateUnmatched": "ਬੇਮੇਲ ਆਈਟਮ ਵਾਲੇ ਆਰਡਰ ਦੀ ਨਕਲ ਕਰੋ",
+    "mappingTitle": "ਆਈਟਮ ਮਿਲਾਣ ਉਡੀਕ ਰਹੇ ਆਰਡਰ",
+    "mappingHelp": "ਭਾਈਵਾਲ ਦੀ ਹਰ ਆਈਟਮ ਨੂੰ ਮੀਨੂ ਉਤਪਾਦ ਨਾਲ ਮਿਲਾਓ। ਸਭ ਮਿਲਣ ਤੇ ਆਰਡਰ ਜਾਰੀ ਹੋਵੇਗਾ।",
+    "chooseProduct": "ਉਤਪਾਦ ਚੁਣੋ",
+    "matchRelease": "ਮਿਲਾਓ ਅਤੇ ਜਾਰੀ ਕਰੋ",
+    "dispatchTitle": "ਡਿਲੀਵਰੀ ਭਾਈਵਾਲ ਨੂੰ ਭੇਜੋ",
+    "sendRider": "ਰਾਈਡਰ ਭੇਜੋ",
+    "cancelRider": "ਰਾਈਡਰ ਰੱਦ ਕਰੋ",
+    "minutes": "{minutes} ਮਿੰਟ",
+    "noPartner": "ਕੋਈ ਡਿਲੀਵਰੀ ਭਾਈਵਾਲ ਜੁੜਿਆ ਨਹੀਂ ਹੈ।",
+    "rider": "ਰਾਈਡਰ {name}",
+    "statusRequested": "ਬੇਨਤੀ ਕੀਤੀ",
+    "statusAssigned": "ਰਾਈਡਰ ਨਿਯੁਕਤ",
+    "statusPickedUp": "ਚੁੱਕ ਲਿਆ",
+    "statusDelivered": "ਪਹੁੰਚਾ ਦਿੱਤਾ",
+    "statusCancelled": "ਰੱਦ",
+    "statusFailed": "ਅਸਫਲ",
+    "failed": "ਇਹ ਨਹੀਂ ਹੋਇਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+    "pickupCode": "ਪਿਕਅੱਪ ਕੋਡ {code}",
+    "byPartner": "ਪਾਰਟਨਰ ਡਿਲੀਵਰ ਕਰਦਾ ਹੈ",
+    "byRestaurant": "ਤੁਸੀਂ ਡਿਲੀਵਰ ਕਰਦੇ ਹੋ",
+    "cashDue": "ਡਿਲੀਵਰੀ ਤੇ ਨਕਦ"
   }
 }

@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Masada servis",
     "orderTypeOnline": "Çevrimiçi",
     "orderTypeDelivery": "Teslimat",
-    "atLeastOneOrderType": "En az bir sipariş türü seçin"
+    "atLeastOneOrderType": "En az bir sipariş türü seçin",
+    "orderTypeDriveThrough": "Arabaya servis"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Kapanış satışları ve ödemeleri özetler. Ürün raporu tüm iş gününü kapsar.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Say",
     "closeStepDone": "Kapat",
     "xReportSales": "Bugünkü satışlar",
+    "reportInterimNote": "Ara rapor, gün kapanışı değil",
+    "reportDayClosedNote": "Gün kapatıldı",
+    "reportOpenOrders": "Açık siparişler",
+    "reportOpenOrdersDetail": "{count} ödenmemiş · {amount}",
+    "reportDiscounts": "İndirimler",
+    "reportVoids": "İptal edilen kalemler (void)",
+    "reportCancellations": "İptal edilen siparişler",
+    "reportSalesByOrderType": "Sipariş türüne göre satışlar",
+    "printXReport": "X raporunu yazdır",
     "refundsCount": "{count} iade",
     "ticketNoPayments": "Bu gün ödeme yok",
     "shiftLoadFailed": "Vardiya durumu yüklenemedi.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Eşleşenleri Tümü sekmesinde göster",
     "orderSettledBanner": "Ödeme tamamlandı",
     "nextActiveOrder": "Sonraki Sipariş",
-    "viewInCompleted": "Tamamlananlarda Gör"
+    "viewInCompleted": "Tamamlananlarda Gör",
+    "driveThrough": "Arabaya servis"
   },
   "pos": {
     "addCustomer": "Müşteri Ekle",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Ek ürün grubu dolu",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} miktarını azalt",
-    "increaseAddonQuantity": "{name} miktarını artır"
+    "increaseAddonQuantity": "{name} miktarını artır",
+    "orderTypeDriveThrough": "Arabaya servis",
+    "dtCallOutName": "Ad veya çağrı adı",
+    "dtColour": "Araç rengi",
+    "dtMake": "Marka ve model",
+    "dtPlate": "Plaka (isteğe bağlı)",
+    "dtLane": "Şerit",
+    "dtFindRegular": "Müdavim bul (ad veya plaka)",
+    "dtColourWhite": "Beyaz",
+    "dtColourBlack": "Siyah",
+    "dtColourSilver": "Gümüş",
+    "dtColourRed": "Kırmızı",
+    "dtColourBlue": "Mavi",
+    "dtColourGreen": "Yeşil",
+    "profileBirthday": "Doğum günü",
+    "profileNickname": "Takma ad",
+    "profileDietary": "Beslenme veya alerji notu",
+    "profileConsent": "Pazarlama mesajlarını kabul etti",
+    "profileVehicles": "Araçlar",
+    "dtCarArrived": "Araç pencerede",
+    "dtHandedOff": "Teslim edildi",
+    "bdToday": "Bugün doğum günü",
+    "bdSoon": "{days} gün sonra doğum günü",
+    "bdListTitle": "Bu haftanın doğum günleri",
+    "bdPerkLabel": "Doğum günü puan çarpanı",
+    "bdPerkHelp": "Müşterinin doğum gününde kazanılan sadakat puanları bununla çarpılır. 1 kapalı demektir.",
+    "orderTypesTitle": "Türe göre siparişler"
   },
   "printTest": {
     "amt": "Tutar",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox bağlantısı kesildi",
     "dropboxNotConfigured": "Dropbox bu sürüm için yapılandırılmamış.",
     "storeTimezoneRequired": "Mağaza saat dilimi henüz yapılandırılmadı. Genel Ayarlar bölümünden ayarlayıp tekrar deneyin.",
-    "printerConfigIncomplete": "Varsayılan yazıcı yapılandırması eksik. Fiş & Yazıcılar ayarlarından IP adresini ve bağlantı türünü kontrol edin."
+    "printerConfigIncomplete": "Varsayılan yazıcı yapılandırması eksik. Fiş & Yazıcılar ayarlarından IP adresini ve bağlantı türünü kontrol edin.",
+    "dtSettingsTitle": "Arabaya servis",
+    "dtEnable": "Arabaya servis siparişlerini aç",
+    "dtShowPlate": "Şeritte plakayı sor",
+    "dtPrintPlate": "Plakayı fişlerde yazdır"
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Her N ziyarette",
       "ruleZReportDayCloseHint": "Gün sonu kapanışından sonra Z Raporunu işletme sahibinin belirlediği telefon numarasına otomatik gönder.",
       "zReportOwnerOnlyHint": "Bu kuralı yalnızca işletme sahibi değiştirebilir.",
-      "zReportRecipientLabel": "Alıcı telefonu (E.164)"
+      "zReportRecipientLabel": "Alıcı telefonu (E.164)",
+      "ruleBirthdayHint": "Onay veren müşterileri doğum günlerinde tebrik eder. Profilde WhatsApp pazarlama onayı gerekir."
     },
     "blocklist": {
       "addCta": "Ekle",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Ödeme sonrası otomatik fiş",
+      "birthday": "Doğum günü tebriği",
       "broadcast": "Segment gönderimi",
       "feedback_delay": "Geri bildirim takibi",
       "nth_visit": "Ziyaret dönüm noktası",
@@ -3979,7 +4022,9 @@
       "online_payment": "Çevrimiçi ödemeler",
       "dropbox": "Dropbox yedeği",
       "connect": "FloConnect canlı raporlar",
-      "ai_mcp": "Yerel MCP sunucusu"
+      "ai_mcp": "Yerel MCP sunucusu",
+      "partner": "Teslimat ortağı",
+      "delivery_job": "Teslimat işi"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -3990,7 +4035,7 @@
       "assigned": "Atanan Personel",
       "replaced": "Değiştirildi",
       "connected": "Bağlandı",
-      "disconnected": "Bağlantı Kesildi",
+      "disconnected": "Bağlantı kesildi",
       "sent": "Gönderildi",
       "updated": "Değiştirildi",
       "deleted": "Silindi",
@@ -4058,7 +4103,8 @@
       "server_changed": "Sunucu değiştirildi",
       "device_paired": "Telefon eşleştirildi",
       "device_revoked": "Telefon erişimi iptal edildi",
-      "tool_called": "Araç çağrıldı"
+      "tool_called": "Araç çağrıldı",
+      "import_undone": "İçe aktarma geri alındı"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Açılıştan önce yazıcıları, servisleri ve yedekleri kontrol edin.",
     "tipAiRecipesTitle": "Yapay zeka / komutları",
     "tipAiRecipesDesc": "Tek dokunuşlu günlük istemler için yapay zekada / yazın."
+  },
+  "partners": {
+    "title": "Teslimat ortakları",
+    "description": "Sipariş almak ve kurye göndermek için bir pazaryeri veya teslimat şirketi bağlayın.",
+    "everywhere": "Her yerde",
+    "connectedBadge": "Bağlandı",
+    "accessRequired": "Bu ortağın bağlanabilmesi için API erişiminizi onaylaması gerekir.",
+    "testAndConnect": "Test et ve bağla",
+    "disconnect": "Bağlantıyı kes",
+    "capReceive": "Sipariş al",
+    "capStatus": "Sipariş durumunu geri gönder",
+    "capMenu": "Menüyü eşitle",
+    "capDispatch": "Teslimat gönder",
+    "capQuote": "Teslimat tekliflerini karşılaştır",
+    "simulate": "Sipariş simüle et",
+    "simulateUnmatched": "Eşleşmeyen ürünlü sipariş simüle et",
+    "mappingTitle": "Ürün eşleştirme bekleyen siparişler",
+    "mappingHelp": "Her ortak ürününü bir menü ürünüyle eşleştirin. Tüm ürünler eşleşince sipariş serbest bırakılır.",
+    "chooseProduct": "Ürün seçin",
+    "matchRelease": "Eşleştir ve serbest bırak",
+    "dispatchTitle": "Teslimat ortağına gönder",
+    "sendRider": "Kurye gönder",
+    "cancelRider": "Kuryeyi iptal et",
+    "minutes": "{minutes} dakika",
+    "noPartner": "Bağlı teslimat ortağı yok.",
+    "rider": "Kurye {name}",
+    "statusRequested": "İstendi",
+    "statusAssigned": "Kurye atandı",
+    "statusPickedUp": "Teslim alındı",
+    "statusDelivered": "Teslim edildi",
+    "statusCancelled": "İptal edildi",
+    "statusFailed": "Başarısız",
+    "failed": "Bu işe yaramadı. Tekrar deneyin.",
+    "pickupCode": "Teslim alma kodu {code}",
+    "byPartner": "Ortak teslim eder",
+    "byRestaurant": "Siz teslim edersiniz",
+    "cashDue": "Kapıda ödeme"
   }
 }

@@ -298,7 +298,8 @@
     "orderTypeDineIn": "En mesa",
     "orderTypeOnline": "En línea",
     "orderTypeDelivery": "Entrega a domicilio",
-    "atLeastOneOrderType": "Selecciona al menos un tipo de pedido"
+    "atLeastOneOrderType": "Selecciona al menos un tipo de pedido",
+    "orderTypeDriveThrough": "Autoservicio en coche"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "El cierre resume las ventas y los pagos. El informe por producto abarca todo el día comercial.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Contar",
     "closeStepDone": "Cerrar",
     "xReportSales": "Ventas del día",
+    "reportInterimNote": "Parcial, no es un cierre del día",
+    "reportDayClosedNote": "Día cerrado",
+    "reportOpenOrders": "Pedidos abiertos",
+    "reportOpenOrdersDetail": "{count} sin pagar · {amount}",
+    "reportDiscounts": "Descuentos",
+    "reportVoids": "Artículos anulados",
+    "reportCancellations": "Pedidos cancelados",
+    "reportSalesByOrderType": "Ventas por tipo de pedido",
+    "printXReport": "Imprimir reporte X",
     "refundsCount": "{count} reembolsos",
     "ticketNoPayments": "No hay pagos en este día",
     "shiftLoadFailed": "No se pudo cargar el estado del turno.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Mostrar coincidencias en Todos",
     "orderSettledBanner": "Pago completado",
     "nextActiveOrder": "Siguiente pedido",
-    "viewInCompleted": "Ver en Completados"
+    "viewInCompleted": "Ver en Completados",
+    "driveThrough": "Autoservicio en coche"
   },
   "pos": {
     "addCustomer": "Agregar Cliente",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "El grupo de complementos está lleno",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Reducir la cantidad de {name}",
-    "increaseAddonQuantity": "Aumentar la cantidad de {name}"
+    "increaseAddonQuantity": "Aumentar la cantidad de {name}",
+    "orderTypeDriveThrough": "Autoservicio en coche",
+    "dtCallOutName": "Nombre o llamado",
+    "dtColour": "Color del auto",
+    "dtMake": "Marca y modelo",
+    "dtPlate": "Matrícula (opcional)",
+    "dtLane": "Carril",
+    "dtFindRegular": "Buscar cliente habitual (nombre o matrícula)",
+    "dtColourWhite": "Blanco",
+    "dtColourBlack": "Negro",
+    "dtColourSilver": "Plateado",
+    "dtColourRed": "Rojo",
+    "dtColourBlue": "Azul",
+    "dtColourGreen": "Verde",
+    "profileBirthday": "Cumpleaños",
+    "profileNickname": "Apodo",
+    "profileDietary": "Nota de dieta o alergias",
+    "profileConsent": "Acepta mensajes de marketing",
+    "profileVehicles": "Vehículos",
+    "dtCarArrived": "Auto en la ventanilla",
+    "dtHandedOff": "Entregado",
+    "bdToday": "Cumpleaños hoy",
+    "bdSoon": "Cumpleaños en {days} días",
+    "bdListTitle": "Cumpleaños de esta semana",
+    "bdPerkLabel": "Multiplicador de puntos de cumpleaños",
+    "bdPerkHelp": "Los puntos de fidelidad ganados en el cumpleaños del cliente se multiplican por este valor. 1 significa desactivado.",
+    "orderTypesTitle": "Pedidos por tipo"
   },
   "printTest": {
     "amt": "Total",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox desconectado",
     "dropboxNotConfigured": "Dropbox no está configurado en esta compilación.",
     "storeTimezoneRequired": "La zona horaria de la tienda aún no está configurada. Configúrela en la pestaña General e inténtelo de nuevo.",
-    "printerConfigIncomplete": "La configuración de la impresora predeterminada está incompleta. Compruebe su dirección IP y tipo de conexión en Recibos e Impresoras."
+    "printerConfigIncomplete": "La configuración de la impresora predeterminada está incompleta. Compruebe su dirección IP y tipo de conexión en Recibos e Impresoras.",
+    "dtSettingsTitle": "Autoservicio en coche",
+    "dtEnable": "Activar pedidos en autoservicio",
+    "dtShowPlate": "Pedir la matrícula en el carril",
+    "dtPrintPlate": "Imprimir la matrícula en los tickets"
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Cada N visitas",
       "ruleZReportDayCloseHint": "Enviar automáticamente el Informe Z a un número configurado por el propietario al cerrar el día.",
       "zReportOwnerOnlyHint": "Solo el propietario del local puede cambiar esta regla.",
-      "zReportRecipientLabel": "Teléfono del destinatario (E.164)"
+      "zReportRecipientLabel": "Teléfono del destinatario (E.164)",
+      "ruleBirthdayHint": "Felicita en su cumpleaños a los clientes que aceptaron recibir mensajes. Requiere el consentimiento de marketing por WhatsApp en el perfil."
     },
     "blocklist": {
       "addCta": "Agregar",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Recibo automático tras el pago",
+      "birthday": "Felicitación de cumpleaños",
       "broadcast": "Difusión por segmento",
       "feedback_delay": "Seguimiento de opinión",
       "nth_visit": "Hito de visitas",
@@ -3979,7 +4022,9 @@
       "online_payment": "Pagos en línea",
       "dropbox": "Copia en Dropbox",
       "connect": "Informes en vivo de FloConnect",
-      "ai_mcp": "Servidor MCP local"
+      "ai_mcp": "Servidor MCP local",
+      "partner": "Socio de reparto",
+      "delivery_job": "Trabajo de entrega"
     },
     "verb": {
       "created": "Creada",
@@ -4058,7 +4103,8 @@
       "server_changed": "Servidor cambiado",
       "device_paired": "Teléfono vinculado",
       "device_revoked": "Acceso del teléfono revocado",
-      "tool_called": "Herramienta invocada"
+      "tool_called": "Herramienta invocada",
+      "import_undone": "Importación deshecha"
     },
     "title": "Registro de auditoría",
     "subtitle": "Quién hizo qué, cuándo y desde dónde.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Verifica impresoras, servicios y copias de seguridad antes de abrir.",
     "tipAiRecipesTitle": "Recetas con / en IA",
     "tipAiRecipesDesc": "Escribe / en el asistente de IA para usar comandos rápidos."
+  },
+  "partners": {
+    "title": "Socios de reparto",
+    "description": "Conecta un marketplace o empresa de reparto para recibir pedidos y enviar repartidores.",
+    "everywhere": "En todas partes",
+    "connectedBadge": "Conectado",
+    "accessRequired": "Este socio debe aprobar tu acceso a la API antes de conectarse.",
+    "testAndConnect": "Probar y conectar",
+    "disconnect": "Desconectar",
+    "capReceive": "Recibir pedidos",
+    "capStatus": "Enviar el estado del pedido",
+    "capMenu": "Sincronizar menú",
+    "capDispatch": "Despachar entregas",
+    "capQuote": "Comparar cotizaciones de entrega",
+    "simulate": "Simular un pedido",
+    "simulateUnmatched": "Simular un pedido con un artículo sin vincular",
+    "mappingTitle": "Pedidos pendientes de vincular artículos",
+    "mappingHelp": "Vincula cada artículo del socio con un producto del menú. El pedido se libera cuando todos estén vinculados.",
+    "chooseProduct": "Elige un producto",
+    "matchRelease": "Vincular y liberar",
+    "dispatchTitle": "Enviar a socio de reparto",
+    "sendRider": "Enviar repartidor",
+    "cancelRider": "Cancelar repartidor",
+    "minutes": "{minutes} minutos",
+    "noPartner": "No hay ningún socio de reparto conectado.",
+    "rider": "Repartidor {name}",
+    "statusRequested": "Solicitado",
+    "statusAssigned": "Repartidor asignado",
+    "statusPickedUp": "Recogido",
+    "statusDelivered": "Entregado",
+    "statusCancelled": "Cancelado",
+    "statusFailed": "Fallido",
+    "failed": "No funcionó. Inténtalo de nuevo.",
+    "pickupCode": "Código de recogida {code}",
+    "byPartner": "Entrega el socio",
+    "byRestaurant": "Entregas tú",
+    "cashDue": "Pago contra entrega"
   }
 }

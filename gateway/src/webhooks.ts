@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { PARTNER_WEBHOOK_IDS } from '../../shared/partners';
 import { PAYMENT_PROVIDERS } from '../../shared/payment-providers';
 
 export const WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
@@ -9,9 +10,10 @@ const GLOBAL_BYTES = 32 * 1024 * 1024;
 const STORE_ENTRIES = 500;
 export const WEBHOOK_TTL_MS = 6 * 3_600_000;
 
-/** Providers that can send a webhook: the registry's automated adapters and the simulator. */
+/** Providers that can send a webhook: automated payment adapters, partners that push events, and the simulator. */
 const KNOWN_PROVIDERS = new Set<string>([
   'simulator',
+  ...PARTNER_WEBHOOK_IDS,
   ...PAYMENT_PROVIDERS.filter((provider) => provider.level === 'automated').map(
     (provider) => provider.id,
   ),

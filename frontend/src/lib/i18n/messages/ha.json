@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Ci a wuri",
     "orderTypeOnline": "Kan layi",
     "orderTypeDelivery": "Isarwa",
-    "atLeastOneOrderType": "Zaɓi aƙalla nau’in oda ɗaya"
+    "atLeastOneOrderType": "Zaɓi aƙalla nau’in oda ɗaya",
+    "orderTypeDriveThrough": "Hidimar Mota"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Rufewar ta taƙaita tallace-tallace da biyan kuɗi. Rahoton kayayyaki ya shafi duk ranar kasuwanci.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Ƙirga",
     "closeStepDone": "Rufe",
     "xReportSales": "Cinikin yau",
+    "reportInterimNote": "Na wucin gadi, ba rufe rana ba",
+    "reportDayClosedNote": "An rufe rana",
+    "reportOpenOrders": "Oda a buɗe",
+    "reportOpenOrdersDetail": "{count} ba a biya ba · {amount}",
+    "reportDiscounts": "Rangwamen farashi",
+    "reportVoids": "Abubuwan da aka soke",
+    "reportCancellations": "Odar da aka soke",
+    "reportSalesByOrderType": "Tallace-tallace bisa nau'in oda",
+    "printXReport": "Buga rahoton X",
     "refundsCount": "Mayar da kuɗi: {count}",
     "ticketNoPayments": "Babu biya a wannan ranar",
     "shiftLoadFailed": "Ba a iya loda matsayin aikin kashi ba.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Nuna ododin da suka dace a Duka",
     "orderSettledBanner": "An kammala biya",
     "nextActiveOrder": "Oda ta gaba",
-    "viewInCompleted": "Duba a Kammalallu"
+    "viewInCompleted": "Duba a Kammalallu",
+    "driveThrough": "Hidimar Mota"
   },
   "pos": {
     "addCustomer": "Ƙara Abokin Ciniki",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Ƙungiyar ƙari ta cika",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Rage adadin {name}",
-    "increaseAddonQuantity": "Ƙara adadin {name}"
+    "increaseAddonQuantity": "Ƙara adadin {name}",
+    "orderTypeDriveThrough": "Hidimar Mota",
+    "dtCallOutName": "Suna ko kira",
+    "dtColour": "Launin mota",
+    "dtMake": "Kamfani da samfuri",
+    "dtPlate": "Lambar mota (zaɓi)",
+    "dtLane": "Layi",
+    "dtFindRegular": "Nemo abokin ciniki na kullum (suna ko lambar mota)",
+    "dtColourWhite": "Fari",
+    "dtColourBlack": "Baƙi",
+    "dtColourSilver": "Azurfa",
+    "dtColourRed": "Ja",
+    "dtColourBlue": "Shuɗi",
+    "dtColourGreen": "Kore",
+    "profileBirthday": "Ranar haihuwa",
+    "profileNickname": "Sunan laƙabi",
+    "profileDietary": "Bayanin abinci ko rashin lafiya",
+    "profileConsent": "Ya yarda da saƙonnin talla",
+    "profileVehicles": "Motoci",
+    "dtCarArrived": "Mota tana taga",
+    "dtHandedOff": "An ba da shi",
+    "bdToday": "Ranar haihuwa yau",
+    "bdSoon": "Ranar haihuwa nan da kwana {days}",
+    "bdListTitle": "Ranakun haihuwa na wannan mako",
+    "bdPerkLabel": "Ninkin maki a ranar haihuwa",
+    "bdPerkHelp": "Makin amincewa da aka samu a ranar haihuwar abokin ciniki ana ninka shi da wannan. 1 yana nufin a kashe.",
+    "orderTypesTitle": "Oda bisa nau’i"
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "An cire haɗin Dropbox",
     "dropboxNotConfigured": "Ba a saita Dropbox don wannan sigar ba.",
     "storeTimezoneRequired": "Ba a saita yankin lokacin shago ba tukuna. Saita shi a saitunan Gama-gari sannan ka sake gwadawa.",
-    "printerConfigIncomplete": "Saitin tsohuwar firinta bai cika ba. Duba adireshin IP da nau'in haɗinta a saitunan Rasitoci & Firintoci."
+    "printerConfigIncomplete": "Saitin tsohuwar firinta bai cika ba. Duba adireshin IP da nau'in haɗinta a saitunan Rasitoci & Firintoci.",
+    "dtSettingsTitle": "Hidimar Mota",
+    "dtEnable": "Kunna odar hidimar mota",
+    "dtShowPlate": "Tambayi lambar mota a layi",
+    "dtPrintPlate": "Buga lambar mota a tikiti"
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Kowace ziyara N",
       "ruleZReportDayCloseHint": "Aika rahoton Z da kansa zuwa lambar wayar da mai shago ya saita bayan rufe rana.",
       "zReportOwnerOnlyHint": "Mai shago ne kawai zai iya sauya wannan dokar.",
-      "zReportRecipientLabel": "Wayar mai karɓa (E.164)"
+      "zReportRecipientLabel": "Wayar mai karɓa (E.164)",
+      "ruleBirthdayHint": "Yana taya abokan ciniki da suka amince murnar ranar haihuwarsu. Yana buƙatar izinin tallan WhatsApp a bayanan abokin ciniki."
     },
     "blocklist": {
       "addCta": "Ƙara",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Rasitin atomatik bayan biya",
+      "birthday": "Gaisuwar ranar haihuwa",
       "broadcast": "Saƙon gama-gari na rukuni",
       "feedback_delay": "Bibiyar ra'ayi",
       "nth_visit": "Nasarar ziyara ta N",
@@ -3979,7 +4022,9 @@
       "online_payment": "Biyan kuɗi ta intanet",
       "dropbox": "Ajiyar Dropbox",
       "connect": "Rahotannin FloConnect kai tsaye",
-      "ai_mcp": "Sabar MCP ta gida"
+      "ai_mcp": "Sabar MCP ta gida",
+      "partner": "Abokin isar da kaya",
+      "delivery_job": "Aikin isar da kaya"
     },
     "verb": {
       "created": "An ƙirƙira",
@@ -3990,7 +4035,7 @@
       "assigned": "Ma'aikatan da aka ware",
       "replaced": "An sauya",
       "connected": "An haɗa",
-      "disconnected": "An cire haɗi",
+      "disconnected": "An cire haɗin",
       "sent": "An aika",
       "updated": "An canza",
       "deleted": "An goge",
@@ -4058,7 +4103,8 @@
       "server_changed": "An canza sabar",
       "device_paired": "An haɗa waya",
       "device_revoked": "An soke damar wayar",
-      "tool_called": "An kira kayan aiki"
+      "tool_called": "An kira kayan aiki",
+      "import_undone": "An soke shigo da bayanai"
     },
     "title": "Rajistar bincike",
     "subtitle": "Wane ne ya yi me, yaushe, kuma daga ina.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Tabbatar da firintoci, ayyuka, da ajiyar bayanai kafin budewa.",
     "tipAiRecipesTitle": "Gajerun umarnin / na AI",
     "tipAiRecipesDesc": "Rubuta / a mataimakin AI don amfani da umarnin yau da kullum."
+  },
+  "partners": {
+    "title": "Abokan isar da kaya",
+    "description": "Haɗa kasuwar intanet ko kamfanin isar da kaya domin karɓar oda da aika mahaya.",
+    "everywhere": "Ko’ina",
+    "connectedBadge": "An haɗa",
+    "accessRequired": "Wannan abokin hulɗa dole ne ya amince da damar API ɗinka kafin a haɗa.",
+    "testAndConnect": "Gwada kuma haɗa",
+    "disconnect": "Cire haɗin",
+    "capReceive": "Karɓi oda",
+    "capStatus": "Mayar da matsayin oda",
+    "capMenu": "Daidaita menu",
+    "capDispatch": "Aika isar da kaya",
+    "capQuote": "Kwatanta farashin isarwa",
+    "simulate": "Kwaikwayi oda",
+    "simulateUnmatched": "Kwaikwayi oda mai abu wanda bai yi daidai ba",
+    "mappingTitle": "Oda na jiran daidaita abubuwa",
+    "mappingHelp": "Daidaita kowane abu na abokin hulɗa da kayan menu. Za a saki oda idan an daidaita duka.",
+    "chooseProduct": "Zaɓi kaya",
+    "matchRelease": "Daidaita ka saki",
+    "dispatchTitle": "Aika wa abokin isar da kaya",
+    "sendRider": "Aika mahayi",
+    "cancelRider": "Soke mahayi",
+    "minutes": "mintuna {minutes}",
+    "noPartner": "Babu abokin isar da kaya da aka haɗa.",
+    "rider": "Mahayi {name}",
+    "statusRequested": "An nema",
+    "statusAssigned": "An ba mahayi",
+    "statusPickedUp": "An ɗauka",
+    "statusDelivered": "An isar",
+    "statusCancelled": "An soke",
+    "statusFailed": "Ya kasa",
+    "failed": "Bai yi aiki ba. Sake gwadawa.",
+    "pickupCode": "Lambar ɗauka {code}",
+    "byPartner": "Abokin hulɗa ne zai kai",
+    "byRestaurant": "Kai ne za ka kai",
+    "cashDue": "Biya idan an kawo"
   }
 }

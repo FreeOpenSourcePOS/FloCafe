@@ -32,6 +32,7 @@ const ORDER_TYPE_LABEL_KEYS = {
   dine_in: 'orderTypeDineIn',
   online: 'orderTypeOnline',
   delivery: 'orderTypeDelivery',
+  drive_through: 'orderTypeDriveThrough',
 } as const;
 
 interface PairedDisplay {

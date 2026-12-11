@@ -298,7 +298,8 @@
     "orderTypeDineIn": "ทานที่ร้าน",
     "orderTypeOnline": "ออนไลน์",
     "orderTypeDelivery": "เดลิเวอรี",
-    "atLeastOneOrderType": "กรุณาเลือกประเภทออเดอร์อย่างน้อยหนึ่งรายการ"
+    "atLeastOneOrderType": "กรุณาเลือกประเภทออเดอร์อย่างน้อยหนึ่งรายการ",
+    "orderTypeDriveThrough": "ไดร์ฟทรู"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "การปิดรอบสรุปยอดขายและการชำระเงิน รายงานแยกตามสินค้าครอบคลุมทั้งวันทำการ",
@@ -440,6 +441,15 @@
     "closeStepCount": "นับเงิน",
     "closeStepDone": "ปิด",
     "xReportSales": "ยอดขายวันนี้",
+    "reportInterimNote": "รายงานชั่วคราว ไม่ใช่การปิดวัน",
+    "reportDayClosedNote": "ปิดวันแล้ว",
+    "reportOpenOrders": "ออเดอร์ที่เปิดอยู่",
+    "reportOpenOrdersDetail": "ค้างชำระ {count} รายการ · {amount}",
+    "reportDiscounts": "ส่วนลด",
+    "reportVoids": "รายการที่ยกเลิก (void)",
+    "reportCancellations": "ออเดอร์ที่ยกเลิก",
+    "reportSalesByOrderType": "ยอดขายตามประเภทออเดอร์",
+    "printXReport": "พิมพ์รายงาน X",
     "refundsCount": "คืนเงิน {count} รายการ",
     "ticketNoPayments": "ไม่มีการชำระเงินในวันนี้",
     "shiftLoadFailed": "ไม่สามารถโหลดสถานะกะได้",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "แสดงออเดอร์ที่ตรงกันในทั้งหมด",
     "orderSettledBanner": "ชำระเงินเสร็จสมบูรณ์",
     "nextActiveOrder": "ออเดอร์ถัดไป",
-    "viewInCompleted": "ดูในเสร็จสิ้น"
+    "viewInCompleted": "ดูในเสร็จสิ้น",
+    "driveThrough": "ไดร์ฟทรู"
   },
   "pos": {
     "addCustomer": "เพิ่มลูกค้า",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "กลุ่มส่วนเสริมเต็มแล้ว",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "ลดจำนวน {name}",
-    "increaseAddonQuantity": "เพิ่มจำนวน {name}"
+    "increaseAddonQuantity": "เพิ่มจำนวน {name}",
+    "orderTypeDriveThrough": "ไดร์ฟทรู",
+    "dtCallOutName": "ชื่อหรือชื่อเรียก",
+    "dtColour": "สีรถ",
+    "dtMake": "ยี่ห้อและรุ่น",
+    "dtPlate": "ทะเบียน (ไม่บังคับ)",
+    "dtLane": "ช่องทาง",
+    "dtFindRegular": "ค้นหาลูกค้าประจำ (ชื่อหรือทะเบียน)",
+    "dtColourWhite": "ขาว",
+    "dtColourBlack": "ดำ",
+    "dtColourSilver": "เงิน",
+    "dtColourRed": "แดง",
+    "dtColourBlue": "น้ำเงิน",
+    "dtColourGreen": "เขียว",
+    "profileBirthday": "วันเกิด",
+    "profileNickname": "ชื่อเล่น",
+    "profileDietary": "หมายเหตุอาหารหรือการแพ้",
+    "profileConsent": "ยินยอมรับข้อความการตลาด",
+    "profileVehicles": "ยานพาหนะ",
+    "dtCarArrived": "รถถึงช่องรับ",
+    "dtHandedOff": "ส่งมอบแล้ว",
+    "bdToday": "วันเกิดวันนี้",
+    "bdSoon": "วันเกิดในอีก {days} วัน",
+    "bdListTitle": "วันเกิดสัปดาห์นี้",
+    "bdPerkLabel": "ตัวคูณแต้มวันเกิด",
+    "bdPerkHelp": "แต้มสะสมที่ได้ในวันเกิดของลูกค้าจะถูกคูณด้วยค่านี้ ค่า 1 คือปิด",
+    "orderTypesTitle": "ออเดอร์ตามประเภท"
   },
   "printTest": {
     "amt": "จำนวนเงิน",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "ตัดการเชื่อมต่อ Dropbox แล้ว",
     "dropboxNotConfigured": "ยังไม่ได้ตั้งค่า Dropbox สำหรับบิลด์นี้",
     "storeTimezoneRequired": "ยังไม่ได้ตั้งค่าเขตเวลาของร้านค้า กรุณาตั้งค่าในแท็บทั่วไปแล้วลองอีกครั้ง",
-    "printerConfigIncomplete": "การตั้งค่าเครื่องพิมพ์เริ่มต้นยังไม่สมบูรณ์ กรุณาตรวจสอบที่อยู่ IP และประเภทการเชื่อมต่อในการตั้งค่าใบเสร็จและเครื่องพิมพ์"
+    "printerConfigIncomplete": "การตั้งค่าเครื่องพิมพ์เริ่มต้นยังไม่สมบูรณ์ กรุณาตรวจสอบที่อยู่ IP และประเภทการเชื่อมต่อในการตั้งค่าใบเสร็จและเครื่องพิมพ์",
+    "dtSettingsTitle": "ไดร์ฟทรู",
+    "dtEnable": "เปิดใช้ออเดอร์ไดร์ฟทรู",
+    "dtShowPlate": "ถามทะเบียนที่ช่องทาง",
+    "dtPrintPlate": "พิมพ์ทะเบียนบนใบสั่ง"
   },
   "setup": {
     "alreadyCompleted": "ตั้งค่าการติดตั้งนี้เสร็จสมบูรณ์แล้ว กำลังกลับไปหน้าเข้าสู่ระบบ…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "ทุกๆ N ครั้ง",
       "ruleZReportDayCloseHint": "ส่งรายงาน Z อัตโนมัติไปยังหมายเลขโทรศัพท์ที่เจ้าของร้านกำหนดหลังจากปิดยอดประจำวัน",
       "zReportOwnerOnlyHint": "เฉพาะเจ้าของร้านเท่านั้นที่แก้ไขกฎนี้ได้",
-      "zReportRecipientLabel": "โทรศัพท์ผู้รับ (E.164)"
+      "zReportRecipientLabel": "โทรศัพท์ผู้รับ (E.164)",
+      "ruleBirthdayHint": "ส่งคำอวยพรวันเกิดให้ลูกค้าที่ยินยอม ต้องมีความยินยอมการตลาดทาง WhatsApp ในโปรไฟล์"
     },
     "blocklist": {
       "addCta": "เพิ่ม",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "ส่งใบเสร็จอัตโนมัติหลังชำระเงิน",
+      "birthday": "คำอวยพรวันเกิด",
       "broadcast": "บรอดแคสต์ตามกลุ่มลูกค้า",
       "feedback_delay": "ติดตามขอรีวิวหลังใช้บริการ",
       "nth_visit": "ครบกำหนดจำนวนครั้งที่มาใช้บริการ",
@@ -3979,7 +4022,9 @@
       "online_payment": "การชำระเงินออนไลน์",
       "dropbox": "ข้อมูลสำรองบน Dropbox",
       "connect": "รายงานสดของ FloConnect",
-      "ai_mcp": "เซิร์ฟเวอร์ MCP ในเครื่อง"
+      "ai_mcp": "เซิร์ฟเวอร์ MCP ในเครื่อง",
+      "partner": "พาร์ทเนอร์จัดส่ง",
+      "delivery_job": "งานจัดส่ง"
     },
     "verb": {
       "created": "สร้างแล้ว",
@@ -3990,7 +4035,7 @@
       "assigned": "พนักงานที่กำหนด",
       "replaced": "แทนที่แล้ว",
       "connected": "เชื่อมต่อแล้ว",
-      "disconnected": "ไม่ได้เชื่อมต่อ",
+      "disconnected": "ตัดการเชื่อมต่อแล้ว",
       "sent": "ส่งแล้ว",
       "updated": "แก้ไขแล้ว",
       "deleted": "ลบแล้ว",
@@ -4058,7 +4103,8 @@
       "server_changed": "เปลี่ยนเซิร์ฟเวอร์แล้ว",
       "device_paired": "จับคู่โทรศัพท์แล้ว",
       "device_revoked": "เพิกถอนสิทธิ์โทรศัพท์แล้ว",
-      "tool_called": "เรียกใช้เครื่องมือ"
+      "tool_called": "เรียกใช้เครื่องมือ",
+      "import_undone": "ยกเลิกการนำเข้าแล้ว"
     },
     "title": "บันทึกการตรวจสอบ",
     "subtitle": "ใครทำอะไร เมื่อใด และจากที่ใด",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "ตรวจสอบเครื่องพิมพ์ บริการ และการสำรองข้อมูลก่อนเปิดร้าน",
     "tipAiRecipesTitle": "สูตรคำสั่ง AI ด้วย /",
     "tipAiRecipesDesc": "พิมพ์ / ในผู้ช่วย AI เพื่อเรียกใช้คำสั่งประจำวันในคลิกเดียว"
+  },
+  "partners": {
+    "title": "พาร์ทเนอร์จัดส่ง",
+    "description": "เชื่อมต่อมาร์เก็ตเพลสหรือบริษัทจัดส่งเพื่อรับออเดอร์และส่งไรเดอร์",
+    "everywhere": "ทุกที่",
+    "connectedBadge": "เชื่อมต่อแล้ว",
+    "accessRequired": "พาร์ทเนอร์รายนี้ต้องอนุมัติการเข้าถึง API ของคุณก่อนจึงจะเชื่อมต่อได้",
+    "testAndConnect": "ทดสอบและเชื่อมต่อ",
+    "disconnect": "ยกเลิกการเชื่อมต่อ",
+    "capReceive": "รับออเดอร์",
+    "capStatus": "ส่งสถานะออเดอร์กลับ",
+    "capMenu": "ซิงก์เมนู",
+    "capDispatch": "ส่งงานจัดส่ง",
+    "capQuote": "เปรียบเทียบราคาจัดส่ง",
+    "simulate": "จำลองออเดอร์",
+    "simulateUnmatched": "จำลองออเดอร์ที่มีรายการไม่ตรงกัน",
+    "mappingTitle": "ออเดอร์ที่รอจับคู่รายการ",
+    "mappingHelp": "จับคู่ทุกรายการของพาร์ทเนอร์กับสินค้าในเมนู ออเดอร์จะถูกปล่อยเมื่อจับคู่ครบ",
+    "chooseProduct": "เลือกสินค้า",
+    "matchRelease": "จับคู่และปล่อย",
+    "dispatchTitle": "ส่งให้พาร์ทเนอร์จัดส่ง",
+    "sendRider": "ส่งไรเดอร์",
+    "cancelRider": "ยกเลิกไรเดอร์",
+    "minutes": "{minutes} นาที",
+    "noPartner": "ยังไม่มีพาร์ทเนอร์จัดส่งที่เชื่อมต่อ",
+    "rider": "ไรเดอร์ {name}",
+    "statusRequested": "ร้องขอแล้ว",
+    "statusAssigned": "มอบหมายไรเดอร์แล้ว",
+    "statusPickedUp": "รับของแล้ว",
+    "statusDelivered": "ส่งถึงแล้ว",
+    "statusCancelled": "ยกเลิกแล้ว",
+    "statusFailed": "ล้มเหลว",
+    "failed": "ไม่สำเร็จ ลองอีกครั้ง",
+    "pickupCode": "รหัสรับสินค้า {code}",
+    "byPartner": "พาร์ทเนอร์จัดส่ง",
+    "byRestaurant": "คุณจัดส่งเอง",
+    "cashDue": "เก็บเงินปลายทาง"
   }
 }

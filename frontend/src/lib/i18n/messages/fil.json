@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Kakain sa loob",
     "orderTypeOnline": "Order sa internet",
     "orderTypeDelivery": "Paghahatid",
-    "atLeastOneOrderType": "Pumili ng kahit isang uri ng order"
+    "atLeastOneOrderType": "Pumili ng kahit isang uri ng order",
+    "orderTypeDriveThrough": "Serbisyo sa Sasakyan"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Buod ng benta at bayad ang pagsasara. Saklaw ng ulat ng produkto ang buong araw ng negosyo.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Bilang",
     "closeStepDone": "Isara",
     "xReportSales": "Mga benta ngayong araw",
+    "reportInterimNote": "Pansamantala, hindi pagsasara ng araw",
+    "reportDayClosedNote": "Sarado na ang araw",
+    "reportOpenOrders": "Mga bukas na order",
+    "reportOpenOrdersDetail": "{count} hindi pa bayad · {amount}",
+    "reportDiscounts": "Mga diskwento",
+    "reportVoids": "Mga na-void na item",
+    "reportCancellations": "Mga kinanselang order",
+    "reportSalesByOrderType": "Benta ayon sa uri ng order",
+    "printXReport": "I-print ang X report",
     "refundsCount": "{count} refundo",
     "ticketNoPayments": "Walang bayad sa araw na ito",
     "shiftLoadFailed": "Hindi ma-load ang status ng shift.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Ipakita ang mga tugma sa Lahat",
     "orderSettledBanner": "Kumpleto na ang bayad",
     "nextActiveOrder": "Susunod na Order",
-    "viewInCompleted": "Tingnan sa Nakumpleto"
+    "viewInCompleted": "Tingnan sa Nakumpleto",
+    "driveThrough": "Serbisyo sa Sasakyan"
   },
   "pos": {
     "addCustomer": "Magdagdag ng Customer",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Puno na ang grupo ng add-on",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Bawasan ang dami ng {name}",
-    "increaseAddonQuantity": "Dagdagan ang dami ng {name}"
+    "increaseAddonQuantity": "Dagdagan ang dami ng {name}",
+    "orderTypeDriveThrough": "Serbisyo sa Sasakyan",
+    "dtCallOutName": "Pangalan o tawag",
+    "dtColour": "Kulay ng sasakyan",
+    "dtMake": "Brand at modelo",
+    "dtPlate": "Plaka (opsyonal)",
+    "dtLane": "Linya",
+    "dtFindRegular": "Maghanap ng suki (pangalan o plaka)",
+    "dtColourWhite": "Puti",
+    "dtColourBlack": "Itim",
+    "dtColourSilver": "Pilak",
+    "dtColourRed": "Pula",
+    "dtColourBlue": "Asul",
+    "dtColourGreen": "Berde",
+    "profileBirthday": "Kaarawan",
+    "profileNickname": "Palayaw",
+    "profileDietary": "Tala sa pagkain o allergy",
+    "profileConsent": "Pumayag sa mga mensaheng pang-marketing",
+    "profileVehicles": "Mga sasakyan",
+    "dtCarArrived": "Nasa bintana ang sasakyan",
+    "dtHandedOff": "Naibigay na",
+    "bdToday": "Kaarawan ngayon",
+    "bdSoon": "Kaarawan sa {days} araw",
+    "bdListTitle": "Mga kaarawan ngayong linggo",
+    "bdPerkLabel": "Multiplier ng puntos sa kaarawan",
+    "bdPerkHelp": "Ang loyalty points na makukuha sa kaarawan ng customer ay imumultiply nito. Ang 1 ay nangangahulugang naka-off.",
+    "orderTypesTitle": "Mga order ayon sa uri"
   },
   "printTest": {
     "amt": "Halaga",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Nadiskonekta ang Dropbox",
     "dropboxNotConfigured": "Hindi naka-configure ang Dropbox para sa build na ito.",
     "storeTimezoneRequired": "Hindi pa naka-configure ang timezone ng tindahan. Itakda ito sa mga setting ng Pangkalahatan at subukang muli.",
-    "printerConfigIncomplete": "Hindi kumpleto ang configuration ng default na printer. Suriin ang IP address at uri ng koneksyon nito sa Mga Resibo & Mga Printer."
+    "printerConfigIncomplete": "Hindi kumpleto ang configuration ng default na printer. Suriin ang IP address at uri ng koneksyon nito sa Mga Resibo & Mga Printer.",
+    "dtSettingsTitle": "Serbisyo sa Sasakyan",
+    "dtEnable": "I-enable ang mga order sa sasakyan",
+    "dtShowPlate": "Itanong ang plaka sa linya",
+    "dtPrintPlate": "I-print ang plaka sa mga tiket"
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Bawat N bisita",
       "ruleZReportDayCloseHint": "Awtomatikong ipadala ang Ulat Z sa numerong itinakda ng may-ari pagkatapos isara ang araw.",
       "zReportOwnerOnlyHint": "Ang may-ari ng tindahan lang ang maaaring magbago ng panuntunang ito.",
-      "zReportRecipientLabel": "Telepono ng tatanggap (E.164)"
+      "zReportRecipientLabel": "Telepono ng tatanggap (E.164)",
+      "ruleBirthdayHint": "Bumabati sa kaarawan ng mga customer na pumayag. Kailangan ang pahintulot sa marketing sa WhatsApp sa profile."
     },
     "blocklist": {
       "addCta": "Magdagdag",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Auto-resibo pagkatapos magbayad",
+      "birthday": "Pagbati sa kaarawan",
       "broadcast": "Padala sa grupo ng customer",
       "feedback_delay": "Paalala sa feedback",
       "nth_visit": "Milestone sa bilang ng bisita",
@@ -3979,7 +4022,9 @@
       "online_payment": "Mga online na bayad",
       "dropbox": "Backup sa Dropbox",
       "connect": "Mga live na ulat ng FloConnect",
-      "ai_mcp": "Lokal na MCP server"
+      "ai_mcp": "Lokal na MCP server",
+      "partner": "Kasosyo sa paghahatid",
+      "delivery_job": "Trabaho sa paghahatid"
     },
     "verb": {
       "created": "Nagawa",
@@ -3989,7 +4034,7 @@
       "imported": "Na-import",
       "assigned": "Nakatalagang staff",
       "replaced": "Napalitan",
-      "connected": "Konektado Na",
+      "connected": "Nakakonekta",
       "disconnected": "Nadiskonekta",
       "sent": "Naipadala",
       "updated": "Binago",
@@ -4058,7 +4103,8 @@
       "server_changed": "Napalitan ang server",
       "device_paired": "Naipares ang telepono",
       "device_revoked": "Na-revoke ang access ng telepono",
-      "tool_called": "Tinawag ang tool"
+      "tool_called": "Tinawag ang tool",
+      "import_undone": "Na-undo ang pag-import"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Suriin ang printer, serbisyo, at backup bago magbukas.",
     "tipAiRecipesTitle": "Mga / recipe ng AI",
     "tipAiRecipesDesc": "Mag-type ng / sa AI assistant para sa mabilisang prompt araw-araw."
+  },
+  "partners": {
+    "title": "Mga kasosyo sa paghahatid",
+    "description": "Ikonekta ang marketplace o delivery company para tumanggap ng order at magpadala ng rider.",
+    "everywhere": "Saanman",
+    "connectedBadge": "Nakakonekta",
+    "accessRequired": "Kailangang aprubahan ng partner na ito ang iyong API access bago makakonekta.",
+    "testAndConnect": "Subukan at ikonekta",
+    "disconnect": "Idiskonekta",
+    "capReceive": "Tumanggap ng mga order",
+    "capStatus": "Ibalik ang status ng order",
+    "capMenu": "I-sync ang menu",
+    "capDispatch": "Magpadala ng mga delivery",
+    "capQuote": "Ihambing ang mga quote sa delivery",
+    "simulate": "Gayahin ang isang order",
+    "simulateUnmatched": "Gayahin ang order na may hindi tugmang item",
+    "mappingTitle": "Mga order na naghihintay ng pagtutugma ng item",
+    "mappingHelp": "Itugma ang bawat item ng partner sa produkto sa menu. Ilalabas ang order kapag tugma na lahat.",
+    "chooseProduct": "Pumili ng produkto",
+    "matchRelease": "Itugma at ilabas",
+    "dispatchTitle": "Ipadala sa delivery partner",
+    "sendRider": "Magpadala ng rider",
+    "cancelRider": "Kanselahin ang rider",
+    "minutes": "{minutes} minuto",
+    "noPartner": "Walang nakakonektang delivery partner.",
+    "rider": "Rider na si {name}",
+    "statusRequested": "Hiniling",
+    "statusAssigned": "Naitalaga ang rider",
+    "statusPickedUp": "Nakuha na",
+    "statusDelivered": "Naihatid na",
+    "statusCancelled": "Nakansela",
+    "statusFailed": "Nabigo",
+    "failed": "Hindi gumana. Subukan muli.",
+    "pickupCode": "Code sa pagkuha {code}",
+    "byPartner": "Partner ang maghahatid",
+    "byRestaurant": "Ikaw ang maghahatid",
+    "cashDue": "Bayad pagkatanggap"
   }
 }

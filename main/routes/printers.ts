@@ -1,4 +1,6 @@
 import { Router, Request, Response } from 'express';
+import { callOutNameFor } from '../services/drive-through';
+import { partnerReceiptLines } from '../services/partners/ticket';
 import {
   getDatabase,
   now,
@@ -80,7 +82,6 @@ import { emitDomainEvent } from '../services/domain-events';
 import { isDemoMode } from '../demo/runtime';
 
 const router = Router();
-
 const PRINT_DOCUMENT_ROUTES: Readonly<Record<string, string>> = {
   '/print-kot': 'kot',
   '/print-bill': 'bill',
@@ -1290,7 +1291,7 @@ router.post(
         currency_symbol: getCurrencySymbol(currency, getCountryByCode(country)?.locale) || currency,
         country,
         instagram_handle: settings.instagram_handle || '',
-        customer_name: customer?.name || '',
+        customer_name: customer?.name || callOutNameFor(db, bill.order_id),
         customer_phone: customer?.phone
           ? customer.country_code && !customer.phone.startsWith(customer.country_code)
             ? `${customer.country_code} ${customer.phone}`
@@ -1324,6 +1325,7 @@ router.post(
       // Resolves primary and optional secondary receipt languages from tenant policy.
       const receiptLanguages = resolveTenantReceiptLanguages(db);
       console.log('[Print Bill] Preparing receipt', { template: billTemplate || 'classic' });
+      order.partner_lines = partnerReceiptLines(db, order, receiptLanguages.primary);
 
       if (preview === true) {
         // Previews and prints share the same document formatting pipeline.
@@ -1349,8 +1351,6 @@ router.post(
         });
       }
 
-      // Use existing printReceipt function with template support
-      console.log('[Print Bill] Calling printReceipt...');
       const result = await printReceiptDetailed(
         order,
         bill,

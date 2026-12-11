@@ -125,15 +125,15 @@ const LOYALTY_REDEMPTION_RATE = 1;
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 
-type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
+type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online' | 'drive_through';
 
 const ORDER_TYPE_KEYS = {
   dine_in: 'orderTypeDineIn',
   takeaway: 'orderTypeTakeaway',
   delivery: 'orderTypeDelivery',
   online: 'orderTypeOnline',
+  drive_through: 'orderTypeDriveThrough',
 } as const satisfies Record<OrderType, PosKey>;
-
 // Built-in payment method label keys mapped to typed `pos` leaf keys.
 const BUILT_IN_PAYMENT_KEYS = {
   cash: 'methodCash',

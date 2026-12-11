@@ -47,7 +47,7 @@ checks the consumer boundary from outside the kernel; it does not close this gap
 | `thermal-capabilities.ts` | Capability shape, code pages, representability, and warning policy. |
 | `merchant-template.ts` | Merchant template payload validation and canonical serialization. |
 | `raster.ts`, `raster-canvas.ts`, `image-raster.ts` | Raster band construction, shared canvas painter (`paintRasterRequest`), ESC/POS raster encoding, and 1-bit logo trimming, contrast normalization, dithering, and packing. |
-| `z-report.ts`, `layout.ts`, `currency.ts`, `warnings.ts` | Z-report assembly, column layout, currency tokens, and warning shapes. |
+| `z-report.ts`, `layout.ts`, `currency.ts`, `warnings.ts` | Z-report and interim X-report assembly (one document builder; X is stamped interim, omits count, variance and signature, and never pulses the drawer), column layout, currency tokens, and warning shapes. |
 | `text-size.ts` | `PrinterTextSize`, column halving (`layoutColumnsForTextSize`), ESC/POS enlargement (`applyTextSizeToLines`), and encoder wrapping (`configureEncoderTextSize`). |
 
 ## Document models

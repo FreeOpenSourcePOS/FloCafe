@@ -298,7 +298,8 @@
     "orderTypeDineIn": "ڈائن اِن",
     "orderTypeOnline": "آن لائن",
     "orderTypeDelivery": "ڈیلیوری",
-    "atLeastOneOrderType": "کم از کم ایک آرڈر قسم منتخب کریں"
+    "atLeastOneOrderType": "کم از کم ایک آرڈر قسم منتخب کریں",
+    "orderTypeDriveThrough": "ڈرائیو تھرو"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "بندش میں فروخت اور ادائیگیوں کا خلاصہ ہے۔ مصنوعات کی رپورٹ پورے کاروباری دن کا احاطہ کرتی ہے۔",
@@ -440,6 +441,15 @@
     "closeStepCount": "گننا",
     "closeStepDone": "بند کریں",
     "xReportSales": "آج کی فروخت",
+    "reportInterimNote": "عبوری رپورٹ، دن کی بندش نہیں",
+    "reportDayClosedNote": "دن بند ہو گیا",
+    "reportOpenOrders": "کھلے آرڈرز",
+    "reportOpenOrdersDetail": "{count} غیر ادا شدہ · {amount}",
+    "reportDiscounts": "رعایتیں",
+    "reportVoids": "منسوخ (ویوڈ) آئٹمز",
+    "reportCancellations": "منسوخ شدہ آرڈرز",
+    "reportSalesByOrderType": "آرڈر کی قسم کے مطابق فروخت",
+    "printXReport": "ایکس رپورٹ پرنٹ کریں",
     "refundsCount": "{count} رقم کی واپسیاں",
     "ticketNoPayments": "اس دن کوئی ادائیگی نہیں",
     "shiftLoadFailed": "شفٹ کی حالت لوڈ نہیں ہو سکی۔",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "مماثل آرڈرز تمام میں دکھائیں",
     "orderSettledBanner": "ادائیگی مکمل",
     "nextActiveOrder": "اگلا آرڈر",
-    "viewInCompleted": "مکمل شدہ میں دیکھیں"
+    "viewInCompleted": "مکمل شدہ میں دیکھیں",
+    "driveThrough": "ڈرائیو تھرو"
   },
   "pos": {
     "addCustomer": "گاہک شامل کریں",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "ایڈ آن گروپ بھر چکا ہے",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} کی مقدار کم کریں",
-    "increaseAddonQuantity": "{name} کی مقدار بڑھائیں"
+    "increaseAddonQuantity": "{name} کی مقدار بڑھائیں",
+    "orderTypeDriveThrough": "ڈرائیو تھرو",
+    "dtCallOutName": "نام یا پکار",
+    "dtColour": "گاڑی کا رنگ",
+    "dtMake": "میک اور ماڈل",
+    "dtPlate": "نمبر پلیٹ (اختیاری)",
+    "dtLane": "لین",
+    "dtFindRegular": "مستقل گاہک تلاش کریں (نام یا پلیٹ)",
+    "dtColourWhite": "سفید",
+    "dtColourBlack": "سیاہ",
+    "dtColourSilver": "چاندی",
+    "dtColourRed": "سرخ",
+    "dtColourBlue": "نیلا",
+    "dtColourGreen": "سبز",
+    "profileBirthday": "سالگرہ",
+    "profileNickname": "عرفیت",
+    "profileDietary": "غذائی یا الرجی نوٹ",
+    "profileConsent": "مارکیٹنگ پیغامات کی رضامندی",
+    "profileVehicles": "گاڑیاں",
+    "dtCarArrived": "گاڑی کھڑکی پر",
+    "dtHandedOff": "حوالے کر دیا",
+    "bdToday": "آج سالگرہ ہے",
+    "bdSoon": "سالگرہ {days} دن میں",
+    "bdListTitle": "اس ہفتے کی سالگرہیں",
+    "bdPerkLabel": "سالگرہ پوائنٹس ضرب",
+    "bdPerkHelp": "کسٹمر کی سالگرہ پر حاصل ہونے والے لائلٹی پوائنٹس اس سے ضرب ہوتے ہیں۔ 1 کا مطلب بند ہے۔",
+    "orderTypesTitle": "اقسام کے لحاظ سے آرڈرز"
   },
   "printTest": {
     "amt": "رقم",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox منقطع ہے",
     "dropboxNotConfigured": "اس بلڈ کے لیے Dropbox ترتیب نہیں دیا گیا۔",
     "storeTimezoneRequired": "اسٹور کا ٹائم زون ابھی سیٹ نہیں کیا گیا۔ اسے عمومی ترتیبات میں سیٹ کریں اور دوبارہ کوشش کریں۔",
-    "printerConfigIncomplete": "ڈیفالٹ پرنٹر کی ترتیب نامکمل ہے۔ رسیدیں اور پرنٹرز کی ترتیبات میں اس کا IP پتہ اور کنکشن کی قسم چیک کریں۔"
+    "printerConfigIncomplete": "ڈیفالٹ پرنٹر کی ترتیب نامکمل ہے۔ رسیدیں اور پرنٹرز کی ترتیبات میں اس کا IP پتہ اور کنکشن کی قسم چیک کریں۔",
+    "dtSettingsTitle": "ڈرائیو تھرو",
+    "dtEnable": "ڈرائیو تھرو آرڈرز فعال کریں",
+    "dtShowPlate": "لین پر نمبر پلیٹ پوچھیں",
+    "dtPrintPlate": "ٹکٹوں پر نمبر پلیٹ پرنٹ کریں"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "ہر N وزٹس",
       "ruleZReportDayCloseHint": "دن بند ہونے کے بعد مالک کے مقرر کردہ فون نمبر پر خودکار طور پر Z رپورٹ بھیجیں۔",
       "zReportOwnerOnlyHint": "صرف اسٹور مالک اس اصول کو تبدیل کر سکتا ہے۔",
-      "zReportRecipientLabel": "وصول کنندہ کا فون (E.164)"
+      "zReportRecipientLabel": "وصول کنندہ کا فون (E.164)",
+      "ruleBirthdayHint": "رضامند صارفین کو ان کی سالگرہ پر مبارکباد دیتا ہے۔ پروفائل میں واٹس ایپ مارکیٹنگ رضامندی درکار ہے۔"
     },
     "blocklist": {
       "addCta": "شامل کریں",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "ادائیگی کے بعد خودکار رسید",
+      "birthday": "سالگرہ کی مبارکباد",
       "broadcast": "کسٹمر سیگمنٹ نشریات",
       "feedback_delay": "فیڈ بیک فالو اپ",
       "nth_visit": "وزٹ سنگ میل",
@@ -3979,7 +4022,9 @@
       "online_payment": "آن لائن ادائیگیاں",
       "dropbox": "Dropbox بیک اپ",
       "connect": "FloConnect لائیو رپورٹس",
-      "ai_mcp": "مقامی MCP سرور"
+      "ai_mcp": "مقامی MCP سرور",
+      "partner": "ڈیلیوری پارٹنر",
+      "delivery_job": "ڈیلیوری کام"
     },
     "verb": {
       "created": "بنایا گیا",
@@ -3989,8 +4034,8 @@
       "imported": "درآمد شدہ",
       "assigned": "مقرر شدہ ملازمین",
       "replaced": "تبدیل شدہ",
-      "connected": "منسلک ہے",
-      "disconnected": "منسلک منقطع ہے",
+      "connected": "منسلک ہوا",
+      "disconnected": "منقطع ہوا",
       "sent": "بھیجا گیا",
       "updated": "تبدیل ہوا",
       "deleted": "حذف ہوا",
@@ -4058,7 +4103,8 @@
       "server_changed": "سرور تبدیل کیا گیا",
       "device_paired": "فون جوڑا گیا",
       "device_revoked": "فون کی رسائی منسوخ کر دی گئی",
-      "tool_called": "ٹول کال کیا گیا"
+      "tool_called": "ٹول کال کیا گیا",
+      "import_undone": "درآمد واپس کر دی گئی"
     },
     "title": "آڈٹ لاگ",
     "subtitle": "کس نے کیا کیا، کب اور کہاں سے۔",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "کھولنے سے پہلے پرنٹرز، سروسز اور بیک اپ کی جانچ کریں۔",
     "tipAiRecipesTitle": "اے آئی سلیش کمانڈز",
     "tipAiRecipesDesc": "فوری روزمرہ ہدایات کے لیے اے آئی اسسٹنٹ میں / ٹائپ کریں۔"
+  },
+  "partners": {
+    "title": "ڈیلیوری پارٹنرز",
+    "description": "آرڈر وصول کرنے اور رائیڈر بھیجنے کے لیے مارکیٹ پلیس یا ڈیلیوری کمپنی جوڑیں۔",
+    "everywhere": "ہر جگہ",
+    "connectedBadge": "منسلک",
+    "accessRequired": "منسلک ہونے سے پہلے اس پارٹنر کو آپ کی API رسائی منظور کرنا ہوگی۔",
+    "testAndConnect": "جانچیں اور جوڑیں",
+    "disconnect": "منقطع کریں",
+    "capReceive": "آرڈر وصول کریں",
+    "capStatus": "آرڈر کی حالت واپس بھیجیں",
+    "capMenu": "مینو ہم آہنگ کریں",
+    "capDispatch": "ڈیلیوری روانہ کریں",
+    "capQuote": "ڈیلیوری کوٹس کا موازنہ کریں",
+    "simulate": "آرڈر کی نقل کریں",
+    "simulateUnmatched": "غیر مماثل آئٹم والے آرڈر کی نقل کریں",
+    "mappingTitle": "آئٹم ملانے کے منتظر آرڈرز",
+    "mappingHelp": "پارٹنر کے ہر آئٹم کو مینو پروڈکٹ سے ملائیں۔ سب ملنے پر آرڈر جاری ہو جائے گا۔",
+    "chooseProduct": "پروڈکٹ منتخب کریں",
+    "matchRelease": "ملائیں اور جاری کریں",
+    "dispatchTitle": "ڈیلیوری پارٹنر کو بھیجیں",
+    "sendRider": "رائیڈر بھیجیں",
+    "cancelRider": "رائیڈر منسوخ کریں",
+    "minutes": "{minutes} منٹ",
+    "noPartner": "کوئی ڈیلیوری پارٹنر منسلک نہیں۔",
+    "rider": "رائیڈر {name}",
+    "statusRequested": "درخواست کی گئی",
+    "statusAssigned": "رائیڈر مقرر",
+    "statusPickedUp": "اٹھا لیا گیا",
+    "statusDelivered": "پہنچا دیا گیا",
+    "statusCancelled": "منسوخ",
+    "statusFailed": "ناکام",
+    "failed": "یہ کام نہیں کیا۔ دوبارہ کوشش کریں۔",
+    "pickupCode": "پک اپ کوڈ {code}",
+    "byPartner": "پارٹنر ڈیلیور کرتا ہے",
+    "byRestaurant": "آپ ڈیلیور کرتے ہیں",
+    "cashDue": "ڈیلیوری پر ادائیگی"
   }
 }

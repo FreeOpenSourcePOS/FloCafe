@@ -35,6 +35,7 @@ export type WhatsAppTriggerType =
   | 'winback'
   | 'points_threshold'
   | 'nth_visit'
+  | 'birthday'
   | 'z_report_day_close';
 
 export type WhatsAppRuleAttribution = WhatsAppTriggerType | 'broadcast';
@@ -128,6 +129,15 @@ export const DEFAULT_WHATSAPP_TEMPLATES: readonly WhatsAppTemplate[] = [
     ].join('\n'),
   },
   {
+    id: 'birthday',
+    name: 'Birthday Greeting',
+    body: [
+      'Happy birthday, {customer_name}! 🎂',
+      'Everyone at {store_name} wishes you a wonderful day. Stop by to celebrate with us!',
+      'Reply STOP to opt out.',
+    ].join('\n'),
+  },
+  {
     id: 'winback',
     name: 'Win-Back Reminder',
     body: [
@@ -159,6 +169,12 @@ export const DEFAULT_WHATSAPP_RULES: readonly WhatsAppAutomationRule[] = [
     enabled: false,
     templateId: 'winback',
     inactiveDays: 14,
+  },
+  {
+    id: 'birthday',
+    trigger: 'birthday',
+    enabled: false,
+    templateId: 'birthday',
   },
   {
     id: 'points_threshold',
@@ -619,6 +635,7 @@ export function extractTriggerRule(
     rule === 'winback' ||
     rule === 'points_threshold' ||
     rule === 'nth_visit' ||
+    rule === 'birthday' ||
     rule === 'z_report_day_close' ||
     rule === 'broadcast'
   ) {

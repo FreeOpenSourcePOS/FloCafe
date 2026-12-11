@@ -1,0 +1,205 @@
+import type Database from 'better-sqlite3';
+import { createAuditLogCategorySeverityIndex } from './services/audit-schema';
+
+/** Undo ledger for supplies and recipes CSV imports (migration 143). */
+export function csvBatches(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS inventory_csv_batches (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('supplies', 'recipes')),
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      undone_at TEXT,
+      payload TEXT NOT NULL
+    );
+  `);
+}
+
+const CUSTOMER_PROFILE_COLUMNS: [string, string][] = [
+  ['birthday', 'TEXT'],
+  ['anniversary', 'TEXT'],
+  ['nickname', 'TEXT'],
+  ['marketing_consent', 'INTEGER'],
+  ['marketing_consent_at', 'TEXT'],
+  ['marketing_consent_channel', 'TEXT'],
+  ['dietary_note', 'TEXT'],
+];
+
+/** Migration 144: richer customer data, regular-customer vehicles and per-order drive-through details. */
+export function profileDt(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(customers)').all() as { name: string }[]).map((c) => c.name),
+  );
+  for (const [name, type] of CUSTOMER_PROFILE_COLUMNS) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE customers ADD COLUMN ${name} ${type}`);
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS customer_vehicles (
+      id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      plate TEXT,
+      make TEXT,
+      model TEXT,
+      colour TEXT,
+      nickname TEXT,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_vehicles_customer ON customer_vehicles(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_customer_vehicles_plate ON customer_vehicles(plate COLLATE NOCASE);
+
+    CREATE TABLE IF NOT EXISTS order_drive_through (
+      order_id INTEGER PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+      lane TEXT,
+      call_out_name TEXT,
+      vehicle_colour TEXT,
+      vehicle_make TEXT,
+      vehicle_model TEXT,
+      vehicle_plate TEXT,
+      customer_vehicle_id TEXT,
+      arrived_at TEXT,
+      handed_off_at TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+}
+
+/** Migration 145: partner hub connections, menu mappings, held orders and delivery jobs. */
+export function partnerHub(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_connections (
+      provider TEXT PRIMARY KEY,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      capabilities_json TEXT NOT NULL DEFAULT '{}',
+      store_ref TEXT,
+      status TEXT NOT NULL DEFAULT 'disconnected',
+      last_sync_at TEXT,
+      last_error TEXT,
+      created_at TEXT,
+      updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS partner_menu_mappings (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('item', 'modifier')),
+      external_id TEXT NOT NULL,
+      product_id TEXT,
+      variant_id TEXT,
+      addon_id TEXT,
+      created_at TEXT,
+      UNIQUE (provider, kind, external_id)
+    );
+    CREATE TABLE IF NOT EXISTS partner_pending_orders (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      external_order_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      unmapped_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'needs_mapping' CHECK (status IN ('needs_mapping', 'released', 'discarded')),
+      created_at TEXT,
+      released_at TEXT,
+      UNIQUE (provider, external_order_id)
+    );
+    CREATE TABLE IF NOT EXISTS delivery_jobs (
+      id TEXT PRIMARY KEY,
+      order_id INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      external_id TEXT,
+      status TEXT NOT NULL DEFAULT 'requested',
+      rider_name TEXT,
+      rider_phone TEXT,
+      rider_vehicle TEXT,
+      tracking_url TEXT,
+      quote_minor INTEGER,
+      customer_fee_minor INTEGER NOT NULL DEFAULT 0,
+      partner_fee_minor INTEGER NOT NULL DEFAULT 0,
+      eta_at TEXT,
+      proof_code TEXT,
+      failure_reason TEXT,
+      requested_at TEXT,
+      picked_up_at TEXT,
+      delivered_at TEXT,
+      created_at TEXT,
+      updated_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_delivery_jobs_order ON delivery_jobs(order_id);
+    CREATE TABLE IF NOT EXISTS delivery_job_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      payload_json TEXT,
+      occurred_at TEXT,
+      UNIQUE (provider, event_id)
+    );
+  `);
+  const orderColumns = new Set(
+    (db.prepare('PRAGMA table_info(orders)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!orderColumns.has('fulfilled_by')) db.exec('ALTER TABLE orders ADD COLUMN fulfilled_by TEXT');
+}
+
+/** Migration 146: what a partner told us about an order (who delivers, handoff code, how it was paid). */
+export function partnerOrderMeta(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_order_meta (
+      channel_order_id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      external_order_id TEXT NOT NULL,
+      fulfilled_by TEXT NOT NULL,
+      pickup_code TEXT,
+      payment TEXT NOT NULL,
+      created_at TEXT
+    );
+  `);
+}
+
+/** Migration 147: failed partner pushes waiting for a retry. */
+export function partnerPushQueue(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_push_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dedupe_key TEXT NOT NULL UNIQUE,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('status', 'availability')),
+      payload_json TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      next_attempt_at INTEGER NOT NULL,
+      last_error TEXT,
+      created_at TEXT
+    );
+  `);
+}
+
+type Entry = { version: number; name: string; up: () => void };
+
+/** Registry entries 141 to 147, kept here so main/db.ts does not grow. */
+export function migrations141To147(getDb: () => Database.Database): Entry[] {
+  return [
+    {
+      version: 141,
+      name: 'add_audit_log_category_severity_index',
+      up: () => createAuditLogCategorySeverityIndex(getDb()),
+    },
+    {
+      version: 142,
+      name: 'add_cash_closures_extras_json',
+      up: () => {
+        // Z-only sections (discounts, voids, cancellations, sales by order type); NULL on older closes.
+        const columns = getDb().prepare('PRAGMA table_info(cash_closures)').all() as {
+          name: string;
+        }[];
+        if (!columns.some((column) => column.name === 'extras_json')) {
+          getDb().exec('ALTER TABLE cash_closures ADD COLUMN extras_json TEXT');
+        }
+      },
+    },
+    { version: 143, name: 'add_inventory_csv_batches', up: () => csvBatches(getDb()) },
+    { version: 144, name: 'add_customer_profile_and_drive_through', up: () => profileDt(getDb()) },
+    { version: 145, name: 'add_partner_hub', up: () => partnerHub(getDb()) },
+    { version: 146, name: 'add_partner_order_meta', up: () => partnerOrderMeta(getDb()) },
+    { version: 147, name: 'add_partner_push_queue', up: () => partnerPushQueue(getDb()) },
+  ];
+}

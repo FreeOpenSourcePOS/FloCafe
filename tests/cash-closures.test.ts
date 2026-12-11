@@ -1518,6 +1518,7 @@ async function main() {
         'pay_out_cents',
         'safe_drop_cents',
         'cash_movements',
+        'extras',
         'z_number',
         'closed_by',
         'closed_by_name',
@@ -1541,7 +1542,8 @@ async function main() {
           key === 'payment_methods' ||
           key === 'staff_sales' ||
           key === 'tax_components' ||
-          key === 'cash_movements'
+          key === 'cash_movements' ||
+          key === 'extras'
         ) {
           assertEqual(
             JSON.stringify(report[key]),

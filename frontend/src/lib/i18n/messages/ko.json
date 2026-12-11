@@ -298,7 +298,8 @@
     "orderTypeDineIn": "매장 식사",
     "orderTypeOnline": "온라인",
     "orderTypeDelivery": "배달",
-    "atLeastOneOrderType": "최소 한 개의 주문 유형을 선택하세요"
+    "atLeastOneOrderType": "최소 한 개의 주문 유형을 선택하세요",
+    "orderTypeDriveThrough": "드라이브스루"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "마감 보고서는 매출과 결제를 요약합니다. 상품별 보고서는 영업일 전체를 다룹니다.",
@@ -440,6 +441,15 @@
     "closeStepCount": "집계",
     "closeStepDone": "마감",
     "xReportSales": "오늘 매출",
+    "reportInterimNote": "중간 보고서이며 일마감이 아닙니다",
+    "reportDayClosedNote": "일마감 완료",
+    "reportOpenOrders": "미완료 주문",
+    "reportOpenOrdersDetail": "미결제 {count}건 · {amount}",
+    "reportDiscounts": "할인",
+    "reportVoids": "취소(void)된 항목",
+    "reportCancellations": "취소된 주문",
+    "reportSalesByOrderType": "주문 유형별 매출",
+    "printXReport": "X 보고서 인쇄",
     "refundsCount": "환불 {count}건",
     "ticketNoPayments": "이날은 결제가 없습니다",
     "shiftLoadFailed": "근무 상태를 불러올 수 없습니다.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "전체에서 일치하는 주문 보기",
     "orderSettledBanner": "결제 완료",
     "nextActiveOrder": "다음 주문",
-    "viewInCompleted": "완료됨에서 보기"
+    "viewInCompleted": "완료됨에서 보기",
+    "driveThrough": "드라이브스루"
   },
   "pos": {
     "addCustomer": "고객 추가",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "추가 옵션 그룹이 가득 찼습니다",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} 수량 줄이기",
-    "increaseAddonQuantity": "{name} 수량 늘리기"
+    "increaseAddonQuantity": "{name} 수량 늘리기",
+    "orderTypeDriveThrough": "드라이브스루",
+    "dtCallOutName": "이름 또는 호출명",
+    "dtColour": "차량 색상",
+    "dtMake": "제조사 및 모델",
+    "dtPlate": "번호판(선택)",
+    "dtLane": "차선",
+    "dtFindRegular": "단골 찾기(이름 또는 번호판)",
+    "dtColourWhite": "흰색",
+    "dtColourBlack": "검정",
+    "dtColourSilver": "은색",
+    "dtColourRed": "빨강",
+    "dtColourBlue": "파랑",
+    "dtColourGreen": "초록",
+    "profileBirthday": "생일",
+    "profileNickname": "별명",
+    "profileDietary": "식이 또는 알레르기 메모",
+    "profileConsent": "마케팅 메시지 수신 동의",
+    "profileVehicles": "차량",
+    "dtCarArrived": "차량 창구 도착",
+    "dtHandedOff": "전달 완료",
+    "bdToday": "오늘 생일",
+    "bdSoon": "{days}일 후 생일",
+    "bdListTitle": "이번 주 생일",
+    "bdPerkLabel": "생일 포인트 배율",
+    "bdPerkHelp": "고객 생일에 적립되는 포인트에 이 배율이 곱해집니다. 1은 꺼짐입니다.",
+    "orderTypesTitle": "유형별 주문"
   },
   "printTest": {
     "amt": "금액",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox 연결 끊김",
     "dropboxNotConfigured": "이 빌드에는 Dropbox가 설정되어 있지 않습니다.",
     "storeTimezoneRequired": "매장 시간대가 아직 설정되지 않았습니다. 일반 설정에서 시간대를 지정한 뒤 다시 시도하세요.",
-    "printerConfigIncomplete": "기본 프린터 설정이 완료되지 않았습니다. 영수증 및 프린터 설정에서 IP 주소와 연결 방식을 확인하세요."
+    "printerConfigIncomplete": "기본 프린터 설정이 완료되지 않았습니다. 영수증 및 프린터 설정에서 IP 주소와 연결 방식을 확인하세요.",
+    "dtSettingsTitle": "드라이브스루",
+    "dtEnable": "드라이브스루 주문 사용",
+    "dtShowPlate": "차선에서 번호판 묻기",
+    "dtPrintPlate": "주문서에 번호판 인쇄"
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "N회 방문마다",
       "ruleZReportDayCloseHint": "일일 마감 후 소유자가 지정한 전화번호로 Z 보고서를 자동 발송합니다.",
       "zReportOwnerOnlyHint": "매장 소유자만 이 규칙을 변경할 수 있습니다.",
-      "zReportRecipientLabel": "수신자 전화번호 (E.164)"
+      "zReportRecipientLabel": "수신자 전화번호 (E.164)",
+      "ruleBirthdayHint": "동의한 고객에게 생일에 축하 메시지를 보냅니다. 프로필에 WhatsApp 마케팅 동의가 필요합니다."
     },
     "blocklist": {
       "addCta": "추가",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "결제 후 자동 영수증",
+      "birthday": "생일 축하 메시지",
       "broadcast": "고객 세그먼트 발송",
       "feedback_delay": "피드백 요청 알림",
       "nth_visit": "방문 횟수 달성",
@@ -3979,7 +4022,9 @@
       "online_payment": "온라인 결제",
       "dropbox": "Dropbox 백업",
       "connect": "FloConnect 실시간 보고서",
-      "ai_mcp": "로컬 MCP 서버"
+      "ai_mcp": "로컬 MCP 서버",
+      "partner": "배달 파트너",
+      "delivery_job": "배달 작업"
     },
     "verb": {
       "created": "생성됨",
@@ -3990,7 +4035,7 @@
       "assigned": "배정된 직원",
       "replaced": "교체됨",
       "connected": "연결됨",
-      "disconnected": "연결 안 됨",
+      "disconnected": "연결 해제됨",
       "sent": "보냄",
       "updated": "변경됨",
       "deleted": "삭제됨",
@@ -4058,7 +4103,8 @@
       "server_changed": "서버 변경됨",
       "device_paired": "휴대폰 페어링됨",
       "device_revoked": "휴대폰 접근이 해제되었습니다",
-      "tool_called": "도구 호출됨"
+      "tool_called": "도구 호출됨",
+      "import_undone": "가져오기 취소됨"
     },
     "title": "감사 로그",
     "subtitle": "누가, 무엇을, 언제, 어디에서 했는지.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "영업 전 프린터, 서비스, 백업 상태를 한눈에 점검하세요.",
     "tipAiRecipesTitle": "AI 슬래시 레시피",
     "tipAiRecipesDesc": "AI 어시스턴트에 /를 입력해 일상 프롬프트를 바로 실행하세요."
+  },
+  "partners": {
+    "title": "배달 파트너",
+    "description": "마켓플레이스나 배달 업체를 연결해 주문을 받고 라이더를 보내세요.",
+    "everywhere": "모든 지역",
+    "connectedBadge": "연결됨",
+    "accessRequired": "연결하려면 이 파트너가 API 접근을 승인해야 합니다.",
+    "testAndConnect": "테스트 후 연결",
+    "disconnect": "연결 해제",
+    "capReceive": "주문 받기",
+    "capStatus": "주문 상태 보내기",
+    "capMenu": "메뉴 동기화",
+    "capDispatch": "배달 요청",
+    "capQuote": "배달 견적 비교",
+    "simulate": "주문 시뮬레이션",
+    "simulateUnmatched": "매칭되지 않은 항목이 있는 주문 시뮬레이션",
+    "mappingTitle": "항목 매칭을 기다리는 주문",
+    "mappingHelp": "파트너의 각 항목을 메뉴 상품과 매칭하세요. 모두 매칭되면 주문이 해제됩니다.",
+    "chooseProduct": "상품 선택",
+    "matchRelease": "매칭 후 해제",
+    "dispatchTitle": "배달 파트너에게 보내기",
+    "sendRider": "라이더 보내기",
+    "cancelRider": "라이더 취소",
+    "minutes": "{minutes}분",
+    "noPartner": "연결된 배달 파트너가 없습니다.",
+    "rider": "라이더 {name}",
+    "statusRequested": "요청됨",
+    "statusAssigned": "라이더 배정됨",
+    "statusPickedUp": "픽업됨",
+    "statusDelivered": "배달 완료",
+    "statusCancelled": "취소됨",
+    "statusFailed": "실패",
+    "failed": "실패했습니다. 다시 시도하세요.",
+    "pickupCode": "픽업 코드 {code}",
+    "byPartner": "파트너가 배달",
+    "byRestaurant": "직접 배달",
+    "cashDue": "현장 결제"
   }
 }

@@ -1,5 +1,7 @@
 import ExcelJS from 'exceljs';
 import { toCsvRow } from '../lib/csv';
+import { dayBoundsInTimezone, getDatabase } from '../db';
+import { orderTypeBreakdown } from './order-type-report';
 import {
   DAILY_SALES_DAILY_COLUMNS,
   DAILY_SALES_ITEM_COLUMNS,
@@ -13,6 +15,28 @@ import {
 } from './daily-sales-export';
 
 export { serializeDailySalesExportHtml, type DailySalesHtmlOptions };
+
+/** Orders and sales per order type over the exported range (drive-through included). */
+function addOrderTypesSheet(
+  workbook: ExcelJS.Workbook,
+  dataset: DailySalesExportDataset,
+  moneyFmt: string,
+) {
+  const { from_date, to_date, timezone, business_day_start } = dataset.summary;
+  const start = dayBoundsInTimezone(from_date, timezone, business_day_start)[0];
+  const end = dayBoundsInTimezone(to_date, timezone, business_day_start)[1];
+  const sheet = workbook.addWorksheet('Order types');
+  sheet.columns = [
+    { header: 'order_type', key: 'type', width: 18 },
+    { header: 'orders', key: 'orders', width: 12 },
+    { header: 'total', key: 'total', width: 16 },
+  ];
+  sheet.getRow(1).font = { bold: true };
+  sheet.views = [{ state: 'frozen', ySplit: 1 }];
+  for (const row of orderTypeBreakdown(getDatabase(), start, end)) {
+    sheet.addRow(row).getCell('total').numFmt = moneyFmt;
+  }
+}
 
 export type DailySalesExportFormat = 'xlsx' | 'csv' | 'html';
 export type DailySalesExportCsvPart = 'summary' | 'daily' | 'taxes' | 'items' | 'payments';
@@ -261,6 +285,8 @@ export async function serializeDailySalesExportXlsx(
     const entry = paymentsSheet.addRow({ ...payment });
     entry.getCell('amount').numFmt = moneyFmt;
   }
+
+  addOrderTypesSheet(workbook, dataset, moneyFmt);
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

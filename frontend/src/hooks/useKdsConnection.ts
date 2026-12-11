@@ -8,8 +8,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { parseLoginFailure } from '../lib/login-errors';
 import type { User, Tenant } from '@/lib/types';
 
-// Exponential backoff for KDS WebSocket reconnects (1s to 30s)
-// preventing server hammering during outages.
+// Exponential backoff for KDS WebSocket reconnects (1s to 30s) to avoid hammering the server.
 const KDS_RECONNECT_BASE_MS = 1000;
 const KDS_RECONNECT_MAX_MS = 30000;
 /** Keeps prior object identity for orders whose payload is unchanged, so memoized cards skip re-rendering. */
@@ -148,6 +147,8 @@ export interface KdsOrder {
   updated_at?: string;
   items?: KdsOrderItem[];
   table?: { name: string } | null;
+  drive_through?: import('@/components/kds/KdsDriveThroughBadge').KdsDriveThrough | null;
+  partner?: import('@/components/kds/KdsPartnerBadge').KdsPartner | null;
 }
 
 export interface KdsUser {

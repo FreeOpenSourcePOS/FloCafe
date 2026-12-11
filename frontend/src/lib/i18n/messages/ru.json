@@ -298,7 +298,8 @@
     "orderTypeDineIn": "В зале",
     "orderTypeOnline": "Онлайн",
     "orderTypeDelivery": "Доставка",
-    "atLeastOneOrderType": "Выберите хотя бы один тип заказа"
+    "atLeastOneOrderType": "Выберите хотя бы один тип заказа",
+    "orderTypeDriveThrough": "Автокасса"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Закрытие содержит сводку продаж и платежей. Отчёт по товарам охватывает весь рабочий день.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Счет",
     "closeStepDone": "Закрыть",
     "xReportSales": "Продажи сегодня",
+    "reportInterimNote": "Промежуточный отчёт, не закрытие дня",
+    "reportDayClosedNote": "День закрыт",
+    "reportOpenOrders": "Открытые заказы",
+    "reportOpenOrdersDetail": "{count} не оплачено · {amount}",
+    "reportDiscounts": "Скидки",
+    "reportVoids": "Аннулированные позиции",
+    "reportCancellations": "Отменённые заказы",
+    "reportSalesByOrderType": "Продажи по типу заказа",
+    "printXReport": "Распечатать X-отчёт",
     "refundsCount": "Возвратов: {count}",
     "ticketNoPayments": "За этот день платежей нет",
     "shiftLoadFailed": "Не удалось загрузить статус смены.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Показать совпадения во «Все»",
     "orderSettledBanner": "Оплата завершена",
     "nextActiveOrder": "Следующий заказ",
-    "viewInCompleted": "Открыть в «Завершённые»"
+    "viewInCompleted": "Открыть в «Завершённые»",
+    "driveThrough": "Автокасса"
   },
   "pos": {
     "addCustomer": "Добавить клиента",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Группа добавок заполнена",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Уменьшить количество: {name}",
-    "increaseAddonQuantity": "Увеличить количество: {name}"
+    "increaseAddonQuantity": "Увеличить количество: {name}",
+    "orderTypeDriveThrough": "Автокасса",
+    "dtCallOutName": "Имя или позывной",
+    "dtColour": "Цвет автомобиля",
+    "dtMake": "Марка и модель",
+    "dtPlate": "Номер (необязательно)",
+    "dtLane": "Полоса",
+    "dtFindRegular": "Найти постоянного клиента (имя или номер)",
+    "dtColourWhite": "Белый",
+    "dtColourBlack": "Чёрный",
+    "dtColourSilver": "Серебристый",
+    "dtColourRed": "Красный",
+    "dtColourBlue": "Синий",
+    "dtColourGreen": "Зелёный",
+    "profileBirthday": "День рождения",
+    "profileNickname": "Прозвище",
+    "profileDietary": "Заметка о питании или аллергии",
+    "profileConsent": "Согласен на маркетинговые сообщения",
+    "profileVehicles": "Автомобили",
+    "dtCarArrived": "Авто у окна",
+    "dtHandedOff": "Выдано",
+    "bdToday": "Сегодня день рождения",
+    "bdSoon": "День рождения через {days} дн.",
+    "bdListTitle": "Дни рождения на этой неделе",
+    "bdPerkLabel": "Множитель баллов в день рождения",
+    "bdPerkHelp": "Баллы лояльности, начисленные в день рождения клиента, умножаются на это число. 1 — выключено.",
+    "orderTypesTitle": "Заказы по типу"
   },
   "printTest": {
     "amt": "Сумма",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox отключён",
     "dropboxNotConfigured": "Dropbox не настроен для этой сборки.",
     "storeTimezoneRequired": "Часовой пояс заведения ещё не настроен. Укажите его в разделе «Общие сведения» и повторите попытку.",
-    "printerConfigIncomplete": "Настройка принтера по умолчанию не завершена. Проверьте его IP-адрес и тип подключения в разделе «Чеки и принтеры»."
+    "printerConfigIncomplete": "Настройка принтера по умолчанию не завершена. Проверьте его IP-адрес и тип подключения в разделе «Чеки и принтеры».",
+    "dtSettingsTitle": "Автокасса",
+    "dtEnable": "Включить заказы через автокассу",
+    "dtShowPlate": "Спрашивать номер на полосе",
+    "dtPrintPlate": "Печатать номер на чеках"
   },
   "setup": {
     "alreadyCompleted": "Настройка этой установки уже завершена. Перенаправление на вход…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Каждые N визитов",
       "ruleZReportDayCloseHint": "Автоматически отправлять Z-отчёт на номер, указанный владельцем, после закрытия дня.",
       "zReportOwnerOnlyHint": "Изменить это правило может только владелец заведения.",
-      "zReportRecipientLabel": "Телефон получателя (E.164)"
+      "zReportRecipientLabel": "Телефон получателя (E.164)",
+      "ruleBirthdayHint": "Поздравляет клиентов, давших согласие, в день рождения. Нужно согласие на рассылки в WhatsApp в профиле."
     },
     "blocklist": {
       "addCta": "Добавить",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Авто-чек после оплаты",
+      "birthday": "Поздравление с днём рождения",
       "broadcast": "Рассылка по сегменту",
       "feedback_delay": "Запрос отзыва",
       "nth_visit": "Юбилейный визит",
@@ -3979,7 +4022,9 @@
       "online_payment": "Онлайн-платежи",
       "dropbox": "Копия в Dropbox",
       "connect": "Онлайн-отчёты FloConnect",
-      "ai_mcp": "Локальный MCP-сервер"
+      "ai_mcp": "Локальный MCP-сервер",
+      "partner": "Партнёр по доставке",
+      "delivery_job": "Заказ на доставку"
     },
     "verb": {
       "created": "Создано",
@@ -4058,7 +4103,8 @@
       "server_changed": "Сервер изменён",
       "device_paired": "Телефон сопряжён",
       "device_revoked": "Доступ телефона отозван",
-      "tool_called": "Вызов инструмента"
+      "tool_called": "Вызов инструмента",
+      "import_undone": "Импорт отменён"
     },
     "title": "Журнал аудита",
     "subtitle": "Кто, что, когда и откуда сделал.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Проверяйте принтеры, службы и резервные копии перед сменой.",
     "tipAiRecipesTitle": "Слэш-команды ИИ",
     "tipAiRecipesDesc": "Введите / в ИИ-ассистенте для готовых ежедневных запросов."
+  },
+  "partners": {
+    "title": "Партнёры по доставке",
+    "description": "Подключите маркетплейс или службу доставки, чтобы получать заказы и отправлять курьеров.",
+    "everywhere": "Везде",
+    "connectedBadge": "Подключено",
+    "accessRequired": "Этот партнёр должен одобрить ваш доступ к API, прежде чем подключение станет возможным.",
+    "testAndConnect": "Проверить и подключить",
+    "disconnect": "Отключить",
+    "capReceive": "Получать заказы",
+    "capStatus": "Отправлять статус заказа",
+    "capMenu": "Синхронизировать меню",
+    "capDispatch": "Отправлять доставки",
+    "capQuote": "Сравнить предложения по доставке",
+    "simulate": "Имитировать заказ",
+    "simulateUnmatched": "Имитировать заказ с несопоставленной позицией",
+    "mappingTitle": "Заказы ждут сопоставления позиций",
+    "mappingHelp": "Сопоставьте каждую позицию партнёра с блюдом из меню. Заказ будет передан, когда все позиции сопоставлены.",
+    "chooseProduct": "Выберите блюдо",
+    "matchRelease": "Сопоставить и передать",
+    "dispatchTitle": "Отправить партнёру по доставке",
+    "sendRider": "Отправить курьера",
+    "cancelRider": "Отменить курьера",
+    "minutes": "{minutes} мин",
+    "noPartner": "Нет подключённых партнёров по доставке.",
+    "rider": "Курьер {name}",
+    "statusRequested": "Запрошено",
+    "statusAssigned": "Курьер назначен",
+    "statusPickedUp": "Забрано",
+    "statusDelivered": "Доставлено",
+    "statusCancelled": "Отменено",
+    "statusFailed": "Не удалось",
+    "failed": "Не получилось. Повторите попытку.",
+    "pickupCode": "Код получения {code}",
+    "byPartner": "Доставляет партнёр",
+    "byRestaurant": "Доставляете вы",
+    "cashDue": "Оплата при получении"
   }
 }

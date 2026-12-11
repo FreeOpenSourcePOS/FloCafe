@@ -11,6 +11,11 @@ import { useTranslations } from 'use-intl';
 import { dialCodeFor, normalizeOptionalPhone } from '@/lib/phone';
 import { countryName } from '@/lib/countries';
 import type { Customer } from '@/lib/types';
+import CustomerProfileSection, {
+  EMPTY_PROFILE,
+  type CustomerProfileDraft,
+  type CustomerVehicle,
+} from './CustomerProfileSection';
 
 interface Props {
   customer: Customer;
@@ -28,6 +33,34 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
   const [phone, setPhone] = useState(customer.phone || '');
   const [address, setAddress] = useState(customer.address || '');
   const [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState<CustomerProfileDraft>(EMPTY_PROFILE);
+  const [vehicles, setVehicles] = useState<CustomerVehicle[]>([]);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [initialConsent, setInitialConsent] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get(`/customers/${customer.id}/profile`)
+      .then(({ data }) => {
+        if (!alive) return;
+        const p = data.profile ?? {};
+        setProfile({
+          birthday: p.birthday ?? '',
+          nickname: p.nickname ?? '',
+          dietary_note: p.dietary_note ?? '',
+          marketing_consent: p.marketing_consent === 1,
+          marketing_consent_channel: p.marketing_consent_channel ?? 'any',
+        });
+        setInitialConsent(p.marketing_consent === 1);
+        setVehicles(data.vehicles ?? []);
+        setProfileLoaded(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [customer.id]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -60,6 +93,21 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
         country_code: norm.countryCode ?? '',
         address: address.trim(),
       });
+      if (profileLoaded) {
+        await api.put(`/customers/${customer.id}/profile`, {
+          birthday: profile.birthday.trim() || null,
+          nickname: profile.nickname.trim() || null,
+          dietary_note: profile.dietary_note.trim() || null,
+          ...(profile.marketing_consent !== initialConsent
+            ? {
+                marketing_consent: profile.marketing_consent,
+                ...(profile.marketing_consent
+                  ? { marketing_consent_channel: profile.marketing_consent_channel }
+                  : {}),
+              }
+            : {}),
+        });
+      }
       onSaved(data.customer);
       toast.success(t('customerUpdated'));
       onClose();
@@ -83,7 +131,7 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
       aria-labelledby="edit-customer-modal-title"
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >
-      <div className="bg-card rounded-2xl w-full max-w-sm p-5">
+      <div className="bg-card rounded-2xl w-full max-w-sm p-5 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h3 id="edit-customer-modal-title" className="text-lg font-bold text-foreground">
             {t('editCustomer')}
@@ -139,6 +187,15 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
               className="w-full min-h-11 px-3 py-2 text-sm border border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand outline-none"
             />
           </div>
+          {profileLoaded && (
+            <CustomerProfileSection
+              customerId={customer.id}
+              profile={profile}
+              onChange={setProfile}
+              vehicles={vehicles}
+              onVehiclesChange={setVehicles}
+            />
+          )}
         </div>
         <div className="flex gap-2 mt-5">
           <Button variant="outline" onClick={onClose} disabled={saving} className="flex-1">

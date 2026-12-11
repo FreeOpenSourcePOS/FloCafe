@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Në lokal",
     "orderTypeOnline": "Porosi në internet",
     "orderTypeDelivery": "Dërgesë",
-    "atLeastOneOrderType": "Zgjidhni të paktën një lloj porosie"
+    "atLeastOneOrderType": "Zgjidhni të paktën një lloj porosie",
+    "orderTypeDriveThrough": "Shërbim në makinë"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Mbyllja përmbledh shitjet dhe pagesat. Raporti sipas produktit mbulon gjithë ditën e punës.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Numëroni",
     "closeStepDone": "Mbylle",
     "xReportSales": "Shitjet e sotme",
+    "reportInterimNote": "I përkohshëm, jo mbyllje dite",
+    "reportDayClosedNote": "Dita u mbyll",
+    "reportOpenOrders": "Porosi të hapura",
+    "reportOpenOrdersDetail": "{count} të papaguara · {amount}",
+    "reportDiscounts": "Zbritje",
+    "reportVoids": "Artikuj të anuluar (void)",
+    "reportCancellations": "Porosi të anuluara",
+    "reportSalesByOrderType": "Shitjet sipas llojit të porosisë",
+    "printXReport": "Printo raportin X",
     "refundsCount": "{count} rimbursimet",
     "ticketNoPayments": "Nuk ka pagesa për këtë ditë",
     "shiftLoadFailed": "Statusi i ndërrimit nuk mund të ngarkohej.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Shfaq përputhjet te Të gjitha",
     "orderSettledBanner": "Pagesa u krye",
     "nextActiveOrder": "Porosia tjetër",
-    "viewInCompleted": "Shiko te Të përfunduara"
+    "viewInCompleted": "Shiko te Të përfunduara",
+    "driveThrough": "Shërbim në makinë"
   },
   "pos": {
     "addCustomer": "Shto klient",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Grupi i shtesave është plot",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Zvogëlo sasinë e {name}",
-    "increaseAddonQuantity": "Rrit sasinë e {name}"
+    "increaseAddonQuantity": "Rrit sasinë e {name}",
+    "orderTypeDriveThrough": "Shërbim në makinë",
+    "dtCallOutName": "Emri ose thirrja",
+    "dtColour": "Ngjyra e makinës",
+    "dtMake": "Marka dhe modeli",
+    "dtPlate": "Targa (opsionale)",
+    "dtLane": "Korsia",
+    "dtFindRegular": "Gjej klient të rregullt (emër ose targë)",
+    "dtColourWhite": "E bardhë",
+    "dtColourBlack": "E zezë",
+    "dtColourSilver": "Argjend",
+    "dtColourRed": "E kuqe",
+    "dtColourBlue": "Blu",
+    "dtColourGreen": "E gjelbër",
+    "profileBirthday": "Ditëlindja",
+    "profileNickname": "Pseudonimi",
+    "profileDietary": "Shënim dietë ose alergji",
+    "profileConsent": "Ka pranuar mesazhet e marketingut",
+    "profileVehicles": "Automjetet",
+    "dtCarArrived": "Makina te dritarja",
+    "dtHandedOff": "Dorëzuar",
+    "bdToday": "Ditëlindja sot",
+    "bdSoon": "Ditëlindja pas {days} ditësh",
+    "bdListTitle": "Ditëlindjet e kësaj jave",
+    "bdPerkLabel": "Shumëzuesi i pikëve të ditëlindjes",
+    "bdPerkHelp": "Pikët e besnikërisë të fituara në ditëlindjen e klientit shumëzohen me këtë vlerë. 1 do të thotë i çaktivizuar.",
+    "orderTypesTitle": "Porositë sipas llojit"
   },
   "printTest": {
     "amt": "Shuma",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox u shkëput",
     "dropboxNotConfigured": "Dropbox nuk është konfiguruar për këtë version.",
     "storeTimezoneRequired": "Zona kohore e dyqanit nuk është konfiguruar ende. Vendoseni te cilësimet Gjeneral dhe provoni përsëri.",
-    "printerConfigIncomplete": "Konfigurimi i printerit të parazgjedhur është i paplotë. Kontrolloni adresën IP dhe llojin e lidhjes te Dëftesë dhe printerë."
+    "printerConfigIncomplete": "Konfigurimi i printerit të parazgjedhur është i paplotë. Kontrolloni adresën IP dhe llojin e lidhjes te Dëftesë dhe printerë.",
+    "dtSettingsTitle": "Shërbim në makinë",
+    "dtEnable": "Aktivizo porositë në makinë",
+    "dtShowPlate": "Kërko targën në korsi",
+    "dtPrintPlate": "Printo targën në bileta"
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Çdo N vizita",
       "ruleZReportDayCloseHint": "Dërgo automatikisht Raportin Z në një numër telefoni të caktuar nga pronari pas mbylljes së ditës.",
       "zReportOwnerOnlyHint": "Vetëm pronari i dyqanit mund ta ndryshojë këtë rregull.",
-      "zReportRecipientLabel": "Telefoni i marrësit (E.164)"
+      "zReportRecipientLabel": "Telefoni i marrësit (E.164)",
+      "ruleBirthdayHint": "Uron klientët që kanë dhënë pëlqimin në ditëlindjen e tyre. Kërkon pëlqimin e marketingut në WhatsApp në profil."
     },
     "blocklist": {
       "addCta": "Shtoni",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Faturë automatike pas pagesës",
+      "birthday": "Urimi i ditëlindjes",
       "broadcast": "Dërgim sipas segmentit",
       "feedback_delay": "Kërkesë për vlerësim",
       "nth_visit": "Arritje e numrit të vizitave",
@@ -3979,7 +4022,9 @@
       "online_payment": "Pagesat online",
       "dropbox": "Kopja në Dropbox",
       "connect": "Raportet live të FloConnect",
-      "ai_mcp": "Serveri lokal MCP"
+      "ai_mcp": "Serveri lokal MCP",
+      "partner": "Partner dërgese",
+      "delivery_job": "Detyrë dërgese"
     },
     "verb": {
       "created": "Krijuar",
@@ -3989,8 +4034,8 @@
       "imported": "I importuar",
       "assigned": "Stafi i caktuar",
       "replaced": "Zëvendësuar",
-      "connected": "Lidhur",
-      "disconnected": "I shkëputur",
+      "connected": "U lidh",
+      "disconnected": "U shkëput",
       "sent": "Dërguar",
       "updated": "U ndryshua",
       "deleted": "U fshi",
@@ -4058,7 +4103,8 @@
       "server_changed": "Serveri u ndryshua",
       "device_paired": "Telefoni u çiftua",
       "device_revoked": "Qasja e telefonit u revokua",
-      "tool_called": "Mjeti u thirr"
+      "tool_called": "Mjeti u thirr",
+      "import_undone": "Importi u zhbë"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Verifiko printerët, shërbimet dhe kopjet rezervë para hapjes.",
     "tipAiRecipesTitle": "Komandat / të IA",
     "tipAiRecipesDesc": "Shkruaj / te asistenti IA për udhëzime të gatshme ditore."
+  },
+  "partners": {
+    "title": "Partnerë dërgese",
+    "description": "Lidh një treg online ose kompani dërgese për të marrë porosi dhe për të dërguar korrierë.",
+    "everywhere": "Kudo",
+    "connectedBadge": "I lidhur",
+    "accessRequired": "Ky partner duhet të miratojë qasjen tënde API përpara se të lidhet.",
+    "testAndConnect": "Provo dhe lidh",
+    "disconnect": "Shkëput",
+    "capReceive": "Merr porosi",
+    "capStatus": "Kthe statusin e porosisë",
+    "capMenu": "Sinkronizo menunë",
+    "capDispatch": "Dërgo dërgesa",
+    "capQuote": "Krahaso çmimet e dërgesës",
+    "simulate": "Simulo një porosi",
+    "simulateUnmatched": "Simulo porosi me artikull të pabarazuar",
+    "mappingTitle": "Porosi që presin barazimin e artikujve",
+    "mappingHelp": "Barazo çdo artikull të partnerit me një produkt të menusë. Porosia lirohet kur të gjithë të barazohen.",
+    "chooseProduct": "Zgjidh një produkt",
+    "matchRelease": "Barazo dhe liro",
+    "dispatchTitle": "Dërgo te partneri i dërgesës",
+    "sendRider": "Dërgo korrier",
+    "cancelRider": "Anulo korrierin",
+    "minutes": "{minutes} minuta",
+    "noPartner": "Nuk ka partner dërgese të lidhur.",
+    "rider": "Korrieri {name}",
+    "statusRequested": "Kërkuar",
+    "statusAssigned": "Korrieri u caktua",
+    "statusPickedUp": "Marrë",
+    "statusDelivered": "Dorëzuar",
+    "statusCancelled": "Anuluar",
+    "statusFailed": "Dështoi",
+    "failed": "Nuk funksionoi. Provo përsëri.",
+    "pickupCode": "Kodi i marrjes {code}",
+    "byPartner": "Dorëzon partneri",
+    "byRestaurant": "Dorëzon ti",
+    "cashDue": "Pagesë në dorëzim"
   }
 }

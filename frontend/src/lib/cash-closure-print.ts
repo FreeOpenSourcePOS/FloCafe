@@ -35,3 +35,29 @@ export async function printCashClosure(
     return false;
   }
 }
+
+/** Prints the live interim X report (never a day close, never opens the drawer). */
+export async function printXReport(
+  params: { date: string; sessionId?: number | null },
+  options: { successMessage: string; unknownErrorMessage: string },
+): Promise<boolean> {
+  try {
+    const res = await api.post('/reports/x-report/print', null, {
+      params: { date: params.date, ...(params.sessionId ? { session_id: params.sessionId } : {}) },
+    });
+    if (res.data?.webusb && Array.isArray(res.data.bytes)) {
+      await printerService.print(Uint8Array.from(res.data.bytes));
+      toast.success(options.successMessage);
+      return true;
+    }
+    if (res.data?.success) {
+      toast.success(options.successMessage);
+      return true;
+    }
+    toast.error(options.unknownErrorMessage);
+    return false;
+  } catch (err: unknown) {
+    toast.error(extractApiErrorMessage(err, 'Print failed', { includeDetail: true }));
+    return false;
+  }
+}

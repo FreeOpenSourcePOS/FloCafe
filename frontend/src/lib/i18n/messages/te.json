@@ -298,7 +298,8 @@
     "orderTypeDineIn": "డైన్-ఇన్",
     "orderTypeOnline": "ఆన్లైన్",
     "orderTypeDelivery": "డెలివరీ",
-    "atLeastOneOrderType": "కనీసం ఒక ఆర్డర్ రకాన్ని ఎంచుకోండి"
+    "atLeastOneOrderType": "కనీసం ఒక ఆర్డర్ రకాన్ని ఎంచుకోండి",
+    "orderTypeDriveThrough": "డ్రైవ్-త్రూ"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "ముగింపు నివేదిక అమ్మకాలు, చెల్లింపులను సంగ్రహిస్తుంది. ఉత్పత్తి నివేదిక పూర్తి వ్యాపార రోజును చూపుతుంది.",
@@ -440,6 +441,15 @@
     "closeStepCount": "లెక్కింపు",
     "closeStepDone": "ముగించు",
     "xReportSales": "నేటి అమ్మకాలు",
+    "reportInterimNote": "మధ్యంతరం, రోజు ముగింపు కాదు",
+    "reportDayClosedNote": "రోజు ముగిసింది",
+    "reportOpenOrders": "తెరిచి ఉన్న ఆర్డర్లు",
+    "reportOpenOrdersDetail": "{count} చెల్లించనివి · {amount}",
+    "reportDiscounts": "డిస్కౌంట్లు",
+    "reportVoids": "రద్దు (వాయిడ్) చేసిన వస్తువులు",
+    "reportCancellations": "రద్దు చేసిన ఆర్డర్లు",
+    "reportSalesByOrderType": "ఆర్డర్ రకం వారీగా అమ్మకాలు",
+    "printXReport": "X నివేదికను ప్రింట్ చేయండి",
     "refundsCount": "రీఫండ్లు: {count}",
     "ticketNoPayments": "ఈ రోజుకు చెల్లింపులు లేవు",
     "shiftLoadFailed": "షిఫ్ట్ స్థితిని లోడ్ చేయడం సాధ్యం కాలేదు.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "అన్నీ విభాగంలో సరిపోలే ఆర్డర్లు చూపు",
     "orderSettledBanner": "చెల్లింపు పూర్తయింది",
     "nextActiveOrder": "తదుపరి ఆర్డర్",
-    "viewInCompleted": "పూర్తయినవిలో చూడండి"
+    "viewInCompleted": "పూర్తయినవిలో చూడండి",
+    "driveThrough": "డ్రైవ్-త్రూ"
   },
   "pos": {
     "addCustomer": "కస్టమర్ జోడించు",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "యాడ్-ఆన్ సమూహం నిండిపోయింది",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} పరిమాణాన్ని తగ్గించండి",
-    "increaseAddonQuantity": "{name} పరిమాణాన్ని పెంచండి"
+    "increaseAddonQuantity": "{name} పరిమాణాన్ని పెంచండి",
+    "orderTypeDriveThrough": "డ్రైవ్-త్రూ",
+    "dtCallOutName": "పేరు లేదా పిలుపు",
+    "dtColour": "కారు రంగు",
+    "dtMake": "తయారీ మరియు మోడల్",
+    "dtPlate": "ప్లేట్ (ఐచ్ఛికం)",
+    "dtLane": "లేన్",
+    "dtFindRegular": "రెగ్యులర్ కస్టమర్ను కనుగొనండి (పేరు లేదా ప్లేట్)",
+    "dtColourWhite": "తెలుపు",
+    "dtColourBlack": "నలుపు",
+    "dtColourSilver": "వెండి",
+    "dtColourRed": "ఎరుపు",
+    "dtColourBlue": "నీలం",
+    "dtColourGreen": "ఆకుపచ్చ",
+    "profileBirthday": "పుట్టినరోజు",
+    "profileNickname": "ముద్దుపేరు",
+    "profileDietary": "ఆహార లేదా అలెర్జీ గమనిక",
+    "profileConsent": "మార్కెటింగ్ సందేశాలకు అంగీకారం",
+    "profileVehicles": "వాహనాలు",
+    "dtCarArrived": "కారు కిటికీ వద్ద",
+    "dtHandedOff": "అప్పగించబడింది",
+    "bdToday": "ఈ రోజు పుట్టినరోజు",
+    "bdSoon": "{days} రోజుల్లో పుట్టినరోజు",
+    "bdListTitle": "ఈ వారం పుట్టినరోజులు",
+    "bdPerkLabel": "పుట్టినరోజు పాయింట్ల గుణకం",
+    "bdPerkHelp": "కస్టమర్ పుట్టినరోజున వచ్చే లాయల్టీ పాయింట్లు దీనితో గుణించబడతాయి. 1 అంటే ఆఫ్.",
+    "orderTypesTitle": "రకం వారీగా ఆర్డర్లు"
   },
   "printTest": {
     "amt": "మొత్తం",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox డిస్కనెక్ట్ అయింది",
     "dropboxNotConfigured": "ఈ బిల్డ్ కోసం Dropbox కాన్ఫిగర్ చేయబడలేదు.",
     "storeTimezoneRequired": "స్టోర్ టైమ్ జోన్ ఇంకా కాన్ఫిగర్ చేయబడలేదు. సాధారణ సెట్టింగులలో దీన్ని సెట్ చేసి మళ్లీ ప్రయత్నించండి.",
-    "printerConfigIncomplete": "డిఫాల్ట్ ప్రింటర్ కాన్ఫిగరేషన్ అసంపూర్ణంగా ఉంది. రసీదులు & ప్రింటర్లు సెట్టింగులలో దాని IP చిరునామా మరియు కనెక్షన్ రకాన్ని తనిఖీ చేయండి."
+    "printerConfigIncomplete": "డిఫాల్ట్ ప్రింటర్ కాన్ఫిగరేషన్ అసంపూర్ణంగా ఉంది. రసీదులు & ప్రింటర్లు సెట్టింగులలో దాని IP చిరునామా మరియు కనెక్షన్ రకాన్ని తనిఖీ చేయండి.",
+    "dtSettingsTitle": "డ్రైవ్-త్రూ",
+    "dtEnable": "డ్రైవ్-త్రూ ఆర్డర్లను ప్రారంభించండి",
+    "dtShowPlate": "లేన్లో ప్లేట్ అడగండి",
+    "dtPrintPlate": "టికెట్లపై ప్లేట్ ముద్రించండి"
   },
   "setup": {
     "alreadyCompleted": "ఈ ఇన్స్టాల్లో సెటప్ ఇప్పటికే పూర్తయింది. లాగిన్కు మళ్లిస్తోంది…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "ప్రతి N సందర్శనలు",
       "ruleZReportDayCloseHint": "రోజు ముగించిన తర్వాత యజమాని కాన్ఫిగర్ చేసిన ఫోన్ నంబర్కు స్వయంచాలకంగా Z-నివేదిక పంపండి.",
       "zReportOwnerOnlyHint": "స్టోర్ యజమాని మాత్రమే ఈ నియమాన్ని మార్చగలరు.",
-      "zReportRecipientLabel": "గ్రహీత ఫోన్ (E.164)"
+      "zReportRecipientLabel": "గ్రహీత ఫోన్ (E.164)",
+      "ruleBirthdayHint": "అంగీకరించిన కస్టమర్లకు పుట్టినరోజున శుభాకాంక్షలు పంపుతుంది. ప్రొఫైల్లో WhatsApp మార్కెటింగ్ అనుమతి అవసరం."
     },
     "blocklist": {
       "addCta": "జోడించు",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "చెల్లింపు తర్వాత ఆటో రసీదు",
+      "birthday": "పుట్టినరోజు శుభాకాంక్షలు",
       "broadcast": "విభాగం బ్రాడ్కాస్ట్",
       "feedback_delay": "ఫీడ్బ్యాక్ ఫాలో-అప్",
       "nth_visit": "Nవ సందర్శన మైలురాయి",
@@ -3979,7 +4022,9 @@
       "online_payment": "ఆన్లైన్ చెల్లింపులు",
       "dropbox": "Dropbox బ్యాకప్",
       "connect": "FloConnect ప్రత్యక్ష నివేదికలు",
-      "ai_mcp": "స్థానిక MCP సర్వర్"
+      "ai_mcp": "స్థానిక MCP సర్వర్",
+      "partner": "డెలివరీ భాగస్వామి",
+      "delivery_job": "డెలివరీ పని"
     },
     "verb": {
       "created": "సృష్టించబడింది",
@@ -4058,7 +4103,8 @@
       "server_changed": "సర్వర్ మార్చబడింది",
       "device_paired": "ఫోన్ జత చేయబడింది",
       "device_revoked": "ఫోన్ యాక్సెస్ రద్దు చేయబడింది",
-      "tool_called": "సాధనం కాల్ చేయబడింది"
+      "tool_called": "సాధనం కాల్ చేయబడింది",
+      "import_undone": "దిగుమతి రద్దు చేయబడింది"
     },
     "title": "ఆడిట్ లాగ్",
     "subtitle": "ఎవరు ఏమి చేశారు, ఎప్పుడు, ఎక్కడి నుండి.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "తెరవడానికి ముందు ప్రింటర్లు, సేవలు మరియు బ్యాకప్లను సరిచూడండి.",
     "tipAiRecipesTitle": "AI స్లాష్ రెసిపీలు",
     "tipAiRecipesDesc": "రోజువారీ ప్రాంప్ట్ల కోసం AI సహాయకుడిలో / టైప్ చేయండి."
+  },
+  "partners": {
+    "title": "డెలివరీ భాగస్వాములు",
+    "description": "ఆర్డర్లు పొందడానికి, రైడర్లను పంపడానికి మార్కెట్ప్లేస్ లేదా డెలివరీ కంపెనీని కనెక్ట్ చేయండి.",
+    "everywhere": "అన్ని చోట్ల",
+    "connectedBadge": "కనెక్ట్ అయింది",
+    "accessRequired": "కనెక్ట్ చేయడానికి ముందు ఈ భాగస్వామి మీ API యాక్సెస్ను ఆమోదించాలి.",
+    "testAndConnect": "పరీక్షించి కనెక్ట్ చేయండి",
+    "disconnect": "డిస్కనెక్ట్ చేయండి",
+    "capReceive": "ఆర్డర్లు స్వీకరించండి",
+    "capStatus": "ఆర్డర్ స్థితిని తిరిగి పంపండి",
+    "capMenu": "మెనూను సమకాలీకరించండి",
+    "capDispatch": "డెలివరీలను పంపండి",
+    "capQuote": "డెలివరీ కోట్లను పోల్చండి",
+    "simulate": "ఆర్డర్ను అనుకరించండి",
+    "simulateUnmatched": "సరిపోలని ఐటెమ్తో ఆర్డర్ను అనుకరించండి",
+    "mappingTitle": "ఐటెమ్ సరిపోలిక కోసం వేచి ఉన్న ఆర్డర్లు",
+    "mappingHelp": "భాగస్వామి ప్రతి ఐటెమ్ను మెనూ ఉత్పత్తితో సరిపోల్చండి. అన్నీ సరిపోలిన తర్వాత ఆర్డర్ విడుదలవుతుంది.",
+    "chooseProduct": "ఉత్పత్తిని ఎంచుకోండి",
+    "matchRelease": "సరిపోల్చి విడుదల చేయండి",
+    "dispatchTitle": "డెలివరీ భాగస్వామికి పంపండి",
+    "sendRider": "రైడర్ను పంపండి",
+    "cancelRider": "రైడర్ను రద్దు చేయండి",
+    "minutes": "{minutes} నిమి",
+    "noPartner": "డెలివరీ భాగస్వామి కనెక్ట్ కాలేదు.",
+    "rider": "రైడర్ {name}",
+    "statusRequested": "అభ్యర్థించారు",
+    "statusAssigned": "రైడర్ కేటాయించారు",
+    "statusPickedUp": "తీసుకున్నారు",
+    "statusDelivered": "డెలివరీ అయింది",
+    "statusCancelled": "రద్దు చేయబడింది",
+    "statusFailed": "విఫలమైంది",
+    "failed": "అది పని చేయలేదు. మళ్లీ ప్రయత్నించండి.",
+    "pickupCode": "పికప్ కోడ్ {code}",
+    "byPartner": "భాగస్వామి డెలివరీ చేస్తారు",
+    "byRestaurant": "మీరు డెలివరీ చేస్తారు",
+    "cashDue": "డెలివరీ సమయంలో నగదు"
   }
 }

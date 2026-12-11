@@ -298,7 +298,8 @@
     "orderTypeDineIn": "صرف در سالن",
     "orderTypeOnline": "آنلاین",
     "orderTypeDelivery": "پیک / ارسال",
-    "atLeastOneOrderType": "حداقل یک نوع سفارش را انتخاب کنید"
+    "atLeastOneOrderType": "حداقل یک نوع سفارش را انتخاب کنید",
+    "orderTypeDriveThrough": "درایو‌ثرو"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "گزارش بستن صندوق خلاصه فروش و پرداخت‌هاست. گزارش محصولات کل روز کاری را پوشش می‌دهد.",
@@ -440,6 +441,15 @@
     "closeStepCount": "شمارش",
     "closeStepDone": "بستن",
     "xReportSales": "فروش امروز",
+    "reportInterimNote": "موقت، بستن روز نیست",
+    "reportDayClosedNote": "روز بسته شد",
+    "reportOpenOrders": "سفارش‌های باز",
+    "reportOpenOrdersDetail": "{count} پرداخت‌نشده · {amount}",
+    "reportDiscounts": "تخفیف‌ها",
+    "reportVoids": "اقلام ابطال‌شده",
+    "reportCancellations": "سفارش‌های لغوشده",
+    "reportSalesByOrderType": "فروش بر اساس نوع سفارش",
+    "printXReport": "چاپ گزارش X",
     "refundsCount": "{count} بازپرداخت",
     "ticketNoPayments": "در این روز پرداختی نشده",
     "shiftLoadFailed": "بارگیری وضعیت شیفت ممکن نبود.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "نمایش سفارش‌های منطبق در همه",
     "orderSettledBanner": "پرداخت انجام شد",
     "nextActiveOrder": "سفارش بعدی",
-    "viewInCompleted": "مشاهده در تکمیل‌شده‌ها"
+    "viewInCompleted": "مشاهده در تکمیل‌شده‌ها",
+    "driveThrough": "درایو‌ثرو"
   },
   "pos": {
     "addCustomer": "افزودن مشتری",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "گروه افزودنی پر است",
     "addonRunningPrice": "{name} ×{count, number} ‎+{price}",
     "decreaseAddonQuantity": "کاهش تعداد {name}",
-    "increaseAddonQuantity": "افزایش تعداد {name}"
+    "increaseAddonQuantity": "افزایش تعداد {name}",
+    "orderTypeDriveThrough": "درایو‌ثرو",
+    "dtCallOutName": "نام یا نام صدا‌زدن",
+    "dtColour": "رنگ خودرو",
+    "dtMake": "مدل و نوع",
+    "dtPlate": "پلاک (اختیاری)",
+    "dtLane": "خط",
+    "dtFindRegular": "یافتن مشتری ثابت (نام یا پلاک)",
+    "dtColourWhite": "سفید",
+    "dtColourBlack": "سیاه",
+    "dtColourSilver": "نقره‌ای",
+    "dtColourRed": "قرمز",
+    "dtColourBlue": "آبی",
+    "dtColourGreen": "سبز",
+    "profileBirthday": "تاریخ تولد",
+    "profileNickname": "لقب",
+    "profileDietary": "یادداشت رژیم غذایی یا آلرژی",
+    "profileConsent": "موافق دریافت پیام‌های بازاریابی",
+    "profileVehicles": "خودروها",
+    "dtCarArrived": "خودرو کنار پنجره",
+    "dtHandedOff": "تحویل داده شد",
+    "bdToday": "امروز تولد است",
+    "bdSoon": "تولد تا {days} روز دیگر",
+    "bdListTitle": "تولدهای این هفته",
+    "bdPerkLabel": "ضریب امتیاز تولد",
+    "bdPerkHelp": "امتیازهای وفاداری کسب‌شده در روز تولد مشتری در این عدد ضرب می‌شوند. مقدار ۱ یعنی خاموش.",
+    "orderTypesTitle": "سفارش‌ها بر اساس نوع"
   },
   "printTest": {
     "amt": "مبلغ",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "اتصال دراپ‌باکس قطع شد",
     "dropboxNotConfigured": "دراپ‌باکس برای این نسخه پیکربندی نشده است.",
     "storeTimezoneRequired": "منطقه زمانی فروشگاه هنوز پیکربندی نشده است. آن را در تنظیمات عمومی تعیین کنید و دوباره تلاش کنید.",
-    "printerConfigIncomplete": "پیکربندی چاپگر پیش‌فرض کامل نیست. نشانی IP و نوع اتصال آن را در تنظیمات رسیدها و چاپگرها بررسی کنید."
+    "printerConfigIncomplete": "پیکربندی چاپگر پیش‌فرض کامل نیست. نشانی IP و نوع اتصال آن را در تنظیمات رسیدها و چاپگرها بررسی کنید.",
+    "dtSettingsTitle": "درایو‌ثرو",
+    "dtEnable": "فعال‌سازی سفارش درایو‌ثرو",
+    "dtShowPlate": "درخواست پلاک در خط",
+    "dtPrintPlate": "چاپ پلاک روی برگه‌ها"
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "هر N مراجعه",
       "ruleZReportDayCloseHint": "پس از بستن روز، گزارش Z به‌صورت خودکار به شماره تلفن تعیین‌شده توسط مالک ارسال شود.",
       "zReportOwnerOnlyHint": "فقط مالک فروشگاه می‌تواند این قانون را تغییر دهد.",
-      "zReportRecipientLabel": "تلفن گیرنده (E.164)"
+      "zReportRecipientLabel": "تلفن گیرنده (E.164)",
+      "ruleBirthdayHint": "در روز تولد به مشتریان موافق تبریک می‌گوید. نیازمند رضایت بازاریابی واتس‌اپ در پروفایل است."
     },
     "blocklist": {
       "addCta": "افزودن",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "رسید خودکار پس از پرداخت",
+      "birthday": "تبریک تولد",
       "broadcast": "ارسال گروهی به بخش مشتریان",
       "feedback_delay": "پیگیری نظرسنجی",
       "nth_visit": "حد نصاب تعداد مراجعه",
@@ -3979,7 +4022,9 @@
       "online_payment": "پرداخت آنلاین",
       "dropbox": "پشتیبان Dropbox",
       "connect": "گزارش‌های زندهٔ FloConnect",
-      "ai_mcp": "سرور MCP محلی"
+      "ai_mcp": "سرور MCP محلی",
+      "partner": "شریک تحویل",
+      "delivery_job": "کار تحویل"
     },
     "verb": {
       "created": "ساخته‌شده",
@@ -3989,8 +4034,8 @@
       "imported": "واردشده",
       "assigned": "کارکنان اختصاص‌یافته",
       "replaced": "جایگزین‌شده",
-      "connected": "متصل",
-      "disconnected": "قطع شده",
+      "connected": "متصل شد",
+      "disconnected": "قطع شد",
       "sent": "ارسال‌شده",
       "updated": "تغییر کرد",
       "deleted": "حذف شد",
@@ -4058,7 +4103,8 @@
       "server_changed": "سرور تغییر کرد",
       "device_paired": "تلفن جفت شد",
       "device_revoked": "دسترسی تلفن لغو شد",
-      "tool_called": "ابزار فراخوانی شد"
+      "tool_called": "ابزار فراخوانی شد",
+      "import_undone": "واردات برگردانده شد"
     },
     "title": "گزارش حسابرسی",
     "subtitle": "چه کسی چه کاری را، کی و از کجا انجام داد.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "پیش از شروع کار، چاپگرها، سرویس‌ها و پشتیبان‌ها را بررسی کنید.",
     "tipAiRecipesTitle": "دستورهای / هوش مصنوعی",
     "tipAiRecipesDesc": "در دستیار هوش مصنوعی / بزنید تا دستورهای آماده روزانه باز شوند."
+  },
+  "partners": {
+    "title": "شرکای تحویل",
+    "description": "یک بازارگاه یا شرکت تحویل را وصل کنید تا سفارش دریافت و پیک ارسال کنید.",
+    "everywhere": "همهجا",
+    "connectedBadge": "متصل",
+    "accessRequired": "این شریک باید دسترسی API شما را تأیید کند تا اتصال ممکن شود.",
+    "testAndConnect": "آزمایش و اتصال",
+    "disconnect": "قطع اتصال",
+    "capReceive": "دریافت سفارش",
+    "capStatus": "ارسال وضعیت سفارش",
+    "capMenu": "همگامسازی منو",
+    "capDispatch": "ارسال تحویلها",
+    "capQuote": "مقایسهٔ قیمتهای تحویل",
+    "simulate": "شبیهسازی سفارش",
+    "simulateUnmatched": "شبیهسازی سفارش با آیتم نامنطبق",
+    "mappingTitle": "سفارشهای منتظر تطبیق آیتم",
+    "mappingHelp": "هر آیتم شریک را با یک محصول منو تطبیق دهید. پس از تطبیق همه، سفارش آزاد میشود.",
+    "chooseProduct": "یک محصول انتخاب کنید",
+    "matchRelease": "تطبیق و آزادسازی",
+    "dispatchTitle": "ارسال به شریک تحویل",
+    "sendRider": "ارسال پیک",
+    "cancelRider": "لغو پیک",
+    "minutes": "{minutes} دقیقه",
+    "noPartner": "هیچ شریک تحویلی متصل نیست.",
+    "rider": "پیک {name}",
+    "statusRequested": "درخواست شد",
+    "statusAssigned": "پیک تعیین شد",
+    "statusPickedUp": "تحویل گرفته شد",
+    "statusDelivered": "تحویل داده شد",
+    "statusCancelled": "لغو شد",
+    "statusFailed": "ناموفق",
+    "failed": "انجام نشد. دوباره تلاش کنید.",
+    "pickupCode": "کد تحویل {code}",
+    "byPartner": "شریک تحویل می‌دهد",
+    "byRestaurant": "شما تحویل می‌دهید",
+    "cashDue": "پرداخت در محل"
   }
 }

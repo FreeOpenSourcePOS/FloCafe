@@ -12,6 +12,7 @@ import {
   Users,
   UtensilsCrossed,
   Wallet,
+  Car,
 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,7 @@ const orderTypeIcons = {
   takeaway: Package,
   delivery: Truck,
   online: Globe,
+  drive_through: Car,
 };
 
 export function OrderDetailsDrawer({
@@ -66,7 +68,9 @@ export function OrderDetailsDrawer({
         ? t('orderTypeTakeaway')
         : cart.orderType === 'delivery'
           ? t('orderTypeDelivery')
-          : t('orderTypeOnline');
+          : cart.orderType === 'drive_through'
+            ? t('orderTypeDriveThrough')
+            : t('orderTypeOnline');
 
   const canSchedule =
     Boolean(scheduledOrdersEnabled) &&

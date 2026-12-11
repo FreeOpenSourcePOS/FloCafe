@@ -19,7 +19,7 @@ const valid = {
 
 assert.deepEqual(
   CUSTOMER_DISPLAY_ORDER_TYPES,
-  ['takeaway', 'dine_in', 'online', 'delivery'],
+  ['takeaway', 'dine_in', 'online', 'delivery', 'drive_through'],
   'CUSTOMER_DISPLAY_ORDER_TYPES defines canonical order types',
 );
 

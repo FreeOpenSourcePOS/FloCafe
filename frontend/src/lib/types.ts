@@ -212,7 +212,7 @@ export interface Order {
   expected_payment_method_id?: number | null;
   /** Courier-only note, printed on the delivery slip. */
   delivery_note?: string | null;
-  type: 'dine_in' | 'takeaway' | 'delivery' | 'online';
+  type: 'dine_in' | 'takeaway' | 'delivery' | 'online' | 'drive_through';
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'completed' | 'cancelled';
   subtotal: number;
   tax_amount: number;
@@ -242,6 +242,12 @@ export interface Order {
   cancellation_reason?: string | null;
   items?: OrderItem[];
   table?: Table;
+  drive_through?: {
+    lane: string | null;
+    call_out_name: string | null;
+    vehicle: string | null;
+    arrived_at: string | null;
+  } | null;
   customer?: Customer;
   bill?: Bill;
   bills?: Bill[];

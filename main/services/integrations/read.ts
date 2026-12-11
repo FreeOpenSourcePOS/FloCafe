@@ -2,6 +2,7 @@
  * Read models of the integration API. Each lists the columns it exposes: cost,
  * staff and customer fields leave only where a scope says so.
  */
+import { getOrderDriveThrough } from '../drive-through';
 import { getCurrencyFractionDigits } from '../../countries';
 import { getDatabase, getSettingValue, parseDbTimestamp } from '../../db';
 import type { IntegrationScope } from '../../../shared/integrations';
@@ -342,6 +343,9 @@ export function orderModel(order: Row, scopes: Scopes) {
     external_order_id: order.external_order_id,
     platform: order.online_platform,
     type: order.type,
+    ...(personal && order.type === 'drive_through'
+      ? { drive_through: getOrderDriveThrough(db, order.id) }
+      : {}),
     status: order.status,
     release_status: order.release_status,
     payment_status: paymentStatus(order.id),

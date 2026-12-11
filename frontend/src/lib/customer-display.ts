@@ -6,7 +6,13 @@ import {
 } from '../../../shared/order-item-status';
 
 export const CUSTOMER_DISPLAY_STATUSES = ['pending', 'preparing', 'ready'] as const;
-export const CUSTOMER_DISPLAY_ORDER_TYPES = ['takeaway', 'dine_in', 'online', 'delivery'] as const;
+export const CUSTOMER_DISPLAY_ORDER_TYPES = [
+  'takeaway',
+  'dine_in',
+  'online',
+  'delivery',
+  'drive_through',
+] as const;
 
 export const MAX_DISPLAY_FEED_PAGES = 50;
 

@@ -298,7 +298,8 @@
     "orderTypeDineIn": "堂食",
     "orderTypeOnline": "线上订单",
     "orderTypeDelivery": "外卖配送",
-    "atLeastOneOrderType": "请至少选择一种订单类型"
+    "atLeastOneOrderType": "请至少选择一种订单类型",
+    "orderTypeDriveThrough": "免下车"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "结账报表汇总销售和付款。商品报表涵盖整个营业日。",
@@ -428,6 +429,15 @@
     "closeStepCount": "清点",
     "closeStepDone": "关闭",
     "xReportSales": "今日销售",
+    "reportInterimNote": "临时报表，非日结",
+    "reportDayClosedNote": "已日结",
+    "reportOpenOrders": "未结订单",
+    "reportOpenOrdersDetail": "{count} 笔未付款 · {amount}",
+    "reportDiscounts": "折扣",
+    "reportVoids": "作废商品",
+    "reportCancellations": "已取消订单",
+    "reportSalesByOrderType": "按订单类型统计销售",
+    "printXReport": "打印 X 报表",
     "refundsCount": "{count} 笔退款",
     "ticketNoPayments": "当天无付款",
     "exportSales": "导出销售数据",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "在“全部”中显示匹配的订单",
     "orderSettledBanner": "付款完成",
     "nextActiveOrder": "下一笔订单",
-    "viewInCompleted": "在“已完成”中查看"
+    "viewInCompleted": "在“已完成”中查看",
+    "driveThrough": "免下车"
   },
   "pos": {
     "addCustomer": "添加顾客",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "加料组已满",
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "减少 {name} 的数量",
-    "increaseAddonQuantity": "增加 {name} 的数量"
+    "increaseAddonQuantity": "增加 {name} 的数量",
+    "orderTypeDriveThrough": "免下车",
+    "dtCallOutName": "姓名或呼叫名",
+    "dtColour": "车辆颜色",
+    "dtMake": "品牌和型号",
+    "dtPlate": "车牌（可选）",
+    "dtLane": "车道",
+    "dtFindRegular": "查找常客（姓名或车牌）",
+    "dtColourWhite": "白色",
+    "dtColourBlack": "黑色",
+    "dtColourSilver": "银色",
+    "dtColourRed": "红色",
+    "dtColourBlue": "蓝色",
+    "dtColourGreen": "绿色",
+    "profileBirthday": "生日",
+    "profileNickname": "昵称",
+    "profileDietary": "饮食或过敏备注",
+    "profileConsent": "同意接收营销消息",
+    "profileVehicles": "车辆",
+    "dtCarArrived": "车辆到窗口",
+    "dtHandedOff": "已交付",
+    "bdToday": "今天生日",
+    "bdSoon": "{days}天后生日",
+    "bdListTitle": "本周生日",
+    "bdPerkLabel": "生日积分倍数",
+    "bdPerkHelp": "客户生日当天获得的积分会乘以该倍数。1 表示关闭。",
+    "orderTypesTitle": "按类型统计订单"
   },
   "printTest": {
     "amt": "金额",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox 已断开",
     "dropboxNotConfigured": "此版本未配置 Dropbox。",
     "storeTimezoneRequired": "尚未配置门店时区。请在“通用”设置中配置后再试。",
-    "printerConfigIncomplete": "默认打印机配置不完整。请在“小票与打印机”设置中检查其 IP 地址和连接类型。"
+    "printerConfigIncomplete": "默认打印机配置不完整。请在“小票与打印机”设置中检查其 IP 地址和连接类型。",
+    "dtSettingsTitle": "免下车",
+    "dtEnable": "启用免下车订单",
+    "dtShowPlate": "在车道询问车牌",
+    "dtPrintPlate": "在小票上打印车牌"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "每 N 次到店",
       "ruleZReportDayCloseHint": "营业日日结后，自动将 Z 报表发送至店主配置的电话号码。",
       "zReportOwnerOnlyHint": "仅店铺所有者可修改此规则。",
-      "zReportRecipientLabel": "接收人电话 (E.164)"
+      "zReportRecipientLabel": "接收人电话 (E.164)",
+      "ruleBirthdayHint": "在已同意的客户生日当天发送祝福。需要在客户资料中勾选 WhatsApp 营销同意。"
     },
     "blocklist": {
       "addCta": "添加",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "付款后自动发送小票",
+      "birthday": "生日祝福",
       "broadcast": "客户分群广播",
       "feedback_delay": "评价回访提醒",
       "nth_visit": "到店次数里程碑",
@@ -3979,7 +4022,9 @@
       "online_payment": "在线支付",
       "dropbox": "Dropbox 备份",
       "connect": "FloConnect 实时报表",
-      "ai_mcp": "本地 MCP 服务器"
+      "ai_mcp": "本地 MCP 服务器",
+      "partner": "配送合作伙伴",
+      "delivery_job": "配送任务"
     },
     "verb": {
       "created": "已创建",
@@ -4058,7 +4103,8 @@
       "server_changed": "服务器已更改",
       "device_paired": "手机已配对",
       "device_revoked": "已撤销手机的访问权限",
-      "tool_called": "调用了工具"
+      "tool_called": "调用了工具",
+      "import_undone": "已撤销导入"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "开市前一键检查打印机、服务状态与数据备份。",
     "tipAiRecipesTitle": "AI 斜杠指令模板",
     "tipAiRecipesDesc": "在 AI 助手中输入 / 即可一键选用每日常用提示词。"
+  },
+  "partners": {
+    "title": "配送合作伙伴",
+    "description": "连接外卖平台或配送公司，以接收订单并派出骑手。",
+    "everywhere": "所有地区",
+    "connectedBadge": "已连接",
+    "accessRequired": "此合作伙伴需先批准您的 API 访问权限才能连接。",
+    "testAndConnect": "测试并连接",
+    "disconnect": "断开连接",
+    "capReceive": "接收订单",
+    "capStatus": "回传订单状态",
+    "capMenu": "同步菜单",
+    "capDispatch": "派送订单",
+    "capQuote": "比较配送报价",
+    "simulate": "模拟订单",
+    "simulateUnmatched": "模拟含未匹配商品的订单",
+    "mappingTitle": "等待商品匹配的订单",
+    "mappingHelp": "将合作伙伴的每个商品匹配到菜单商品。全部匹配后订单才会放行。",
+    "chooseProduct": "选择商品",
+    "matchRelease": "匹配并放行",
+    "dispatchTitle": "发送给配送合作伙伴",
+    "sendRider": "派出骑手",
+    "cancelRider": "取消骑手",
+    "minutes": "{minutes} 分钟",
+    "noPartner": "未连接任何配送合作伙伴。",
+    "rider": "骑手 {name}",
+    "statusRequested": "已请求",
+    "statusAssigned": "已分配骑手",
+    "statusPickedUp": "已取货",
+    "statusDelivered": "已送达",
+    "statusCancelled": "已取消",
+    "statusFailed": "失败",
+    "failed": "操作未成功，请重试。",
+    "pickupCode": "取餐码 {code}",
+    "byPartner": "由合作伙伴配送",
+    "byRestaurant": "由您配送",
+    "cashDue": "货到付款"
   }
 }

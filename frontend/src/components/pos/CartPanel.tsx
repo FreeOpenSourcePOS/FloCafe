@@ -3,9 +3,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ShoppingCart,
-  UtensilsCrossed,
-  Package,
-  Truck,
   Globe,
   Plus,
   Minus,
@@ -24,6 +21,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import api from '@/lib/api';
+import DriveThroughPanel from './DriveThroughPanel';
+import {
+  ORDER_TYPES,
+  makeTypeFilter,
+  orderTypeIcons,
+  supportsSendToPayment,
+  useDriveThroughConfig,
+  type OrderType,
+} from '@/lib/pos-order-types';
 import type { CustomPaymentMethod } from '@/lib/payment-methods';
 import { useCartStore } from '@/store/cart';
 import { useHeldOrdersStore } from '@/store/held-orders';
@@ -65,16 +71,6 @@ interface Props {
   /** Table-first POS fixes the order type before the menu opens, so the type tabs are hidden. */
   hideOrderTypeTabs?: boolean;
 }
-
-const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'online'] as const;
-type OrderType = (typeof ORDER_TYPES)[number];
-
-const orderTypeIcons: Record<OrderType, typeof UtensilsCrossed> = {
-  dine_in: UtensilsCrossed,
-  takeaway: Package,
-  delivery: Truck,
-  online: Globe,
-};
 
 const ORDER_TYPE_ICON_PX = 13;
 const TRACK_GAP_UNITS = 0.5;
@@ -272,11 +268,14 @@ export default function CartPanel({
   const [truncatedOrderTypes, setTruncatedOrderTypes] = useState<
     Partial<Record<OrderType, boolean>>
   >({});
+  const dtConfig = useDriveThroughConfig();
+  const typeShown = makeTypeFilter(isRestaurant, dtConfig.enabled);
   const orderTypeLabels: Record<OrderType, string> = {
     dine_in: t('orderTypeDineIn'),
     takeaway: t('orderTypeTakeaway'),
     delivery: t('orderTypeDelivery'),
     online: t('orderTypeOnline'),
+    drive_through: t('orderTypeDriveThrough'),
   };
 
   const addonMinusBlocked = (
@@ -330,7 +329,7 @@ export default function CartPanel({
       item.variant,
     );
   };
-  const visibleOrderTypes = ORDER_TYPES.filter((type) => isRestaurant || type !== 'dine_in');
+  const visibleOrderTypes = ORDER_TYPES.filter(typeShown);
   const orderTypeMeasureKey = `${isRestaurant ? '1' : '0'}:${visibleOrderTypes.map((type) => orderTypeLabels[type]).join('|')}`;
 
   useIsomorphicLayoutEffect(() => {
@@ -353,7 +352,7 @@ export default function CartPanel({
       const availableWidth = currentTrack.clientWidth - inlinePadding;
       if (availableWidth <= 0) return;
 
-      const types = ORDER_TYPES.filter((type) => isRestaurant || type !== 'dine_in');
+      const types = ORDER_TYPES.filter(typeShown);
       const sampleFullModeButton = !isOrderTypeCompact
         ? (orderTypeLabelRefs.current[types[0]]?.parentElement ?? null)
         : null;
@@ -774,6 +773,7 @@ export default function CartPanel({
           </div>
         )}
 
+        <DriveThroughPanel config={dtConfig} active={!existingOrder} />
         {!existingOrder && cart.orderType === 'delivery' && (
           <div data-testid={scheduledOrdersEnabled ? 'pos-schedule-section' : undefined}>
             <div
@@ -1348,7 +1348,7 @@ export default function CartPanel({
           ) : multiCounterEnabled &&
             onSendToPayment &&
             counterRole === 'ordering' &&
-            (cart.orderType === 'takeaway' || cart.orderType === 'dine_in') ? (
+            supportsSendToPayment(cart.orderType) ? (
             <Button
               onClick={onSendToPayment}
               disabled={submitting || cart.items.length === 0 || Boolean(scheduleErrorMessage)}
@@ -1369,7 +1369,7 @@ export default function CartPanel({
           ) : multiCounterEnabled &&
             onSendToPayment &&
             counterRole === 'combined' &&
-            (cart.orderType === 'takeaway' || cart.orderType === 'dine_in') ? (
+            supportsSendToPayment(cart.orderType) ? (
             <>
               <Button
                 variant="outline"

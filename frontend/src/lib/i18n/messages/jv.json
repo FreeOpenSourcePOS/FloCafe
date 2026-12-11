@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Mangan ing papan",
     "orderTypeOnline": "Pesenan daring",
     "orderTypeDelivery": "Kiriman",
-    "atLeastOneOrderType": "Pilih paling ora siji jinis pesenan"
+    "atLeastOneOrderType": "Pilih paling ora siji jinis pesenan",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Penutupan ngringkes dodolan lan pembayaran. Laporan produk nyakup sedina bisnis kebak.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Itung",
     "closeStepDone": "Tutup",
     "xReportSales": "Dodolan dina iki",
+    "reportInterimNote": "Sementara, dudu tutup dina",
+    "reportDayClosedNote": "Dina wis ditutup",
+    "reportOpenOrders": "Pesenan sing isih mbukak",
+    "reportOpenOrdersDetail": "{count} durung dibayar · {amount}",
+    "reportDiscounts": "Diskon",
+    "reportVoids": "Item sing di-void",
+    "reportCancellations": "Pesenan sing dibatalake",
+    "reportSalesByOrderType": "Dodolan miturut jinis pesenan",
+    "printXReport": "Cithak laporan X",
     "refundsCount": "{count} balekake dhuwit",
     "ticketNoPayments": "Ora ana pambayaran sing dicathet",
     "shiftLoadFailed": "Ora bisa muat kahanan shift.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Duduhake pesenan cocok ing Kabeh",
     "orderSettledBanner": "Pembayaran rampung",
     "nextActiveOrder": "Pesenan Sabanjure",
-    "viewInCompleted": "Deleng ing Rampung"
+    "viewInCompleted": "Deleng ing Rampung",
+    "driveThrough": "Drive-thru"
   },
   "pos": {
     "addCustomer": "Tambah Pelanggan",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Klompok tambahan wis kebak",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Kurangi jumlah {name}",
-    "increaseAddonQuantity": "Tambah jumlah {name}"
+    "increaseAddonQuantity": "Tambah jumlah {name}",
+    "orderTypeDriveThrough": "Drive-thru",
+    "dtCallOutName": "Jeneng utawa celuk",
+    "dtColour": "Warna mobil",
+    "dtMake": "Merek lan model",
+    "dtPlate": "Plat (opsional)",
+    "dtLane": "Jalur",
+    "dtFindRegular": "Golek langganan tetep (jeneng utawa plat)",
+    "dtColourWhite": "Putih",
+    "dtColourBlack": "Ireng",
+    "dtColourSilver": "Perak",
+    "dtColourRed": "Abang",
+    "dtColourBlue": "Biru",
+    "dtColourGreen": "Ijo",
+    "profileBirthday": "Ulang taun",
+    "profileNickname": "Jeneng cilik",
+    "profileDietary": "Cathetan diet utawa alergi",
+    "profileConsent": "Setuju nampa pesen pemasaran",
+    "profileVehicles": "Kendaraan",
+    "dtCarArrived": "Mobil ing jendela",
+    "dtHandedOff": "Wis diparingake",
+    "bdToday": "Ulang taun dina iki",
+    "bdSoon": "Ulang taun {days} dina maneh",
+    "bdListTitle": "Ulang taun minggu iki",
+    "bdPerkLabel": "Pangaliné poin ulang taun",
+    "bdPerkHelp": "Poin kasetyan sing dikumpulaké ing dina ulang taun pelanggan diping karo angka iki. 1 tegesé mati.",
+    "orderTypesTitle": "Pesenan miturut jinis"
   },
   "printTest": {
     "amt": "Gng",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox diputus",
     "dropboxNotConfigured": "Dropbox durung disetel kanggo build iki.",
     "storeTimezoneRequired": "Zona wektu warung durung disetel. Setel ing pangaturan Umum banjur coba maneh.",
-    "printerConfigIncomplete": "Pangaturan printer gawan durung jangkep. Priksa alamat IP lan jinis sambungane ing pangaturan Struk & Printer."
+    "printerConfigIncomplete": "Pangaturan printer gawan durung jangkep. Priksa alamat IP lan jinis sambungane ing pangaturan Struk & Printer.",
+    "dtSettingsTitle": "Drive-thru",
+    "dtEnable": "Aktifake pesenan drive-thru",
+    "dtShowPlate": "Takon plat ing jalur",
+    "dtPrintPlate": "Cithak plat ing tiket"
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Saben N rawuh",
       "ruleZReportDayCloseHint": "Kirim Laporan Z kanthi otomatis menyang nomer telepon sing ditemtokake panduwe sawise tutup dina.",
       "zReportOwnerOnlyHint": "Mung panduwe warung sing bisa ngowahi aturan iki.",
-      "zReportRecipientLabel": "Telepon panampa (E.164)"
+      "zReportRecipientLabel": "Telepon panampa (E.164)",
+      "ruleBirthdayHint": "Ngucapake slamet ulang taun marang pelanggan sing setuju. Perlu idin pemasaran WhatsApp ing profil."
     },
     "blocklist": {
       "addCta": "Tambah",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Struk otomatis sawise mbayar",
+      "birthday": "Ucapan ulang taun",
       "broadcast": "Siaran segmen pelanggan",
       "feedback_delay": "Tumindak bacut ulasan",
       "nth_visit": "Bebungah rawuh kaping-N",
@@ -3979,7 +4022,9 @@
       "online_payment": "Pembayaran online",
       "dropbox": "Serep Dropbox",
       "connect": "Laporan langsung FloConnect",
-      "ai_mcp": "Server MCP lokal"
+      "ai_mcp": "Server MCP lokal",
+      "partner": "Mitra pangiriman",
+      "delivery_job": "Tugas pangiriman"
     },
     "verb": {
       "created": "Digawe",
@@ -3989,8 +4034,8 @@
       "imported": "Diimpor",
       "assigned": "Staf ditugasake",
       "replaced": "Diganti",
-      "connected": "Nyambung",
-      "disconnected": "Kapedhot",
+      "connected": "Disambungake",
+      "disconnected": "Dipedhot",
       "sent": "Kakirim",
       "updated": "Diowahi",
       "deleted": "Dibusak",
@@ -4058,7 +4103,8 @@
       "server_changed": "Server diowahi",
       "device_paired": "Telpon disambungake",
       "device_revoked": "Akses telpon dicabut",
-      "tool_called": "Piranti diceluk"
+      "tool_called": "Piranti diceluk",
+      "import_undone": "Impor dibatalake"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Priksa printer, layanan, lan cadhangan sadurunge buka.",
     "tipAiRecipesTitle": "Resep garis miring AI",
     "tipAiRecipesDesc": "Ketik / ing asisten AI kanggo prompt padinan sak klik."
+  },
+  "partners": {
+    "title": "Mitra pangiriman",
+    "description": "Sambungna marketplace utawa perusahaan pangiriman kanggo nampa pesenan lan ngirim kurir.",
+    "everywhere": "Ing endi wae",
+    "connectedBadge": "Kasambung",
+    "accessRequired": "Mitra iki kudu nyetujoni akses API sampeyan sadurunge bisa nyambung.",
+    "testAndConnect": "Tes lan sambung",
+    "disconnect": "Pedhot",
+    "capReceive": "Nampa pesenan",
+    "capStatus": "Kirim maneh status pesenan",
+    "capMenu": "Sinkronake menu",
+    "capDispatch": "Kirim pangiriman",
+    "capQuote": "Bandhingake pangajab pangiriman",
+    "simulate": "Simulasi pesenan",
+    "simulateUnmatched": "Simulasi pesenan kanthi item sing durung cocog",
+    "mappingTitle": "Pesenan nunggu pencocokan item",
+    "mappingHelp": "Cocogna saben item mitra karo produk menu. Pesenan dibuwang yen kabeh wis cocog.",
+    "chooseProduct": "Pilih produk",
+    "matchRelease": "Cocogna lan lepas",
+    "dispatchTitle": "Kirim menyang mitra pangiriman",
+    "sendRider": "Kirim kurir",
+    "cancelRider": "Batalake kurir",
+    "minutes": "{minutes} menit",
+    "noPartner": "Durung ana mitra pangiriman sing kasambung.",
+    "rider": "Kurir {name}",
+    "statusRequested": "Dijaluk",
+    "statusAssigned": "Kurir ditugasake",
+    "statusPickedUp": "Dijupuk",
+    "statusDelivered": "Wis tekan",
+    "statusCancelled": "Dibatalake",
+    "statusFailed": "Gagal",
+    "failed": "Ora kasil. Cobanen maneh.",
+    "pickupCode": "Kode pengambilan {code}",
+    "byPartner": "Mitra sing ngeterke",
+    "byRestaurant": "Sampeyan sing ngeterke",
+    "cashDue": "Bayar ing panggonan"
   }
 }

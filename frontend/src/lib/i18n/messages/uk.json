@@ -298,7 +298,8 @@
     "orderTypeDineIn": "У закладі",
     "orderTypeOnline": "Онлайн",
     "orderTypeDelivery": "Доставка",
-    "atLeastOneOrderType": "Виберіть принаймні один тип замовлення"
+    "atLeastOneOrderType": "Виберіть принаймні один тип замовлення",
+    "orderTypeDriveThrough": "Автокаса"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Закриття підсумовує продажі й платежі. Звіт за товарами охоплює весь робочий день.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Перерахунок",
     "closeStepDone": "Закриття",
     "xReportSales": "Продажі сьогодні",
+    "reportInterimNote": "Проміжний звіт, не закриття дня",
+    "reportDayClosedNote": "День закрито",
+    "reportOpenOrders": "Відкриті замовлення",
+    "reportOpenOrdersDetail": "{count} неоплачено · {amount}",
+    "reportDiscounts": "Знижки",
+    "reportVoids": "Анульовані позиції",
+    "reportCancellations": "Скасовані замовлення",
+    "reportSalesByOrderType": "Продажі за типом замовлення",
+    "printXReport": "Друкувати X-звіт",
     "refundsCount": "Повернень: {count}",
     "ticketNoPayments": "За цей день платежів немає",
     "shiftLoadFailed": "Не вдалося завантажити статус зміни.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Показати збіги у «Всі»",
     "orderSettledBanner": "Оплату завершено",
     "nextActiveOrder": "Наступне замовлення",
-    "viewInCompleted": "Переглянути в «Завершені»"
+    "viewInCompleted": "Переглянути в «Завершені»",
+    "driveThrough": "Автокаса"
   },
   "pos": {
     "addCustomer": "Додати клієнта",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Групу добавок заповнено",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Зменшити кількість: {name}",
-    "increaseAddonQuantity": "Збільшити кількість: {name}"
+    "increaseAddonQuantity": "Збільшити кількість: {name}",
+    "orderTypeDriveThrough": "Автокаса",
+    "dtCallOutName": "Ім’я або позивний",
+    "dtColour": "Колір авто",
+    "dtMake": "Марка і модель",
+    "dtPlate": "Номер (необов’язково)",
+    "dtLane": "Смуга",
+    "dtFindRegular": "Знайти постійного клієнта (ім’я або номер)",
+    "dtColourWhite": "Білий",
+    "dtColourBlack": "Чорний",
+    "dtColourSilver": "Сріблястий",
+    "dtColourRed": "Червоний",
+    "dtColourBlue": "Синій",
+    "dtColourGreen": "Зелений",
+    "profileBirthday": "День народження",
+    "profileNickname": "Прізвисько",
+    "profileDietary": "Примітка про харчування або алергію",
+    "profileConsent": "Згоден на маркетингові повідомлення",
+    "profileVehicles": "Автомобілі",
+    "dtCarArrived": "Авто біля вікна",
+    "dtHandedOff": "Видано",
+    "bdToday": "Сьогодні день народження",
+    "bdSoon": "День народження через {days} дн.",
+    "bdListTitle": "Дні народження цього тижня",
+    "bdPerkLabel": "Множник балів у день народження",
+    "bdPerkHelp": "Бали лояльності, нараховані в день народження клієнта, множаться на це число. 1 — вимкнено.",
+    "orderTypesTitle": "Замовлення за типом"
   },
   "printTest": {
     "amt": "Сума",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox відключено",
     "dropboxNotConfigured": "Dropbox не налаштовано для цієї збірки.",
     "storeTimezoneRequired": "Часовий пояс закладу ще не налаштовано. Вкажіть його в розділі «Загальні» та спробуйте ще раз.",
-    "printerConfigIncomplete": "Налаштування основного принтера не завершено. Перевірте його IP-адресу та тип підключення в розділі «Чеки та принтери»."
+    "printerConfigIncomplete": "Налаштування основного принтера не завершено. Перевірте його IP-адресу та тип підключення в розділі «Чеки та принтери».",
+    "dtSettingsTitle": "Автокаса",
+    "dtEnable": "Увімкнути замовлення через автокасу",
+    "dtShowPlate": "Питати номер на смузі",
+    "dtPrintPlate": "Друкувати номер на чеках"
   },
   "setup": {
     "alreadyCompleted": "Налаштування на цьому пристрої вже завершено. Перенаправлення на екран входу…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Кожні N візитів",
       "ruleZReportDayCloseHint": "Автоматично надсилати Z-звіт на номер телефону, вказаний власником, після закриття дня.",
       "zReportOwnerOnlyHint": "Змінити це правило може лише власник закладу.",
-      "zReportRecipientLabel": "Телефон отримувача (E.164)"
+      "zReportRecipientLabel": "Телефон отримувача (E.164)",
+      "ruleBirthdayHint": "Вітає клієнтів, які дали згоду, у день народження. Потрібна згода на розсилки у WhatsApp у профілі."
     },
     "blocklist": {
       "addCta": "Додати",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Автоматичний чек після оплати",
+      "birthday": "Привітання з днем народження",
       "broadcast": "Розсилка за сегментом",
       "feedback_delay": "Запит на відгук",
       "nth_visit": "Досягнення N-го візиту",
@@ -3979,7 +4022,9 @@
       "online_payment": "Онлайн-платежі",
       "dropbox": "Копія в Dropbox",
       "connect": "Онлайн-звіти FloConnect",
-      "ai_mcp": "Локальний MCP-сервер"
+      "ai_mcp": "Локальний MCP-сервер",
+      "partner": "Партнер із доставки",
+      "delivery_job": "Завдання доставки"
     },
     "verb": {
       "created": "Створено",
@@ -4058,7 +4103,8 @@
       "server_changed": "Сервер змінено",
       "device_paired": "Телефон з’єднано",
       "device_revoked": "Доступ телефона відкликано",
-      "tool_called": "Виклик інструмента"
+      "tool_called": "Виклик інструмента",
+      "import_undone": "Імпорт скасовано"
     },
     "title": "Журнал аудиту",
     "subtitle": "Хто, що, коли й звідки зробив.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Перевіряйте принтери, служби та резервні копії перед відкриттям.",
     "tipAiRecipesTitle": "Слеш-команди ШІ",
     "tipAiRecipesDesc": "Введіть / у ШІ-асистенті для швидких щоденних запитів."
+  },
+  "partners": {
+    "title": "Партнери з доставки",
+    "description": "Підключіть маркетплейс або службу доставки, щоб отримувати замовлення та надсилати кур’єрів.",
+    "everywhere": "Усюди",
+    "connectedBadge": "Підключено",
+    "accessRequired": "Цей партнер має схвалити ваш доступ до API, перш ніж підключення стане можливим.",
+    "testAndConnect": "Перевірити й підключити",
+    "disconnect": "Відключити",
+    "capReceive": "Отримувати замовлення",
+    "capStatus": "Надсилати статус замовлення",
+    "capMenu": "Синхронізувати меню",
+    "capDispatch": "Надсилати доставки",
+    "capQuote": "Порівняти пропозиції доставки",
+    "simulate": "Імітувати замовлення",
+    "simulateUnmatched": "Імітувати замовлення з неспівставленою позицією",
+    "mappingTitle": "Замовлення чекають на співставлення позицій",
+    "mappingHelp": "Співставте кожну позицію партнера зі стравою меню. Замовлення буде передано, коли всі позиції співставлено.",
+    "chooseProduct": "Оберіть страву",
+    "matchRelease": "Співставити й передати",
+    "dispatchTitle": "Надіслати партнеру з доставки",
+    "sendRider": "Надіслати кур’єра",
+    "cancelRider": "Скасувати кур’єра",
+    "minutes": "{minutes} хв",
+    "noPartner": "Немає підключених партнерів з доставки.",
+    "rider": "Кур’єр {name}",
+    "statusRequested": "Запитано",
+    "statusAssigned": "Кур’єра призначено",
+    "statusPickedUp": "Забрано",
+    "statusDelivered": "Доставлено",
+    "statusCancelled": "Скасовано",
+    "statusFailed": "Не вдалося",
+    "failed": "Не вийшло. Спробуйте ще раз.",
+    "pickupCode": "Код отримання {code}",
+    "byPartner": "Доставляє партнер",
+    "byRestaurant": "Доставляєте ви",
+    "cashDue": "Оплата при отриманні"
   }
 }

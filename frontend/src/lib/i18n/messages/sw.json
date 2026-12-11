@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Kula hapo",
     "orderTypeOnline": "Mtandaoni",
     "orderTypeDelivery": "Uwasilishaji",
-    "atLeastOneOrderType": "Chagua angalau aina moja ya oda"
+    "atLeastOneOrderType": "Chagua angalau aina moja ya oda",
+    "orderTypeDriveThrough": "Huduma ya Gari"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Kufunga kunatoa muhtasari wa mauzo na malipo. Ripoti ya bidhaa inahusu siku nzima ya biashara.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Hesabu",
     "closeStepDone": "Funga",
     "xReportSales": "Mauzo ya leo",
+    "reportInterimNote": "Ya muda, si kufunga siku",
+    "reportDayClosedNote": "Siku imefungwa",
+    "reportOpenOrders": "Oda zilizofunguliwa",
+    "reportOpenOrdersDetail": "{count} hazijalipwa · {amount}",
+    "reportDiscounts": "Punguzo",
+    "reportVoids": "Bidhaa zilizobatilishwa (void)",
+    "reportCancellations": "Oda zilizoghairiwa",
+    "reportSalesByOrderType": "Mauzo kwa aina ya oda",
+    "printXReport": "Chapisha ripoti ya X",
     "refundsCount": "Marejesho {count}",
     "ticketNoPayments": "Hakuna malipo kwa siku hii",
     "shiftLoadFailed": "Imeshindikana kupakia hali ya zamu.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Onyesha zinazolingana katika Zote",
     "orderSettledBanner": "Malipo yamekamilika",
     "nextActiveOrder": "Oda Inayofuata",
-    "viewInCompleted": "Tazama kwenye Zilizokamilika"
+    "viewInCompleted": "Tazama kwenye Zilizokamilika",
+    "driveThrough": "Huduma ya Gari"
   },
   "pos": {
     "addCustomer": "Ongeza Mteja",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Kundi la nyongeza limejaa",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Punguza idadi ya {name}",
-    "increaseAddonQuantity": "Ongeza idadi ya {name}"
+    "increaseAddonQuantity": "Ongeza idadi ya {name}",
+    "orderTypeDriveThrough": "Huduma ya Gari",
+    "dtCallOutName": "Jina au wito",
+    "dtColour": "Rangi ya gari",
+    "dtMake": "Chapa na modeli",
+    "dtPlate": "Namba ya gari (hiari)",
+    "dtLane": "Njia",
+    "dtFindRegular": "Tafuta mteja wa kawaida (jina au namba)",
+    "dtColourWhite": "Nyeupe",
+    "dtColourBlack": "Nyeusi",
+    "dtColourSilver": "Fedha",
+    "dtColourRed": "Nyekundu",
+    "dtColourBlue": "Buluu",
+    "dtColourGreen": "Kijani",
+    "profileBirthday": "Siku ya kuzaliwa",
+    "profileNickname": "Jina la utani",
+    "profileDietary": "Dokezo la lishe au mzio",
+    "profileConsent": "Amekubali ujumbe wa uuzaji",
+    "profileVehicles": "Magari",
+    "dtCarArrived": "Gari dirishani",
+    "dtHandedOff": "Imekabidhiwa",
+    "bdToday": "Siku ya kuzaliwa leo",
+    "bdSoon": "Siku ya kuzaliwa baada ya siku {days}",
+    "bdListTitle": "Siku za kuzaliwa wiki hii",
+    "bdPerkLabel": "Kigawe cha pointi za siku ya kuzaliwa",
+    "bdPerkHelp": "Pointi za uaminifu zinazopatikana siku ya kuzaliwa ya mteja huzidishwa kwa nambari hii. 1 inamaanisha imezimwa.",
+    "orderTypesTitle": "Oda kwa aina"
   },
   "printTest": {
     "amt": "Kiasi",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox imetenganishwa",
     "dropboxNotConfigured": "Dropbox haijasanidiwa kwa toleo hili.",
     "storeTimezoneRequired": "Saa za eneo la duka bado hazijawekwa. Ziweke katika mipangilio ya Ya Jumla kisha ujaribu tena.",
-    "printerConfigIncomplete": "Mpangilio wa printa chaguomsingi haujakamilika. Kagua anwani yake ya IP na aina ya muunganisho katika Risiti na Printa."
+    "printerConfigIncomplete": "Mpangilio wa printa chaguomsingi haujakamilika. Kagua anwani yake ya IP na aina ya muunganisho katika Risiti na Printa.",
+    "dtSettingsTitle": "Huduma ya Gari",
+    "dtEnable": "Washa oda za huduma ya gari",
+    "dtShowPlate": "Uliza namba ya gari njiani",
+    "dtPrintPlate": "Chapisha namba ya gari kwenye tiketi"
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Kila ziara N",
       "ruleZReportDayCloseHint": "Tuma ripoti ya Z kiotomatiki kwenye nambari ya simu iliyosanidiwa na mmiliki baada ya kufunga siku.",
       "zReportOwnerOnlyHint": "Mmiliki wa duka pekee ndiye anayeweza kubadilisha sheria hii.",
-      "zReportRecipientLabel": "Simu ya mpokeaji (E.164)"
+      "zReportRecipientLabel": "Simu ya mpokeaji (E.164)",
+      "ruleBirthdayHint": "Huwatakia wateja waliokubali heri ya siku ya kuzaliwa. Inahitaji idhini ya uuzaji wa WhatsApp kwenye wasifu."
     },
     "blocklist": {
       "addCta": "Ongeza",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Risiti ya kiotomatiki baada ya malipo",
+      "birthday": "Salamu za siku ya kuzaliwa",
       "broadcast": "Matangazo ya kundi",
       "feedback_delay": "Ufuatiliaji wa maoni",
       "nth_visit": "Hatua ya ziara ya N",
@@ -3979,7 +4022,9 @@
       "online_payment": "Malipo ya mtandaoni",
       "dropbox": "Nakala ya Dropbox",
       "connect": "Ripoti za moja kwa moja za FloConnect",
-      "ai_mcp": "Seva ya MCP ya ndani"
+      "ai_mcp": "Seva ya MCP ya ndani",
+      "partner": "Mshirika wa uwasilishaji",
+      "delivery_job": "Kazi ya uwasilishaji"
     },
     "verb": {
       "created": "Imeundwa",
@@ -3990,7 +4035,7 @@
       "assigned": "Wafanyakazi waliokabidhiwa",
       "replaced": "Imebadilishwa",
       "connected": "Imeunganishwa",
-      "disconnected": "Imetenganishwa",
+      "disconnected": "Imekatwa",
       "sent": "Imetumwa",
       "updated": "Imebadilishwa",
       "deleted": "Imefutwa",
@@ -4058,7 +4103,8 @@
       "server_changed": "Seva imebadilishwa",
       "device_paired": "Simu imeoanishwa",
       "device_revoked": "Ufikiaji wa simu umebatilishwa",
-      "tool_called": "Zana iliitwa"
+      "tool_called": "Zana iliitwa",
+      "import_undone": "Uagizaji umebatilishwa"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Kagua printa, huduma na nakala rudufu kabla ya kufungua.",
     "tipAiRecipesTitle": "Amri za / za AI",
     "tipAiRecipesDesc": "Andika / kwenye msaidizi wa AI kwa maelekezo ya kila siku."
+  },
+  "partners": {
+    "title": "Washirika wa uwasilishaji",
+    "description": "Unganisha soko la mtandaoni au kampuni ya uwasilishaji ili kupokea oda na kutuma madereva.",
+    "everywhere": "Kila mahali",
+    "connectedBadge": "Imeunganishwa",
+    "accessRequired": "Mshirika huyu lazima aidhinishe ufikiaji wako wa API kabla ya kuunganisha.",
+    "testAndConnect": "Jaribu na unganisha",
+    "disconnect": "Tenganisha",
+    "capReceive": "Pokea oda",
+    "capStatus": "Rudisha hali ya oda",
+    "capMenu": "Sawazisha menyu",
+    "capDispatch": "Tuma uwasilishaji",
+    "capQuote": "Linganisha bei za uwasilishaji",
+    "simulate": "Igiza oda",
+    "simulateUnmatched": "Igiza oda yenye bidhaa isiyolingana",
+    "mappingTitle": "Oda zinazosubiri kulinganisha bidhaa",
+    "mappingHelp": "Linganisha kila bidhaa ya mshirika na bidhaa ya menyu. Oda itaachiliwa zote zikilinganishwa.",
+    "chooseProduct": "Chagua bidhaa",
+    "matchRelease": "Linganisha na uachilie",
+    "dispatchTitle": "Tuma kwa mshirika wa uwasilishaji",
+    "sendRider": "Tuma dereva",
+    "cancelRider": "Ghairi dereva",
+    "minutes": "dakika {minutes}",
+    "noPartner": "Hakuna mshirika wa uwasilishaji aliyeunganishwa.",
+    "rider": "Dereva {name}",
+    "statusRequested": "Imeombwa",
+    "statusAssigned": "Dereva amepangiwa",
+    "statusPickedUp": "Imechukuliwa",
+    "statusDelivered": "Imewasilishwa",
+    "statusCancelled": "Imeghairiwa",
+    "statusFailed": "Imeshindwa",
+    "failed": "Haikufanikiwa. Jaribu tena.",
+    "pickupCode": "Msimbo wa kuchukua {code}",
+    "byPartner": "Mshirika anawasilisha",
+    "byRestaurant": "Unawasilisha wewe",
+    "cashDue": "Malipo wakati wa kupokea"
   }
 }

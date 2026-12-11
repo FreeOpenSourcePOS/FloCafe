@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Makan di tempat",
     "orderTypeOnline": "Pesanan daring",
     "orderTypeDelivery": "Pesan antar",
-    "atLeastOneOrderType": "Pilih setidaknya satu jenis pesanan"
+    "atLeastOneOrderType": "Pilih setidaknya satu jenis pesanan",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Penutupan merangkum penjualan dan pembayaran. Laporan produk mencakup seluruh hari usaha.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Hitung",
     "closeStepDone": "Tutup",
     "xReportSales": "Penjualan hari ini",
+    "reportInterimNote": "Sementara, bukan tutup hari",
+    "reportDayClosedNote": "Hari ditutup",
+    "reportOpenOrders": "Pesanan terbuka",
+    "reportOpenOrdersDetail": "{count} belum dibayar · {amount}",
+    "reportDiscounts": "Diskon",
+    "reportVoids": "Item yang di-void",
+    "reportCancellations": "Pesanan dibatalkan",
+    "reportSalesByOrderType": "Penjualan menurut jenis pesanan",
+    "printXReport": "Cetak laporan X",
     "refundsCount": "{count} pengembalian dana",
     "ticketNoPayments": "Tidak ada pembayaran untuk hari ini",
     "shiftLoadFailed": "Tidak dapat memuat status shift.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Tampilkan pesanan cocok di Semua",
     "orderSettledBanner": "Pembayaran selesai",
     "nextActiveOrder": "Pesanan Berikutnya",
-    "viewInCompleted": "Lihat di Selesai"
+    "viewInCompleted": "Lihat di Selesai",
+    "driveThrough": "Drive-thru"
   },
   "pos": {
     "addCustomer": "Tambah Pelanggan",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "Grup tambahan sudah penuh",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Kurangi jumlah {name}",
-    "increaseAddonQuantity": "Tambah jumlah {name}"
+    "increaseAddonQuantity": "Tambah jumlah {name}",
+    "orderTypeDriveThrough": "Drive-thru",
+    "dtCallOutName": "Nama atau panggilan",
+    "dtColour": "Warna mobil",
+    "dtMake": "Merek dan model",
+    "dtPlate": "Pelat (opsional)",
+    "dtLane": "Jalur",
+    "dtFindRegular": "Cari pelanggan tetap (nama atau pelat)",
+    "dtColourWhite": "Putih",
+    "dtColourBlack": "Hitam",
+    "dtColourSilver": "Perak",
+    "dtColourRed": "Merah",
+    "dtColourBlue": "Biru",
+    "dtColourGreen": "Hijau",
+    "profileBirthday": "Ulang tahun",
+    "profileNickname": "Nama panggilan",
+    "profileDietary": "Catatan diet atau alergi",
+    "profileConsent": "Setuju menerima pesan pemasaran",
+    "profileVehicles": "Kendaraan",
+    "dtCarArrived": "Mobil di jendela",
+    "dtHandedOff": "Sudah diserahkan",
+    "bdToday": "Ulang tahun hari ini",
+    "bdSoon": "Ulang tahun {days} hari lagi",
+    "bdListTitle": "Ulang tahun minggu ini",
+    "bdPerkLabel": "Pengali poin ulang tahun",
+    "bdPerkHelp": "Poin loyalitas yang diperoleh pada ulang tahun pelanggan dikalikan dengan nilai ini. 1 berarti mati.",
+    "orderTypesTitle": "Pesanan menurut jenis"
   },
   "printTest": {
     "amt": "Jml",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox terputus",
     "dropboxNotConfigured": "Dropbox belum dikonfigurasi untuk build ini.",
     "storeTimezoneRequired": "Zona waktu toko belum dikonfigurasi. Atur di pengaturan Umum lalu coba lagi.",
-    "printerConfigIncomplete": "Konfigurasi printer default belum lengkap. Periksa alamat IP dan jenis koneksinya di pengaturan Struk & Printer."
+    "printerConfigIncomplete": "Konfigurasi printer default belum lengkap. Periksa alamat IP dan jenis koneksinya di pengaturan Struk & Printer.",
+    "dtSettingsTitle": "Drive-thru",
+    "dtEnable": "Aktifkan pesanan drive-thru",
+    "dtShowPlate": "Tanyakan pelat di jalur",
+    "dtPrintPlate": "Cetak pelat pada tiket"
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Setiap N kunjungan",
       "ruleZReportDayCloseHint": "Kirim Laporan Z secara otomatis ke nomor telepon yang ditetapkan pemilik setelah tutup hari.",
       "zReportOwnerOnlyHint": "Hanya pemilik toko yang dapat mengubah aturan ini.",
-      "zReportRecipientLabel": "Telepon penerima (E.164)"
+      "zReportRecipientLabel": "Telepon penerima (E.164)",
+      "ruleBirthdayHint": "Mengucapkan selamat ulang tahun kepada pelanggan yang setuju. Perlu persetujuan pemasaran WhatsApp di profil."
     },
     "blocklist": {
       "addCta": "Tambah",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Struk otomatis setelah bayar",
+      "birthday": "Ucapan ulang tahun",
       "broadcast": "Siaran segmen pelanggan",
       "feedback_delay": "Tindak lanjut ulasan",
       "nth_visit": "Pencapaian kunjungan ke-N",
@@ -3979,7 +4022,9 @@
       "online_payment": "Pembayaran online",
       "dropbox": "Cadangan Dropbox",
       "connect": "Laporan langsung FloConnect",
-      "ai_mcp": "Server MCP lokal"
+      "ai_mcp": "Server MCP lokal",
+      "partner": "Mitra pengiriman",
+      "delivery_job": "Tugas pengiriman"
     },
     "verb": {
       "created": "Dibuat",
@@ -4058,7 +4103,8 @@
       "server_changed": "Server diubah",
       "device_paired": "Ponsel dihubungkan",
       "device_revoked": "Akses ponsel dicabut",
-      "tool_called": "Alat dipanggil"
+      "tool_called": "Alat dipanggil",
+      "import_undone": "Impor dibatalkan"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Periksa printer, layanan, dan cadangan sebelum toko buka.",
     "tipAiRecipesTitle": "Resep garis miring AI",
     "tipAiRecipesDesc": "Ketik / di asisten AI untuk prompt harian sekali ketuk."
+  },
+  "partners": {
+    "title": "Mitra pengiriman",
+    "description": "Hubungkan marketplace atau perusahaan pengiriman untuk menerima pesanan dan mengirim kurir.",
+    "everywhere": "Di mana saja",
+    "connectedBadge": "Terhubung",
+    "accessRequired": "Mitra ini harus menyetujui akses API Anda sebelum bisa terhubung.",
+    "testAndConnect": "Uji dan hubungkan",
+    "disconnect": "Putuskan",
+    "capReceive": "Terima pesanan",
+    "capStatus": "Kirim kembali status pesanan",
+    "capMenu": "Sinkronkan menu",
+    "capDispatch": "Kirim pengiriman",
+    "capQuote": "Bandingkan penawaran pengiriman",
+    "simulate": "Simulasikan pesanan",
+    "simulateUnmatched": "Simulasikan pesanan dengan item tak cocok",
+    "mappingTitle": "Pesanan menunggu pencocokan item",
+    "mappingHelp": "Cocokkan setiap item mitra dengan produk menu. Pesanan dilepas setelah semua item cocok.",
+    "chooseProduct": "Pilih produk",
+    "matchRelease": "Cocokkan dan lepas",
+    "dispatchTitle": "Kirim ke mitra pengiriman",
+    "sendRider": "Kirim kurir",
+    "cancelRider": "Batalkan kurir",
+    "minutes": "{minutes} menit",
+    "noPartner": "Belum ada mitra pengiriman yang terhubung.",
+    "rider": "Kurir {name}",
+    "statusRequested": "Diminta",
+    "statusAssigned": "Kurir ditugaskan",
+    "statusPickedUp": "Diambil",
+    "statusDelivered": "Terkirim",
+    "statusCancelled": "Dibatalkan",
+    "statusFailed": "Gagal",
+    "failed": "Tidak berhasil. Coba lagi.",
+    "pickupCode": "Kode pengambilan {code}",
+    "byPartner": "Mitra mengantar",
+    "byRestaurant": "Anda mengantar",
+    "cashDue": "Bayar di tempat"
   }
 }

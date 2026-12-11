@@ -1,5 +1,6 @@
 'use client';
 
+import OrderChannelExtras from './OrderChannelExtras';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,7 +58,6 @@ import {
   type OrderPaymentBadgeStatus,
 } from '@/lib/order-payment-state';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
-
 type OrdersKey = keyof AppConfig['Messages']['orders'];
 type WhatsAppStatusKey = keyof AppConfig['Messages']['whatsapp']['status'];
 
@@ -166,8 +166,8 @@ export const ORDER_TYPE_KEYS = {
   takeaway: 'takeaway',
   delivery: 'delivery',
   online: 'online',
+  drive_through: 'driveThrough',
 } as const satisfies Record<Order['type'], OrdersKey>;
-
 interface OrderCardProps {
   order: Order;
   now: number;
@@ -498,7 +498,7 @@ export function OrderCard({
               {orderTypeIcon}
               {tOrders(ORDER_TYPE_KEYS[order.type])}
             </span>
-
+            <OrderChannelExtras order={order} showDispatch={false} />
             {order.table && (
               <span className="font-medium text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 rounded-md">
                 {order.table.name}

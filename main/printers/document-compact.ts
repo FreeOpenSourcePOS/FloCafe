@@ -362,6 +362,12 @@ export function renderBillDocumentToCompactLines(
     customerSourceLines.push(labeled);
     customerSourceControlLines.push(lines[addressStart] ?? '');
   }
+  for (const extra of customer?.extraLines ?? []) {
+    const extraStart = lines.length;
+    pushWrapped(lines, extra.text, cols, options.language, options.capabilities);
+    customerSourceLines.push(extra.text);
+    customerSourceControlLines.push(lines[extraStart] ?? '');
+  }
   if (options.rasterGroups && lines.length > customerStart)
     options.rasterGroups.push({
       groupId: 'customer',

@@ -1,0 +1,227 @@
+/**
+ * POST /api/orders with type drive_through: snapshot saved, on_payment allowed, delivery still
+ * refused, unknown type refused, takeaway untouched, bad vehicle refused, KDS chip hides the plate.
+ *
+ * Usage: node tests/run-electron-node-test.cjs tests/drive-through-orders-api.test.ts
+ */
+const Module = require('module');
+const expressRateLimit = require('express-rate-limit');
+const originalLoad = Module._load;
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-dt-orders-'));
+Module._load = function (request: string, parent: unknown, isMain: boolean) {
+  if (request === 'electron')
+    return { app: { isPackaged: true, getPath: () => testDir, getVersion: () => 'test' } };
+  return originalLoad.apply(this, arguments as any);
+};
+process.env.JWT_SECRET = 'test-secret-dt-orders';
+
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const request = require('supertest');
+const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
+const { getJWTSecret } = require('../main/routes/auth');
+const { orderRoutes } = require('../main/routes/orders');
+const { customerRoutes } = require('../main/routes/customers');
+const { orderTypeReportRoutes } = require('../main/routes/order-type-report');
+const { driveThroughRoutes } = require('../main/routes/drive-through');
+const { dtKds, driveThroughTicketFields } = require('../main/services/drive-through');
+const { renderKotViaDocument } = require('../main/printers/document-kot');
+const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
+
+async function main() {
+  initDatabase();
+  const db = getDatabase();
+  const ts = now();
+  const setting = (k: string, v: string) =>
+    db
+      .prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      )
+      .run(k, v, ts);
+  setting('country', 'IN');
+  setting('timezone', 'Asia/Kolkata');
+  db.prepare(
+    `INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at)
+     VALUES ('o1', 'Owner', 'o1@test.local', ?, 'owner', 1, ?, ?)`,
+  ).run(bcrypt.hashSync('pw', 10), ts, ts);
+  db.prepare(`INSERT INTO categories (id, name, sort_order) VALUES ('c1', 'Test', 1)`).run();
+  db.prepare(
+    `INSERT INTO products (id, category_id, name, price, is_active, sort_order) VALUES ('p1', 'c1', 'Coffee', 100, 1, 1)`,
+  ).run();
+
+  const app = express();
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
+  app.use(express.json());
+  app.use((req: any, _res: any, next: any) => {
+    req.user = jwt.verify(String(req.headers.authorization).split(' ')[1], getJWTSecret());
+    next();
+  });
+  app.use('/api/orders', orderRoutes);
+  app.use('/api/drive-through', driveThroughRoutes);
+  app.use('/api/customers', customerRoutes);
+  app.use('/api/reports/order-types', orderTypeReportRoutes);
+  const token = jwt.sign({ userId: 'o1', email: 'o1@test.local', role: 'owner' }, getJWTSecret(), {
+    expiresIn: '1h',
+  });
+  const auth = { Authorization: `Bearer ${token}` };
+  const create = (body: any) => request(app).post('/api/orders').set(auth).send(body);
+  const items = [{ product_id: 'p1', quantity: 1 }];
+  const check = (n: string) => console.log(`  ✓ ${n}`);
+
+  const ok = await create({
+    type: 'drive_through',
+    items,
+    drive_through: {
+      lane: '1',
+      call_out_name: 'Sam',
+      vehicle_colour: 'Blue',
+      vehicle_plate: 'XY 99',
+    },
+  });
+  assertEqualOrThrow(
+    ok.status,
+    201,
+    `drive-through order created: ${JSON.stringify(ok.body).slice(0, 200)}`,
+  );
+  const id = Number(ok.body.order?.id ?? ok.body.id);
+  const snap: any = db.prepare('SELECT * FROM order_drive_through WHERE order_id = ?').get(id);
+  assertEqualOrThrow(snap.call_out_name, 'Sam', 'snapshot saved');
+  assertEqualOrThrow(snap.vehicle_plate, 'XY 99', 'plate stored');
+  assertEqualOrThrow(
+    (db.prepare('SELECT type FROM orders WHERE id = ?').get(id) as any).type,
+    'drive_through',
+    'type',
+  );
+  assertEqualOrThrow(
+    dtKds({ id, type: 'drive_through' }).drive_through.vehicle,
+    'Blue',
+    'kds chip',
+  );
+  check('drive-through order with snapshot');
+
+  const kotText = (printPlate: boolean) => {
+    setting(
+      'drive_through_config',
+      JSON.stringify({ enabled: true, show_plate: true, print_plate: printPlate }),
+    );
+    const order = { id, type: 'drive_through', order_number: 'ORD-1', created_at: ts, items: [] };
+    const merged = { ...order, ...driveThroughTicketFields(db, order, 'Lane') };
+    const out = renderKotViaDocument(
+      merged,
+      [{ product_name: 'Coffee', quantity: 1, status: 'pending' }],
+      'Kitchen',
+      {
+        columns: 48,
+        language: 'en',
+        useUnicode: false,
+        arabicShaping: false,
+        cutMode: 'full',
+      },
+    );
+    return out.lines.join('\n');
+  };
+  const withoutPlate = kotText(false);
+  assertOrThrow(withoutPlate.includes('Lane 1'), 'lane printed');
+  assertOrThrow(withoutPlate.includes('Blue'), 'car printed');
+  assertOrThrow(withoutPlate.includes('Sam'), 'call-out name printed');
+  assertOrThrow(!withoutPlate.includes('XY 99'), 'plate hidden by default');
+  assertOrThrow(kotText(true).includes('XY 99'), 'plate printed when the owner enables it');
+  check('kitchen ticket lines');
+
+  const bare = await create({ type: 'drive_through', items });
+  assertEqualOrThrow(bare.status, 201, 'no capture fields required');
+  check('all capture fields optional');
+
+  const off = await create({ type: 'drive_through', items, dispatch_policy: 'on_payment' });
+  assertEqualOrThrow(off.status, 409, 'on_payment needs multi-counter enabled, as for takeaway');
+  setting('multi_counter_enabled', 'true');
+  const pay = await create({ type: 'drive_through', items, dispatch_policy: 'on_payment' });
+  assertEqualOrThrow(
+    pay.status,
+    201,
+    `on_payment allowed: ${JSON.stringify(pay.body).slice(0, 200)}`,
+  );
+  const del = await create({ type: 'delivery', items, dispatch_policy: 'on_payment' });
+  assertEqualOrThrow(del.status, 400, 'delivery on_payment still refused');
+  const bad = await create({ type: 'curbside', items });
+  assertEqualOrThrow(bad.status, 400, 'unknown type refused');
+  const badVehicle = await create({
+    type: 'drive_through',
+    items,
+    drive_through: { customer_vehicle_id: 'nope' },
+  });
+  assertEqualOrThrow(badVehicle.status, 400, 'bad vehicle refused');
+  check('validation');
+
+  const take = await create({ type: 'takeaway', items, drive_through: { lane: '9' } });
+  assertEqualOrThrow(take.status, 201, 'takeaway created');
+  const tid = Number(take.body.order?.id ?? take.body.id);
+  assertEqualOrThrow(
+    db.prepare('SELECT 1 FROM order_drive_through WHERE order_id = ?').get(tid),
+    undefined,
+    'no snapshot for takeaway',
+  );
+  check('takeaway untouched');
+
+  const arrived = await request(app).post(`/api/drive-through/orders/${id}/arrived`).set(auth);
+  assertEqualOrThrow(arrived.status, 200, 'arrived');
+  assertOrThrow(!!arrived.body.driveThrough.arrived_at, 'arrived stamp');
+  const stats = await request(app).get('/api/drive-through/stats').set(auth);
+  assertEqualOrThrow(stats.status, 200, 'stats');
+  assertOrThrow(stats.body.waiting.length >= 1, 'waiting cars listed');
+  check('stage and stats routes');
+
+  db.prepare("DELETE FROM settings WHERE key = 'drive_through_config'").run();
+  const rep = await request(app).get('/api/reports/order-types').set(auth);
+  assertEqualOrThrow(rep.status, 200, 'order type report');
+  const types = rep.body.orderTypes.map((r: any) => r.type);
+  assertOrThrow(types.includes('drive_through') && types.includes('takeaway'), 'both types listed');
+  const dtRow = rep.body.orderTypes.find((r: any) => r.type === 'drive_through');
+  assertEqualOrThrow(dtRow.orders, 3, 'three drive-through orders counted');
+  check('order type breakdown');
+
+  const cfg0 = await request(app).get('/api/drive-through/config').set(auth);
+  assertEqualOrThrow(cfg0.body.config.enabled, false, 'disabled by default');
+  const cfg1 = await request(app)
+    .put('/api/drive-through/config')
+    .set(auth)
+    .send({ enabled: true, show_plate: true });
+  assertEqualOrThrow(cfg1.body.config.enabled, true, 'enabled');
+  assertEqualOrThrow(
+    cfg1.body.config.print_plate,
+    false,
+    'plate printing stays off unless enabled',
+  );
+  const cfgBad = await request(app)
+    .put('/api/drive-through/config')
+    .set(auth)
+    .send({ enabled: 'yes' });
+  assertEqualOrThrow(cfgBad.status, 400, 'non-boolean refused');
+  check('drive-through config');
+
+  const imp = (csv: string) =>
+    request(app).post('/api/customers/import-csv').set(auth).send({ csv });
+  const legacy = await imp('name,phone\nOld Timer,+919876500001\n');
+  assertEqualOrThrow(legacy.body.created, 1, 'old CSV without new columns still imports');
+  const rich = await imp(
+    'name,phone,birthday,anniversary,nickname,dietary note\nNew One,+919876500002,--03-14,2015-06-01,Newbie,No nuts\nBad Date,+919876500003,2999-01-01,,,\n',
+  );
+  assertEqualOrThrow(rich.body.created, 1, 'valid profile row imported');
+  assertEqualOrThrow(rich.body.invalid, 1, 'future birthday row rejected');
+  const row: any = db.prepare("SELECT * FROM customers WHERE name = 'New One'").get();
+  assertEqualOrThrow(row.birthday, '--03-14', 'birthday stored date-only');
+  assertEqualOrThrow(row.nickname, 'Newbie', 'nickname stored');
+  assertEqualOrThrow(row.marketing_consent ?? null, null, 'consent is never imported');
+  check('customer CSV profile columns');
+
+  closeDatabase();
+  console.log('all drive-through order api checks passed');
+}
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

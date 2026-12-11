@@ -298,7 +298,8 @@
     "orderTypeDineIn": "イートイン",
     "orderTypeOnline": "オンライン",
     "orderTypeDelivery": "デリバリー",
-    "atLeastOneOrderType": "注文タイプを1つ以上選択してください"
+    "atLeastOneOrderType": "注文タイプを1つ以上選択してください",
+    "orderTypeDriveThrough": "ドライブスルー"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "締め処理は売上と支払いの概要です。商品別レポートは営業日全体が対象です。",
@@ -428,6 +429,15 @@
     "closeStepCount": "集計",
     "closeStepDone": "締める",
     "xReportSales": "本日の売上",
+    "reportInterimNote": "中間レポートです。日次締めではありません",
+    "reportDayClosedNote": "日次締め済み",
+    "reportOpenOrders": "未完了の注文",
+    "reportOpenOrdersDetail": "未払い{count}件 · {amount}",
+    "reportDiscounts": "割引",
+    "reportVoids": "取消（ボイド）した商品",
+    "reportCancellations": "キャンセルした注文",
+    "reportSalesByOrderType": "注文タイプ別売上",
+    "printXReport": "Xレポートを印刷",
     "refundsCount": "{count}件の返金",
     "ticketNoPayments": "この日の支払いはありません",
     "exportSales": "売上をエクスポート",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "「すべて」で一致する注文を表示",
     "orderSettledBanner": "支払い完了",
     "nextActiveOrder": "次の注文",
-    "viewInCompleted": "完了で表示"
+    "viewInCompleted": "完了で表示",
+    "driveThrough": "ドライブスルー"
   },
   "pos": {
     "addCustomer": "顧客を追加",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "アドオングループは上限に達しました",
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "{name} の数量を減らす",
-    "increaseAddonQuantity": "{name} の数量を増やす"
+    "increaseAddonQuantity": "{name} の数量を増やす",
+    "orderTypeDriveThrough": "ドライブスルー",
+    "dtCallOutName": "お名前または呼び出し名",
+    "dtColour": "車の色",
+    "dtMake": "メーカーと車種",
+    "dtPlate": "ナンバー（任意）",
+    "dtLane": "レーン",
+    "dtFindRegular": "常連を検索（名前またはナンバー）",
+    "dtColourWhite": "白",
+    "dtColourBlack": "黒",
+    "dtColourSilver": "シルバー",
+    "dtColourRed": "赤",
+    "dtColourBlue": "青",
+    "dtColourGreen": "緑",
+    "profileBirthday": "誕生日",
+    "profileNickname": "ニックネーム",
+    "profileDietary": "食事・アレルギーのメモ",
+    "profileConsent": "マーケティング連絡に同意",
+    "profileVehicles": "車両",
+    "dtCarArrived": "車が窓口に到着",
+    "dtHandedOff": "お渡し済み",
+    "bdToday": "今日は誕生日",
+    "bdSoon": "誕生日まであと{days}日",
+    "bdListTitle": "今週の誕生日",
+    "bdPerkLabel": "誕生日ポイント倍率",
+    "bdPerkHelp": "お客様の誕生日に獲得するポイントにこの倍率を掛けます。1はオフです。",
+    "orderTypesTitle": "種別ごとの注文"
   },
   "printTest": {
     "amt": "金額",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropboxから切断済み",
     "dropboxNotConfigured": "このビルドではDropboxが設定されていません。",
     "storeTimezoneRequired": "店舗のタイムゾーンがまだ設定されていません。一般設定で設定してからもう一度お試しください。",
-    "printerConfigIncomplete": "既定のプリンター設定が不完全です。レシートとプリンター設定でIPアドレスと接続方式を確認してください。"
+    "printerConfigIncomplete": "既定のプリンター設定が不完全です。レシートとプリンター設定でIPアドレスと接続方式を確認してください。",
+    "dtSettingsTitle": "ドライブスルー",
+    "dtEnable": "ドライブスルー注文を有効にする",
+    "dtShowPlate": "レーンでナンバーを尋ねる",
+    "dtPrintPlate": "伝票にナンバーを印刷する"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "N回来店ごと",
       "ruleZReportDayCloseHint": "日次締め完了後、オーナーが指定した電話番号へZレポートを自動送信します。",
       "zReportOwnerOnlyHint": "このルールを変更できるのは店舗オーナーのみです。",
-      "zReportRecipientLabel": "送信先電話番号（E.164）"
+      "zReportRecipientLabel": "送信先電話番号（E.164）",
+      "ruleBirthdayHint": "同意済みのお客様に誕生日にお祝いを送ります。プロフィールでWhatsAppのマーケティング同意が必要です。"
     },
     "blocklist": {
       "addCta": "追加",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "会計後の自動レシート送信",
+      "birthday": "誕生日のお祝い",
       "broadcast": "セグメント一斉配信",
       "feedback_delay": "フィードバック依頼",
       "nth_visit": "来店回数マイルストーン",
@@ -3979,7 +4022,9 @@
       "online_payment": "オンライン決済",
       "dropbox": "Dropbox のバックアップ",
       "connect": "FloConnect ライブレポート",
-      "ai_mcp": "ローカルMCPサーバー"
+      "ai_mcp": "ローカルMCPサーバー",
+      "partner": "配達パートナー",
+      "delivery_job": "配達ジョブ"
     },
     "verb": {
       "created": "作成済み",
@@ -3989,8 +4034,8 @@
       "imported": "インポート済み",
       "assigned": "担当スタッフ",
       "replaced": "差替済み",
-      "connected": "接続済み",
-      "disconnected": "切断済み",
+      "connected": "接続しました",
+      "disconnected": "切断しました",
       "sent": "送信済み",
       "updated": "変更",
       "deleted": "削除",
@@ -4058,7 +4103,8 @@
       "server_changed": "サーバーを変更しました",
       "device_paired": "スマートフォンをペアリングしました",
       "device_revoked": "スマートフォンのアクセスを取り消しました",
-      "tool_called": "ツール呼び出し"
+      "tool_called": "ツール呼び出し",
+      "import_undone": "インポートを取り消しました"
     },
     "title": "監査ログ",
     "subtitle": "誰が、何を、いつ、どこから行ったか。",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "営業前にプリンター・サービス・バックアップを確認できます。",
     "tipAiRecipesTitle": "AI スラッシュレシピ",
     "tipAiRecipesDesc": "AI アシスタントで / と入力すると定型プロンプトを呼び出せます。"
+  },
+  "partners": {
+    "title": "配達パートナー",
+    "description": "マーケットプレイスや配達会社を接続して、注文の受信とライダーの手配ができます。",
+    "everywhere": "すべての地域",
+    "connectedBadge": "接続済み",
+    "accessRequired": "接続するには、このパートナーによるAPIアクセスの承認が必要です。",
+    "testAndConnect": "テストして接続",
+    "disconnect": "切断",
+    "capReceive": "注文を受け取る",
+    "capStatus": "注文ステータスを返す",
+    "capMenu": "メニューを同期",
+    "capDispatch": "配達を依頼する",
+    "capQuote": "配達見積もりを比較",
+    "simulate": "注文をシミュレート",
+    "simulateUnmatched": "未対応の商品を含む注文をシミュレート",
+    "mappingTitle": "商品の対応付け待ちの注文",
+    "mappingHelp": "パートナーの各商品をメニューの商品に対応付けてください。すべて対応付けると注文が解放されます。",
+    "chooseProduct": "商品を選択",
+    "matchRelease": "対応付けて解放",
+    "dispatchTitle": "配達パートナーに送る",
+    "sendRider": "ライダーを送る",
+    "cancelRider": "ライダーをキャンセル",
+    "minutes": "{minutes}分",
+    "noPartner": "接続中の配達パートナーはありません。",
+    "rider": "ライダー {name}",
+    "statusRequested": "依頼済み",
+    "statusAssigned": "ライダー割り当て済み",
+    "statusPickedUp": "受け取り済み",
+    "statusDelivered": "配達完了",
+    "statusCancelled": "キャンセル済み",
+    "statusFailed": "失敗",
+    "failed": "うまくいきませんでした。もう一度お試しください。",
+    "pickupCode": "受け取りコード {code}",
+    "byPartner": "パートナーが配達",
+    "byRestaurant": "自店で配達",
+    "cashDue": "代金引換"
   }
 }

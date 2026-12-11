@@ -344,7 +344,13 @@ export function recomputeOrderTotals(input: RecomputeOrderTotalsInput): Recomput
 }
 
 const RECONCILABLE_ORDER_STATUSES = new Set(['pending', 'preparing', 'ready', 'served']);
-const RECONCILABLE_ORDER_TYPES = new Set(['dine_in', 'takeaway', 'delivery', 'online']);
+const RECONCILABLE_ORDER_TYPES = new Set([
+  'dine_in',
+  'takeaway',
+  'delivery',
+  'online',
+  'drive_through',
+]);
 
 export interface ReconciledOrderStatusResult {
   changed: boolean;

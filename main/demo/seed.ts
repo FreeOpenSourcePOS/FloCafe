@@ -219,6 +219,13 @@ function timestamp(daysAgo: number, minutes: number): string {
     .replace('T', ' ');
 }
 
+const DEMO_CALL_OUTS = ['Sam', 'Priya', 'Leo'];
+const DEMO_CARS = [
+  ['Blue', 'Honda'],
+  ['White', 'Toyota'],
+  ['Red', 'Mazda'],
+];
+
 /** A week of paid orders, so reports and day close have something to show. */
 function generateHistory(db: Database.Database): void {
   const products = db
@@ -236,13 +243,30 @@ function generateHistory(db: Database.Database): void {
       const quantity = 1 + (sequence % 3);
       const total = Math.round(product.price * quantity * 100) / 100;
       const at = timestamp(day, 240 + slot * 75);
+      const type = sequence % 5 === 0 ? 'drive_through' : 'takeaway';
       const order = db
         .prepare(
           `INSERT INTO orders (order_number, user_id, type, status, subtotal, tax_amount, total,
                                completed_at, created_at, updated_at)
-           VALUES (?, ?, 'takeaway', 'completed', ?, 0, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, 'completed', ?, 0, ?, ?, ?, ?)`,
         )
-        .run(`TRAIN-${sequence}`, DEMO_OWNER_ID, total, total, at, at, at).lastInsertRowid;
+        .run(`TRAIN-${sequence}`, DEMO_OWNER_ID, type, total, total, at, at, at).lastInsertRowid;
+      if (type === 'drive_through') {
+        db.prepare(
+          `INSERT INTO order_drive_through (order_id, lane, call_out_name, vehicle_colour, vehicle_make,
+                                            arrived_at, handed_off_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          order,
+          String(1 + (sequence % 2)),
+          DEMO_CALL_OUTS[sequence % 3],
+          DEMO_CARS[sequence % 3][0],
+          DEMO_CARS[sequence % 3][1],
+          at,
+          at,
+          at,
+        );
+      }
       db.prepare(
         `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity,
                                   subtotal, total, status, created_at, updated_at)
@@ -285,6 +309,11 @@ export function applyDemoSeed(db: Database.Database = getDatabase()): boolean {
     const settings: Record<string, string> = {
       ...seed.settings,
       onboarding_completed: 'true',
+      drive_through_config: JSON.stringify({
+        enabled: true,
+        show_plate: false,
+        print_plate: false,
+      }),
       cloud_sync_enabled: '0',
       cloud_services_disabled_by_user: 'true',
       telemetry_enabled: 'false',

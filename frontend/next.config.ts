@@ -17,7 +17,7 @@ function readRootAppVersion(): string {
   } catch {
     // Fallback when built outside monorepo root.
   }
-  return '3.17.0';
+  return '3.17.5';
 }
 
 const appVersion = process.env.NEXT_PUBLIC_APP_VERSION?.trim() || readRootAppVersion();

@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Ter plaatse eten",
     "orderTypeOnline": "Online bestellingen",
     "orderTypeDelivery": "Bezorgen",
-    "atLeastOneOrderType": "Selecteer minimaal één besteltype"
+    "atLeastOneOrderType": "Selecteer minimaal één besteltype",
+    "orderTypeDriveThrough": "Autoloket"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "De afsluiting vat verkopen en betalingen samen. Het productrapport omvat de volledige bedrijfsdag.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Aantal",
     "closeStepDone": "Afronden",
     "xReportSales": "Verkoop van vandaag",
+    "reportInterimNote": "Tussentijds, geen dagafsluiting",
+    "reportDayClosedNote": "Dag afgesloten",
+    "reportOpenOrders": "Openstaande bestellingen",
+    "reportOpenOrdersDetail": "{count} onbetaald · {amount}",
+    "reportDiscounts": "Kortingen",
+    "reportVoids": "Geannuleerde regels (void)",
+    "reportCancellations": "Geannuleerde bestellingen",
+    "reportSalesByOrderType": "Omzet per besteltype",
+    "printXReport": "X-rapport afdrukken",
     "refundsCount": "{count} terugbetalingen",
     "ticketNoPayments": "Geen betalingen voor deze dag",
     "shiftLoadFailed": "Kan de dienststatus niet laden.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Overeenkomsten tonen in Alles",
     "orderSettledBanner": "Betaling voltooid",
     "nextActiveOrder": "Volgende bestelling",
-    "viewInCompleted": "Bekijken in Voltooid"
+    "viewInCompleted": "Bekijken in Voltooid",
+    "driveThrough": "Autoloket"
   },
   "pos": {
     "addCustomer": "Klant toevoegen",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "De extragroep is vol",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Aantal {name} verlagen",
-    "increaseAddonQuantity": "Aantal {name} verhogen"
+    "increaseAddonQuantity": "Aantal {name} verhogen",
+    "orderTypeDriveThrough": "Autoloket",
+    "dtCallOutName": "Naam of afroep",
+    "dtColour": "Autokleur",
+    "dtMake": "Merk en model",
+    "dtPlate": "Kenteken (optioneel)",
+    "dtLane": "Rijstrook",
+    "dtFindRegular": "Vaste klant zoeken (naam of kenteken)",
+    "dtColourWhite": "Wit",
+    "dtColourBlack": "Zwart",
+    "dtColourSilver": "Zilver",
+    "dtColourRed": "Rood",
+    "dtColourBlue": "Blauw",
+    "dtColourGreen": "Groen",
+    "profileBirthday": "Verjaardag",
+    "profileNickname": "Bijnaam",
+    "profileDietary": "Dieet- of allergienotitie",
+    "profileConsent": "Akkoord met marketingberichten",
+    "profileVehicles": "Voertuigen",
+    "dtCarArrived": "Auto aan het loket",
+    "dtHandedOff": "Overhandigd",
+    "bdToday": "Vandaag jarig",
+    "bdSoon": "Jarig over {days} dagen",
+    "bdListTitle": "Verjaardagen deze week",
+    "bdPerkLabel": "Verjaardagspuntenvermenigvuldiger",
+    "bdPerkHelp": "Spaarpunten op de verjaardag van een klant worden hiermee vermenigvuldigd. 1 betekent uit.",
+    "orderTypesTitle": "Bestellingen per type"
   },
   "printTest": {
     "amt": "Bedrag",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox losgekoppeld",
     "dropboxNotConfigured": "Dropbox is niet geconfigureerd voor deze build.",
     "storeTimezoneRequired": "De tijdzone van de winkel is nog niet ingesteld. Stel deze in onder Algemeen en probeer het opnieuw.",
-    "printerConfigIncomplete": "De configuratie van de standaardprinter is onvolledig. Controleer het IP-adres en verbindingstype onder Bonnen en printers."
+    "printerConfigIncomplete": "De configuratie van de standaardprinter is onvolledig. Controleer het IP-adres en verbindingstype onder Bonnen en printers.",
+    "dtSettingsTitle": "Autoloket",
+    "dtEnable": "Autoloketbestellingen inschakelen",
+    "dtShowPlate": "Kenteken vragen aan de rijstrook",
+    "dtPrintPlate": "Kenteken op bonnen afdrukken"
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Elke N bezoeken",
       "ruleZReportDayCloseHint": "Verstuur het Z-rapport na dagafsluiting automatisch naar een door de eigenaar ingesteld telefoonnummer.",
       "zReportOwnerOnlyHint": "Alleen de winkeleigenaar kan deze regel wijzigen.",
-      "zReportRecipientLabel": "Telefoon ontvanger (E.164)"
+      "zReportRecipientLabel": "Telefoon ontvanger (E.164)",
+      "ruleBirthdayHint": "Feliciteert klanten met toestemming op hun verjaardag. Vereist WhatsApp-marketingtoestemming in het profiel."
     },
     "blocklist": {
       "addCta": "Toevoegen",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Automatische bon na betaling",
+      "birthday": "Verjaardagswens",
       "broadcast": "Segment-verzending",
       "feedback_delay": "Feedback-opvolging",
       "nth_visit": "Bezoekmijlpaal",
@@ -3979,7 +4022,9 @@
       "online_payment": "Online betalingen",
       "dropbox": "Back-up in Dropbox",
       "connect": "FloConnect live rapporten",
-      "ai_mcp": "Lokale MCP-server"
+      "ai_mcp": "Lokale MCP-server",
+      "partner": "Bezorgpartner",
+      "delivery_job": "Bezorgopdracht"
     },
     "verb": {
       "created": "Gemaakt",
@@ -3989,8 +4034,8 @@
       "imported": "Geïmporteerd",
       "assigned": "Personeel toegewezen",
       "replaced": "Vervangen",
-      "connected": "Aangesloten",
-      "disconnected": "Niet verbonden",
+      "connected": "Verbonden",
+      "disconnected": "Verbroken",
       "sent": "Verzonden",
       "updated": "Gewijzigd",
       "deleted": "Verwijderd",
@@ -4058,7 +4103,8 @@
       "server_changed": "Server gewijzigd",
       "device_paired": "Telefoon gekoppeld",
       "device_revoked": "Telefoontoegang ingetrokken",
-      "tool_called": "Hulpmiddel aangeroepen"
+      "tool_called": "Hulpmiddel aangeroepen",
+      "import_undone": "Import ongedaan gemaakt"
     },
     "title": "Controlelogboek",
     "subtitle": "Wie deed wat, wanneer en vanaf waar.",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Controleer printers, services en back-ups voor openingstijd.",
     "tipAiRecipesTitle": "AI-slashrecepten",
     "tipAiRecipesDesc": "Typ / in de AI-assistent voor directe dagelijkse prompts."
+  },
+  "partners": {
+    "title": "Bezorgpartners",
+    "description": "Koppel een marktplaats of bezorgbedrijf om bestellingen te ontvangen en bezorgers te sturen.",
+    "everywhere": "Overal",
+    "connectedBadge": "Verbonden",
+    "accessRequired": "Deze partner moet je API-toegang goedkeuren voordat je kunt verbinden.",
+    "testAndConnect": "Testen en verbinden",
+    "disconnect": "Verbreken",
+    "capReceive": "Bestellingen ontvangen",
+    "capStatus": "Bestelstatus terugsturen",
+    "capMenu": "Menu synchroniseren",
+    "capDispatch": "Bezorgingen versturen",
+    "capQuote": "Bezorgoffertes vergelijken",
+    "simulate": "Een bestelling simuleren",
+    "simulateUnmatched": "Bestelling met niet-gekoppeld artikel simuleren",
+    "mappingTitle": "Bestellingen wachten op artikelkoppeling",
+    "mappingHelp": "Koppel elk partneritem aan een menuproduct. De bestelling wordt vrijgegeven zodra alles gekoppeld is.",
+    "chooseProduct": "Kies een product",
+    "matchRelease": "Koppelen en vrijgeven",
+    "dispatchTitle": "Naar bezorgpartner sturen",
+    "sendRider": "Bezorger sturen",
+    "cancelRider": "Bezorger annuleren",
+    "minutes": "{minutes} minuten",
+    "noPartner": "Geen bezorgpartner verbonden.",
+    "rider": "Bezorger {name}",
+    "statusRequested": "Aangevraagd",
+    "statusAssigned": "Bezorger toegewezen",
+    "statusPickedUp": "Opgehaald",
+    "statusDelivered": "Bezorgd",
+    "statusCancelled": "Geannuleerd",
+    "statusFailed": "Mislukt",
+    "failed": "Dat werkte niet. Probeer het opnieuw.",
+    "pickupCode": "Afhaalcode {code}",
+    "byPartner": "Partner bezorgt",
+    "byRestaurant": "Jij bezorgt",
+    "cashDue": "Betaling bij levering"
   }
 }

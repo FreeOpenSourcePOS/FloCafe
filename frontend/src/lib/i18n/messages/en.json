@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Dine-in",
     "orderTypeOnline": "Online",
     "orderTypeDelivery": "Delivery",
-    "atLeastOneOrderType": "Select at least one order type"
+    "atLeastOneOrderType": "Select at least one order type",
+    "orderTypeDriveThrough": "Drive-through"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "The closeout summarizes sales and payments. The product report covers the full business day.",
@@ -440,6 +441,15 @@
     "closeStepCount": "Count",
     "closeStepDone": "Close",
     "xReportSales": "Sales today",
+    "reportInterimNote": "Interim, not a day close",
+    "reportDayClosedNote": "Day closed",
+    "reportOpenOrders": "Open orders",
+    "reportOpenOrdersDetail": "{count} unpaid · {amount}",
+    "reportDiscounts": "Discounts",
+    "reportVoids": "Voided items",
+    "reportCancellations": "Cancelled orders",
+    "reportSalesByOrderType": "Sales by order type",
+    "printXReport": "Print X report",
     "refundsCount": "{count} refunds",
     "ticketNoPayments": "No payments for this day",
     "shiftLoadFailed": "Could not load shift status.",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "Show matching orders in All",
     "orderSettledBanner": "Payment complete",
     "nextActiveOrder": "Next Order",
-    "viewInCompleted": "View in Completed"
+    "viewInCompleted": "View in Completed",
+    "driveThrough": "Drive-through"
   },
   "pos": {
     "addCustomer": "Add Customer",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "The add-on group is full",
     "addonRunningPrice": "{name} ×{count, number} +{price}",
     "decreaseAddonQuantity": "Decrease {name} quantity",
-    "increaseAddonQuantity": "Increase {name} quantity"
+    "increaseAddonQuantity": "Increase {name} quantity",
+    "orderTypeDriveThrough": "Drive-through",
+    "dtCallOutName": "Name or call-out",
+    "dtColour": "Car colour",
+    "dtMake": "Make and model",
+    "dtPlate": "Plate (optional)",
+    "dtLane": "Lane",
+    "dtFindRegular": "Find a regular (name or plate)",
+    "dtColourWhite": "White",
+    "dtColourBlack": "Black",
+    "dtColourSilver": "Silver",
+    "dtColourRed": "Red",
+    "dtColourBlue": "Blue",
+    "dtColourGreen": "Green",
+    "profileBirthday": "Birthday",
+    "profileNickname": "Nickname",
+    "profileDietary": "Dietary or allergy note",
+    "profileConsent": "Agreed to marketing messages",
+    "profileVehicles": "Vehicles",
+    "dtCarArrived": "Car at window",
+    "dtHandedOff": "Handed off",
+    "bdToday": "Birthday today",
+    "bdSoon": "Birthday in {days} days",
+    "bdListTitle": "Birthdays this week",
+    "bdPerkLabel": "Birthday points multiplier",
+    "bdPerkHelp": "Loyalty points earned on a customer’s birthday are multiplied by this. 1 means off.",
+    "orderTypesTitle": "Orders by type"
   },
   "printTest": {
     "amt": "Amt",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox disconnected",
     "dropboxNotConfigured": "Dropbox is not configured for this build.",
     "storeTimezoneRequired": "Store timezone is not configured yet. Set it in General settings and try again.",
-    "printerConfigIncomplete": "The default printer configuration is incomplete. Check its IP address and connection type in Receipts & Printers settings."
+    "printerConfigIncomplete": "The default printer configuration is incomplete. Check its IP address and connection type in Receipts & Printers settings.",
+    "dtSettingsTitle": "Drive-through",
+    "dtEnable": "Enable drive-through orders",
+    "dtShowPlate": "Ask for the plate at the lane",
+    "dtPrintPlate": "Print the plate on tickets"
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "Every N visits",
       "ruleZReportDayCloseHint": "Send the Z-report automatically to an owner-configured phone number after closing the day.",
       "zReportOwnerOnlyHint": "Only the store owner can change this rule.",
-      "zReportRecipientLabel": "Recipient phone (E.164)"
+      "zReportRecipientLabel": "Recipient phone (E.164)",
+      "ruleBirthdayHint": "Greet opted-in customers on their birthday. Needs WhatsApp marketing consent on the profile."
     },
     "blocklist": {
       "addCta": "Add",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "Auto receipt after payment",
+      "birthday": "Birthday greeting",
       "broadcast": "Segment broadcast",
       "feedback_delay": "Feedback follow-up",
       "nth_visit": "Nth visit milestone",
@@ -4049,7 +4092,9 @@
       "online_payment": "Online payments",
       "dropbox": "Dropbox backup",
       "connect": "FloConnect live reports",
-      "ai_mcp": "Local MCP server"
+      "ai_mcp": "Local MCP server",
+      "partner": "Delivery partner",
+      "delivery_job": "Delivery job"
     },
     "verb": {
       "created": "Created",
@@ -4128,7 +4173,8 @@
       "server_changed": "Server changed",
       "device_paired": "Phone paired",
       "device_revoked": "Phone access revoked",
-      "tool_called": "Tool called"
+      "tool_called": "Tool called",
+      "import_undone": "Import undone"
     }
   },
   "sounds": {
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "Verify printers, services, and backups before opening.",
     "tipAiRecipesTitle": "AI slash recipes",
     "tipAiRecipesDesc": "Type / in the AI assistant for one-tap daily prompts."
+  },
+  "partners": {
+    "title": "Delivery partners",
+    "description": "Connect a marketplace or delivery company to receive orders and send riders.",
+    "everywhere": "Everywhere",
+    "connectedBadge": "Connected",
+    "accessRequired": "This partner must approve your API access before it can connect.",
+    "testAndConnect": "Test and connect",
+    "disconnect": "Disconnect",
+    "capReceive": "Receive orders",
+    "capStatus": "Send order status back",
+    "capMenu": "Sync menu",
+    "capDispatch": "Dispatch deliveries",
+    "capQuote": "Compare delivery quotes",
+    "simulate": "Simulate an order",
+    "simulateUnmatched": "Simulate an order with an unmatched item",
+    "mappingTitle": "Orders waiting for item matching",
+    "mappingHelp": "Match each partner item to a menu product. The order is released once every item is matched.",
+    "chooseProduct": "Choose a product",
+    "matchRelease": "Match and release",
+    "dispatchTitle": "Send to delivery partner",
+    "sendRider": "Send rider",
+    "cancelRider": "Cancel rider",
+    "minutes": "{minutes} min",
+    "noPartner": "No delivery partner is connected.",
+    "rider": "Rider {name}",
+    "statusRequested": "Requested",
+    "statusAssigned": "Rider assigned",
+    "statusPickedUp": "Picked up",
+    "statusDelivered": "Delivered",
+    "statusCancelled": "Cancelled",
+    "statusFailed": "Failed",
+    "failed": "That did not work. Try again.",
+    "pickupCode": "Pickup code {code}",
+    "byPartner": "Partner delivers",
+    "byRestaurant": "You deliver",
+    "cashDue": "Cash on delivery"
   }
 }

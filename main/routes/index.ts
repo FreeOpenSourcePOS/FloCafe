@@ -19,6 +19,9 @@ import { tableRoutes } from './tables';
 import { kitchenStationRoutes } from './kitchen-stations';
 import { kitchenRoutes } from './kitchen';
 import { customerRoutes, parseCustomer, getWalletBalance } from './customers';
+import { customerProfileRoutes } from './customer-profile';
+import { driveThroughRoutes } from './drive-through';
+import { orderTypeReportRoutes } from './order-type-report';
 import { staffRoutes } from './staff';
 import { settingsRoutes } from './settings';
 import { diagnosticsPromptRoutes } from './diagnostics-prompt';
@@ -38,6 +41,7 @@ import { connectRoutes } from './connect';
 import { tableQrRoutes } from './table-qr';
 import { databaseToolsRoutes } from './database-tools';
 import { menuCsvRoutes } from './menu-csv';
+import { inventoryCsvRoutes } from './inventory-csv';
 import { taxPackRoutes } from './tax-packs';
 import { heldOrderRoutes } from './held-orders';
 import { printTemplateRoutes } from './print-templates';
@@ -62,6 +66,7 @@ import { demoModeGuard } from '../demo/guard';
 import { demoRoutes } from './demo';
 import { integrationApiRoutes } from './integration-api';
 import { channelOrderRoutes } from './channel-orders';
+import { partnerRoutes } from './partners';
 import { integrationRoutes } from './integrations';
 import { aiRoutes } from './ai';
 import { aiMcpRoutes } from './ai-mcp';
@@ -128,13 +133,16 @@ export function registerRoutes(app: Express): void {
   app.use('/api/recipes', recipeRoutes);
   app.use('/api/tables', tableRoutes);
   app.use('/api/kitchen-stations', kitchenStationRoutes);
+  app.use('/api/customers', customerProfileRoutes);
   app.use('/api/customers', customerRoutes);
+  app.use('/api/drive-through', driveThroughRoutes);
   app.use('/api/staff', staffRoutes); // users with POS roles
   app.use('/api/users', staffRoutes); // same router, dual-mounted
   // Registered before the settings wildcard, which would otherwise swallow it.
   app.use('/api/settings/diagnostics-prompt', diagnosticsPromptRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/payment-methods', paymentMethodRoutes);
+  app.use('/api/reports/order-types', orderTypeReportRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/kds', kdsRoutes);
   app.use('/api/customer-display', customerDisplayFeedRoutes);
@@ -150,6 +158,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/table-qr', tableQrRoutes);
   app.use('/api/db-tools', databaseToolsRoutes);
   app.use('/api/menu-csv', menuCsvRoutes);
+  app.use('/api/inventory-csv', inventoryCsvRoutes);
   app.use('/api/tax-packs', taxPackRoutes);
   app.use('/api/held-orders', heldOrderRoutes);
   app.use('/api/print-templates', printTemplateRoutes);
@@ -165,6 +174,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/integrations/v1', integrationApiRoutes);
   app.use('/api/integrations', integrationRoutes);
   app.use('/api/channel-orders', channelOrderRoutes);
+  app.use('/api/partners', partnerRoutes);
   app.use('/api/ai/mcp', aiMcpRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/online-payments', onlinePaymentRoutes);

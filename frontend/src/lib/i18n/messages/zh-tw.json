@@ -298,7 +298,8 @@
     "orderTypeDineIn": "內用",
     "orderTypeOnline": "線上訂單",
     "orderTypeDelivery": "外送",
-    "atLeastOneOrderType": "請至少選擇一種訂單類型"
+    "atLeastOneOrderType": "請至少選擇一種訂單類型",
+    "orderTypeDriveThrough": "得來速"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "結帳報表彙總銷售與付款。商品報表涵蓋整個營業日。",
@@ -428,6 +429,15 @@
     "closeStepCount": "清點",
     "closeStepDone": "關閉",
     "xReportSales": "今日銷售",
+    "reportInterimNote": "中期報表，非日結",
+    "reportDayClosedNote": "已日結",
+    "reportOpenOrders": "未結訂單",
+    "reportOpenOrdersDetail": "{count} 筆未付款 · {amount}",
+    "reportDiscounts": "折扣",
+    "reportVoids": "作廢品項",
+    "reportCancellations": "已取消訂單",
+    "reportSalesByOrderType": "依訂單類型統計銷售",
+    "printXReport": "列印 X 報表",
     "refundsCount": "{count} 筆退款",
     "ticketNoPayments": "當天無付款",
     "exportSales": "匯出銷售資料",
@@ -911,7 +921,8 @@
     "showMatchesInAll": "在「全部」中顯示符合的訂單",
     "orderSettledBanner": "付款完成",
     "nextActiveOrder": "下一筆訂單",
-    "viewInCompleted": "在「已完成」中檢視"
+    "viewInCompleted": "在「已完成」中檢視",
+    "driveThrough": "得來速"
   },
   "pos": {
     "addCustomer": "新增顧客",
@@ -1359,7 +1370,33 @@
     "addonLimitedByGroup": "加料群組已滿",
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "減少 {name} 的數量",
-    "increaseAddonQuantity": "增加 {name} 的數量"
+    "increaseAddonQuantity": "增加 {name} 的數量",
+    "orderTypeDriveThrough": "得來速",
+    "dtCallOutName": "姓名或叫號名",
+    "dtColour": "車輛顏色",
+    "dtMake": "品牌與型號",
+    "dtPlate": "車牌（選填）",
+    "dtLane": "車道",
+    "dtFindRegular": "尋找常客（姓名或車牌）",
+    "dtColourWhite": "白色",
+    "dtColourBlack": "黑色",
+    "dtColourSilver": "銀色",
+    "dtColourRed": "紅色",
+    "dtColourBlue": "藍色",
+    "dtColourGreen": "綠色",
+    "profileBirthday": "生日",
+    "profileNickname": "暱稱",
+    "profileDietary": "飲食或過敏備註",
+    "profileConsent": "同意接收行銷訊息",
+    "profileVehicles": "車輛",
+    "dtCarArrived": "車輛到窗口",
+    "dtHandedOff": "已交付",
+    "bdToday": "今天生日",
+    "bdSoon": "{days}天後生日",
+    "bdListTitle": "本週生日",
+    "bdPerkLabel": "生日點數倍率",
+    "bdPerkHelp": "顧客生日當天獲得的點數會乘以此倍率。1 表示關閉。",
+    "orderTypesTitle": "依類型統計訂單"
   },
   "printTest": {
     "amt": "金額",
@@ -2848,7 +2885,11 @@
     "dropboxDisconnected": "Dropbox 已中斷連線",
     "dropboxNotConfigured": "此版本未設定 Dropbox。",
     "storeTimezoneRequired": "尚未設定門市時區。請在「通用」設定中設定後再試一次。",
-    "printerConfigIncomplete": "預設印表機設定不完整。請在「收據與印表機」設定中檢查其 IP 位址和連線類型。"
+    "printerConfigIncomplete": "預設印表機設定不完整。請在「收據與印表機」設定中檢查其 IP 位址和連線類型。",
+    "dtSettingsTitle": "得來速",
+    "dtEnable": "啟用得來速訂單",
+    "dtShowPlate": "在車道詢問車牌",
+    "dtPrintPlate": "在單據上列印車牌"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",
@@ -3623,7 +3664,8 @@
       "thresholdVisits": "每 N 次造訪",
       "ruleZReportDayCloseHint": "營業日日結後，自動將 Z 報表傳送至店主設定的電話號碼。",
       "zReportOwnerOnlyHint": "僅店鋪擁有者可修改此規則。",
-      "zReportRecipientLabel": "收件人電話 (E.164)"
+      "zReportRecipientLabel": "收件人電話 (E.164)",
+      "ruleBirthdayHint": "在已同意的顧客生日當天傳送祝福。需要在顧客資料中勾選 WhatsApp 行銷同意。"
     },
     "blocklist": {
       "addCta": "新增",
@@ -3721,6 +3763,7 @@
     },
     "rule": {
       "after_payment": "付款後自動發送收據",
+      "birthday": "生日祝福",
       "broadcast": "客群分眾廣播",
       "feedback_delay": "顧客評價回訪",
       "nth_visit": "造訪次數里程碑",
@@ -3979,7 +4022,9 @@
       "online_payment": "線上付款",
       "dropbox": "Dropbox 備份",
       "connect": "FloConnect 即時報表",
-      "ai_mcp": "本機 MCP 伺服器"
+      "ai_mcp": "本機 MCP 伺服器",
+      "partner": "外送合作夥伴",
+      "delivery_job": "外送任務"
     },
     "verb": {
       "created": "已建立",
@@ -3990,7 +4035,7 @@
       "assigned": "已指派員工",
       "replaced": "已取代",
       "connected": "已連線",
-      "disconnected": "已斷開",
+      "disconnected": "已中斷連線",
       "sent": "已傳送",
       "updated": "已修改",
       "deleted": "已刪除",
@@ -4058,7 +4103,8 @@
       "server_changed": "伺服器已變更",
       "device_paired": "手機已配對",
       "device_revoked": "已撤銷手機的存取權限",
-      "tool_called": "已呼叫工具"
+      "tool_called": "已呼叫工具",
+      "import_undone": "已復原匯入"
     },
     "title": "稽核日誌",
     "subtitle": "誰在何時何地做了什麼。",
@@ -5109,5 +5155,42 @@
     "tipStoreDoctorDesc": "營業前快速檢查印表機、服務與備份狀態。",
     "tipAiRecipesTitle": "AI 斜線指令範本",
     "tipAiRecipesDesc": "在 AI 助理中輸入 / 即可一鍵選用每日常用提示。"
+  },
+  "partners": {
+    "title": "外送合作夥伴",
+    "description": "連接外送平台或配送公司，以接收訂單並派出外送員。",
+    "everywhere": "所有地區",
+    "connectedBadge": "已連線",
+    "accessRequired": "此合作夥伴需先核准您的 API 存取權才能連線。",
+    "testAndConnect": "測試並連線",
+    "disconnect": "中斷連線",
+    "capReceive": "接收訂單",
+    "capStatus": "回傳訂單狀態",
+    "capMenu": "同步菜單",
+    "capDispatch": "派送訂單",
+    "capQuote": "比較配送報價",
+    "simulate": "模擬訂單",
+    "simulateUnmatched": "模擬含未對應商品的訂單",
+    "mappingTitle": "等待商品對應的訂單",
+    "mappingHelp": "將合作夥伴的每個商品對應到菜單商品。全部對應後訂單才會放行。",
+    "chooseProduct": "選擇商品",
+    "matchRelease": "對應並放行",
+    "dispatchTitle": "傳送給外送合作夥伴",
+    "sendRider": "派出外送員",
+    "cancelRider": "取消外送員",
+    "minutes": "{minutes} 分鐘",
+    "noPartner": "未連線任何外送合作夥伴。",
+    "rider": "外送員 {name}",
+    "statusRequested": "已請求",
+    "statusAssigned": "已指派外送員",
+    "statusPickedUp": "已取貨",
+    "statusDelivered": "已送達",
+    "statusCancelled": "已取消",
+    "statusFailed": "失敗",
+    "failed": "操作未成功，請再試一次。",
+    "pickupCode": "取餐碼 {code}",
+    "byPartner": "由合作夥伴配送",
+    "byRestaurant": "由您配送",
+    "cashDue": "貨到付款"
   }
 }

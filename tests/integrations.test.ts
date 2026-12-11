@@ -1024,6 +1024,42 @@ async function main() {
     'addon inside archived group cannot be mapped',
   );
 
+  // Drive-through: the type is accepted; the car and plate need customers:read.
+  const writerOnly = await createKey('Writer only', ['orders:write'], 'writer-only');
+  const dtBody = {
+    type: 'drive_through',
+    items: [{ product_id: 'p1', quantity: 1 }],
+    drive_through: {
+      lane: '3',
+      call_out_name: 'Kim',
+      vehicle_colour: 'Red',
+      vehicle_plate: 'KM 1',
+    },
+  };
+  expectStatus(
+    await api('POST', '/orders', dtBody, writerOnly.secret, 'dt-no-scope'),
+    403,
+    'drive_through details need customers:read',
+  );
+  const dtPlain = await api(
+    'POST',
+    '/orders',
+    { type: 'drive_through', items: dtBody.items },
+    writerOnly.secret,
+    'dt-plain',
+  );
+  expectStatus(dtPlain, 201, 'a drive_through order without details needs no extra scope');
+  assertEqualOrThrow(dtPlain.body.order.type, 'drive_through', 'the type is emitted');
+  assertOrThrow(!('drive_through' in dtPlain.body.order), 'details hidden without customers:read');
+  const dtFull = await api('POST', '/orders', dtBody, all.secret, 'dt-full');
+  expectStatus(dtFull, 201, 'drive_through with details and customers:read');
+  assertEqualOrThrow(dtFull.body.order.drive_through?.call_out_name, 'Kim', 'details read back');
+  assertEqualOrThrow(
+    dtFull.body.order.drive_through?.vehicle_plate,
+    'KM 1',
+    'plate with the scope',
+  );
+
   // Idempotency replay strips fields for scopes removed after the original write.
   const scopedKey = await createKey(
     'Scoped Replay',

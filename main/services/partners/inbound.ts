@@ -1,3 +1,4 @@
+import { partnerOrderMetaFor } from './meta';
 import { randomUUID } from 'node:crypto';
 import { getDatabase, now, withTxn } from '../../db';
 import { receiveChannelOrder } from '../channel-orders';
@@ -141,19 +142,6 @@ export async function ingestPartnerOrder(
   return { state: 'received', channel_order_id: channel.id, duplicate };
 }
 
-/** What the partner told us about a POS order: who delivers it, the handoff code and how it was paid. */
-export function partnerOrderMetaFor(db: Db, orderId: number) {
-  return (
-    (db
-      .prepare(
-        `SELECT m.provider, m.external_order_id, m.fulfilled_by, m.pickup_code, m.payment
-         FROM partner_order_meta m JOIN channel_orders c ON c.id = m.channel_order_id
-         WHERE c.order_id = ?`,
-      )
-      .get(orderId) as Row | undefined) ?? null
-  );
-}
-
 export function listPendingMappings(db: Db, provider?: string) {
   const rows = db
     .prepare(
@@ -236,3 +224,5 @@ export async function resolvePendingOrder(
   }
   return result;
 }
+
+export { partnerOrderMetaFor };

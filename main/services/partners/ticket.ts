@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { printLabel } from '../../print/print-labels.generated';
 import { normalizePrintLanguage } from '../../printers/formatting-helpers';
-import { partnerOrderMetaFor } from './inbound';
+import { partnerOrderMetaFor } from './meta';
 
 type Db = Database.Database;
 

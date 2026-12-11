@@ -1,5 +1,5 @@
 import { getDatabase } from '../../db';
-import { partnerOrderMetaFor } from './inbound';
+import { partnerOrderMetaFor } from './meta';
 
 /** Kitchen-safe partner snapshot for a KDS ticket: who delivers, pickup code, cash due. */
 export function partnerKds(db: ReturnType<typeof getDatabase>, order: { id?: number }) {

@@ -6,6 +6,7 @@
  * Usage: node tests/run-electron-node-test.cjs tests/inventory-csv.test.ts
  */
 const Module = require('module');
+const expressRateLimit = require('express-rate-limit');
 const originalLoad = Module._load;
 const fs = require('fs');
 const os = require('os');
@@ -53,6 +54,7 @@ async function main() {
   addProduct('p-nomap', 'Water', 'c-bev');
 
   const app = express();
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use(express.json({ limit: '1mb' }));
   app.use((req: any, _res: any, next: any) => {
     req.user = jwt.verify(String(req.headers.authorization).split(' ')[1], getJWTSecret());

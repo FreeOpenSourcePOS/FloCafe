@@ -173,10 +173,33 @@ export function partnerPushQueue(db: Database.Database): void {
   `);
 }
 
+/** Lets the retry queue carry signed webhooks for the Custom API partner; queued rows are kept. */
+export function partnerPushQueueWebhooks(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE partner_push_queue_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dedupe_key TEXT NOT NULL UNIQUE,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('status', 'availability', 'webhook')),
+      payload_json TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      next_attempt_at INTEGER NOT NULL,
+      last_error TEXT,
+      created_at TEXT
+    );
+    INSERT INTO partner_push_queue_new
+      (id, dedupe_key, provider, kind, payload_json, attempts, next_attempt_at, last_error, created_at)
+      SELECT id, dedupe_key, provider, kind, payload_json, attempts, next_attempt_at, last_error, created_at
+      FROM partner_push_queue;
+    DROP TABLE partner_push_queue;
+    ALTER TABLE partner_push_queue_new RENAME TO partner_push_queue;
+  `);
+}
+
 type Entry = { version: number; name: string; up: () => void };
 
-/** Registry entries 141 to 147, kept here so main/db.ts does not grow. */
-export function migrations141To147(getDb: () => Database.Database): Entry[] {
+/** Registry entries 141 to 148, kept here so main/db.ts does not grow. */
+export function migrations141To148(getDb: () => Database.Database): Entry[] {
   return [
     {
       version: 141,
@@ -201,5 +224,10 @@ export function migrations141To147(getDb: () => Database.Database): Entry[] {
     { version: 145, name: 'add_partner_hub', up: () => partnerHub(getDb()) },
     { version: 146, name: 'add_partner_order_meta', up: () => partnerOrderMeta(getDb()) },
     { version: 147, name: 'add_partner_push_queue', up: () => partnerPushQueue(getDb()) },
+    {
+      version: 148,
+      name: 'allow_webhooks_in_partner_push_queue',
+      up: () => partnerPushQueueWebhooks(getDb()),
+    },
   ];
 }

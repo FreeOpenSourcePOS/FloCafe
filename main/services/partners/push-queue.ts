@@ -23,6 +23,14 @@ export type QueuedPush =
       provider: string;
       key: string;
       items: { external_id: string; in_stock: boolean }[];
+    }
+  | {
+      kind: 'webhook';
+      provider: string;
+      key: string;
+      event: string;
+      /** The exact JSON body; signed afresh on every attempt. */
+      body: string;
     };
 
 export const backoffMs = (attempts: number) =>
@@ -36,7 +44,9 @@ export function enqueuePartnerPush(db: Db, push: QueuedPush, error: unknown): vo
   const payload = JSON.stringify(
     push.kind === 'status'
       ? { gatewayOrderId: push.gatewayOrderId, status: push.status }
-      : { items: push.items },
+      : push.kind === 'webhook'
+        ? { event: push.event, body: push.body }
+        : { items: push.items },
   );
   const text = message(error, 'Partner push failed');
   db.prepare(
@@ -66,6 +76,9 @@ async function deliver(row: Record<string, any>): Promise<void> {
   if (row.kind === 'status') {
     if (!adapter?.pushOrderStatus) throw new Error('Partner no longer supports status push');
     await adapter.pushOrderStatus(payload.gatewayOrderId, payload.status);
+  } else if (row.kind === 'webhook') {
+    if (!adapter?.pushWebhook) throw new Error('Partner no longer supports webhooks');
+    await adapter.pushWebhook(payload.event, payload.body);
   } else {
     if (!adapter?.pushAvailability) throw new Error('Partner no longer supports availability sync');
     await adapter.pushAvailability(readPartnerCredentials(row.provider) ?? {}, payload.items);

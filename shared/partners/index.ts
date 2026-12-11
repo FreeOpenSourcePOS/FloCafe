@@ -96,9 +96,12 @@ export const PARTNERS: readonly PartnerDefinition[] = [
       tracking: true,
       cancel: true,
     },
-    credentialFields: [],
+    credentialFields: [
+      { key: 'webhook_url', label: 'Your webhook URL', secret: false },
+      { key: 'webhook_secret', label: 'Webhook signing secret', secret: true },
+    ],
     onboarding:
-      'Uses the Integration API: create a key with channel-order scopes and subscribe a signed webhook.',
+      'Your system receives signed delivery.requested and delivery.cancelled webhooks and pushes orders and rider updates through the Integration API with an orders:write key.',
     docsUrl: null,
     verifiedAt: '2026-12-11',
   },

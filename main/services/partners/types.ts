@@ -27,6 +27,8 @@ export interface PartnerQuote {
 
 export interface PartnerDispatchRequest {
   order_id: number;
+  /** The hub's delivery job id, set when the hub dispatches. */
+  job_id?: string;
   pickup_address: string;
   dropoff_address: string;
   dropoff_phone?: string | null;
@@ -64,6 +66,8 @@ export interface PartnerAdapter {
   quote?(request: PartnerDispatchRequest): Promise<PartnerQuote>;
   dispatch?(request: PartnerDispatchRequest): Promise<PartnerJobUpdate>;
   cancel?(externalId: string): Promise<PartnerJobUpdate>;
+  /** Delivers a queued signed webhook body to the partner's own endpoint. */
+  pushWebhook?(event: string, body: string): Promise<void>;
   /** Verifies the partner's signature and turns a pushed webhook into orders and delivery updates. */
   parseWebhook?(
     rawBody: Buffer,

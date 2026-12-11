@@ -59,7 +59,7 @@ function runPending() {
 
 function main() {
   const original = MIGRATIONS.slice();
-  for (const v of [145, 146, 147])
+  for (const v of [145, 146, 147, 148])
     assertOrThrow(
       original.some((m: any) => m.version === v),
       `migration ${v} is registered`,
@@ -112,6 +112,31 @@ function main() {
     db.prepare('SELECT COUNT(*) c FROM orders').get().c,
     1,
     're-run leaves orders alone',
+  );
+
+  // v148 widens the queue's kind check without losing queued pushes
+  const queueRow = db.prepare(
+    `INSERT INTO partner_push_queue (dedupe_key, provider, kind, payload_json, next_attempt_at)
+     VALUES (?, 'mock', ?, '{}', 0)`,
+  );
+  queueRow.run('k-status', 'status');
+  queueRow.run('k-webhook', 'webhook');
+  assertOrThrow(
+    (() => {
+      try {
+        queueRow.run('k-bad', 'nonsense');
+        return false;
+      } catch {
+        return true;
+      }
+    })(),
+    'an unknown queue kind is still refused',
+  );
+  original.find((m: any) => m.version === 148).up();
+  assertEqualOrThrow(
+    db.prepare('SELECT COUNT(*) c FROM partner_push_queue').get().c,
+    2,
+    'v148 keeps queued pushes',
   );
 
   closeDatabase();

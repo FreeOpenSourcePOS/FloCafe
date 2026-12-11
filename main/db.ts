@@ -10812,7 +10812,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
-  ...extra.migrations141To147(() => db),
+  ...extra.migrations141To148(() => db),
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

@@ -12,6 +12,7 @@ import { partnerLinesOf, pushWrappedDetails } from './document-detail-lines';
 import { printLabel, isGeneratedPrintLanguage } from '../print/print-labels.generated';
 import type { PrintConceptId } from '../../shared/print/concepts';
 import type { PrinterCutMode } from './profiles';
+import { itemTableHeaderRaster, itemTableLayout } from './item-table-layout';
 import {
   isThermalTextRepresentable,
   type ThermalPrinterCapabilities,
@@ -769,14 +770,16 @@ export function renderBillDocumentToClassicLines(
         segment.main.push(
           classicItemHeader(block, nameLen, amtLen, options.language, options.capabilities),
         );
-        segment.sourceLines.main.push(
-          [
-            labelOf(block.header.item),
-            labelOf(block.header.quantity),
-            labelOf(block.header.amount),
-          ].join(' '),
-        );
+        const headerRaster = itemTableHeaderRaster(block.header, { nameLen, amtLen, cols });
+        segment.sourceLines.main.push(...headerRaster.sourceLines);
         segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
+        segment.groups.push({
+          groupId: 'item-table-header',
+          start: segment.main.length - 1,
+          count: 1,
+          ...headerRaster,
+          sourceControlLines: [segment.main.at(-1) ?? ''],
+        });
         segment.main.push(dash);
         segment.sourceLines.main.push(dash);
         segment.sourceControlLines.main.push(dash);
@@ -806,14 +809,11 @@ export function renderBillDocumentToClassicLines(
           const sourceLines = [`${row.name.text} ${row.quantity} ${amount}`];
           const sourceControlLines = [rowLines[0] ?? ''];
           const sourceLayouts: Array<RasterTextLayout | undefined> = [
-            {
-              kind: 'financial-item',
-              columns: [
-                { text: row.name.text, align: 'left', widthRatio: nameLen / cols },
-                { text: String(row.quantity), align: 'left', widthRatio: 4 / cols },
-                { text: amount.trimStart(), align: 'right', widthRatio: amtLen / cols },
-              ],
-            },
+            itemTableLayout([row.name.text, String(row.quantity), amount.trimStart()], {
+              nameLen,
+              amtLen,
+              cols,
+            }),
           ];
           const financialSourceLines = [true];
           for (const addon of row.addons) {
@@ -1142,24 +1142,24 @@ export function renderBillDocumentToClassicLines(
             segment.sourceControlLines.pre.push(segment.pre.at(-1) ?? '');
           }
         }
-        if (
-          block.thankYou &&
-          labelOf(block.thankYou) !== printLabel(options.language, 'print.thankYouShort')
-        ) {
-          segment.main.push('{CENTER}' + normalize(labelOf(block.thankYou)) + '{/CENTER}');
-          segment.sourceLines.main.push(labelOf(block.thankYou));
+        const thanks = block.thankYou ? labelOf(block.thankYou) : '';
+        const isDefault = thanks === printLabel(options.language, 'print.thankYouShort');
+        if (thanks && !isDefault) {
+          segment.main.push('{CENTER}' + normalize(thanks) + '{/CENTER}');
+          segment.sourceLines.main.push(thanks);
           segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
         }
-        if (block.footerNote) {
+        const footerText = block.footerNote?.text ?? (isDefault ? thanks : undefined);
+        if (footerText) {
           const start = segment.post.length;
           pushCenteredWrapped(
             segment.post,
-            block.footerNote.text,
+            footerText,
             cols,
             options.language,
             options.capabilities,
           );
-          segment.sourceLines.post.push(block.footerNote.text);
+          segment.sourceLines.post.push(footerText);
           segment.sourceControlLines.post.push(segment.post[start] ?? '');
         }
         break;

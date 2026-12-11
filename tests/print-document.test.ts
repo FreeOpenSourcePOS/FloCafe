@@ -38,6 +38,8 @@ import { renderBillDocumentToCompactLines } from '../main/printers/document-comp
 import { receiptDocumentLines } from '../main/printers/thermal';
 import { GENERIC_THERMAL_CAPABILITIES } from '../shared/print/thermal-capabilities';
 import { buildParityFixtures } from './print-parity.test';
+import { dotsForPaperWidth } from '../main/printers/profiles';
+import { paintRasterRequest } from '../shared/print/raster-canvas';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -1477,6 +1479,124 @@ console.log('\n▶ Large bold Order Number banner on customer receipts');
     'generateBillHtml omits .order-number-banner when showLargeOrderNumber is false',
   );
   ok('frontend thermal encoders and browser HTML receipt render/omit large bold # banner');
+}
+
+// Raster-backed receipt layout: 42-column raster width, aligned item headers,
+// full-width raster dividers, and Instagram on the compact footer.
+{
+  assert.equal(dotsForPaperWidth('cols-42'), 504, '42 columns render at 504 dots');
+  assert.equal(dotsForPaperWidth('80mm-42'), 504, '80mm-42 renders at 504 dots');
+  assert.equal(dotsForPaperWidth('cols-48'), 576, '48 columns keep the full 576 dots');
+  ok('42-column paper width maps to 504 dots instead of clipping at 576');
+
+  const { order, bill, business } = buildParityFixtures();
+  const ruBusiness = { ...business, instagram_handle: '@flocafe' };
+  const ruContext = buildBillPrintContext({ columns: 42, language: 'ru', business: ruBusiness });
+  const ruDocument = buildBillDocument(
+    buildBillPrintData(order, bill, ruBusiness, false),
+    ruContext,
+  );
+  const renderOptions = {
+    columns: 42,
+    language: 'ru',
+    locale: ruContext.locale,
+    currencySymbol: '₹',
+    trimDecimals: false,
+    useUnicode: true,
+    arabicShaping: false,
+    cutMode: 'full' as const,
+  };
+  const divider = '-'.repeat(42);
+
+  const classicGroups: Array<{
+    groupId: string;
+    sourceLines?: readonly string[];
+    sourceLayouts?: readonly unknown[];
+  }> = [];
+  const classicLines = renderBillDocumentToClassicLines(ruDocument, {
+    ...renderOptions,
+    rasterGroups: classicGroups as never,
+  } as never);
+  const classicHeader = classicGroups.find((group) => group.groupId === 'item-table-header');
+  assert.ok(classicHeader, 'classic item header is a raster group');
+  assert.equal(
+    (classicHeader.sourceLayouts?.[0] as { kind?: string } | undefined)?.kind,
+    'financial-item',
+    'classic item header carries the same column layout as item rows',
+  );
+  assert.ok(
+    classicLines.some((line) => line.includes('Спасибо!')),
+    'classic prints the default thank-you in every language when no footer note is set',
+  );
+  ok('classic Russian receipt: aligned item header and default thank-you');
+
+  const compactGroups: Array<{
+    groupId: string;
+    sourceLines?: readonly string[];
+    sourceLayouts?: readonly unknown[];
+  }> = [];
+  const compactLines = renderBillDocumentToCompactLines(ruDocument, {
+    ...renderOptions,
+    rasterGroups: compactGroups as never,
+  } as never);
+  const compactHeader = compactGroups.find((group) => group.groupId === 'item-table-header');
+  assert.ok(compactHeader, 'compact item header is a raster group');
+  assert.equal(
+    (compactHeader.sourceLayouts?.[0] as { kind?: string } | undefined)?.kind,
+    'financial-item',
+    'compact item header carries the same column layout as item rows',
+  );
+  assert.ok(
+    compactLines.some((line) => line.includes('@flocafe')),
+    'compact footer prints the Instagram handle',
+  );
+  ok('compact Russian receipt: aligned item header, Instagram footer');
+
+  // Raster dividers are dashes spread across the full bitmap width.
+  const dashFills: Array<[number, number, number, number]> = [];
+  const fakeCanvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      font: '',
+      textBaseline: '',
+      direction: '',
+      textAlign: '',
+      fillStyle: '',
+      measureText: (value: string) => ({ width: value.length * 10 }),
+      setTransform: () => {},
+      fillRect: (x: number, y: number, width: number, height: number) => {
+        if (height === 2) dashFills.push([x, y, width, height]);
+      },
+      fillText: () => {},
+      getImageData: (_x: number, _y: number, width: number, height: number) => ({
+        data: new Uint8ClampedArray(width * height * 4).fill(255),
+      }),
+    }),
+  };
+  const dividerResult = paintRasterRequest(
+    {
+      version: 1,
+      requestId: 'divider-check',
+      text: divider,
+      widthDots: 504,
+      maxBandHeight: 256,
+      direction: 'ltr',
+      align: 'left',
+      style: 'normal',
+      financial: false,
+      maxLines: 256,
+    } as never,
+    () => fakeCanvas as never,
+  );
+  assert.equal(dividerResult.ok, true, 'divider raster request renders');
+  assert.equal(dashFills.length, 42, 'divider draws one dash per column');
+  const lastDash = dashFills[dashFills.length - 1];
+  assert.ok(
+    lastDash[0] + lastDash[2] >= 480 && lastDash[0] + lastDash[2] <= 504,
+    'divider dashes span the full 504-dot width',
+  );
+  ok('raster divider lines are drawn as full-width dashes');
 }
 
 console.log(`\nPrintDocument unit tests: ${passed} checks passed.`);

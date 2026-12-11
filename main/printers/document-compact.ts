@@ -41,6 +41,7 @@ import {
   type PrintWarning,
 } from './formatting-helpers';
 import { buildBillPrintContext, buildBillPrintData } from './document-classic';
+import { itemTableHeaderRaster } from './item-table-layout';
 import {
   buildBillDocument,
   getBlock,
@@ -393,7 +394,17 @@ export function renderBillDocumentToCompactLines(
       fractionDigits,
     );
     const nameLen = itemNameWidth(cols, amtLen);
+    const headerStart = lines.length;
     lines.push(compactItemHeader(items, nameLen, amtLen, options.language, options.capabilities));
+    if (options.rasterGroups) {
+      options.rasterGroups.push({
+        groupId: 'item-table-header',
+        lineIndex: headerStart,
+        lineCount: 1,
+        ...itemTableHeaderRaster(items.header, { nameLen, amtLen, cols }),
+        sourceControlLines: [lines[headerStart] ?? ''],
+      });
+    }
     lines.push(dash);
 
     for (const [rowIndex, row] of items.rows.entries()) {
@@ -747,15 +758,13 @@ export function renderBillDocumentToCompactLines(
   );
 
   // Payments.
-  const paymentsStart = lines.length;
   const paymentSourceLines: string[] = [];
   const paymentSourceControlLines: string[] = [];
   const paymentSourceLayouts: Array<RasterTextLayout | undefined> = [];
+  // The divider stays outside the raster group so it prints natively at full width.
+  if (payments && payments.lines.length > 0) lines.push(dash);
+  const paymentsStart = lines.length;
   if (payments && payments.lines.length > 0) {
-    lines.push(dash);
-    paymentSourceLines.push(dash);
-    paymentSourceControlLines.push(dash);
-    paymentSourceLayouts.push(undefined);
     const pushPaymentRow = (rawLabel: string, amount: number): void => {
       const methodLabel = truncate(rawLabel, cols - 12, options.language, options.capabilities);
       const value = formatCurrency(amount, prefix, options.locale, trimDecimals, fractionDigits);
@@ -826,6 +835,12 @@ export function renderBillDocumentToCompactLines(
       options.capabilities,
     );
     businessFooterSourceLines.push(labelOf(header.taxId.label) + ': ' + header.taxId.value.text);
+    businessFooterSourceControlLines.push(lines[start] ?? '');
+  }
+  if (header?.instagramHandle) {
+    const start = lines.length;
+    pushWrapped(lines, header.instagramHandle.text, cols, options.language, options.capabilities);
+    businessFooterSourceLines.push(header.instagramHandle.text);
     businessFooterSourceControlLines.push(lines[start] ?? '');
   }
   markGroup(

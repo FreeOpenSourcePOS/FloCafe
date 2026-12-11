@@ -48,6 +48,12 @@ export function parseCustomerCsv(csv: string) {
       email: first(...emailColumns),
       address: address || null,
       notes: value('notes') || null,
+      profile: {
+        birthday: first('birthday', 'date of birth'),
+        anniversary: value('anniversary'),
+        nickname: value('nickname'),
+        dietary_note: first('dietary note', 'dietary_note', 'allergies'),
+      },
     };
   });
 }

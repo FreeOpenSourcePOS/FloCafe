@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { applyImportedProfile, parseImportedProfile } from '../services/customer-profile';
 import expressRateLimit from 'express-rate-limit';
 import { isAllowedPrivateIp } from '../middleware/security';
 import { randomUUID } from 'crypto';
@@ -588,13 +589,15 @@ router.post(
             if (emailKey) knownEmails.add(emailKey);
           }
           const timestamp = now();
-          for (const { name, phone, email, address, notes } of records) {
+          for (const { name, phone, email, address, notes, profile } of records) {
+            const importedProfile = parseImportedProfile(profile);
             const parsedPhone = phone ? parsePhoneE164(phone, tenantCountry) : null;
             if (
               !name ||
               (!phone && !email) ||
               (phone && !parsedPhone) ||
-              (email && !isValidEmail(email))
+              (email && !isValidEmail(email)) ||
+              !importedProfile
             ) {
               counts.invalid++;
               continue;
@@ -632,6 +635,7 @@ router.post(
               timestamp,
             );
             markBatch.run(batchId, importedId);
+            applyImportedProfile(db, importedId, importedProfile);
             if (emailKey) knownEmails.add(emailKey);
             emitDomainEvent('customer.created', {
               entity_type: 'customer',

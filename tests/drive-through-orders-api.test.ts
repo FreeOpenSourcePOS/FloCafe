@@ -24,6 +24,7 @@ const request = require('supertest');
 const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { getJWTSecret } = require('../main/routes/auth');
 const { orderRoutes } = require('../main/routes/orders');
+const { customerRoutes } = require('../main/routes/customers');
 const { driveThroughRoutes } = require('../main/routes/drive-through');
 const { dtKds } = require('../main/services/drive-through');
 const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
@@ -57,6 +58,7 @@ async function main() {
   });
   app.use('/api/orders', orderRoutes);
   app.use('/api/drive-through', driveThroughRoutes);
+  app.use('/api/customers', customerRoutes);
   const token = jwt.sign({ userId: 'o1', email: 'o1@test.local', role: 'owner' }, getJWTSecret(), {
     expiresIn: '1h',
   });
@@ -138,6 +140,21 @@ async function main() {
   assertEqualOrThrow(stats.status, 200, 'stats');
   assertOrThrow(stats.body.waiting.length >= 1, 'waiting cars listed');
   check('stage and stats routes');
+
+  const imp = (csv: string) =>
+    request(app).post('/api/customers/import-csv').set(auth).send({ csv });
+  const legacy = await imp('name,phone\nOld Timer,+919876500001\n');
+  assertEqualOrThrow(legacy.body.created, 1, 'old CSV without new columns still imports');
+  const rich = await imp(
+    'name,phone,birthday,anniversary,nickname,dietary note\nNew One,+919876500002,--03-14,2015-06-01,Newbie,No nuts\nBad Date,+919876500003,2999-01-01,,,\n',
+  );
+  assertEqualOrThrow(rich.body.created, 1, 'valid profile row imported');
+  assertEqualOrThrow(rich.body.invalid, 1, 'future birthday row rejected');
+  const row: any = db.prepare("SELECT * FROM customers WHERE name = 'New One'").get();
+  assertEqualOrThrow(row.birthday, '--03-14', 'birthday stored date-only');
+  assertEqualOrThrow(row.nickname, 'Newbie', 'nickname stored');
+  assertEqualOrThrow(row.marketing_consent ?? null, null, 'consent is never imported');
+  check('customer CSV profile columns');
 
   closeDatabase();
   console.log('all drive-through order api checks passed');

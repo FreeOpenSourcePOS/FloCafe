@@ -192,3 +192,35 @@ export function withoutProfileFields<T>(row: T): T {
 export function customerWithoutProfile(db: Db, customerId: unknown) {
   return withoutProfileFields(db.prepare('SELECT * FROM customers WHERE id = ?').get(customerId));
 }
+
+export interface ImportedProfile {
+  birthday: string;
+  anniversary: string;
+  nickname: string;
+  dietary_note: string;
+}
+
+/** Validates the optional profile columns of a CSV row; null means the row is invalid. Consent is never imported. */
+export function parseImportedProfile(raw: ImportedProfile): Record<string, string | null> | null {
+  try {
+    return {
+      birthday: normalizeCalendarDate(raw.birthday, 'birthday'),
+      anniversary: normalizeCalendarDate(raw.anniversary, 'anniversary'),
+      nickname: optionalText(raw.nickname, 60, 'nickname'),
+      dietary_note: optionalText(raw.dietary_note, 500, 'dietary_note'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function applyImportedProfile(
+  db: Db,
+  customerId: string,
+  profile: Record<string, string | null>,
+): void {
+  if (!Object.values(profile).some(Boolean)) return;
+  db.prepare(
+    'UPDATE customers SET birthday = ?, anniversary = ?, nickname = ?, dietary_note = ? WHERE id = ?',
+  ).run(profile.birthday, profile.anniversary, profile.nickname, profile.dietary_note, customerId);
+}

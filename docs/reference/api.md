@@ -742,6 +742,8 @@ Routers: `main/routes/drive-through.ts` (`/api/drive-through`) and `main/routes/
 | `POST`   | `/api/customers/:id/vehicles`         | `customers.edit` | Adds a vehicle. |
 | `DELETE` | `/api/customers/:id/vehicles/:vehicleId` | `customers.edit` | Removes a vehicle. |
 
+`POST /api/customers/import-csv` also reads the optional columns `birthday` (or `date of birth`), `anniversary`, `nickname` and `dietary note`. A row with an invalid or future date is counted as invalid. Marketing consent is never imported, so it must be recorded per customer. CSVs without these columns import as before.
+
 Anonymising a customer clears these fields, deletes their vehicles, and blanks the drive-through snapshots of their orders.
 
 ### Settings

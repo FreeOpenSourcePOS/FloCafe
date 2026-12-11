@@ -1,0 +1,59 @@
+export const PARTNER_CAPABILITY_CHOICES = [
+  ['inboundOrders', 'capReceive'],
+  ['orderStatusPush', 'capStatus'],
+  ['menuSync', 'capMenu'],
+  ['outboundDispatch', 'capDispatch'],
+  ['quote', 'capQuote'],
+] as const;
+
+export interface PartnerCredentialField {
+  key: string;
+  label: string;
+  secret: boolean;
+}
+
+export interface PartnerCard {
+  id: string;
+  name: string;
+  countries: string[];
+  level: 'automated' | 'aggregator-covered' | 'manual-confirm';
+  status: 'verified' | 'unverified' | 'deprecated';
+  capabilities: Record<string, boolean>;
+  credentialFields: PartnerCredentialField[];
+  onboarding: string;
+  connection: {
+    enabled: boolean;
+    capabilities: Record<string, boolean>;
+    status: string;
+    last_error: string | null;
+  } | null;
+  credentials: Record<string, string>;
+}
+
+export interface PendingMapping {
+  id: string;
+  provider: string;
+  external_order_id: string;
+  unmapped: { kind: 'item' | 'modifier'; external_id: string; name: string }[];
+}
+
+export interface DeliveryJob {
+  id: string;
+  provider: string;
+  status: string;
+  rider_name: string | null;
+  rider_phone: string | null;
+  tracking_url: string | null;
+  quote_minor: number | null;
+  customer_fee_minor: number;
+  partner_fee_minor: number;
+}
+
+export const DELIVERY_STATUS_KEYS: Record<string, string> = {
+  requested: 'statusRequested',
+  assigned: 'statusAssigned',
+  picked_up: 'statusPickedUp',
+  delivered: 'statusDelivered',
+  cancelled: 'statusCancelled',
+  failed: 'statusFailed',
+};

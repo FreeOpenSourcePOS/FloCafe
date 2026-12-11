@@ -17,6 +17,7 @@ import {
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Toggle } from '@/components/settings/Toggle';
+import { PartnersCard } from '@/components/settings/integrations/PartnersCard';
 import { ApiKeysCard } from '@/components/settings/integrations/ApiKeysCard';
 import { WebhooksCard } from '@/components/settings/integrations/WebhooksCard';
 import { errorMessage } from '@/components/settings/integrations/shared';
@@ -144,6 +145,7 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
           ))}
         </fieldset>
       </SettingsSectionCard>
+      <PartnersCard />
       <ApiKeysCard keys={state.keys} onChange={load} />
       <WebhooksCard
         webhooks={state.webhooks}

@@ -232,3 +232,21 @@ export function lookupVehicles(db: Db, query: string) {
     )
     .all(q, like, like, like);
 }
+
+/** Kitchen-safe view: lane, call-out name and car description. The plate is never sent to the KDS. */
+function kdsDriveThrough(order: { id: number; type?: string }) {
+  if (order.type !== 'drive_through') return null;
+  const row = getOrderDriveThrough(getDatabase(), order.id) as Record<string, string | null> | null;
+  if (!row) return null;
+  return {
+    lane: row.lane,
+    call_out_name: row.call_out_name,
+    vehicle:
+      [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ') || null,
+    arrived_at: row.arrived_at,
+  };
+}
+
+export function dtKds(order: { id: number; type?: string }) {
+  return { drive_through: kdsDriveThrough(order) };
+}

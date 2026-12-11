@@ -157,6 +157,7 @@ const ORDER_TYPE_CONCEPTS: Readonly<Record<string, LabelConceptId>> = Object.fre
   delivery: 'pos.orderTypeDelivery',
   online: 'pos.orderTypeOnline',
   takeaway: 'pos.orderTypeTakeaway',
+  drive_through: 'pos.orderTypeDriveThrough',
 });
 
 const PAYMENT_METHOD_CONCEPTS: Readonly<Record<string, LabelConceptId>> = Object.freeze({

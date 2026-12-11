@@ -164,6 +164,19 @@ async function main() {
   assertEqualOrThrow(soon[0].in_days, 0, 'in 0 days');
   check('upcoming birthdays');
 
+  const kds = require('../main/services/drive-through').dtKds({
+    id: orderId,
+    type: 'drive_through',
+  }).drive_through;
+  assertEqualOrThrow(kds.vehicle, 'Red Honda Civic', 'kds car description');
+  assertEqualOrThrow('vehicle_plate' in kds, false, 'plate never sent to kds');
+  assertEqualOrThrow(
+    require('../main/services/drive-through').dtKds({ id: orderId, type: 'takeaway' })
+      .drive_through,
+    null,
+    'null for other types',
+  );
+  check('kitchen-safe chip');
   db.prepare("UPDATE orders SET customer_id = 'cu1' WHERE id = ?").run(orderId);
   const { anonymizeCustomerProfileData } = require('../main/services/customer-profile');
   anonymizeCustomerProfileData(db, 'cu1');

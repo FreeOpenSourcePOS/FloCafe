@@ -186,6 +186,7 @@ const BORROWED_KEYS = [
   'receipt.onlineOrder',
   'pos.orderNumber',
   'pos.orderTypeDineIn',
+  'pos.orderTypeDriveThrough',
   'pos.orderTypeDelivery',
   'pos.orderTypeOnline',
   'pos.orderTypeTakeaway',

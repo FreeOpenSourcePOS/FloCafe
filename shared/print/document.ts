@@ -477,8 +477,8 @@ const KOT_ORDER_TYPE_CONCEPTS: Readonly<Record<string, LabelConceptId>> = Object
   delivery: 'pos.orderTypeDelivery',
   online: 'pos.orderTypeOnline',
   takeaway: 'pos.orderTypeTakeaway',
+  drive_through: 'pos.orderTypeDriveThrough',
 });
-
 function resolveSemanticLabel(labels: LabelContext, conceptId: LabelConceptId): SemanticLabel {
   return Object.freeze({
     conceptId,

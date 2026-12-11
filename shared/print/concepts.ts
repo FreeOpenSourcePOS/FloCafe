@@ -105,6 +105,7 @@ export const PRINT_CONCEPT_IDS = [
   'receipt.onlineOrder',
   'pos.orderNumber',
   'pos.orderTypeDineIn',
+  'pos.orderTypeDriveThrough',
   'pos.orderTypeDelivery',
   'pos.orderTypeOnline',
   'pos.orderTypeTakeaway',

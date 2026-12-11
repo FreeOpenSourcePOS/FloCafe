@@ -1330,7 +1330,7 @@ function startMdns(): void {
       name: 'Flo',
       type: 'http',
       port: getServerPort(),
-      host: 'flo', // resolves as flo.local on the LAN
+      host: 'flo.local', // the A/SRV record name must be the full .local hostname
       txt: {
         version: app.getVersion(),
         ...(isDemoMode() ? { demo: '1' } : {}),

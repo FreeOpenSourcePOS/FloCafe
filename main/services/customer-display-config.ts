@@ -1,6 +1,12 @@
 export const CUSTOMER_DISPLAY_KEY = 'customer_display';
 export const CUSTOMER_DISPLAY_STATUSES = ['pending', 'preparing', 'ready'] as const;
-export const CUSTOMER_DISPLAY_ORDER_TYPES = ['takeaway', 'dine_in', 'online', 'delivery'] as const;
+export const CUSTOMER_DISPLAY_ORDER_TYPES = [
+  'takeaway',
+  'dine_in',
+  'online',
+  'delivery',
+  'drive_through',
+] as const;
 export type CustomerDisplayOrderType = (typeof CUSTOMER_DISPLAY_ORDER_TYPES)[number];
 
 export interface CustomerDisplayConfig {

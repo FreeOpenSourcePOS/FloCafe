@@ -1,3 +1,5 @@
+import log from 'electron-log/main';
+
 /**
  * One support-readable line per print job. Enum-like facts and numbers only: printer names are
  * trimmed and capped, and no receipt content, free-form OS detail, or customer data is included.
@@ -19,6 +21,8 @@ export type PrintJobLogInput = {
   host?: string;
   port?: number;
   durationMs: number;
+  /** False when the job produced bytes for a preview or the browser, without server dispatch. */
+  dispatched?: boolean;
 };
 
 const MAX_PRINTER_NAME_LENGTH = 80;
@@ -35,7 +39,7 @@ export function formatPrintJobLogLine(input: PrintJobLogInput): string {
   const { result } = input;
   const parts = [
     `[Print] job=${input.kind}`,
-    `outcome=${result.ok ? 'printed' : 'failed'}`,
+    `outcome=${!result.ok ? 'failed' : input.dispatched === false ? 'prepared' : 'printed'}`,
     `stage=${result.stage}`,
     `transport=${input.transport}`,
   ];
@@ -50,4 +54,47 @@ export function formatPrintJobLogLine(input: PrintJobLogInput): string {
       parts.push(`os_error=${result.platformErrorCode}`);
   }
   return parts.join(' ');
+}
+
+type PrinterRecord = Record<string, unknown>;
+
+/** Writes the job's line to app.log. Logging must never fail a print, so errors are swallowed. */
+export function logPrintJobLine(input: {
+  kind: PrintJobLogInput['kind'];
+  result: PrintJobLogResult;
+  startedAt: number;
+  printerOverride?: PrinterRecord | null;
+  getConfig: () => unknown;
+  dispatched: boolean;
+}): void {
+  try {
+    let config: PrinterRecord | null = null;
+    try {
+      config = input.getConfig() as PrinterRecord | null;
+    } catch {
+      /* best-effort only */
+    }
+    const pick = (key: string): unknown => input.printerOverride?.[key] ?? config?.[key];
+    const configured = pick('connection_type');
+    const transport: PrintJobLogInput['transport'] =
+      configured === 'network' || configured === 'usb' || configured === 'webusb'
+        ? configured
+        : 'unknown';
+    const name = pick('name');
+    const ip = pick('ip_address');
+    const line = formatPrintJobLogLine({
+      kind: input.kind,
+      result: input.result,
+      transport,
+      printerName: typeof name === 'string' ? name : undefined,
+      host: transport === 'network' ? String(ip ?? '') || undefined : undefined,
+      port: transport === 'network' ? Number(pick('port')) || 9100 : undefined,
+      durationMs: Date.now() - input.startedAt,
+      dispatched: input.dispatched,
+    });
+    if (input.result.ok) log.info(line);
+    else log.warn(line);
+  } catch {
+    /* logging must never fail a print */
+  }
 }

@@ -64,6 +64,19 @@ const cases: Array<[string, () => void]> = [
     },
   ],
   [
+    'a job that only produced bytes is logged as prepared, not printed',
+    () => {
+      const line = formatPrintJobLogLine({
+        kind: 'payment_ticket',
+        result: { ok: true, correlationId: 'c-5', stage: 'dispatch' },
+        transport: 'webusb',
+        durationMs: 3,
+        dispatched: false,
+      });
+      assert.match(line, /outcome=prepared /);
+    },
+  ],
+  [
     'printer names are capped so a long name cannot flood the log',
     () => {
       const line = formatPrintJobLogLine({

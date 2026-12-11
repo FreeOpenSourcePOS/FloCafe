@@ -7,8 +7,7 @@ import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { getDatabase, getSettingValue, parseDbTimestamp } from '../db';
 import { createValidatedPrinterLookup, validateNetworkPrinterTarget } from './network-target';
-import { formatPrintJobLogLine, type PrintJobLogInput } from './print-job-log';
-import log from 'electron-log/main';
+import { logPrintJobLine, type PrintJobLogInput } from './print-job-log';
 import {
   PrinterCutMode,
   resolvePrinterProfile,
@@ -1877,7 +1876,13 @@ export async function printPaymentTicketDetailed(
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
         };
-    logPrintJob('payment_ticket', result, startedAt, args[2]?.targetPrinter);
+    logPrintJob(
+      'payment_ticket',
+      result,
+      startedAt,
+      args[2]?.targetPrinter,
+      !(dispatch.preview || dispatch.connection_type === 'webusb'),
+    );
     if (!result.ok) reportPrintFailure('payment_ticket', result, args[2]?.targetPrinter);
     else capturePostHogPrintRecovered({ kind: 'payment_ticket', ...result });
     return result;
@@ -1904,35 +1909,16 @@ function logPrintJob(
   result: PrintResult,
   startedAt: number,
   printerOverride?: Record<string, unknown> | null,
+  dispatched = true,
 ): void {
-  try {
-    let config: Record<string, unknown> | null = null;
-    try {
-      config = getPrinterConfig();
-    } catch {
-      /* best-effort only */
-    }
-    const pick = (key: string): unknown => printerOverride?.[key] ?? config?.[key];
-    const configured = pick('connection_type');
-    const transport: PrintJobLogInput['transport'] =
-      configured === 'network' || configured === 'usb' || configured === 'webusb'
-        ? configured
-        : 'unknown';
-    const name = pick('name');
-    const line = formatPrintJobLogLine({
-      kind,
-      result,
-      transport,
-      printerName: typeof name === 'string' ? name : undefined,
-      host: transport === 'network' ? String(pick('ip_address') ?? '') || undefined : undefined,
-      port: transport === 'network' ? Number(pick('port')) || 9100 : undefined,
-      durationMs: Date.now() - startedAt,
-    });
-    if (result.ok) log.info(line);
-    else log.warn(line);
-  } catch {
-    /* logging must never fail a print */
-  }
+  logPrintJobLine({
+    kind,
+    result,
+    startedAt,
+    printerOverride,
+    getConfig: getPrinterConfig,
+    dispatched,
+  });
 }
 
 /**

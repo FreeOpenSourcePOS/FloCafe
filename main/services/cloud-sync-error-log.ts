@@ -16,8 +16,10 @@ export class RepeatedErrorLogGate {
   }
 
   /** Called after a successful request so the next failure is logged again. */
-  reset(): void {
-    this.counts.clear();
+  reset(prefix?: string): void {
+    for (const message of [...this.counts.keys()]) {
+      if (prefix === undefined || message.startsWith(prefix)) this.counts.delete(message);
+    }
   }
 }
 

@@ -35,7 +35,7 @@
     "main/kds-server.ts": 1297,
     "main/lib/operation-failure.ts": 1633,
     "main/printers/document-classic.ts": 1370,
-    "main/printers/thermal.ts": 5931,
+    "main/printers/thermal.ts": 5910,
     "main/routes/addon-groups.ts": 1200,
     "main/routes/auth.ts": 2008,
     "main/routes/bills.ts": 6375,

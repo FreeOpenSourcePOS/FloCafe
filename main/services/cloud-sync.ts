@@ -2798,7 +2798,7 @@ export class CloudSyncService {
         const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         if (this.cloudDeletionInProgress || this.shutdownRequested) return;
         if (!res.ok) throw new Error(`heartbeat failed (${res.status})${serverErrorReason(data)}`);
-        this.repeatedErrorLogs.reset();
+        this.repeatedErrorLogs.reset('heartbeat');
         this.upsertSettings({
           cloud_connected: 'true',
           cloud_last_error: '',
@@ -2833,7 +2833,6 @@ export class CloudSyncService {
           return;
         if (!res.ok)
           throw new Error(`command poll failed (${res.status})${serverErrorReason(data)}`);
-        this.repeatedErrorLogs.reset();
         const commands = Array.isArray(data.commands) ? data.commands : [];
         for (const command of commands) {
           if (
@@ -2844,6 +2843,7 @@ export class CloudSyncService {
             return;
           await this.executeCommand(command, abortController.signal);
         }
+        this.repeatedErrorLogs.reset('command');
       } catch (err) {
         if (!this.shutdownRequested && !abortController.signal.aborted)
           this.markError((err as Error).message);

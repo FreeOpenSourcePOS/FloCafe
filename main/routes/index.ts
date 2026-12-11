@@ -21,6 +21,7 @@ import { kitchenRoutes } from './kitchen';
 import { customerRoutes, parseCustomer, getWalletBalance } from './customers';
 import { customerProfileRoutes } from './customer-profile';
 import { driveThroughRoutes } from './drive-through';
+import { orderTypeReportRoutes } from './order-type-report';
 import { staffRoutes } from './staff';
 import { settingsRoutes } from './settings';
 import { diagnosticsPromptRoutes } from './diagnostics-prompt';
@@ -140,6 +141,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/settings/diagnostics-prompt', diagnosticsPromptRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/payment-methods', paymentMethodRoutes);
+  app.use('/api/reports/order-types', orderTypeReportRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/kds', kdsRoutes);
   app.use('/api/customer-display', customerDisplayFeedRoutes);

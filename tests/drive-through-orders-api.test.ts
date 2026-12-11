@@ -25,6 +25,7 @@ const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { getJWTSecret } = require('../main/routes/auth');
 const { orderRoutes } = require('../main/routes/orders');
 const { customerRoutes } = require('../main/routes/customers');
+const { orderTypeReportRoutes } = require('../main/routes/order-type-report');
 const { driveThroughRoutes } = require('../main/routes/drive-through');
 const { dtKds, driveThroughTicketFields } = require('../main/services/drive-through');
 const { renderKotViaDocument } = require('../main/printers/document-kot');
@@ -60,6 +61,7 @@ async function main() {
   app.use('/api/orders', orderRoutes);
   app.use('/api/drive-through', driveThroughRoutes);
   app.use('/api/customers', customerRoutes);
+  app.use('/api/reports/order-types', orderTypeReportRoutes);
   const token = jwt.sign({ userId: 'o1', email: 'o1@test.local', role: 'owner' }, getJWTSecret(), {
     expiresIn: '1h',
   });
@@ -172,6 +174,14 @@ async function main() {
   check('stage and stats routes');
 
   db.prepare("DELETE FROM settings WHERE key = 'drive_through_config'").run();
+  const rep = await request(app).get('/api/reports/order-types').set(auth);
+  assertEqualOrThrow(rep.status, 200, 'order type report');
+  const types = rep.body.orderTypes.map((r: any) => r.type);
+  assertOrThrow(types.includes('drive_through') && types.includes('takeaway'), 'both types listed');
+  const dtRow = rep.body.orderTypes.find((r: any) => r.type === 'drive_through');
+  assertEqualOrThrow(dtRow.orders, 3, 'three drive-through orders counted');
+  check('order type breakdown');
+
   const cfg0 = await request(app).get('/api/drive-through/config').set(auth);
   assertEqualOrThrow(cfg0.body.config.enabled, false, 'disabled by default');
   const cfg1 = await request(app)

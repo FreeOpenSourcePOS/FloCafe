@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { orderTypeBreakdown } from '../services/order-type-report';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import Decimal from 'decimal.js';
@@ -161,15 +162,15 @@ function tenantStartTime(): string {
   return tenantBusinessDayStartTime();
 }
 
-function reportToday(): string {
+export function reportToday(): string {
   return localDateInTimezone(new Date(), tenantTimezone(), tenantStartTime());
 }
 
-function reportDayBounds(date: string): [string, string] {
+export function reportDayBounds(date: string): [string, string] {
   return dayBoundsInTimezone(date, tenantTimezone(), tenantStartTime());
 }
 
-function reportDate(value: unknown, fallback: string): string {
+export function reportDate(value: unknown, fallback: string): string {
   return typeof value === 'string' &&
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     parseValidBusinessDate(value) !== null
@@ -377,6 +378,7 @@ router.get('/summary', requirePermission('reports.view'), (req: Request, res: Re
         },
         customers: { new: customersToday.count },
         ordersByStatus,
+        ordersByType: orderTypeBreakdown(db, start, end),
         paymentMethods: paymentMethodsToday,
       },
     });

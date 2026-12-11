@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { callOutNameFor } from '../services/drive-through';
 import {
   getDatabase,
   now,
@@ -80,7 +81,6 @@ import { emitDomainEvent } from '../services/domain-events';
 import { isDemoMode } from '../demo/runtime';
 
 const router = Router();
-
 const PRINT_DOCUMENT_ROUTES: Readonly<Record<string, string>> = {
   '/print-kot': 'kot',
   '/print-bill': 'bill',
@@ -1290,7 +1290,7 @@ router.post(
         currency_symbol: getCurrencySymbol(currency, getCountryByCode(country)?.locale) || currency,
         country,
         instagram_handle: settings.instagram_handle || '',
-        customer_name: customer?.name || '',
+        customer_name: customer?.name || callOutNameFor(db, bill.order_id),
         customer_phone: customer?.phone
           ? customer.country_code && !customer.phone.startsWith(customer.country_code)
             ? `${customer.country_code} ${customer.phone}`

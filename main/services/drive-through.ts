@@ -335,3 +335,11 @@ export function driveThroughTicketFields(
     fields.customer_name = row.call_out_name;
   return fields;
 }
+
+/** Call-out name for a drive-through order, used on the bill when no customer is attached. */
+export function callOutNameFor(db: Db, orderId: unknown): string {
+  const row = db
+    .prepare('SELECT d.call_out_name AS n FROM order_drive_through d WHERE d.order_id = ?')
+    .get(orderId) as { n: string | null } | undefined;
+  return row?.n ?? '';
+}

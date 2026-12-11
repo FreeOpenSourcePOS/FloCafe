@@ -292,6 +292,7 @@ export function dotsForPaperWidth(paperWidth: string): number | null {
   if (cols <= 32) return 384;
   if (cols <= 36) return 432;
   if (cols <= 40) return 480;
+  if (cols <= 42) return 504;
   return 576;
 }
 

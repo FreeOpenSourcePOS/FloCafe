@@ -2506,8 +2506,8 @@ async function run(): Promise<void> {
   assert.equal(dotsForPaperWidth('58mm-36'), 432);
   assert.equal(dotsForPaperWidth('cols-36'), 432);
   assert.equal(dotsForPaperWidth('cols-40'), 480);
-  assert.equal(dotsForPaperWidth('80mm-42'), 576);
-  assert.equal(dotsForPaperWidth('cols-42'), 576);
+  assert.equal(dotsForPaperWidth('80mm-42'), 504);
+  assert.equal(dotsForPaperWidth('cols-42'), 504);
   assert.equal(dotsForPaperWidth('cols-44'), 576);
   assert.equal(dotsForPaperWidth('80mm'), 576);
   assert.equal(dotsForPaperWidth('cols-48'), 576);
@@ -2532,7 +2532,7 @@ async function run(): Promise<void> {
   const default80Printer = { name: 'Generic 80mm', paper_width: 'cols-42' };
   const default80Context = resolvePrinterContext(default80Printer);
   assert.equal(default80Context.columns, 42);
-  assert.equal(default80Context.capabilities.raster.widthDots, 576);
+  assert.equal(default80Context.capabilities.raster.widthDots, 504);
 
   // #1350: paintRasterRequest shared canvas kernel tests
   const createMockCanvas = (pixelBlack = true): RasterCanvas => {

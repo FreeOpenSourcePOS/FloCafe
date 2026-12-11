@@ -282,6 +282,21 @@ export function paintRasterRequest(
     context.fillStyle = '#000';
     renderLines.forEach((line, lineIndex) => {
       let x = 0;
+      // Divider lines are drawn as full-width dashes: proportional glyphs neither span the
+      // receipt width nor keep their strokes above the bitmap threshold.
+      if (line.length === 1 && scaleX === 1 && scaleY === 1 && /^-{2,}$/.test(line[0].text)) {
+        const dashCount = line[0].text.length;
+        const pitch = width / dashCount;
+        for (let dash = 0; dash < dashCount; dash += 1) {
+          context.fillRect(
+            Math.round(dash * pitch),
+            lineIndex * logicalLineHeight + 16,
+            Math.max(1, Math.round(pitch * 0.66)),
+            2,
+          );
+        }
+        return;
+      }
       line.forEach((cell, cellIndex) => {
         context.textAlign = cell.align;
         const cellX =

@@ -5187,6 +5187,10 @@
     "statusDelivered": "পৌঁছে দেওয়া হয়েছে",
     "statusCancelled": "বাতিল",
     "statusFailed": "ব্যর্থ",
-    "failed": "কাজ হয়নি। আবার চেষ্টা করুন।"
+    "failed": "কাজ হয়নি। আবার চেষ্টা করুন।",
+    "pickupCode": "পিকআপ কোড {code}",
+    "byPartner": "পার্টনার ডেলিভারি করে",
+    "byRestaurant": "আপনি ডেলিভারি করেন",
+    "cashDue": "ডেলিভারিতে নগদ"
   }
 }

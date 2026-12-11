@@ -5187,6 +5187,10 @@
     "statusDelivered": "Consegnato",
     "statusCancelled": "Annullato",
     "statusFailed": "Non riuscito",
-    "failed": "Non ha funzionato. Riprova."
+    "failed": "Non ha funzionato. Riprova.",
+    "pickupCode": "Codice di ritiro {code}",
+    "byPartner": "Consegna il partner",
+    "byRestaurant": "Consegni tu",
+    "cashDue": "Pagamento alla consegna"
   }
 }

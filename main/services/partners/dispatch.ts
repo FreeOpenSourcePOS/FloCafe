@@ -10,7 +10,12 @@ type Db = ReturnType<typeof getDatabase>;
 type Row = Record<string, any>;
 
 const TERMINAL = new Set(['delivered', 'cancelled', 'failed']);
-const ORDER: Record<string, number> = { requested: 0, assigned: 1, picked_up: 2, delivered: 3 };
+const ORDER: Record<string, number> = {
+  requested: 0,
+  assigned: 1,
+  picked_up: 2,
+  delivered: 3,
+};
 
 function deliveryOrder(db: Db, orderId: number): Row {
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as Row | undefined;

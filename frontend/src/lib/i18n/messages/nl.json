@@ -5187,6 +5187,10 @@
     "statusDelivered": "Bezorgd",
     "statusCancelled": "Geannuleerd",
     "statusFailed": "Mislukt",
-    "failed": "Dat werkte niet. Probeer het opnieuw."
+    "failed": "Dat werkte niet. Probeer het opnieuw.",
+    "pickupCode": "Afhaalcode {code}",
+    "byPartner": "Partner bezorgt",
+    "byRestaurant": "Jij bezorgt",
+    "cashDue": "Betaling bij levering"
   }
 }

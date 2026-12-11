@@ -5187,6 +5187,10 @@
     "statusDelivered": "Доставлено",
     "statusCancelled": "Скасовано",
     "statusFailed": "Не вдалося",
-    "failed": "Не вийшло. Спробуйте ще раз."
+    "failed": "Не вийшло. Спробуйте ще раз.",
+    "pickupCode": "Код отримання {code}",
+    "byPartner": "Доставляє партнер",
+    "byRestaurant": "Доставляєте ви",
+    "cashDue": "Оплата при отриманні"
   }
 }

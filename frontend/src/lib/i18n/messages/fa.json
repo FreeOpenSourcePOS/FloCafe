@@ -5187,6 +5187,10 @@
     "statusDelivered": "تحویل داده شد",
     "statusCancelled": "لغو شد",
     "statusFailed": "ناموفق",
-    "failed": "انجام نشد. دوباره تلاش کنید."
+    "failed": "انجام نشد. دوباره تلاش کنید.",
+    "pickupCode": "کد تحویل {code}",
+    "byPartner": "شریک تحویل می‌دهد",
+    "byRestaurant": "شما تحویل می‌دهید",
+    "cashDue": "پرداخت در محل"
   }
 }

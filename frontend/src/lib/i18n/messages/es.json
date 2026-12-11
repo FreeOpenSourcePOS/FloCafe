@@ -5187,6 +5187,10 @@
     "statusDelivered": "Entregado",
     "statusCancelled": "Cancelado",
     "statusFailed": "Fallido",
-    "failed": "No funcionó. Inténtalo de nuevo."
+    "failed": "No funcionó. Inténtalo de nuevo.",
+    "pickupCode": "Código de recogida {code}",
+    "byPartner": "Entrega el socio",
+    "byRestaurant": "Entregas tú",
+    "cashDue": "Pago contra entrega"
   }
 }

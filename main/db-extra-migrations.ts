@@ -154,3 +154,20 @@ export function partnerOrderMeta(db: Database.Database): void {
     );
   `);
 }
+
+/** Migration 147: failed partner pushes waiting for a retry. */
+export function partnerPushQueue(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_push_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dedupe_key TEXT NOT NULL UNIQUE,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('status', 'availability')),
+      payload_json TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      next_attempt_at INTEGER NOT NULL,
+      last_error TEXT,
+      created_at TEXT
+    );
+  `);
+}

@@ -5187,6 +5187,10 @@
     "statusDelivered": "تم التسليم",
     "statusCancelled": "أُلغي",
     "statusFailed": "فشل",
-    "failed": "لم ينجح ذلك. حاول مرة أخرى."
+    "failed": "لم ينجح ذلك. حاول مرة أخرى.",
+    "pickupCode": "رمز الاستلام {code}",
+    "byPartner": "الشريك يوصّل",
+    "byRestaurant": "أنت توصّل",
+    "cashDue": "الدفع عند الاستلام"
   }
 }

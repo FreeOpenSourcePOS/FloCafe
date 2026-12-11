@@ -5187,6 +5187,10 @@
     "statusDelivered": "Livrée",
     "statusCancelled": "Annulée",
     "statusFailed": "Échec",
-    "failed": "Cela n’a pas fonctionné. Réessayez."
+    "failed": "Cela n’a pas fonctionné. Réessayez.",
+    "pickupCode": "Code de retrait {code}",
+    "byPartner": "Livraison par le partenaire",
+    "byRestaurant": "Vous livrez",
+    "cashDue": "Paiement à la livraison"
   }
 }

@@ -5187,6 +5187,10 @@
     "statusDelivered": "Zugestellt",
     "statusCancelled": "Storniert",
     "statusFailed": "Fehlgeschlagen",
-    "failed": "Das hat nicht geklappt. Versuche es erneut."
+    "failed": "Das hat nicht geklappt. Versuche es erneut.",
+    "pickupCode": "Abholcode {code}",
+    "byPartner": "Partner liefert",
+    "byRestaurant": "Du lieferst",
+    "cashDue": "Nachnahme"
   }
 }

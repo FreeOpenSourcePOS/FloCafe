@@ -5187,6 +5187,10 @@
     "statusDelivered": "पोहोचवले",
     "statusCancelled": "रद्द",
     "statusFailed": "अयशस्वी",
-    "failed": "ते झाले नाही. पुन्हा प्रयत्न करा."
+    "failed": "ते झाले नाही. पुन्हा प्रयत्न करा.",
+    "pickupCode": "पिकअप कोड {code}",
+    "byPartner": "पार्टनर डिलिव्हरी करतो",
+    "byRestaurant": "तुम्ही डिलिव्हरी करता",
+    "cashDue": "डिलिव्हरीवर रोख"
   }
 }

@@ -5187,6 +5187,10 @@
     "statusDelivered": "Delivered",
     "statusCancelled": "Cancelled",
     "statusFailed": "Failed",
-    "failed": "That did not work. Try again."
+    "failed": "That did not work. Try again.",
+    "pickupCode": "Pickup code {code}",
+    "byPartner": "Partner delivers",
+    "byRestaurant": "You deliver",
+    "cashDue": "Cash on delivery"
   }
 }

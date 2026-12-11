@@ -5187,6 +5187,10 @@
     "statusDelivered": "배달 완료",
     "statusCancelled": "취소됨",
     "statusFailed": "실패",
-    "failed": "실패했습니다. 다시 시도하세요."
+    "failed": "실패했습니다. 다시 시도하세요.",
+    "pickupCode": "픽업 코드 {code}",
+    "byPartner": "파트너가 배달",
+    "byRestaurant": "직접 배달",
+    "cashDue": "현장 결제"
   }
 }

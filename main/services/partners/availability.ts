@@ -2,6 +2,7 @@ import { getDatabase } from '../../db';
 import { adapterFor } from './adapters';
 import { readPartnerCredentials } from './credentials';
 import { getConnection } from './connections';
+import { enqueuePartnerPush } from './push-queue';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -32,9 +33,15 @@ export async function pushProductAvailability(db: Db, productId: string, inStock
       );
       results.push({ provider, ok: true });
     } catch (error) {
-      db.prepare('UPDATE partner_connections SET last_error = ? WHERE provider = ?').run(
-        (error instanceof Error ? error.message : 'Availability push failed').slice(0, 300),
-        provider,
+      enqueuePartnerPush(
+        db,
+        {
+          kind: 'availability',
+          provider,
+          key: `availability:${provider}:${productId}`,
+          items: ids.map((external_id) => ({ external_id, in_stock: inStock })),
+        },
+        error,
       );
       results.push({ provider, ok: false });
     }

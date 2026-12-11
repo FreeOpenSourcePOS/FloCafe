@@ -2,6 +2,7 @@ import { getDatabase } from '../../db';
 import { subscribeDomainEvents } from '../domain-events';
 import { adapterFor } from './adapters';
 import { getConnection } from './connections';
+import { enqueuePartnerPush } from './push-queue';
 
 const STATUS_BY_EVENT: Record<string, string> = {
   'channel_order.accepted': 'accepted',
@@ -39,9 +40,16 @@ export function startPartnerStatusPush(): () => void {
         provider,
       );
     } catch (error) {
-      db.prepare('UPDATE partner_connections SET last_error = ? WHERE provider = ?').run(
-        (error instanceof Error ? error.message : 'Status push failed').slice(0, 300),
-        provider,
+      enqueuePartnerPush(
+        db,
+        {
+          kind: 'status',
+          provider,
+          key: `status:${provider}:${row.gateway_order_id}`,
+          gatewayOrderId: row.gateway_order_id,
+          status,
+        },
+        error,
       );
     }
   });

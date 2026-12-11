@@ -5187,6 +5187,10 @@
     "statusDelivered": "Dorëzuar",
     "statusCancelled": "Anuluar",
     "statusFailed": "Dështoi",
-    "failed": "Nuk funksionoi. Provo përsëri."
+    "failed": "Nuk funksionoi. Provo përsëri.",
+    "pickupCode": "Kodi i marrjes {code}",
+    "byPartner": "Dorëzon partneri",
+    "byRestaurant": "Dorëzon ti",
+    "cashDue": "Pagesë në dorëzim"
   }
 }

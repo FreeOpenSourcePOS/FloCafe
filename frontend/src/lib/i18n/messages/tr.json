@@ -5187,6 +5187,10 @@
     "statusDelivered": "Teslim edildi",
     "statusCancelled": "İptal edildi",
     "statusFailed": "Başarısız",
-    "failed": "Bu işe yaramadı. Tekrar deneyin."
+    "failed": "Bu işe yaramadı. Tekrar deneyin.",
+    "pickupCode": "Teslim alma kodu {code}",
+    "byPartner": "Ortak teslim eder",
+    "byRestaurant": "Siz teslim edersiniz",
+    "cashDue": "Kapıda ödeme"
   }
 }

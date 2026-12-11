@@ -1,5 +1,6 @@
 import * as net from 'net';
 import { driveThroughTicketFields } from '../services/drive-through';
+import { partnerTicketFields } from '../services/partners/ticket';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -1262,9 +1263,17 @@ export async function printKOT(
         ? order.show_large_order_number
         : getSettingValue('bill_show_large_order_number') !== 'false';
     const lane = printLabel(normalizePrintLanguage(language ?? biz?.language), 'pos.dtLane');
+    const dtOrder = { ...order, ...driveThroughTicketFields(db, order, lane) };
     const kotOrder = {
-      ...order,
-      ...driveThroughTicketFields(db, order, lane),
+      ...dtOrder,
+      ...partnerTicketFields(
+        db,
+        dtOrder,
+        printLabel(
+          normalizePrintLanguage(language ?? biz?.language),
+          'print.deliverySlip.cashOnDelivery',
+        ),
+      ),
       show_large_order_number: showLargeOrderNumber,
     };
     let data: Buffer;
@@ -1397,8 +1406,19 @@ export async function printDeliverySlip(
 
     const warnings: PrintWarning[] = [];
     const nativeCapabilities = nativeFallbackCapabilities(capabilities);
+    const slipOrder = {
+      ...order,
+      ...partnerTicketFields(
+        db,
+        order as { id?: number; special_instructions?: string | null },
+        printLabel(
+          normalizePrintLanguage(language ?? storeLanguage),
+          'print.deliverySlip.cashOnDelivery',
+        ),
+      ),
+    } as DeliverySlipOrderRow;
     const renderWith = (caps: ThermalPrinterCapabilities) =>
-      renderDeliverySlipViaDocument(order, items, contact, {
+      renderDeliverySlipViaDocument(slipOrder, items, contact, {
         columns: cols,
         language: normalizePrintLanguage(language ?? storeLanguage),
         locale,

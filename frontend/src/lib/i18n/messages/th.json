@@ -5187,6 +5187,10 @@
     "statusDelivered": "ส่งถึงแล้ว",
     "statusCancelled": "ยกเลิกแล้ว",
     "statusFailed": "ล้มเหลว",
-    "failed": "ไม่สำเร็จ ลองอีกครั้ง"
+    "failed": "ไม่สำเร็จ ลองอีกครั้ง",
+    "pickupCode": "รหัสรับสินค้า {code}",
+    "byPartner": "พาร์ทเนอร์จัดส่ง",
+    "byRestaurant": "คุณจัดส่งเอง",
+    "cashDue": "เก็บเงินปลายทาง"
   }
 }

@@ -5187,6 +5187,10 @@
     "statusDelivered": "پہنچا دیا گیا",
     "statusCancelled": "منسوخ",
     "statusFailed": "ناکام",
-    "failed": "یہ کام نہیں کیا۔ دوبارہ کوشش کریں۔"
+    "failed": "یہ کام نہیں کیا۔ دوبارہ کوشش کریں۔",
+    "pickupCode": "پک اپ کوڈ {code}",
+    "byPartner": "پارٹنر ڈیلیور کرتا ہے",
+    "byRestaurant": "آپ ڈیلیور کرتے ہیں",
+    "cashDue": "ڈیلیوری پر ادائیگی"
   }
 }

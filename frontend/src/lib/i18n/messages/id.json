@@ -5187,6 +5187,10 @@
     "statusDelivered": "Terkirim",
     "statusCancelled": "Dibatalkan",
     "statusFailed": "Gagal",
-    "failed": "Tidak berhasil. Coba lagi."
+    "failed": "Tidak berhasil. Coba lagi.",
+    "pickupCode": "Kode pengambilan {code}",
+    "byPartner": "Mitra mengantar",
+    "byRestaurant": "Anda mengantar",
+    "cashDue": "Bayar di tempat"
   }
 }

@@ -5187,6 +5187,10 @@
     "statusDelivered": "配達完了",
     "statusCancelled": "キャンセル済み",
     "statusFailed": "失敗",
-    "failed": "うまくいきませんでした。もう一度お試しください。"
+    "failed": "うまくいきませんでした。もう一度お試しください。",
+    "pickupCode": "受け取りコード {code}",
+    "byPartner": "パートナーが配達",
+    "byRestaurant": "自店で配達",
+    "cashDue": "代金引換"
   }
 }

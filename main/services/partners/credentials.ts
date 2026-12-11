@@ -46,7 +46,9 @@ function writeStore(store: Store): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(temp, safeStorage.encryptString(JSON.stringify(store)), { mode: 0o600 });
+    fs.writeFileSync(temp, safeStorage.encryptString(JSON.stringify(store)), {
+      mode: 0o600,
+    });
     fs.renameSync(temp, file);
   } finally {
     fs.rmSync(temp, { force: true });

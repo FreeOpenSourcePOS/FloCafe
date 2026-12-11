@@ -5187,6 +5187,10 @@
     "statusDelivered": "已送達",
     "statusCancelled": "已取消",
     "statusFailed": "失敗",
-    "failed": "操作未成功，請再試一次。"
+    "failed": "操作未成功，請再試一次。",
+    "pickupCode": "取餐碼 {code}",
+    "byPartner": "由合作夥伴配送",
+    "byRestaurant": "由您配送",
+    "cashDue": "貨到付款"
   }
 }

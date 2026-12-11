@@ -1,6 +1,6 @@
 'use client';
 
-import DriveThroughOrderChip from './DriveThroughOrderChip';
+import OrderChannelExtras from './OrderChannelExtras';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -498,7 +498,7 @@ export function OrderCard({
               {orderTypeIcon}
               {tOrders(ORDER_TYPE_KEYS[order.type])}
             </span>
-            <DriveThroughOrderChip order={order} />
+            <OrderChannelExtras order={order} showDispatch={false} />
             {order.table && (
               <span className="font-medium text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 rounded-md">
                 {order.table.name}

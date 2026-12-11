@@ -26,11 +26,15 @@ import {
   resolvePendingOrder,
 } from '../services/partners/inbound';
 import { startPartnerStatusPush } from '../services/partners/status-push';
+import { startPartnerStockSync } from '../services/partners/stock-sync';
+import { startPartnerPushRetry } from '../services/partners/push-queue';
 import { pushProductAvailability } from '../services/partners/availability';
 import { nextMockOrder } from '../services/partners/mock-adapter';
 
 /** Accept and reject decisions on partner orders are pushed back to the partner. */
 startPartnerStatusPush();
+startPartnerStockSync();
+startPartnerPushRetry();
 
 const router = Router();
 const manage = requirePermission('settings.manage');

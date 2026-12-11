@@ -5187,6 +5187,10 @@
     "statusDelivered": "An isar",
     "statusCancelled": "An soke",
     "statusFailed": "Ya kasa",
-    "failed": "Bai yi aiki ba. Sake gwadawa."
+    "failed": "Bai yi aiki ba. Sake gwadawa.",
+    "pickupCode": "Lambar ɗauka {code}",
+    "byPartner": "Abokin hulɗa ne zai kai",
+    "byRestaurant": "Kai ne za ka kai",
+    "cashDue": "Biya idan an kawo"
   }
 }

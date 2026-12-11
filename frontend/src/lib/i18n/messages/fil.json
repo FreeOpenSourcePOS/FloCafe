@@ -5187,6 +5187,10 @@
     "statusDelivered": "Naihatid na",
     "statusCancelled": "Nakansela",
     "statusFailed": "Nabigo",
-    "failed": "Hindi gumana. Subukan muli."
+    "failed": "Hindi gumana. Subukan muli.",
+    "pickupCode": "Code sa pagkuha {code}",
+    "byPartner": "Partner ang maghahatid",
+    "byRestaurant": "Ikaw ang maghahatid",
+    "cashDue": "Bayad pagkatanggap"
   }
 }

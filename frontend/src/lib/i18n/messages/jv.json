@@ -5187,6 +5187,10 @@
     "statusDelivered": "Wis tekan",
     "statusCancelled": "Dibatalake",
     "statusFailed": "Gagal",
-    "failed": "Ora kasil. Cobanen maneh."
+    "failed": "Ora kasil. Cobanen maneh.",
+    "pickupCode": "Kode pengambilan {code}",
+    "byPartner": "Mitra sing ngeterke",
+    "byRestaurant": "Sampeyan sing ngeterke",
+    "cashDue": "Bayar ing panggonan"
   }
 }

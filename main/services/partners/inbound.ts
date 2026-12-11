@@ -33,12 +33,20 @@ function resolve(db: Db, provider: string, items: PartnerInboundItem[]) {
   const lines = items.map((item) => {
     const mapping = lookup(db, provider, 'item', item.external_id);
     if (!mapping?.product_id) {
-      unmapped.push({ kind: 'item', external_id: item.external_id, name: item.name });
+      unmapped.push({
+        kind: 'item',
+        external_id: item.external_id,
+        name: item.name,
+      });
     }
     const addons = (item.modifiers ?? []).flatMap((modifier) => {
       const m = lookup(db, provider, 'modifier', modifier.external_id);
       if (!m?.addon_id) {
-        unmapped.push({ kind: 'modifier', external_id: modifier.external_id, name: modifier.name });
+        unmapped.push({
+          kind: 'modifier',
+          external_id: modifier.external_id,
+          name: modifier.name,
+        });
         return [];
       }
       return [{ id: String(m.addon_id), quantity: modifier.quantity ?? 1 }];

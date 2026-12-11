@@ -5187,6 +5187,10 @@
     "statusDelivered": "ਪਹੁੰਚਾ ਦਿੱਤਾ",
     "statusCancelled": "ਰੱਦ",
     "statusFailed": "ਅਸਫਲ",
-    "failed": "ਇਹ ਨਹੀਂ ਹੋਇਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
+    "failed": "ਇਹ ਨਹੀਂ ਹੋਇਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+    "pickupCode": "ਪਿਕਅੱਪ ਕੋਡ {code}",
+    "byPartner": "ਪਾਰਟਨਰ ਡਿਲੀਵਰ ਕਰਦਾ ਹੈ",
+    "byRestaurant": "ਤੁਸੀਂ ਡਿਲੀਵਰ ਕਰਦੇ ਹੋ",
+    "cashDue": "ਡਿਲੀਵਰੀ ਤੇ ਨਕਦ"
   }
 }

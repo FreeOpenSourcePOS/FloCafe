@@ -44,7 +44,13 @@ export function nextMockOrder(withUnmapped = false): PartnerInboundOrder {
     items: [
       { external_id: 'mock-latte', name: 'Latte', quantity: 1 },
       ...(withUnmapped
-        ? [{ external_id: 'mock-unmapped', name: 'Seasonal special', quantity: 1 }]
+        ? [
+            {
+              external_id: 'mock-unmapped',
+              name: 'Seasonal special',
+              quantity: 1,
+            },
+          ]
         : [{ external_id: 'mock-croissant', name: 'Croissant', quantity: 2 }]),
     ],
   };
@@ -95,7 +101,12 @@ export const mockAdapter: PartnerAdapter = {
       orders: body?.type === 'order' && body.order ? [body.order] : [],
       jobUpdates:
         body?.type === 'delivery' && body.update
-          ? [{ external_id: String(body.update.external_id), update: body.update }]
+          ? [
+              {
+                external_id: String(body.update.external_id),
+                update: body.update,
+              },
+            ]
           : [],
     };
   },
@@ -103,6 +114,10 @@ export const mockAdapter: PartnerAdapter = {
     stocked.push(...items);
   },
   async cancel(externalId) {
-    return { event_id: randomUUID(), external_id: externalId, status: 'cancelled' };
+    return {
+      event_id: randomUUID(),
+      external_id: externalId,
+      status: 'cancelled',
+    };
   },
 };

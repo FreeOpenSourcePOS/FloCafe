@@ -5187,6 +5187,10 @@
     "statusDelivered": "Imewasilishwa",
     "statusCancelled": "Imeghairiwa",
     "statusFailed": "Imeshindwa",
-    "failed": "Haikufanikiwa. Jaribu tena."
+    "failed": "Haikufanikiwa. Jaribu tena.",
+    "pickupCode": "Msimbo wa kuchukua {code}",
+    "byPartner": "Mshirika anawasilisha",
+    "byRestaurant": "Unawasilisha wewe",
+    "cashDue": "Malipo wakati wa kupokea"
   }
 }

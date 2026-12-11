@@ -5187,6 +5187,10 @@
     "statusDelivered": "डिलीवर हुआ",
     "statusCancelled": "रद्द",
     "statusFailed": "विफल",
-    "failed": "यह नहीं हुआ। फिर कोशिश करें।"
+    "failed": "यह नहीं हुआ। फिर कोशिश करें।",
+    "pickupCode": "पिकअप कोड {code}",
+    "byPartner": "पार्टनर डिलीवर करता है",
+    "byRestaurant": "आप डिलीवर करते हैं",
+    "cashDue": "डिलीवरी पर नकद भुगतान"
   }
 }

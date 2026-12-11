@@ -5187,6 +5187,10 @@
     "statusDelivered": "Đã giao",
     "statusCancelled": "Đã hủy",
     "statusFailed": "Thất bại",
-    "failed": "Không thành công. Hãy thử lại."
+    "failed": "Không thành công. Hãy thử lại.",
+    "pickupCode": "Mã nhận hàng {code}",
+    "byPartner": "Đối tác giao hàng",
+    "byRestaurant": "Bạn tự giao",
+    "cashDue": "Thanh toán khi nhận hàng"
   }
 }

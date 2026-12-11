@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Imekabidhiwa",
     "bdToday": "Siku ya kuzaliwa leo",
     "bdSoon": "Siku ya kuzaliwa baada ya siku {days}",
-    "bdListTitle": "Siku za kuzaliwa wiki hii"
+    "bdListTitle": "Siku za kuzaliwa wiki hii",
+    "bdPerkLabel": "Kigawe cha pointi za siku ya kuzaliwa",
+    "bdPerkHelp": "Pointi za uaminifu zinazopatikana siku ya kuzaliwa ya mteja huzidishwa kwa nambari hii. 1 inamaanisha imezimwa."
   },
   "printTest": {
     "amt": "Kiasi",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Kila ziara N",
       "ruleZReportDayCloseHint": "Tuma ripoti ya Z kiotomatiki kwenye nambari ya simu iliyosanidiwa na mmiliki baada ya kufunga siku.",
       "zReportOwnerOnlyHint": "Mmiliki wa duka pekee ndiye anayeweza kubadilisha sheria hii.",
-      "zReportRecipientLabel": "Simu ya mpokeaji (E.164)"
+      "zReportRecipientLabel": "Simu ya mpokeaji (E.164)",
+      "ruleBirthdayHint": "Huwatakia wateja waliokubali heri ya siku ya kuzaliwa. Inahitaji idhini ya uuzaji wa WhatsApp kwenye wasifu."
     },
     "blocklist": {
       "addCta": "Ongeza",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Risiti ya kiotomatiki baada ya malipo",
+      "birthday": "Salamu za siku ya kuzaliwa",
       "broadcast": "Matangazo ya kundi",
       "feedback_delay": "Ufuatiliaji wa maoni",
       "nth_visit": "Hatua ya ziara ya N",

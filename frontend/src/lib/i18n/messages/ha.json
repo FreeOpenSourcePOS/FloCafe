@@ -1393,7 +1393,9 @@
     "dtHandedOff": "An ba da shi",
     "bdToday": "Ranar haihuwa yau",
     "bdSoon": "Ranar haihuwa nan da kwana {days}",
-    "bdListTitle": "Ranakun haihuwa na wannan mako"
+    "bdListTitle": "Ranakun haihuwa na wannan mako",
+    "bdPerkLabel": "Ninkin maki a ranar haihuwa",
+    "bdPerkHelp": "Makin amincewa da aka samu a ranar haihuwar abokin ciniki ana ninka shi da wannan. 1 yana nufin a kashe."
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Kowace ziyara N",
       "ruleZReportDayCloseHint": "Aika rahoton Z da kansa zuwa lambar wayar da mai shago ya saita bayan rufe rana.",
       "zReportOwnerOnlyHint": "Mai shago ne kawai zai iya sauya wannan dokar.",
-      "zReportRecipientLabel": "Wayar mai karɓa (E.164)"
+      "zReportRecipientLabel": "Wayar mai karɓa (E.164)",
+      "ruleBirthdayHint": "Yana taya abokan ciniki da suka amince murnar ranar haihuwarsu. Yana buƙatar izinin tallan WhatsApp a bayanan abokin ciniki."
     },
     "blocklist": {
       "addCta": "Ƙara",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Rasitin atomatik bayan biya",
+      "birthday": "Gaisuwar ranar haihuwa",
       "broadcast": "Saƙon gama-gari na rukuni",
       "feedback_delay": "Bibiyar ra'ayi",
       "nth_visit": "Nasarar ziyara ta N",

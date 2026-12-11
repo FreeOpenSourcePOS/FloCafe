@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Dorëzuar",
     "bdToday": "Ditëlindja sot",
     "bdSoon": "Ditëlindja pas {days} ditësh",
-    "bdListTitle": "Ditëlindjet e kësaj jave"
+    "bdListTitle": "Ditëlindjet e kësaj jave",
+    "bdPerkLabel": "Shumëzuesi i pikëve të ditëlindjes",
+    "bdPerkHelp": "Pikët e besnikërisë të fituara në ditëlindjen e klientit shumëzohen me këtë vlerë. 1 do të thotë i çaktivizuar."
   },
   "printTest": {
     "amt": "Shuma",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Çdo N vizita",
       "ruleZReportDayCloseHint": "Dërgo automatikisht Raportin Z në një numër telefoni të caktuar nga pronari pas mbylljes së ditës.",
       "zReportOwnerOnlyHint": "Vetëm pronari i dyqanit mund ta ndryshojë këtë rregull.",
-      "zReportRecipientLabel": "Telefoni i marrësit (E.164)"
+      "zReportRecipientLabel": "Telefoni i marrësit (E.164)",
+      "ruleBirthdayHint": "Uron klientët që kanë dhënë pëlqimin në ditëlindjen e tyre. Kërkon pëlqimin e marketingut në WhatsApp në profil."
     },
     "blocklist": {
       "addCta": "Shtoni",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Faturë automatike pas pagesës",
+      "birthday": "Urimi i ditëlindjes",
       "broadcast": "Dërgim sipas segmentit",
       "feedback_delay": "Kërkesë për vlerësim",
       "nth_visit": "Arritje e numrit të vizitave",

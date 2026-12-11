@@ -131,8 +131,19 @@ const WHATSAPP_RULE_KEYS: Record<string, WhatsAppRuleKey | undefined> = {
   winback: 'winback',
   points_threshold: 'points_threshold',
   nth_visit: 'nth_visit',
+  birthday: 'birthday',
   broadcast: 'broadcast',
   z_report_day_close: 'z_report_day_close',
+};
+
+type HintKey = keyof AppConfig['Messages']['whatsapp']['automation'];
+const RULE_HINT_KEYS: Record<string, HintKey | undefined> = {
+  after_payment: 'ruleAfterPaymentHint',
+  feedback_delay: 'ruleFeedbackDelayHint',
+  winback: 'ruleWinbackHint',
+  points_threshold: 'rulePointsThresholdHint',
+  birthday: 'ruleBirthdayHint',
+  z_report_day_close: 'ruleZReportDayCloseHint',
 };
 
 interface InboxMessage {
@@ -1612,19 +1623,7 @@ export default function WhatsAppPage() {
                     const ruleKey = WHATSAPP_RULE_KEYS[rule.trigger];
                     const isZDayCloseRule = rule.trigger === 'z_report_day_close';
                     const ruleDisabled = isZDayCloseRule && !isOwnerRole;
-                    const hint =
-                      rule.trigger === 'after_payment'
-                        ? tAutomation('ruleAfterPaymentHint')
-                        : rule.trigger === 'feedback_delay'
-                          ? tAutomation('ruleFeedbackDelayHint')
-                          : rule.trigger === 'winback'
-                            ? tAutomation('ruleWinbackHint')
-                            : rule.trigger === 'points_threshold'
-                              ? tAutomation('rulePointsThresholdHint')
-                              : isZDayCloseRule
-                                ? tAutomation('ruleZReportDayCloseHint')
-                                : tAutomation('ruleNthVisitHint');
-
+                    const hint = tAutomation(RULE_HINT_KEYS[rule.trigger] ?? 'ruleNthVisitHint');
                     const updateRule = (patch: Partial<typeof rule>) => {
                       setAutomationConfig((prev) => ({
                         ...prev,

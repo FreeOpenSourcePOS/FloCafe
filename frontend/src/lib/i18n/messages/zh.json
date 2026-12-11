@@ -1393,7 +1393,9 @@
     "dtHandedOff": "已交付",
     "bdToday": "今天生日",
     "bdSoon": "{days}天后生日",
-    "bdListTitle": "本周生日"
+    "bdListTitle": "本周生日",
+    "bdPerkLabel": "生日积分倍数",
+    "bdPerkHelp": "客户生日当天获得的积分会乘以该倍数。1 表示关闭。"
   },
   "printTest": {
     "amt": "金额",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "每 N 次到店",
       "ruleZReportDayCloseHint": "营业日日结后，自动将 Z 报表发送至店主配置的电话号码。",
       "zReportOwnerOnlyHint": "仅店铺所有者可修改此规则。",
-      "zReportRecipientLabel": "接收人电话 (E.164)"
+      "zReportRecipientLabel": "接收人电话 (E.164)",
+      "ruleBirthdayHint": "在已同意的客户生日当天发送祝福。需要在客户资料中勾选 WhatsApp 营销同意。"
     },
     "blocklist": {
       "addCta": "添加",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "付款后自动发送小票",
+      "birthday": "生日祝福",
       "broadcast": "客户分群广播",
       "feedback_delay": "评价回访提醒",
       "nth_visit": "到店次数里程碑",

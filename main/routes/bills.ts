@@ -154,7 +154,7 @@ import {
   resolveTenantCurrency,
 } from '../countries';
 import { recordAudit } from '../services/audit-log';
-import { customerWithoutProfile } from '../services/customer-profile';
+import { birthdayCashbackMultiplier, customerWithoutProfile } from '../services/customer-profile';
 import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
@@ -3041,7 +3041,7 @@ function calculateCashback(
     Number(order?.subtotal || 0) > 0 && bill.split_group_id
       ? Math.min(1, Number(bill.subtotal || 0) / Number(order.subtotal))
       : 1;
-  return Math.floor(fullOrderCashback * splitRatio);
+  return Math.floor(fullOrderCashback * splitRatio * birthdayCashbackMultiplier(db, customerId));
 }
 
 const pendingExactBalanceAutomations = new Map<

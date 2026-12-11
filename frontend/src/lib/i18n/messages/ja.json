@@ -1393,7 +1393,9 @@
     "dtHandedOff": "お渡し済み",
     "bdToday": "今日は誕生日",
     "bdSoon": "誕生日まであと{days}日",
-    "bdListTitle": "今週の誕生日"
+    "bdListTitle": "今週の誕生日",
+    "bdPerkLabel": "誕生日ポイント倍率",
+    "bdPerkHelp": "お客様の誕生日に獲得するポイントにこの倍率を掛けます。1はオフです。"
   },
   "printTest": {
     "amt": "金額",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "N回来店ごと",
       "ruleZReportDayCloseHint": "日次締め完了後、オーナーが指定した電話番号へZレポートを自動送信します。",
       "zReportOwnerOnlyHint": "このルールを変更できるのは店舗オーナーのみです。",
-      "zReportRecipientLabel": "送信先電話番号（E.164）"
+      "zReportRecipientLabel": "送信先電話番号（E.164）",
+      "ruleBirthdayHint": "同意済みのお客様に誕生日にお祝いを送ります。プロフィールでWhatsAppのマーケティング同意が必要です。"
     },
     "blocklist": {
       "addCta": "追加",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "会計後の自動レシート送信",
+      "birthday": "誕生日のお祝い",
       "broadcast": "セグメント一斉配信",
       "feedback_delay": "フィードバック依頼",
       "nth_visit": "来店回数マイルストーン",

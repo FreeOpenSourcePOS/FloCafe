@@ -16,11 +16,17 @@ import {
   lookupVehicles,
 } from '../services/drive-through';
 
+import { BirthdayPerkError, getBirthdayPerk, saveBirthdayPerk } from '../services/birthday-perk';
+
 const router = Router();
 
 function fail(res: Response, error: unknown) {
   res.locals.postHogError = error;
-  if (error instanceof ProfileError || error instanceof DriveThroughError) {
+  if (
+    error instanceof ProfileError ||
+    error instanceof DriveThroughError ||
+    error instanceof BirthdayPerkError
+  ) {
     return res.status(error.statusCode).json({ error: error.message });
   }
   console.error('[API] Customer profile error:', error);
@@ -30,6 +36,21 @@ function fail(res: Response, error: unknown) {
 router.get('/birthdays', requirePermission('customers.view'), (req: Request, res: Response) => {
   const days = Math.min(31, Math.max(1, Number(req.query.days) || 7));
   res.json({ customers: upcomingBirthdays(getDatabase(), days) });
+});
+
+router.get('/birthday-perk', requirePermission('customers.view'), (_req, res) => {
+  res.json({ perk: getBirthdayPerk(getDatabase()) });
+});
+
+router.put('/birthday-perk', requirePermission('settings.manage'), (req, res) => {
+  try {
+    if ((req as Request & { user?: { role?: string } }).user?.role !== 'owner') {
+      return res.status(403).json({ error: 'Only the store owner can change the birthday perk' });
+    }
+    res.json({ perk: saveBirthdayPerk(getDatabase(), req.body) });
+  } catch (error) {
+    fail(res, error);
+  }
 });
 
 router.get(

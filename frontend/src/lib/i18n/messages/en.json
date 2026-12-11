@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Handed off",
     "bdToday": "Birthday today",
     "bdSoon": "Birthday in {days} days",
-    "bdListTitle": "Birthdays this week"
+    "bdListTitle": "Birthdays this week",
+    "bdPerkLabel": "Birthday points multiplier",
+    "bdPerkHelp": "Loyalty points earned on a customer’s birthday are multiplied by this. 1 means off."
   },
   "printTest": {
     "amt": "Amt",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Every N visits",
       "ruleZReportDayCloseHint": "Send the Z-report automatically to an owner-configured phone number after closing the day.",
       "zReportOwnerOnlyHint": "Only the store owner can change this rule.",
-      "zReportRecipientLabel": "Recipient phone (E.164)"
+      "zReportRecipientLabel": "Recipient phone (E.164)",
+      "ruleBirthdayHint": "Greet opted-in customers on their birthday. Needs WhatsApp marketing consent on the profile."
     },
     "blocklist": {
       "addCta": "Add",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Auto receipt after payment",
+      "birthday": "Birthday greeting",
       "broadcast": "Segment broadcast",
       "feedback_delay": "Feedback follow-up",
       "nth_visit": "Nth visit milestone",

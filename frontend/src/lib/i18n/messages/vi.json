@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Đã giao",
     "bdToday": "Hôm nay sinh nhật",
     "bdSoon": "Sinh nhật sau {days} ngày",
-    "bdListTitle": "Sinh nhật tuần này"
+    "bdListTitle": "Sinh nhật tuần này",
+    "bdPerkLabel": "Hệ số nhân điểm sinh nhật",
+    "bdPerkHelp": "Điểm tích lũy nhận trong ngày sinh nhật của khách được nhân với số này. 1 nghĩa là tắt."
   },
   "printTest": {
     "amt": "Số tiền",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Mỗi N lần ghé",
       "ruleZReportDayCloseHint": "Tự động gửi Báo cáo Z đến số điện thoại do chủ cửa hàng cấu hình sau khi chốt ngày.",
       "zReportOwnerOnlyHint": "Chỉ chủ cửa hàng mới có thể thay đổi quy tắc này.",
-      "zReportRecipientLabel": "Điện thoại người nhận (E.164)"
+      "zReportRecipientLabel": "Điện thoại người nhận (E.164)",
+      "ruleBirthdayHint": "Gửi lời chúc sinh nhật cho khách đã đồng ý. Cần có sự đồng ý nhận tiếp thị qua WhatsApp trong hồ sơ."
     },
     "blocklist": {
       "addCta": "Thêm",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Hóa đơn tự động sau thanh toán",
+      "birthday": "Lời chúc sinh nhật",
       "broadcast": "Gửi theo phân khúc khách",
       "feedback_delay": "Hỏi thăm đánh giá",
       "nth_visit": "Cột mốc số lần ghé quán",

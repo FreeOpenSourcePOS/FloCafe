@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Sudah diserahkan",
     "bdToday": "Ulang tahun hari ini",
     "bdSoon": "Ulang tahun {days} hari lagi",
-    "bdListTitle": "Ulang tahun minggu ini"
+    "bdListTitle": "Ulang tahun minggu ini",
+    "bdPerkLabel": "Pengali poin ulang tahun",
+    "bdPerkHelp": "Poin loyalitas yang diperoleh pada ulang tahun pelanggan dikalikan dengan nilai ini. 1 berarti mati."
   },
   "printTest": {
     "amt": "Jml",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Setiap N kunjungan",
       "ruleZReportDayCloseHint": "Kirim Laporan Z secara otomatis ke nomor telepon yang ditetapkan pemilik setelah tutup hari.",
       "zReportOwnerOnlyHint": "Hanya pemilik toko yang dapat mengubah aturan ini.",
-      "zReportRecipientLabel": "Telepon penerima (E.164)"
+      "zReportRecipientLabel": "Telepon penerima (E.164)",
+      "ruleBirthdayHint": "Mengucapkan selamat ulang tahun kepada pelanggan yang setuju. Perlu persetujuan pemasaran WhatsApp di profil."
     },
     "blocklist": {
       "addCta": "Tambah",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Struk otomatis setelah bayar",
+      "birthday": "Ucapan ulang tahun",
       "broadcast": "Siaran segmen pelanggan",
       "feedback_delay": "Tindak lanjut ulasan",
       "nth_visit": "Pencapaian kunjungan ke-N",

@@ -1393,7 +1393,9 @@
     "dtHandedOff": "전달 완료",
     "bdToday": "오늘 생일",
     "bdSoon": "{days}일 후 생일",
-    "bdListTitle": "이번 주 생일"
+    "bdListTitle": "이번 주 생일",
+    "bdPerkLabel": "생일 포인트 배율",
+    "bdPerkHelp": "고객 생일에 적립되는 포인트에 이 배율이 곱해집니다. 1은 꺼짐입니다."
   },
   "printTest": {
     "amt": "금액",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "N회 방문마다",
       "ruleZReportDayCloseHint": "일일 마감 후 소유자가 지정한 전화번호로 Z 보고서를 자동 발송합니다.",
       "zReportOwnerOnlyHint": "매장 소유자만 이 규칙을 변경할 수 있습니다.",
-      "zReportRecipientLabel": "수신자 전화번호 (E.164)"
+      "zReportRecipientLabel": "수신자 전화번호 (E.164)",
+      "ruleBirthdayHint": "동의한 고객에게 생일에 축하 메시지를 보냅니다. 프로필에 WhatsApp 마케팅 동의가 필요합니다."
     },
     "blocklist": {
       "addCta": "추가",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "결제 후 자동 영수증",
+      "birthday": "생일 축하 메시지",
       "broadcast": "고객 세그먼트 발송",
       "feedback_delay": "피드백 요청 알림",
       "nth_visit": "방문 횟수 달성",

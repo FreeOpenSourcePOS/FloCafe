@@ -749,6 +749,8 @@ Routers: `main/routes/drive-through.ts` (`/api/drive-through`) and `main/routes/
 
 The Integration API accepts `type: "drive_through"` on `POST /api/integrations/v1/orders` (including with `payment`) and returns it. An optional `drive_through` object (`lane`, `call_out_name`, `vehicle_*`) needs the `customers:read` scope, and the same object (plate included) is returned on order reads only with that scope.
 
+`GET /api/customers/birthday-perk` (`customers.view`) and `PUT /api/customers/birthday-perk` (`settings.manage`, owner only) read and set `multiplier` (1 to 5, default 1 = off). Loyalty points earned on a customer's birthday (store timezone) are multiplied by it when the bill settles.
+
 Anonymising a customer clears these fields, deletes their vehicles, and blanks the drive-through snapshots of their orders.
 
 ### Settings

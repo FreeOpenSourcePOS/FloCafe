@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Teslim edildi",
     "bdToday": "Bugün doğum günü",
     "bdSoon": "{days} gün sonra doğum günü",
-    "bdListTitle": "Bu haftanın doğum günleri"
+    "bdListTitle": "Bu haftanın doğum günleri",
+    "bdPerkLabel": "Doğum günü puan çarpanı",
+    "bdPerkHelp": "Müşterinin doğum gününde kazanılan sadakat puanları bununla çarpılır. 1 kapalı demektir."
   },
   "printTest": {
     "amt": "Tutar",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Her N ziyarette",
       "ruleZReportDayCloseHint": "Gün sonu kapanışından sonra Z Raporunu işletme sahibinin belirlediği telefon numarasına otomatik gönder.",
       "zReportOwnerOnlyHint": "Bu kuralı yalnızca işletme sahibi değiştirebilir.",
-      "zReportRecipientLabel": "Alıcı telefonu (E.164)"
+      "zReportRecipientLabel": "Alıcı telefonu (E.164)",
+      "ruleBirthdayHint": "Onay veren müşterileri doğum günlerinde tebrik eder. Profilde WhatsApp pazarlama onayı gerekir."
     },
     "blocklist": {
       "addCta": "Ekle",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Ödeme sonrası otomatik fiş",
+      "birthday": "Doğum günü tebriği",
       "broadcast": "Segment gönderimi",
       "feedback_delay": "Geri bildirim takibi",
       "nth_visit": "Ziyaret dönüm noktası",

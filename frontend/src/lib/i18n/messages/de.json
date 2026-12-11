@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Übergeben",
     "bdToday": "Heute Geburtstag",
     "bdSoon": "Geburtstag in {days} Tagen",
-    "bdListTitle": "Geburtstage diese Woche"
+    "bdListTitle": "Geburtstage diese Woche",
+    "bdPerkLabel": "Geburtstags-Punktefaktor",
+    "bdPerkHelp": "Treuepunkte am Geburtstag eines Kunden werden mit diesem Wert multipliziert. 1 bedeutet aus."
   },
   "printTest": {
     "amt": "Betrag",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Alle N Besuche",
       "ruleZReportDayCloseHint": "Den Z-Bericht nach dem Tagesabschluss automatisch an eine vom Inhaber hinterlegte Telefonnummer senden.",
       "zReportOwnerOnlyHint": "Nur der Ladeninhaber kann diese Regel ändern.",
-      "zReportRecipientLabel": "Empfängertelefon (E.164)"
+      "zReportRecipientLabel": "Empfängertelefon (E.164)",
+      "ruleBirthdayHint": "Gratuliert zugestimmten Kunden zum Geburtstag. Erfordert die Marketing-Einwilligung für WhatsApp im Profil."
     },
     "blocklist": {
       "addCta": "Hinzufügen",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Auto-Beleg nach Zahlung",
+      "birthday": "Geburtstagsgruß",
       "broadcast": "Segment-Rundsendung",
       "feedback_delay": "Feedback-Nachfrage",
       "nth_visit": "Besuchs-Meilenstein",

@@ -15,6 +15,7 @@ import {
   type RegionalSnapshot,
 } from '../countries';
 import { parsePhoneE164 } from '../lib/phone';
+import { isSweepStopReason, sendBirthdayGreetings } from './birthday-messages';
 import { printLabel } from '../print/print-labels.generated';
 import { getTenantCurrency } from './refund';
 import {
@@ -3466,12 +3467,7 @@ async function runScheduledAutomationSweepImpl(
           feedbackSent++;
         } else if (res.messageId !== undefined) {
           dispatched++;
-        } else if (
-          res.reason === 'quiet_hours' ||
-          res.reason === 'cooldown' ||
-          res.reason === 'feature_off' ||
-          res.reason === 'not_connected'
-        ) {
+        } else if (isSweepStopReason(res.reason)) {
           break;
         } else {
           sweepRecipientCooldownUntil.set(skipKey, nowMs + SWEEP_REJECT_COOLDOWN_MS);
@@ -3561,12 +3557,7 @@ async function runScheduledAutomationSweepImpl(
           winbackSent++;
         } else if (res.messageId !== undefined) {
           dispatched++;
-        } else if (
-          res.reason === 'quiet_hours' ||
-          res.reason === 'cooldown' ||
-          res.reason === 'feature_off' ||
-          res.reason === 'not_connected'
-        ) {
+        } else if (isSweepStopReason(res.reason)) {
           break;
         } else {
           sweepRecipientCooldownUntil.set(skipKey, nowMs + SWEEP_REJECT_COOLDOWN_MS);
@@ -3575,6 +3566,14 @@ async function runScheduledAutomationSweepImpl(
     }
   }
 
+  await sendBirthdayGreetings({
+    db,
+    nowMs,
+    config,
+    send: sendMessage,
+    buildContext: (customerId) => buildWhatsAppTemplateContext({ customerId }),
+    isTerminal: isWhatsAppTerminal,
+  });
   return { feedbackSent, winbackSent };
 }
 

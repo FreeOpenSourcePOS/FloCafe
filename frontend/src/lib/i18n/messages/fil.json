@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Naibigay na",
     "bdToday": "Kaarawan ngayon",
     "bdSoon": "Kaarawan sa {days} araw",
-    "bdListTitle": "Mga kaarawan ngayong linggo"
+    "bdListTitle": "Mga kaarawan ngayong linggo",
+    "bdPerkLabel": "Multiplier ng puntos sa kaarawan",
+    "bdPerkHelp": "Ang loyalty points na makukuha sa kaarawan ng customer ay imumultiply nito. Ang 1 ay nangangahulugang naka-off."
   },
   "printTest": {
     "amt": "Halaga",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Bawat N bisita",
       "ruleZReportDayCloseHint": "Awtomatikong ipadala ang Ulat Z sa numerong itinakda ng may-ari pagkatapos isara ang araw.",
       "zReportOwnerOnlyHint": "Ang may-ari ng tindahan lang ang maaaring magbago ng panuntunang ito.",
-      "zReportRecipientLabel": "Telepono ng tatanggap (E.164)"
+      "zReportRecipientLabel": "Telepono ng tatanggap (E.164)",
+      "ruleBirthdayHint": "Bumabati sa kaarawan ng mga customer na pumayag. Kailangan ang pahintulot sa marketing sa WhatsApp sa profile."
     },
     "blocklist": {
       "addCta": "Magdagdag",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Auto-resibo pagkatapos magbayad",
+      "birthday": "Pagbati sa kaarawan",
       "broadcast": "Padala sa grupo ng customer",
       "feedback_delay": "Paalala sa feedback",
       "nth_visit": "Milestone sa bilang ng bisita",

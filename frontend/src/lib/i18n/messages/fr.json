@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Remis",
     "bdToday": "Anniversaire aujourd’hui",
     "bdSoon": "Anniversaire dans {days} jours",
-    "bdListTitle": "Anniversaires de la semaine"
+    "bdListTitle": "Anniversaires de la semaine",
+    "bdPerkLabel": "Multiplicateur de points d’anniversaire",
+    "bdPerkHelp": "Les points de fidélité gagnés le jour de l’anniversaire du client sont multipliés par cette valeur. 1 signifie désactivé."
   },
   "printTest": {
     "amt": "Montant",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Toutes les N visites",
       "ruleZReportDayCloseHint": "Envoyer automatiquement le Rapport Z au numéro configuré par le propriétaire après la clôture de la journée.",
       "zReportOwnerOnlyHint": "Seul le propriétaire de la boutique peut modifier cette règle.",
-      "zReportRecipientLabel": "Téléphone du destinataire (E.164)"
+      "zReportRecipientLabel": "Téléphone du destinataire (E.164)",
+      "ruleBirthdayHint": "Souhaite bon anniversaire aux clients consentants. Nécessite le consentement marketing WhatsApp dans le profil."
     },
     "blocklist": {
       "addCta": "Ajouter",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Reçu auto après paiement",
+      "birthday": "Vœux d’anniversaire",
       "broadcast": "Diffusion par segment",
       "feedback_delay": "Suivi d’avis client",
       "nth_visit": "Palier de visites",

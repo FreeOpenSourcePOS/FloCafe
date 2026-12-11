@@ -1393,7 +1393,9 @@
     "dtHandedOff": "Overhandigd",
     "bdToday": "Vandaag jarig",
     "bdSoon": "Jarig over {days} dagen",
-    "bdListTitle": "Verjaardagen deze week"
+    "bdListTitle": "Verjaardagen deze week",
+    "bdPerkLabel": "Verjaardagspuntenvermenigvuldiger",
+    "bdPerkHelp": "Spaarpunten op de verjaardag van een klant worden hiermee vermenigvuldigd. 1 betekent uit."
   },
   "printTest": {
     "amt": "Bedrag",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "Elke N bezoeken",
       "ruleZReportDayCloseHint": "Verstuur het Z-rapport na dagafsluiting automatisch naar een door de eigenaar ingesteld telefoonnummer.",
       "zReportOwnerOnlyHint": "Alleen de winkeleigenaar kan deze regel wijzigen.",
-      "zReportRecipientLabel": "Telefoon ontvanger (E.164)"
+      "zReportRecipientLabel": "Telefoon ontvanger (E.164)",
+      "ruleBirthdayHint": "Feliciteert klanten met toestemming op hun verjaardag. Vereist WhatsApp-marketingtoestemming in het profiel."
     },
     "blocklist": {
       "addCta": "Toevoegen",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "Automatische bon na betaling",
+      "birthday": "Verjaardagswens",
       "broadcast": "Segment-verzending",
       "feedback_delay": "Feedback-opvolging",
       "nth_visit": "Bezoekmijlpaal",

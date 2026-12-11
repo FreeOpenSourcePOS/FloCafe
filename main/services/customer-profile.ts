@@ -1,4 +1,5 @@
 import { getDatabase, getSettingValue, now } from '../db';
+import { getBirthdayPerk } from './birthday-perk';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -223,4 +224,14 @@ export function applyImportedProfile(
   db.prepare(
     'UPDATE customers SET birthday = ?, anniversary = ?, nickname = ?, dietary_note = ? WHERE id = ?',
   ).run(profile.birthday, profile.anniversary, profile.nickname, profile.dietary_note, customerId);
+}
+
+/** 1 unless the customer's birthday is today in the store timezone and a perk is configured. */
+export function birthdayCashbackMultiplier(db: Db, customerId: string | null): number {
+  if (!customerId) return 1;
+  const { multiplier } = getBirthdayPerk(db);
+  if (multiplier === 1) return 1;
+  return upcomingBirthdays(db, 0).some((row) => String(row.id) === String(customerId))
+    ? multiplier
+    : 1;
 }

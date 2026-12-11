@@ -1393,7 +1393,9 @@
     "dtHandedOff": "ਸੌਂਪ ਦਿੱਤਾ",
     "bdToday": "ਅੱਜ ਜਨਮ ਦਿਨ ਹੈ",
     "bdSoon": "{days} ਦਿਨਾਂ ਵਿੱਚ ਜਨਮ ਦਿਨ",
-    "bdListTitle": "ਇਸ ਹਫ਼ਤੇ ਦੇ ਜਨਮ ਦਿਨ"
+    "bdListTitle": "ਇਸ ਹਫ਼ਤੇ ਦੇ ਜਨਮ ਦਿਨ",
+    "bdPerkLabel": "ਜਨਮ ਦਿਨ ਪੁਆਇੰਟ ਗੁਣਕ",
+    "bdPerkHelp": "ਗਾਹਕ ਦੇ ਜਨਮ ਦਿਨ ਤੇ ਮਿਲਣ ਵਾਲੇ ਲੌਇਲਟੀ ਪੁਆਇੰਟ ਇਸ ਨਾਲ ਗੁਣਾ ਹੁੰਦੇ ਹਨ। 1 ਦਾ ਮਤਲਬ ਬੰਦ ਹੈ।"
   },
   "printTest": {
     "amt": "ਰਕਮ",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "ਹਰ N ਫੇਰੀਆਂ",
       "ruleZReportDayCloseHint": "ਦਿਨ ਬੰਦ ਕਰਨ ਤੋਂ ਬਾਅਦ ਮਾਲਕ ਵੱਲੋਂ ਨਿਰਧਾਰਤ ਫ਼ੋਨ ਨੰਬਰ ਉੱਤੇ ਆਪਣੇ ਆਪ Z-ਰਿਪੋਰਟ ਭੇਜੋ।",
       "zReportOwnerOnlyHint": "ਸਿਰਫ਼ ਸਟੋਰ ਮਾਲਕ ਹੀ ਇਸ ਨਿਯਮ ਨੂੰ ਬਦਲ ਸਕਦਾ ਹੈ।",
-      "zReportRecipientLabel": "ਪ੍ਰਾਪਤਕਰਤਾ ਫ਼ੋਨ (E.164)"
+      "zReportRecipientLabel": "ਪ੍ਰਾਪਤਕਰਤਾ ਫ਼ੋਨ (E.164)",
+      "ruleBirthdayHint": "ਸਹਿਮਤੀ ਦੇਣ ਵਾਲੇ ਗਾਹਕਾਂ ਨੂੰ ਜਨਮ ਦਿਨ ਤੇ ਵਧਾਈ ਭੇਜਦਾ ਹੈ। ਪ੍ਰੋਫਾਈਲ ਵਿੱਚ WhatsApp ਮਾਰਕੀਟਿੰਗ ਸਹਿਮਤੀ ਲੋੜੀਂਦੀ ਹੈ।"
     },
     "blocklist": {
       "addCta": "ਜੋੜੋ",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "ਭੁਗਤਾਨ ਤੋਂ ਬਾਅਦ ਆਟੋ ਰਸੀਦ",
+      "birthday": "ਜਨਮ ਦਿਨ ਦੀ ਵਧਾਈ",
       "broadcast": "ਗਾਹਕ ਸਮੂਹ ਬ੍ਰੌਡਕਾਸਟ",
       "feedback_delay": "ਫੀਡਬੈਕ ਫਾਲੋ-ਅੱਪ",
       "nth_visit": "ਫੇਰੀ ਮੀਲ-ਪੱਥਰ",

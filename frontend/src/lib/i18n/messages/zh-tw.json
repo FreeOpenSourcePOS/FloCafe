@@ -1393,7 +1393,9 @@
     "dtHandedOff": "已交付",
     "bdToday": "今天生日",
     "bdSoon": "{days}天後生日",
-    "bdListTitle": "本週生日"
+    "bdListTitle": "本週生日",
+    "bdPerkLabel": "生日點數倍率",
+    "bdPerkHelp": "顧客生日當天獲得的點數會乘以此倍率。1 表示關閉。"
   },
   "printTest": {
     "amt": "金額",
@@ -3661,7 +3663,8 @@
       "thresholdVisits": "每 N 次造訪",
       "ruleZReportDayCloseHint": "營業日日結後，自動將 Z 報表傳送至店主設定的電話號碼。",
       "zReportOwnerOnlyHint": "僅店鋪擁有者可修改此規則。",
-      "zReportRecipientLabel": "收件人電話 (E.164)"
+      "zReportRecipientLabel": "收件人電話 (E.164)",
+      "ruleBirthdayHint": "在已同意的顧客生日當天傳送祝福。需要在顧客資料中勾選 WhatsApp 行銷同意。"
     },
     "blocklist": {
       "addCta": "新增",
@@ -3759,6 +3762,7 @@
     },
     "rule": {
       "after_payment": "付款後自動發送收據",
+      "birthday": "生日祝福",
       "broadcast": "客群分眾廣播",
       "feedback_delay": "顧客評價回訪",
       "nth_visit": "造訪次數里程碑",

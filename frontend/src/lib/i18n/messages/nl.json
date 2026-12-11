@@ -1388,7 +1388,9 @@
     "profileNickname": "Bijnaam",
     "profileDietary": "Dieet- of allergienotitie",
     "profileConsent": "Akkoord met marketingberichten",
-    "profileVehicles": "Voertuigen"
+    "profileVehicles": "Voertuigen",
+    "dtCarArrived": "Auto aan het loket",
+    "dtHandedOff": "Overhandigd"
   },
   "printTest": {
     "amt": "Bedrag",

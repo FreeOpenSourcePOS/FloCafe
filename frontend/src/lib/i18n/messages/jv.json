@@ -1388,7 +1388,9 @@
     "profileNickname": "Jeneng cilik",
     "profileDietary": "Cathetan diet utawa alergi",
     "profileConsent": "Setuju nampa pesen pemasaran",
-    "profileVehicles": "Kendaraan"
+    "profileVehicles": "Kendaraan",
+    "dtCarArrived": "Mobil ing jendela",
+    "dtHandedOff": "Wis diparingake"
   },
   "printTest": {
     "amt": "Gng",

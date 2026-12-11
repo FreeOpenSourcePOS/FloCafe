@@ -1388,7 +1388,9 @@
     "profileNickname": "عرفیت",
     "profileDietary": "غذائی یا الرجی نوٹ",
     "profileConsent": "مارکیٹنگ پیغامات کی رضامندی",
-    "profileVehicles": "گاڑیاں"
+    "profileVehicles": "گاڑیاں",
+    "dtCarArrived": "گاڑی کھڑکی پر",
+    "dtHandedOff": "حوالے کر دیا"
   },
   "printTest": {
     "amt": "رقم",

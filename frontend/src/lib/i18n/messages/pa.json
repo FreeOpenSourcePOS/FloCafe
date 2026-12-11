@@ -1388,7 +1388,9 @@
     "profileNickname": "ਉਪਨਾਮ",
     "profileDietary": "ਖੁਰਾਕ ਜਾਂ ਐਲਰਜੀ ਨੋਟ",
     "profileConsent": "ਮਾਰਕੀਟਿੰਗ ਸੁਨੇਹਿਆਂ ਲਈ ਸਹਿਮਤ",
-    "profileVehicles": "ਵਾਹਨ"
+    "profileVehicles": "ਵਾਹਨ",
+    "dtCarArrived": "ਗੱਡੀ ਖਿੜਕੀ ਤੇ",
+    "dtHandedOff": "ਸੌਂਪ ਦਿੱਤਾ"
   },
   "printTest": {
     "amt": "ਰਕਮ",

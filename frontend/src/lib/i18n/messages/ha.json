@@ -1388,7 +1388,9 @@
     "profileNickname": "Sunan laƙabi",
     "profileDietary": "Bayanin abinci ko rashin lafiya",
     "profileConsent": "Ya yarda da saƙonnin talla",
-    "profileVehicles": "Motoci"
+    "profileVehicles": "Motoci",
+    "dtCarArrived": "Mota tana taga",
+    "dtHandedOff": "An ba da shi"
   },
   "printTest": {
     "amt": "Kuɗi",

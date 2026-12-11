@@ -1388,7 +1388,9 @@
     "profileNickname": "ニックネーム",
     "profileDietary": "食事・アレルギーのメモ",
     "profileConsent": "マーケティング連絡に同意",
-    "profileVehicles": "車両"
+    "profileVehicles": "車両",
+    "dtCarArrived": "車が窓口に到着",
+    "dtHandedOff": "お渡し済み"
   },
   "printTest": {
     "amt": "金額",

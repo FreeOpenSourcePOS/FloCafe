@@ -1388,7 +1388,9 @@
     "profileNickname": "Apodo",
     "profileDietary": "Nota de dieta o alergias",
     "profileConsent": "Acepta mensajes de marketing",
-    "profileVehicles": "Vehículos"
+    "profileVehicles": "Vehículos",
+    "dtCarArrived": "Auto en la ventanilla",
+    "dtHandedOff": "Entregado"
   },
   "printTest": {
     "amt": "Total",

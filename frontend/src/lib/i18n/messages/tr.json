@@ -1388,7 +1388,9 @@
     "profileNickname": "Takma ad",
     "profileDietary": "Beslenme veya alerji notu",
     "profileConsent": "Pazarlama mesajlarını kabul etti",
-    "profileVehicles": "Araçlar"
+    "profileVehicles": "Araçlar",
+    "dtCarArrived": "Araç pencerede",
+    "dtHandedOff": "Teslim edildi"
   },
   "printTest": {
     "amt": "Tutar",

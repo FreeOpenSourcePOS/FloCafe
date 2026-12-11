@@ -1,5 +1,6 @@
 'use client';
 
+import DriveThroughOrderChip from './DriveThroughOrderChip';
 import { useState } from 'react';
 import {
   DropdownMenu,
@@ -72,7 +73,6 @@ import {
   ORDER_TYPE_KEYS,
 } from './OrderCard';
 import { HistoryButton } from '@/components/audit/EntityHistory';
-
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
 export interface OrderDetailPanelProps {
@@ -130,7 +130,6 @@ export interface OrderDetailPanelProps {
   onRestoreItem?: (orderId: number, itemId: number) => void;
   onItemEditResolved?: (orderId: number) => Promise<boolean> | void;
 }
-
 type PaymentDetailLine = NonNullable<Bill['payment_details']>[number];
 
 export function normalizeBillPaymentDetails(raw: unknown): PaymentDetailLine[] {
@@ -465,6 +464,7 @@ function OrderDetailContent({
               {orderTypeIcon}
               {tOrders(ORDER_TYPE_KEYS[order.type])}
             </span>
+            <DriveThroughOrderChip order={order} />
             {order.table && (
               <span className="font-medium text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 rounded-md">
                 {order.table.name}

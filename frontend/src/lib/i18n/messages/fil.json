@@ -1388,7 +1388,9 @@
     "profileNickname": "Palayaw",
     "profileDietary": "Tala sa pagkain o allergy",
     "profileConsent": "Pumayag sa mga mensaheng pang-marketing",
-    "profileVehicles": "Mga sasakyan"
+    "profileVehicles": "Mga sasakyan",
+    "dtCarArrived": "Nasa bintana ang sasakyan",
+    "dtHandedOff": "Naibigay na"
   },
   "printTest": {
     "amt": "Halaga",

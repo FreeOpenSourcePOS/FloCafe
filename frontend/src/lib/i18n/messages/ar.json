@@ -1388,7 +1388,9 @@
     "profileNickname": "اللقب",
     "profileDietary": "ملاحظة غذائية أو حساسية",
     "profileConsent": "وافق على الرسائل التسويقية",
-    "profileVehicles": "المركبات"
+    "profileVehicles": "المركبات",
+    "dtCarArrived": "السيارة عند النافذة",
+    "dtHandedOff": "تم التسليم"
   },
   "printTest": {
     "amt": "المبلغ",

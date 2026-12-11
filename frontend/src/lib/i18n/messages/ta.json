@@ -1388,7 +1388,9 @@
     "profileNickname": "செல்லப்பெயர்",
     "profileDietary": "உணவு அல்லது ஒவ்வாமை குறிப்பு",
     "profileConsent": "சந்தைப்படுத்தல் செய்திகளுக்கு ஒப்புதல்",
-    "profileVehicles": "வாகனங்கள்"
+    "profileVehicles": "வாகனங்கள்",
+    "dtCarArrived": "கார் ஜன்னலில்",
+    "dtHandedOff": "ஒப்படைக்கப்பட்டது"
   },
   "printTest": {
     "amt": "தொகை",

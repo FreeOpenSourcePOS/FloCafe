@@ -242,6 +242,12 @@ export interface Order {
   cancellation_reason?: string | null;
   items?: OrderItem[];
   table?: Table;
+  drive_through?: {
+    lane: string | null;
+    call_out_name: string | null;
+    vehicle: string | null;
+    arrived_at: string | null;
+  } | null;
   customer?: Customer;
   bill?: Bill;
   bills?: Bill[];

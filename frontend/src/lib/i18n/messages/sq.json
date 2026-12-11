@@ -1388,7 +1388,9 @@
     "profileNickname": "Pseudonimi",
     "profileDietary": "Shënim dietë ose alergji",
     "profileConsent": "Ka pranuar mesazhet e marketingut",
-    "profileVehicles": "Automjetet"
+    "profileVehicles": "Automjetet",
+    "dtCarArrived": "Makina te dritarja",
+    "dtHandedOff": "Dorëzuar"
   },
   "printTest": {
     "amt": "Shuma",

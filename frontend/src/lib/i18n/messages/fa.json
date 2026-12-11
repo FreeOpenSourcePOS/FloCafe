@@ -1388,7 +1388,9 @@
     "profileNickname": "لقب",
     "profileDietary": "یادداشت رژیم غذایی یا آلرژی",
     "profileConsent": "موافق دریافت پیام‌های بازاریابی",
-    "profileVehicles": "خودروها"
+    "profileVehicles": "خودروها",
+    "dtCarArrived": "خودرو کنار پنجره",
+    "dtHandedOff": "تحویل داده شد"
   },
   "printTest": {
     "amt": "مبلغ",

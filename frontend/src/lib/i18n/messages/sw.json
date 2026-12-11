@@ -1388,7 +1388,9 @@
     "profileNickname": "Jina la utani",
     "profileDietary": "Dokezo la lishe au mzio",
     "profileConsent": "Amekubali ujumbe wa uuzaji",
-    "profileVehicles": "Magari"
+    "profileVehicles": "Magari",
+    "dtCarArrived": "Gari dirishani",
+    "dtHandedOff": "Imekabidhiwa"
   },
   "printTest": {
     "amt": "Kiasi",

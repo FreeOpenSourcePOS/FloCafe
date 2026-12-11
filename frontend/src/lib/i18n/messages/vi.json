@@ -1388,7 +1388,9 @@
     "profileNickname": "Biệt danh",
     "profileDietary": "Ghi chú ăn uống hoặc dị ứng",
     "profileConsent": "Đồng ý nhận tin tiếp thị",
-    "profileVehicles": "Phương tiện"
+    "profileVehicles": "Phương tiện",
+    "dtCarArrived": "Xe đã đến cửa",
+    "dtHandedOff": "Đã giao"
   },
   "printTest": {
     "amt": "Số tiền",

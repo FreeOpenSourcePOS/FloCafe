@@ -1388,7 +1388,9 @@
     "profileNickname": "Nama panggilan",
     "profileDietary": "Catatan diet atau alergi",
     "profileConsent": "Setuju menerima pesan pemasaran",
-    "profileVehicles": "Kendaraan"
+    "profileVehicles": "Kendaraan",
+    "dtCarArrived": "Mobil di jendela",
+    "dtHandedOff": "Sudah diserahkan"
   },
   "printTest": {
     "amt": "Jml",

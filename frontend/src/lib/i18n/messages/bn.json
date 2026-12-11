@@ -1388,7 +1388,9 @@
     "profileNickname": "ডাকনাম",
     "profileDietary": "খাদ্য বা অ্যালার্জি নোট",
     "profileConsent": "মার্কেটিং বার্তায় সম্মত",
-    "profileVehicles": "যানবাহন"
+    "profileVehicles": "যানবাহন",
+    "dtCarArrived": "গাড়ি জানালায়",
+    "dtHandedOff": "হস্তান্তর হয়েছে"
   },
   "printTest": {
     "amt": "এএমটি",

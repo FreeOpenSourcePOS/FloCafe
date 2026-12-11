@@ -1388,7 +1388,9 @@
     "profileNickname": "Spitzname",
     "profileDietary": "Ernährungs- oder Allergiehinweis",
     "profileConsent": "Marketing-Nachrichten zugestimmt",
-    "profileVehicles": "Fahrzeuge"
+    "profileVehicles": "Fahrzeuge",
+    "dtCarArrived": "Auto am Schalter",
+    "dtHandedOff": "Übergeben"
   },
   "printTest": {
     "amt": "Betrag",

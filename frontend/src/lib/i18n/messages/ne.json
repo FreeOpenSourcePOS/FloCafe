@@ -1388,7 +1388,9 @@
     "profileNickname": "उपनाम",
     "profileDietary": "खानपान वा एलर्जी टिप्पणी",
     "profileConsent": "मार्केटिङ सन्देशमा सहमति",
-    "profileVehicles": "सवारी साधन"
+    "profileVehicles": "सवारी साधन",
+    "dtCarArrived": "गाडी झ्यालमा",
+    "dtHandedOff": "हस्तान्तरण गरियो"
   },
   "printTest": {
     "amt": "रकम",

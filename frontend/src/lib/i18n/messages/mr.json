@@ -1388,7 +1388,9 @@
     "profileNickname": "टोपणनाव",
     "profileDietary": "आहार किंवा ॲलर्जी नोंद",
     "profileConsent": "विपणन संदेशांना संमती",
-    "profileVehicles": "वाहने"
+    "profileVehicles": "वाहने",
+    "dtCarArrived": "गाडी खिडकीवर",
+    "dtHandedOff": "सुपूर्द केले"
   },
   "printTest": {
     "amt": "रक्कम",

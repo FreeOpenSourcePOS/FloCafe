@@ -1388,7 +1388,9 @@
     "profileNickname": "ชื่อเล่น",
     "profileDietary": "หมายเหตุอาหารหรือการแพ้",
     "profileConsent": "ยินยอมรับข้อความการตลาด",
-    "profileVehicles": "ยานพาหนะ"
+    "profileVehicles": "ยานพาหนะ",
+    "dtCarArrived": "รถถึงช่องรับ",
+    "dtHandedOff": "ส่งมอบแล้ว"
   },
   "printTest": {
     "amt": "จำนวนเงิน",

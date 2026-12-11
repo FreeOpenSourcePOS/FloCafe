@@ -1388,7 +1388,9 @@
     "profileNickname": "ముద్దుపేరు",
     "profileDietary": "ఆహార లేదా అలెర్జీ గమనిక",
     "profileConsent": "మార్కెటింగ్ సందేశాలకు అంగీకారం",
-    "profileVehicles": "వాహనాలు"
+    "profileVehicles": "వాహనాలు",
+    "dtCarArrived": "కారు కిటికీ వద్ద",
+    "dtHandedOff": "అప్పగించబడింది"
   },
   "printTest": {
     "amt": "మొత్తం",

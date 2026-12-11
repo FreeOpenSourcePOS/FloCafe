@@ -1388,7 +1388,9 @@
     "profileNickname": "Apelido",
     "profileDietary": "Nota alimentar ou alergias",
     "profileConsent": "Aceitou mensagens de marketing",
-    "profileVehicles": "Veículos"
+    "profileVehicles": "Veículos",
+    "dtCarArrived": "Carro na janela",
+    "dtHandedOff": "Entregue"
   },
   "printTest": {
     "amt": "Total",

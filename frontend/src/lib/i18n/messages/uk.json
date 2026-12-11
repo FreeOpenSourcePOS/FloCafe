@@ -1388,7 +1388,9 @@
     "profileNickname": "Прізвисько",
     "profileDietary": "Примітка про харчування або алергію",
     "profileConsent": "Згоден на маркетингові повідомлення",
-    "profileVehicles": "Автомобілі"
+    "profileVehicles": "Автомобілі",
+    "dtCarArrived": "Авто біля вікна",
+    "dtHandedOff": "Видано"
   },
   "printTest": {
     "amt": "Сума",

@@ -37,7 +37,7 @@ router.put('/config', requirePermission('settings.manage'), (req: Request, res: 
   }
 });
 
-router.get('/orders/:id', guard, (req: Request, res: Response) => {
+router.get('/orders/:id', requirePermission('orders.read'), (req: Request, res: Response) => {
   const row = getOrderDriveThrough(getDatabase(), Number(req.params.id));
   if (!row) return res.status(404).json({ error: 'Drive-through order not found' });
   res.json({ driveThrough: row });

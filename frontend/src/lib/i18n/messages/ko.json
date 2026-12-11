@@ -1388,7 +1388,9 @@
     "profileNickname": "별명",
     "profileDietary": "식이 또는 알레르기 메모",
     "profileConsent": "마케팅 메시지 수신 동의",
-    "profileVehicles": "차량"
+    "profileVehicles": "차량",
+    "dtCarArrived": "차량 창구 도착",
+    "dtHandedOff": "전달 완료"
   },
   "printTest": {
     "amt": "금액",

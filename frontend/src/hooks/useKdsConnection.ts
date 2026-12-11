@@ -148,6 +148,7 @@ export interface KdsOrder {
   updated_at?: string;
   items?: KdsOrderItem[];
   table?: { name: string } | null;
+  drive_through?: import('@/components/kds/KdsDriveThroughBadge').KdsDriveThrough | null;
 }
 
 export interface KdsUser {

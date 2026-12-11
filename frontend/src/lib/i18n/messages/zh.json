@@ -1388,7 +1388,9 @@
     "profileNickname": "昵称",
     "profileDietary": "饮食或过敏备注",
     "profileConsent": "同意接收营销消息",
-    "profileVehicles": "车辆"
+    "profileVehicles": "车辆",
+    "dtCarArrived": "车辆到窗口",
+    "dtHandedOff": "已交付"
   },
   "printTest": {
     "amt": "金额",

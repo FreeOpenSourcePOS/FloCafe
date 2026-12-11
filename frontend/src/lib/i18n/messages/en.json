@@ -1388,7 +1388,9 @@
     "profileNickname": "Nickname",
     "profileDietary": "Dietary or allergy note",
     "profileConsent": "Agreed to marketing messages",
-    "profileVehicles": "Vehicles"
+    "profileVehicles": "Vehicles",
+    "dtCarArrived": "Car at window",
+    "dtHandedOff": "Handed off"
   },
   "printTest": {
     "amt": "Amt",

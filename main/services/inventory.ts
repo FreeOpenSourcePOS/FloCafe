@@ -1,3 +1,4 @@
+import log from 'electron-log';
 import { getDatabase, now } from '../db';
 import { STOCK_SCOPES, STOCK_SHORTFALLS } from '../lib/operation-failure';
 import { emitDomainEvent } from './domain-events';
@@ -330,6 +331,11 @@ export function adjustProductStock(
     if (!current) {
       throw new InventoryServiceError(404, `${stockLabel} not found`);
     }
+    const refusedScope = addonId ? 'addon' : variantId ? 'variant' : 'product';
+    log.info(
+      `[Inventory] stock refused: scope=${refusedScope} id=${stockIdArgs.join('/')} ` +
+        `tracked=${stockBefore} delta=${normalizedQuantityDelta}`,
+    );
     throw new InventoryServiceError(
       400,
       itemName ? `Insufficient stock for ${itemName}` : 'Insufficient stock',

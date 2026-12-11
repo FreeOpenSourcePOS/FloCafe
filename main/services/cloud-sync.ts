@@ -5,6 +5,12 @@ import * as os from 'os';
 import type BetterSqlite3 from 'better-sqlite3';
 import { app } from 'electron';
 import log from 'electron-log';
+import { RepeatedErrorLogGate, serverErrorReason } from './cloud-sync-error-log';
+import {
+  CLOUD_DELETION_FINAL_STATUSES,
+  isCloudDeletionBlocking,
+  validateCloudDeletionResponse,
+} from './cloud-deletion-status';
 import { readCountryProvenance } from './country-provenance';
 import { getInstallSource, getRunMode } from './telemetry';
 import {
@@ -34,6 +40,8 @@ import { getCurrencyMinorUnitFactor } from '../countries';
 import * as liveReports from './live-reports';
 import { assertOnlineAllowed, isOfflineMode } from './offline-mode';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
+
+export { isCloudDeletionBlocking };
 
 export const DEFAULT_CLOUD_SERVER_URL = 'https://blue.flopos.com/';
 
@@ -65,53 +73,6 @@ function throwIfRequestAborted(signal?: AbortSignal): void {
 
 // Zero-touch registration creates the live store immediately.
 const AUTO_REGISTER_MAX_BACKOFF_MS = 30 * 60_000;
-const CLOUD_DELETION_BLOCKING_STATUSES = new Set([
-  'pending',
-  'processing',
-  'approved',
-  'completed',
-  'deleted',
-  'failed',
-  'unknown',
-]);
-const CLOUD_DELETION_KNOWN_STATUSES = new Set([
-  'pending',
-  'processing',
-  'approved',
-  'completed',
-  'deleted',
-  'cancelled',
-  'rejected',
-]);
-const CLOUD_DELETION_FINAL_STATUSES = new Set(['approved', 'completed', 'deleted']);
-
-export function isCloudDeletionBlocking(status?: string | null): boolean {
-  return CLOUD_DELETION_BLOCKING_STATUSES.has(status || '');
-}
-
-function validateCloudDeletionResponse(
-  data: Record<string, unknown> | null,
-  fallbackRequestId = '',
-  fallbackStatusToken = '',
-): { status: string; requestId: string; statusToken: string } {
-  const status = typeof data?.status === 'string' ? data.status.trim().toLowerCase() : '';
-  if (!CLOUD_DELETION_KNOWN_STATUSES.has(status)) {
-    throw new Error('Cloud deletion returned an unknown or missing status');
-  }
-  const requestId =
-    typeof data?.request_id === 'string' && data.request_id.trim()
-      ? data.request_id.trim()
-      : fallbackRequestId;
-  const statusToken =
-    typeof data?.status_token === 'string' && data.status_token.trim()
-      ? data.status_token.trim()
-      : fallbackStatusToken;
-  if ((status === 'pending' || status === 'processing') && (!requestId || !statusToken)) {
-    throw new Error('Cloud deletion response omitted tracking details');
-  }
-  return { status, requestId, statusToken };
-}
-
 type CloudSettings = {
   server_url: string;
   api_key: string;
@@ -903,6 +864,7 @@ export class CloudSyncService {
   private commandTimer: ReturnType<typeof setInterval> | null = null;
   private settings: CloudSettings | null = null;
   private pollingCommands = false;
+  private readonly repeatedErrorLogs = new RepeatedErrorLogGate();
 
   private supportFlushing = false;
   private supportFlushPromise: Promise<void> | null = null;
@@ -2835,7 +2797,8 @@ export class CloudSyncService {
         });
         const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-        if (!res.ok) throw new Error(`heartbeat failed (${res.status})`);
+        if (!res.ok) throw new Error(`heartbeat failed (${res.status})${serverErrorReason(data)}`);
+        this.repeatedErrorLogs.reset();
         this.upsertSettings({
           cloud_connected: 'true',
           cloud_last_error: '',
@@ -2868,7 +2831,9 @@ export class CloudSyncService {
           abortController.signal.aborted
         )
           return;
-        if (!res.ok) throw new Error(`command poll failed (${res.status})`);
+        if (!res.ok)
+          throw new Error(`command poll failed (${res.status})${serverErrorReason(data)}`);
+        this.repeatedErrorLogs.reset();
         const commands = Array.isArray(data.commands) ? data.commands : [];
         for (const command of commands) {
           if (
@@ -3482,7 +3447,9 @@ export class CloudSyncService {
       cloud_connected: 'false',
       cloud_last_error: 'Cloud service request failed',
     });
-    log.warn('[CloudSync]', message);
+    const occurrence = this.repeatedErrorLogs.next(message);
+    if (occurrence === 1) log.warn('[CloudSync]', message);
+    else if (occurrence > 1) log.warn(`[CloudSync] ${message} (repeated ${occurrence} times)`);
   }
 }
 

@@ -36,6 +36,7 @@ import {
   toQuoteV1CsvRow,
 } from '../lib/csv';
 import { recordAudit } from '../services/audit-log';
+import { menuCsvImportFailureBody } from '../lib/csv-import-failure';
 import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
@@ -408,8 +409,7 @@ function csvImportErrorResponse(res: Response, error: unknown): Response {
       addons_reactivated: 0,
     });
   }
-  console.error('[API] Menu CSV import failed:', error);
-  return res.status(500).json({ error: 'Menu CSV import failed' });
+  return res.status(500).json(menuCsvImportFailureBody(error));
 }
 
 function parseBooleanField(

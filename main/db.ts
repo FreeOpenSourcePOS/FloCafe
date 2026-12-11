@@ -702,6 +702,22 @@ function getDbInitializedMarkerPath(): string {
   return path.join(userDataPath, '.flo-db-initialized');
 }
 
+/** One startup line: whether this launch opens existing data or creates a new database. */
+function logDatabaseStartupState(dbPath: string, schemaVersion: number | undefined): void {
+  try {
+    const dbExists = fs.existsSync(dbPath);
+    const dbSizeBytes = dbExists ? fs.statSync(dbPath).size : 0;
+    const markerExists = fs.existsSync(getDbInitializedMarkerPath());
+    log.info(
+      `[DB] Startup data state: userData=${app.getPath('userData')} db_exists=${dbExists} ` +
+        `db_size_bytes=${dbSizeBytes} marker_exists=${markerExists} ` +
+        `schema_version=${schemaVersion ?? 'none'} created_new=${!dbExists}`,
+    );
+  } catch {
+    /* logging must never block startup */
+  }
+}
+
 type ReplacementJournalSidecar = '-wal' | '-shm';
 
 type ReplacementJournal = {
@@ -2524,6 +2540,7 @@ function initializeDatabase(
     );
   }
 
+  logDatabaseStartupState(dbPath, preflight?.schemaVersion);
   console.log(`[DB] Opening database at: ${dbPath}`);
   dbHealthError = null;
   db = new Database(dbPath);

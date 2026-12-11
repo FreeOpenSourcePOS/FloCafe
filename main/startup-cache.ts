@@ -46,7 +46,8 @@ export function clearStaleRenderCachesOnVersionChange(
         fsOps.rmSync(path.join(userDataPath, dir), { recursive: true, force: true });
       } catch (err) {
         allCleared = false;
-        logger.warn(`[Flo] Failed to clear stale cache dir "${dir}":`, (err as Error).message);
+        // Windows often holds these dirs (EPERM) at start; retried next launch, so debug-only.
+        logger.debug(`[Flo] Failed to clear stale cache dir "${dir}":`, (err as Error).message);
       }
     }
 

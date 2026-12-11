@@ -14,7 +14,7 @@ const SECRET_KEY_RE =
 
 // Customer personal data: only ids may be recorded.
 const PERSONAL_KEY_RE =
-  /^(customer|guest|reservation|delivery|recipient|payer)_?(name|phone|email|address|note|notes)|^(phone|phone_digits|phone_e164|email|address|delivery_address|date_of_birth|dob|gst_?in|tax_id|special_instructions)$/i;
+  /^(customer|guest|reservation|delivery|recipient|payer)_?(name|phone|email|address|note|notes)|^(phone|phone_digits|phone_e164|email|address|delivery_address|date_of_birth|dob|birthday|anniversary|nickname|dietary_note|vehicle_plate|plate|call_out_name|gst_?in|tax_id|special_instructions)$/i;
 
 const HIDDEN_AUDIT_KEYS = new Set(['ai_base_url']);
 

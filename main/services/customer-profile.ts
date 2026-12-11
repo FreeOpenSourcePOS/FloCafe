@@ -170,3 +170,25 @@ export function anonymizeCustomerProfileData(db: Db, customerId: string): void {
      WHERE order_id IN (SELECT id FROM orders WHERE customer_id = ?)`,
   ).run(customerId);
 }
+
+const PROFILE_ONLY_COLUMNS = [
+  'birthday',
+  'anniversary',
+  'nickname',
+  'dietary_note',
+  'marketing_consent',
+  'marketing_consent_at',
+  'marketing_consent_channel',
+] as const;
+
+/** Drops profile-only fields from a customer row so bills and tables never carry them. */
+export function withoutProfileFields<T>(row: T): T {
+  if (!row || typeof row !== 'object') return row;
+  const copy = { ...(row as Record<string, unknown>) };
+  for (const column of PROFILE_ONLY_COLUMNS) delete copy[column];
+  return copy as T;
+}
+
+export function customerWithoutProfile(db: Db, customerId: unknown) {
+  return withoutProfileFields(db.prepare('SELECT * FROM customers WHERE id = ?').get(customerId));
+}

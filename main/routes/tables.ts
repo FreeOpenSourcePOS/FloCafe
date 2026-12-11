@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { withoutProfileFields } from '../services/customer-profile';
 import {
   attachEffectiveAddons,
   getDatabase,
@@ -51,9 +52,9 @@ function activeOrderForTable(
     : order;
   if (!hydratedOrder.customer_id) return hydratedOrder;
 
-  const customer = db
-    .prepare('SELECT * FROM customers WHERE id = ?')
-    .get(hydratedOrder.customer_id);
+  const customer = withoutProfileFields(
+    db.prepare('SELECT * FROM customers WHERE id = ?').get(hydratedOrder.customer_id),
+  );
   return { ...hydratedOrder, customer: customer || null };
 }
 

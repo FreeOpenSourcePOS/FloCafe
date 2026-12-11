@@ -164,6 +164,11 @@ async function main() {
   assertEqualOrThrow(soon[0].in_days, 0, 'in 0 days');
   check('upcoming birthdays');
 
+  const shown: any = prof.customerWithoutProfile(db, 'cu1');
+  assertEqualOrThrow(shown.name, 'Asha', 'bill customer keeps name');
+  for (const f of ['birthday', 'dietary_note', 'marketing_consent', 'nickname'])
+    assertEqualOrThrow(f in shown, false, `bill customer hides ${f}`);
+  check('bill customer hides profile-only fields');
   const kds = require('../main/services/drive-through').dtKds({
     id: orderId,
     type: 'drive_through',

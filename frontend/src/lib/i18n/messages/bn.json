@@ -298,7 +298,8 @@
     "orderTypeDineIn": "ডাইন-ইন",
     "orderTypeOnline": "অনলাইন",
     "orderTypeDelivery": "ডেলিভারি",
-    "atLeastOneOrderType": "কমপক্ষে একটি অর্ডারের ধরন নির্বাচন করুন"
+    "atLeastOneOrderType": "কমপক্ষে একটি অর্ডারের ধরন নির্বাচন করুন",
+    "orderTypeDriveThrough": "ড্রাইভ-থ্রু"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "সমাপনীতে বিক্রি ও পেমেন্টের সারাংশ থাকে। পণ্যের প্রতিবেদন পুরো ব্যবসায়িক দিনের।",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "সব-এ মিল থাকা অর্ডার দেখুন",
     "orderSettledBanner": "পেমেন্ট সম্পন্ন",
     "nextActiveOrder": "পরবর্তী অর্ডার",
-    "viewInCompleted": "সম্পন্ন-এ দেখুন"
+    "viewInCompleted": "সম্পন্ন-এ দেখুন",
+    "driveThrough": "ড্রাইভ-থ্রু"
   },
   "pos": {
     "addCustomer": "গ্রাহক যোগ করুন",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "অ্যাড-অন গ্রুপ পূর্ণ",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name}-এর পরিমাণ কমান",
-    "increaseAddonQuantity": "{name}-এর পরিমাণ বাড়ান"
+    "increaseAddonQuantity": "{name}-এর পরিমাণ বাড়ান",
+    "orderTypeDriveThrough": "ড্রাইভ-থ্রু"
   },
   "printTest": {
     "amt": "এএমটি",
@@ -4067,7 +4070,8 @@
       "server_changed": "সার্ভার বদলানো হয়েছে",
       "device_paired": "ফোন পেয়ার করা হয়েছে",
       "device_revoked": "ফোনের অ্যাক্সেস প্রত্যাহার করা হয়েছে",
-      "tool_called": "টুল কল করা হয়েছে"
+      "tool_called": "টুল কল করা হয়েছে",
+      "import_undone": "আমদানি পূর্বাবস্থায় ফেরানো হয়েছে"
     },
     "title": "অডিট লগ",
     "subtitle": "কে কী করেছেন, কখন এবং কোথা থেকে।",

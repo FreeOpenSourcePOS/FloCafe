@@ -183,6 +183,47 @@ async function main() {
   );
   check('anonymisation clears personal data');
 
+  const { calculateAppliedCharges, normalizeChargeDefinitions } = require('../shared/charges');
+  const defs = normalizeChargeDefinitions([
+    {
+      id: 'svc',
+      name: 'Service',
+      type: 'percentage',
+      value: 10,
+      calculation_basis: 'net',
+      order_types: ['dine_in', 'takeaway'],
+      is_optional: false,
+      is_default_active: true,
+      is_active: true,
+    },
+    {
+      id: 'lane',
+      name: 'Lane fee',
+      type: 'fixed',
+      value: 1,
+      calculation_basis: 'net',
+      order_types: ['drive_through'],
+      is_optional: false,
+      is_default_active: true,
+      is_active: true,
+    },
+  ]);
+  const charge = (orderType: string) =>
+    calculateAppliedCharges({ definitions: defs, orderType, subtotal: 100, discountAmount: 0 }).map(
+      (c: any) => c.id,
+    );
+  assertEqualOrThrow(
+    charge('drive_through').join(),
+    'lane',
+    'only drive-through rules apply to the new type',
+  );
+  assertEqualOrThrow(
+    charge('takeaway').join(),
+    'svc',
+    'existing rules do not start applying to drive-through or lose takeaway',
+  );
+  check('charges per order type');
+
   closeDatabase();
   console.log('all drive-through checks passed');
 }

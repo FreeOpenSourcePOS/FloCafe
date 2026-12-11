@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Mangan ing papan",
     "orderTypeOnline": "Pesenan daring",
     "orderTypeDelivery": "Kiriman",
-    "atLeastOneOrderType": "Pilih paling ora siji jinis pesenan"
+    "atLeastOneOrderType": "Pilih paling ora siji jinis pesenan",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Penutupan ngringkes dodolan lan pembayaran. Laporan produk nyakup sedina bisnis kebak.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Duduhake pesenan cocok ing Kabeh",
     "orderSettledBanner": "Pembayaran rampung",
     "nextActiveOrder": "Pesenan Sabanjure",
-    "viewInCompleted": "Deleng ing Rampung"
+    "viewInCompleted": "Deleng ing Rampung",
+    "driveThrough": "Drive-thru"
   },
   "pos": {
     "addCustomer": "Tambah Pelanggan",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Klompok tambahan wis kebak",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Kurangi jumlah {name}",
-    "increaseAddonQuantity": "Tambah jumlah {name}"
+    "increaseAddonQuantity": "Tambah jumlah {name}",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "printTest": {
     "amt": "Gng",
@@ -4067,7 +4070,8 @@
       "server_changed": "Server diowahi",
       "device_paired": "Telpon disambungake",
       "device_revoked": "Akses telpon dicabut",
-      "tool_called": "Piranti diceluk"
+      "tool_called": "Piranti diceluk",
+      "import_undone": "Impor dibatalake"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",

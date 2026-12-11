@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Masada servis",
     "orderTypeOnline": "Çevrimiçi",
     "orderTypeDelivery": "Teslimat",
-    "atLeastOneOrderType": "En az bir sipariş türü seçin"
+    "atLeastOneOrderType": "En az bir sipariş türü seçin",
+    "orderTypeDriveThrough": "Arabaya servis"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Kapanış satışları ve ödemeleri özetler. Ürün raporu tüm iş gününü kapsar.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Eşleşenleri Tümü sekmesinde göster",
     "orderSettledBanner": "Ödeme tamamlandı",
     "nextActiveOrder": "Sonraki Sipariş",
-    "viewInCompleted": "Tamamlananlarda Gör"
+    "viewInCompleted": "Tamamlananlarda Gör",
+    "driveThrough": "Arabaya servis"
   },
   "pos": {
     "addCustomer": "Müşteri Ekle",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Ek ürün grubu dolu",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} miktarını azalt",
-    "increaseAddonQuantity": "{name} miktarını artır"
+    "increaseAddonQuantity": "{name} miktarını artır",
+    "orderTypeDriveThrough": "Arabaya servis"
   },
   "printTest": {
     "amt": "Tutar",
@@ -4067,7 +4070,8 @@
       "server_changed": "Sunucu değiştirildi",
       "device_paired": "Telefon eşleştirildi",
       "device_revoked": "Telefon erişimi iptal edildi",
-      "tool_called": "Araç çağrıldı"
+      "tool_called": "Araç çağrıldı",
+      "import_undone": "İçe aktarma geri alındı"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",

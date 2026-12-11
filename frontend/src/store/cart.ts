@@ -6,7 +6,7 @@ import { onSessionBoundary } from './session-events';
 
 export { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 
-export type CartOrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
+export type CartOrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online' | 'drive_through';
 
 interface CartState {
   items: CartItem[];

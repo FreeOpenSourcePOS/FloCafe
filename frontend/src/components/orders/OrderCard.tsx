@@ -166,8 +166,8 @@ export const ORDER_TYPE_KEYS = {
   takeaway: 'takeaway',
   delivery: 'delivery',
   online: 'online',
+  drive_through: 'driveThrough',
 } as const satisfies Record<Order['type'], OrdersKey>;
-
 interface OrderCardProps {
   order: Order;
   now: number;

@@ -298,7 +298,8 @@
     "orderTypeDineIn": "صرف در سالن",
     "orderTypeOnline": "آنلاین",
     "orderTypeDelivery": "پیک / ارسال",
-    "atLeastOneOrderType": "حداقل یک نوع سفارش را انتخاب کنید"
+    "atLeastOneOrderType": "حداقل یک نوع سفارش را انتخاب کنید",
+    "orderTypeDriveThrough": "درایو‌ثرو"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "گزارش بستن صندوق خلاصه فروش و پرداخت‌هاست. گزارش محصولات کل روز کاری را پوشش می‌دهد.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "نمایش سفارش‌های منطبق در همه",
     "orderSettledBanner": "پرداخت انجام شد",
     "nextActiveOrder": "سفارش بعدی",
-    "viewInCompleted": "مشاهده در تکمیل‌شده‌ها"
+    "viewInCompleted": "مشاهده در تکمیل‌شده‌ها",
+    "driveThrough": "درایو‌ثرو"
   },
   "pos": {
     "addCustomer": "افزودن مشتری",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "گروه افزودنی پر است",
     "addonRunningPrice": "{name} ×{count, number} ‎+{price}",
     "decreaseAddonQuantity": "کاهش تعداد {name}",
-    "increaseAddonQuantity": "افزایش تعداد {name}"
+    "increaseAddonQuantity": "افزایش تعداد {name}",
+    "orderTypeDriveThrough": "درایو‌ثرو"
   },
   "printTest": {
     "amt": "مبلغ",
@@ -4067,7 +4070,8 @@
       "server_changed": "سرور تغییر کرد",
       "device_paired": "تلفن جفت شد",
       "device_revoked": "دسترسی تلفن لغو شد",
-      "tool_called": "ابزار فراخوانی شد"
+      "tool_called": "ابزار فراخوانی شد",
+      "import_undone": "واردات برگردانده شد"
     },
     "title": "گزارش حسابرسی",
     "subtitle": "چه کسی چه کاری را، کی و از کجا انجام داد.",

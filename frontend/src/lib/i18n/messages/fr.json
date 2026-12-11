@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Sur place",
     "orderTypeOnline": "En ligne",
     "orderTypeDelivery": "Livraison",
-    "atLeastOneOrderType": "Sélectionnez au moins un type de commande"
+    "atLeastOneOrderType": "Sélectionnez au moins un type de commande",
+    "orderTypeDriveThrough": "Drive"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "La clôture résume les ventes et les paiements. Le rapport par produit couvre toute la journée commerciale.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Afficher les résultats dans Tout",
     "orderSettledBanner": "Paiement terminé",
     "nextActiveOrder": "Commande suivante",
-    "viewInCompleted": "Voir dans Terminées"
+    "viewInCompleted": "Voir dans Terminées",
+    "driveThrough": "Drive"
   },
   "pos": {
     "addCustomer": "Ajouter un client",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Le groupe d'extras est complet",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Diminuer la quantité de {name}",
-    "increaseAddonQuantity": "Augmenter la quantité de {name}"
+    "increaseAddonQuantity": "Augmenter la quantité de {name}",
+    "orderTypeDriveThrough": "Drive"
   },
   "printTest": {
     "amt": "Montant",
@@ -4067,7 +4070,8 @@
       "server_changed": "Serveur modifié",
       "device_paired": "Téléphone associé",
       "device_revoked": "Accès du téléphone révoqué",
-      "tool_called": "Outil appelé"
+      "tool_called": "Outil appelé",
+      "import_undone": "Import annulé"
     },
     "title": "Journal d’audit",
     "subtitle": "Qui a fait quoi, quand et d’où.",

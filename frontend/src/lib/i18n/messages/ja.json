@@ -298,7 +298,8 @@
     "orderTypeDineIn": "イートイン",
     "orderTypeOnline": "オンライン",
     "orderTypeDelivery": "デリバリー",
-    "atLeastOneOrderType": "注文タイプを1つ以上選択してください"
+    "atLeastOneOrderType": "注文タイプを1つ以上選択してください",
+    "orderTypeDriveThrough": "ドライブスルー"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "締め処理は売上と支払いの概要です。商品別レポートは営業日全体が対象です。",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "「すべて」で一致する注文を表示",
     "orderSettledBanner": "支払い完了",
     "nextActiveOrder": "次の注文",
-    "viewInCompleted": "完了で表示"
+    "viewInCompleted": "完了で表示",
+    "driveThrough": "ドライブスルー"
   },
   "pos": {
     "addCustomer": "顧客を追加",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "アドオングループは上限に達しました",
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "{name} の数量を減らす",
-    "increaseAddonQuantity": "{name} の数量を増やす"
+    "increaseAddonQuantity": "{name} の数量を増やす",
+    "orderTypeDriveThrough": "ドライブスルー"
   },
   "printTest": {
     "amt": "金額",
@@ -4067,7 +4070,8 @@
       "server_changed": "サーバーを変更しました",
       "device_paired": "スマートフォンをペアリングしました",
       "device_revoked": "スマートフォンのアクセスを取り消しました",
-      "tool_called": "ツール呼び出し"
+      "tool_called": "ツール呼び出し",
+      "import_undone": "インポートを取り消しました"
     },
     "title": "監査ログ",
     "subtitle": "誰が、何を、いつ、どこから行ったか。",

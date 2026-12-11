@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Ter plaatse eten",
     "orderTypeOnline": "Online bestellingen",
     "orderTypeDelivery": "Bezorgen",
-    "atLeastOneOrderType": "Selecteer minimaal één besteltype"
+    "atLeastOneOrderType": "Selecteer minimaal één besteltype",
+    "orderTypeDriveThrough": "Autoloket"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "De afsluiting vat verkopen en betalingen samen. Het productrapport omvat de volledige bedrijfsdag.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Overeenkomsten tonen in Alles",
     "orderSettledBanner": "Betaling voltooid",
     "nextActiveOrder": "Volgende bestelling",
-    "viewInCompleted": "Bekijken in Voltooid"
+    "viewInCompleted": "Bekijken in Voltooid",
+    "driveThrough": "Autoloket"
   },
   "pos": {
     "addCustomer": "Klant toevoegen",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "De extragroep is vol",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Aantal {name} verlagen",
-    "increaseAddonQuantity": "Aantal {name} verhogen"
+    "increaseAddonQuantity": "Aantal {name} verhogen",
+    "orderTypeDriveThrough": "Autoloket"
   },
   "printTest": {
     "amt": "Bedrag",
@@ -4067,7 +4070,8 @@
       "server_changed": "Server gewijzigd",
       "device_paired": "Telefoon gekoppeld",
       "device_revoked": "Telefoontoegang ingetrokken",
-      "tool_called": "Hulpmiddel aangeroepen"
+      "tool_called": "Hulpmiddel aangeroepen",
+      "import_undone": "Import ongedaan gemaakt"
     },
     "title": "Controlelogboek",
     "subtitle": "Wie deed wat, wanneer en vanaf waar.",

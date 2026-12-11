@@ -298,7 +298,8 @@
     "orderTypeDineIn": "محلي",
     "orderTypeOnline": "عبر الإنترنت",
     "orderTypeDelivery": "توصيل",
-    "atLeastOneOrderType": "اختر نوع طلب واحداً على الأقل"
+    "atLeastOneOrderType": "اختر نوع طلب واحداً على الأقل",
+    "orderTypeDriveThrough": "خدمة السيارات"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "يلخص الإغلاق المبيعات والمدفوعات. يغطي تقرير المنتجات يوم العمل بالكامل.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "عرض الطلبات المطابقة في الكل",
     "orderSettledBanner": "اكتمل الدفع",
     "nextActiveOrder": "الطلب التالي",
-    "viewInCompleted": "عرض في المكتملة"
+    "viewInCompleted": "عرض في المكتملة",
+    "driveThrough": "خدمة السيارات"
   },
   "pos": {
     "addCustomer": "إضافة عميل",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "مجموعة الإضافات ممتلئة",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "إنقاص كمية {name}",
-    "increaseAddonQuantity": "زيادة كمية {name}"
+    "increaseAddonQuantity": "زيادة كمية {name}",
+    "orderTypeDriveThrough": "خدمة السيارات"
   },
   "printTest": {
     "amt": "المبلغ",
@@ -4067,7 +4070,8 @@
       "server_changed": "تم تغيير الخادم",
       "device_paired": "تم إقران الهاتف",
       "device_revoked": "تم إلغاء وصول الهاتف",
-      "tool_called": "تم استدعاء الأداة"
+      "tool_called": "تم استدعاء الأداة",
+      "import_undone": "تم التراجع عن الاستيراد"
     },
     "title": "سجل التدقيق",
     "subtitle": "من فعل ماذا ومتى ومن أين.",

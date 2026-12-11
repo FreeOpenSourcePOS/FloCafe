@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Kula hapo",
     "orderTypeOnline": "Mtandaoni",
     "orderTypeDelivery": "Uwasilishaji",
-    "atLeastOneOrderType": "Chagua angalau aina moja ya oda"
+    "atLeastOneOrderType": "Chagua angalau aina moja ya oda",
+    "orderTypeDriveThrough": "Huduma ya Gari"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Kufunga kunatoa muhtasari wa mauzo na malipo. Ripoti ya bidhaa inahusu siku nzima ya biashara.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Onyesha zinazolingana katika Zote",
     "orderSettledBanner": "Malipo yamekamilika",
     "nextActiveOrder": "Oda Inayofuata",
-    "viewInCompleted": "Tazama kwenye Zilizokamilika"
+    "viewInCompleted": "Tazama kwenye Zilizokamilika",
+    "driveThrough": "Huduma ya Gari"
   },
   "pos": {
     "addCustomer": "Ongeza Mteja",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Kundi la nyongeza limejaa",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Punguza idadi ya {name}",
-    "increaseAddonQuantity": "Ongeza idadi ya {name}"
+    "increaseAddonQuantity": "Ongeza idadi ya {name}",
+    "orderTypeDriveThrough": "Huduma ya Gari"
   },
   "printTest": {
     "amt": "Kiasi",
@@ -4067,7 +4070,8 @@
       "server_changed": "Seva imebadilishwa",
       "device_paired": "Simu imeoanishwa",
       "device_revoked": "Ufikiaji wa simu umebatilishwa",
-      "tool_called": "Zana iliitwa"
+      "tool_called": "Zana iliitwa",
+      "import_undone": "Uagizaji umebatilishwa"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",

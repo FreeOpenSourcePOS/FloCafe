@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Dine-in",
     "orderTypeOnline": "Online",
     "orderTypeDelivery": "Delivery",
-    "atLeastOneOrderType": "Select at least one order type"
+    "atLeastOneOrderType": "Select at least one order type",
+    "orderTypeDriveThrough": "Drive-through"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "The closeout summarizes sales and payments. The product report covers the full business day.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Show matching orders in All",
     "orderSettledBanner": "Payment complete",
     "nextActiveOrder": "Next Order",
-    "viewInCompleted": "View in Completed"
+    "viewInCompleted": "View in Completed",
+    "driveThrough": "Drive-through"
   },
   "pos": {
     "addCustomer": "Add Customer",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "The add-on group is full",
     "addonRunningPrice": "{name} ×{count, number} +{price}",
     "decreaseAddonQuantity": "Decrease {name} quantity",
-    "increaseAddonQuantity": "Increase {name} quantity"
+    "increaseAddonQuantity": "Increase {name} quantity",
+    "orderTypeDriveThrough": "Drive-through"
   },
   "printTest": {
     "amt": "Amt",
@@ -4137,7 +4140,8 @@
       "server_changed": "Server changed",
       "device_paired": "Phone paired",
       "device_revoked": "Phone access revoked",
-      "tool_called": "Tool called"
+      "tool_called": "Tool called",
+      "import_undone": "Import undone"
     }
   },
   "sounds": {

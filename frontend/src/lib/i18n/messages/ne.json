@@ -298,7 +298,8 @@
     "orderTypeDineIn": "डाइन-इन",
     "orderTypeOnline": "अनलाइन",
     "orderTypeDelivery": "डेलिभरी",
-    "atLeastOneOrderType": "कम्तीमा एउटा अर्डर प्रकार छान्नुहोस्"
+    "atLeastOneOrderType": "कम्तीमा एउटा अर्डर प्रकार छान्नुहोस्",
+    "orderTypeDriveThrough": "ड्राइभ-थ्रु"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "बन्दको विवरणमा बिक्री र भुक्तानीको सारांश हुन्छ। उत्पादन प्रतिवेदनले पूरै व्यावसायिक दिन समेट्छ।",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "सबैमा मिल्दा अर्डर देखाउनुहोस्",
     "orderSettledBanner": "भुक्तानी पूरा भयो",
     "nextActiveOrder": "अर्को अर्डर",
-    "viewInCompleted": "सम्पन्नमा हेर्नुहोस्"
+    "viewInCompleted": "सम्पन्नमा हेर्नुहोस्",
+    "driveThrough": "ड्राइभ-थ्रु"
   },
   "pos": {
     "addCustomer": "ग्राहक थप्नुहोस्",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "एड-अन समूह भरिएको छ",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} को परिमाण घटाउनुहोस्",
-    "increaseAddonQuantity": "{name} को परिमाण बढाउनुहोस्"
+    "increaseAddonQuantity": "{name} को परिमाण बढाउनुहोस्",
+    "orderTypeDriveThrough": "ड्राइभ-थ्रु"
   },
   "printTest": {
     "amt": "रकम",
@@ -4067,7 +4070,8 @@
       "server_changed": "सर्भर परिवर्तन गरियो",
       "device_paired": "फोन जोडियो",
       "device_revoked": "फोनको पहुँच रद्द गरियो",
-      "tool_called": "उपकरण कल गरियो"
+      "tool_called": "उपकरण कल गरियो",
+      "import_undone": "आयात पूर्ववत गरियो"
     },
     "title": "अडिट लग",
     "subtitle": "कसले के गर्यो, कहिले र कहाँबाट।",

@@ -298,7 +298,8 @@
     "orderTypeDineIn": "ڈائن اِن",
     "orderTypeOnline": "آن لائن",
     "orderTypeDelivery": "ڈیلیوری",
-    "atLeastOneOrderType": "کم از کم ایک آرڈر قسم منتخب کریں"
+    "atLeastOneOrderType": "کم از کم ایک آرڈر قسم منتخب کریں",
+    "orderTypeDriveThrough": "ڈرائیو تھرو"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "بندش میں فروخت اور ادائیگیوں کا خلاصہ ہے۔ مصنوعات کی رپورٹ پورے کاروباری دن کا احاطہ کرتی ہے۔",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "مماثل آرڈرز تمام میں دکھائیں",
     "orderSettledBanner": "ادائیگی مکمل",
     "nextActiveOrder": "اگلا آرڈر",
-    "viewInCompleted": "مکمل شدہ میں دیکھیں"
+    "viewInCompleted": "مکمل شدہ میں دیکھیں",
+    "driveThrough": "ڈرائیو تھرو"
   },
   "pos": {
     "addCustomer": "گاہک شامل کریں",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "ایڈ آن گروپ بھر چکا ہے",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} کی مقدار کم کریں",
-    "increaseAddonQuantity": "{name} کی مقدار بڑھائیں"
+    "increaseAddonQuantity": "{name} کی مقدار بڑھائیں",
+    "orderTypeDriveThrough": "ڈرائیو تھرو"
   },
   "printTest": {
     "amt": "رقم",
@@ -4067,7 +4070,8 @@
       "server_changed": "سرور تبدیل کیا گیا",
       "device_paired": "فون جوڑا گیا",
       "device_revoked": "فون کی رسائی منسوخ کر دی گئی",
-      "tool_called": "ٹول کال کیا گیا"
+      "tool_called": "ٹول کال کیا گیا",
+      "import_undone": "درآمد واپس کر دی گئی"
     },
     "title": "آڈٹ لاگ",
     "subtitle": "کس نے کیا کیا، کب اور کہاں سے۔",

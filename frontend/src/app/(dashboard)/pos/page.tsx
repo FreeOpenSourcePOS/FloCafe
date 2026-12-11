@@ -3866,7 +3866,7 @@ export default function POSPage() {
 
   /** Switching to another table or order type from the floor never carries unsent items or add-items mode along. */
   const leaveOrderForFloorTarget = async (
-    orderType: 'dine_in' | 'takeaway' | 'delivery' | 'online',
+    orderType: Parameters<typeof evaluateFloorTargetTransition>[0]['targetOrderType'],
     tableId: string | null,
     options?: {
       replacesCart?: boolean;

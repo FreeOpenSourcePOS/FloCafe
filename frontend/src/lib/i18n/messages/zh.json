@@ -298,7 +298,8 @@
     "orderTypeDineIn": "堂食",
     "orderTypeOnline": "线上订单",
     "orderTypeDelivery": "外卖配送",
-    "atLeastOneOrderType": "请至少选择一种订单类型"
+    "atLeastOneOrderType": "请至少选择一种订单类型",
+    "orderTypeDriveThrough": "免下车"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "结账报表汇总销售和付款。商品报表涵盖整个营业日。",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "在“全部”中显示匹配的订单",
     "orderSettledBanner": "付款完成",
     "nextActiveOrder": "下一笔订单",
-    "viewInCompleted": "在“已完成”中查看"
+    "viewInCompleted": "在“已完成”中查看",
+    "driveThrough": "免下车"
   },
   "pos": {
     "addCustomer": "添加顾客",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "加料组已满",
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "减少 {name} 的数量",
-    "increaseAddonQuantity": "增加 {name} 的数量"
+    "increaseAddonQuantity": "增加 {name} 的数量",
+    "orderTypeDriveThrough": "免下车"
   },
   "printTest": {
     "amt": "金额",
@@ -4067,7 +4070,8 @@
       "server_changed": "服务器已更改",
       "device_paired": "手机已配对",
       "device_revoked": "已撤销手机的访问权限",
-      "tool_called": "调用了工具"
+      "tool_called": "调用了工具",
+      "import_undone": "已撤销导入"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",

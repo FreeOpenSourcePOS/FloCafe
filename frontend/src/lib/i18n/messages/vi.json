@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Ăn tại chỗ",
     "orderTypeOnline": "Trực tuyến",
     "orderTypeDelivery": "Giao hàng",
-    "atLeastOneOrderType": "Chọn ít nhất một loại đơn hàng"
+    "atLeastOneOrderType": "Chọn ít nhất một loại đơn hàng",
+    "orderTypeDriveThrough": "Mua tại xe"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Báo cáo chốt quỹ tóm tắt doanh số và thanh toán. Báo cáo theo sản phẩm bao gồm cả ngày kinh doanh.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Hiện đơn hàng khớp trong Tất cả",
     "orderSettledBanner": "Đã hoàn tất thanh toán",
     "nextActiveOrder": "Đơn tiếp theo",
-    "viewInCompleted": "Xem trong Hoàn thành"
+    "viewInCompleted": "Xem trong Hoàn thành",
+    "driveThrough": "Mua tại xe"
   },
   "pos": {
     "addCustomer": "Thêm khách hàng",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Nhóm món thêm đã đầy",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Giảm số lượng {name}",
-    "increaseAddonQuantity": "Tăng số lượng {name}"
+    "increaseAddonQuantity": "Tăng số lượng {name}",
+    "orderTypeDriveThrough": "Mua tại xe"
   },
   "printTest": {
     "amt": "Số tiền",
@@ -4067,7 +4070,8 @@
       "server_changed": "Đã đổi máy chủ",
       "device_paired": "Đã ghép nối điện thoại",
       "device_revoked": "Đã thu hồi quyền truy cập của điện thoại",
-      "tool_called": "Đã gọi công cụ"
+      "tool_called": "Đã gọi công cụ",
+      "import_undone": "Đã hoàn tác nhập"
     },
     "title": "Nhật ký kiểm tra",
     "subtitle": "Ai đã làm gì, khi nào và từ đâu.",

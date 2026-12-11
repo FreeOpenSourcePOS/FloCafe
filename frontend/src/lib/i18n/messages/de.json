@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Vor Ort essen",
     "orderTypeOnline": "Online-Bestellungen",
     "orderTypeDelivery": "Lieferung",
-    "atLeastOneOrderType": "Wählen Sie mindestens eine Bestellart aus"
+    "atLeastOneOrderType": "Wählen Sie mindestens eine Bestellart aus",
+    "orderTypeDriveThrough": "Drive-in"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Der Abschluss fasst Verkäufe und Zahlungen zusammen. Der Artikelbericht umfasst den ganzen Geschäftstag.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Treffer in Alle anzeigen",
     "orderSettledBanner": "Zahlung abgeschlossen",
     "nextActiveOrder": "Nächste Bestellung",
-    "viewInCompleted": "In Abgeschlossen ansehen"
+    "viewInCompleted": "In Abgeschlossen ansehen",
+    "driveThrough": "Drive-in"
   },
   "pos": {
     "addCustomer": "Kunde hinzufügen",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Die Extra-Gruppe ist voll",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Menge von {name} verringern",
-    "increaseAddonQuantity": "Menge von {name} erhöhen"
+    "increaseAddonQuantity": "Menge von {name} erhöhen",
+    "orderTypeDriveThrough": "Drive-in"
   },
   "printTest": {
     "amt": "Betrag",
@@ -4067,7 +4070,8 @@
       "server_changed": "Server geändert",
       "device_paired": "Telefon gekoppelt",
       "device_revoked": "Telefonzugriff widerrufen",
-      "tool_called": "Werkzeug aufgerufen"
+      "tool_called": "Werkzeug aufgerufen",
+      "import_undone": "Import rückgängig gemacht"
     },
     "title": "Prüfprotokoll",
     "subtitle": "Wer hat was getan, wann und von wo.",

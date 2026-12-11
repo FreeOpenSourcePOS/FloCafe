@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Makan di tempat",
     "orderTypeOnline": "Pesanan daring",
     "orderTypeDelivery": "Pesan antar",
-    "atLeastOneOrderType": "Pilih setidaknya satu jenis pesanan"
+    "atLeastOneOrderType": "Pilih setidaknya satu jenis pesanan",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Penutupan merangkum penjualan dan pembayaran. Laporan produk mencakup seluruh hari usaha.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Tampilkan pesanan cocok di Semua",
     "orderSettledBanner": "Pembayaran selesai",
     "nextActiveOrder": "Pesanan Berikutnya",
-    "viewInCompleted": "Lihat di Selesai"
+    "viewInCompleted": "Lihat di Selesai",
+    "driveThrough": "Drive-thru"
   },
   "pos": {
     "addCustomer": "Tambah Pelanggan",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Grup tambahan sudah penuh",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Kurangi jumlah {name}",
-    "increaseAddonQuantity": "Tambah jumlah {name}"
+    "increaseAddonQuantity": "Tambah jumlah {name}",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "printTest": {
     "amt": "Jml",
@@ -4067,7 +4070,8 @@
       "server_changed": "Server diubah",
       "device_paired": "Ponsel dihubungkan",
       "device_revoked": "Akses ponsel dicabut",
-      "tool_called": "Alat dipanggil"
+      "tool_called": "Alat dipanggil",
+      "import_undone": "Impor dibatalkan"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",

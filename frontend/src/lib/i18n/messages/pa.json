@@ -298,7 +298,8 @@
     "orderTypeDineIn": "ਡਾਈਨ-ਇਨ",
     "orderTypeOnline": "ਆਨਲਾਈਨ",
     "orderTypeDelivery": "ਡਿਲੀਵਰੀ",
-    "atLeastOneOrderType": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਆਰਡਰ ਕਿਸਮ ਚੁਣੋ"
+    "atLeastOneOrderType": "ਘੱਟੋ-ਘੱਟ ਇੱਕ ਆਰਡਰ ਕਿਸਮ ਚੁਣੋ",
+    "orderTypeDriveThrough": "ਡਰਾਈਵ-ਥਰੂ"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "ਬੰਦ ਰਿਪੋਰਟ ਵਿਕਰੀ ਅਤੇ ਭੁਗਤਾਨਾਂ ਦਾ ਸਾਰ ਦਿੰਦੀ ਹੈ। ਉਤਪਾਦ ਰਿਪੋਰਟ ਪੂਰੇ ਕਾਰੋਬਾਰੀ ਦਿਨ ਦੀ ਹੈ।",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "ਸਭ ਵਿੱਚ ਮੇਲ ਖਾਂਦੇ ਆਰਡਰ ਦਿਖਾਓ",
     "orderSettledBanner": "ਭੁਗਤਾਨ ਪੂਰਾ ਹੋਇਆ",
     "nextActiveOrder": "ਅਗਲਾ ਆਰਡਰ",
-    "viewInCompleted": "ਪੂਰੇ ਹੋਏ ਵਿੱਚ ਦੇਖੋ"
+    "viewInCompleted": "ਪੂਰੇ ਹੋਏ ਵਿੱਚ ਦੇਖੋ",
+    "driveThrough": "ਡਰਾਈਵ-ਥਰੂ"
   },
   "pos": {
     "addCustomer": "ਗਾਹਕ ਜੋੜੋ",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "ਐਡ-ਆਨ ਸਮੂਹ ਭਰ ਗਿਆ ਹੈ",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਘਟਾਓ",
-    "increaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਵਧਾਓ"
+    "increaseAddonQuantity": "{name} ਦੀ ਮਾਤਰਾ ਵਧਾਓ",
+    "orderTypeDriveThrough": "ਡਰਾਈਵ-ਥਰੂ"
   },
   "printTest": {
     "amt": "ਰਕਮ",
@@ -4067,7 +4070,8 @@
       "server_changed": "ਸਰਵਰ ਬਦਲਿਆ ਗਿਆ",
       "device_paired": "ਫ਼ੋਨ ਜੋੜਿਆ ਗਿਆ",
       "device_revoked": "ਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਰੱਦ ਕੀਤੀ ਗਈ",
-      "tool_called": "ਟੂਲ ਕਾਲ ਕੀਤਾ ਗਿਆ"
+      "tool_called": "ਟੂਲ ਕਾਲ ਕੀਤਾ ਗਿਆ",
+      "import_undone": "ਆਯਾਤ ਵਾਪਸ ਲਿਆ ਗਿਆ"
     },
     "title": "ਆਡਿਟ ਲੌਗ",
     "subtitle": "ਕਿਸ ਨੇ ਕੀ ਕੀਤਾ, ਕਦੋਂ ਅਤੇ ਕਿੱਥੋਂ।",

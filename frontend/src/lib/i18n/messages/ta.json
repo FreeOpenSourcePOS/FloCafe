@@ -298,7 +298,8 @@
     "orderTypeDineIn": "உணவகத்தில் சாப்பிடுதல்",
     "orderTypeOnline": "ஆன்லைன்",
     "orderTypeDelivery": "டெலிவரி",
-    "atLeastOneOrderType": "குறைந்தது ஒரு ஆர்டர் வகையையாவது தேர்ந்தெடுக்கவும்"
+    "atLeastOneOrderType": "குறைந்தது ஒரு ஆர்டர் வகையையாவது தேர்ந்தெடுக்கவும்",
+    "orderTypeDriveThrough": "டிரைவ்-த்ரூ"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "நிறைவு விற்பனையையும் கட்டணங்களையும் சுருக்குகிறது. பொருள் அறிக்கை முழு வணிக நாளையும் உள்ளடக்கும்.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "அனைத்திலும் பொருந்தும் ஆர்டர்களைக் காட்டு",
     "orderSettledBanner": "கட்டணம் முடிந்தது",
     "nextActiveOrder": "அடுத்த ஆர்டர்",
-    "viewInCompleted": "முடிந்தவற்றில் காண்க"
+    "viewInCompleted": "முடிந்தவற்றில் காண்க",
+    "driveThrough": "டிரைவ்-த்ரூ"
   },
   "pos": {
     "addCustomer": "வாடிக்கையாளரைச் சேர்",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "கூடுதல் பொருள் குழு நிரம்பிவிட்டது",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} அளவைக் குறை",
-    "increaseAddonQuantity": "{name} அளவைக் கூட்டு"
+    "increaseAddonQuantity": "{name} அளவைக் கூட்டு",
+    "orderTypeDriveThrough": "டிரைவ்-த்ரூ"
   },
   "printTest": {
     "amt": "தொகை",
@@ -4067,7 +4070,8 @@
       "server_changed": "சேவையகம் மாற்றப்பட்டது",
       "device_paired": "தொலைபேசி இணைக்கப்பட்டது",
       "device_revoked": "தொலைபேசியின் அணுகல் திரும்பப் பெறப்பட்டது",
-      "tool_called": "கருவி அழைக்கப்பட்டது"
+      "tool_called": "கருவி அழைக்கப்பட்டது",
+      "import_undone": "இறக்குமதி திரும்பப் பெறப்பட்டது"
     },
     "title": "தணிக்கைப் பதிவு",
     "subtitle": "யார் என்ன செய்தார், எப்போது, எங்கிருந்து.",

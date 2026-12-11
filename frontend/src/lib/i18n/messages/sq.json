@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Në lokal",
     "orderTypeOnline": "Porosi në internet",
     "orderTypeDelivery": "Dërgesë",
-    "atLeastOneOrderType": "Zgjidhni të paktën një lloj porosie"
+    "atLeastOneOrderType": "Zgjidhni të paktën një lloj porosie",
+    "orderTypeDriveThrough": "Shërbim në makinë"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Mbyllja përmbledh shitjet dhe pagesat. Raporti sipas produktit mbulon gjithë ditën e punës.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Shfaq përputhjet te Të gjitha",
     "orderSettledBanner": "Pagesa u krye",
     "nextActiveOrder": "Porosia tjetër",
-    "viewInCompleted": "Shiko te Të përfunduara"
+    "viewInCompleted": "Shiko te Të përfunduara",
+    "driveThrough": "Shërbim në makinë"
   },
   "pos": {
     "addCustomer": "Shto klient",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Grupi i shtesave është plot",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Zvogëlo sasinë e {name}",
-    "increaseAddonQuantity": "Rrit sasinë e {name}"
+    "increaseAddonQuantity": "Rrit sasinë e {name}",
+    "orderTypeDriveThrough": "Shërbim në makinë"
   },
   "printTest": {
     "amt": "Shuma",
@@ -4067,7 +4070,8 @@
       "server_changed": "Serveri u ndryshua",
       "device_paired": "Telefoni u çiftua",
       "device_revoked": "Qasja e telefonit u revokua",
-      "tool_called": "Mjeti u thirr"
+      "tool_called": "Mjeti u thirr",
+      "import_undone": "Importi u zhbë"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",

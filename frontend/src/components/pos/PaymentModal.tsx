@@ -202,12 +202,12 @@ const BUILT_IN_PAYMENT_KEYS = {
   cash: 'methodCash',
   card: 'methodCard',
 } as const satisfies Record<'cash' | 'card', PosKey>;
-
 const ORDER_TYPE_KEYS = {
   dine_in: 'orderTypeDineIn',
   takeaway: 'orderTypeTakeaway',
   delivery: 'orderTypeDelivery',
   online: 'orderTypeOnline',
+  drive_through: 'orderTypeDriveThrough',
 } as const satisfies Record<Order['type'], PosKey>;
 
 export default function PaymentModal({

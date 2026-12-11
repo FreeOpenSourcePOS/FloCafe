@@ -298,7 +298,8 @@
     "orderTypeDineIn": "У закладі",
     "orderTypeOnline": "Онлайн",
     "orderTypeDelivery": "Доставка",
-    "atLeastOneOrderType": "Виберіть принаймні один тип замовлення"
+    "atLeastOneOrderType": "Виберіть принаймні один тип замовлення",
+    "orderTypeDriveThrough": "Автокаса"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Закриття підсумовує продажі й платежі. Звіт за товарами охоплює весь робочий день.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Показати збіги у «Всі»",
     "orderSettledBanner": "Оплату завершено",
     "nextActiveOrder": "Наступне замовлення",
-    "viewInCompleted": "Переглянути в «Завершені»"
+    "viewInCompleted": "Переглянути в «Завершені»",
+    "driveThrough": "Автокаса"
   },
   "pos": {
     "addCustomer": "Додати клієнта",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Групу добавок заповнено",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Зменшити кількість: {name}",
-    "increaseAddonQuantity": "Збільшити кількість: {name}"
+    "increaseAddonQuantity": "Збільшити кількість: {name}",
+    "orderTypeDriveThrough": "Автокаса"
   },
   "printTest": {
     "amt": "Сума",
@@ -4067,7 +4070,8 @@
       "server_changed": "Сервер змінено",
       "device_paired": "Телефон з’єднано",
       "device_revoked": "Доступ телефона відкликано",
-      "tool_called": "Виклик інструмента"
+      "tool_called": "Виклик інструмента",
+      "import_undone": "Імпорт скасовано"
     },
     "title": "Журнал аудиту",
     "subtitle": "Хто, що, коли й звідки зробив.",

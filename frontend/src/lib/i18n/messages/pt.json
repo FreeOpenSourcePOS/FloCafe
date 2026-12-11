@@ -298,7 +298,8 @@
     "orderTypeDineIn": "No local",
     "orderTypeOnline": "Pedidos online",
     "orderTypeDelivery": "Entrega",
-    "atLeastOneOrderType": "Selecione pelo menos um tipo de pedido"
+    "atLeastOneOrderType": "Selecione pelo menos um tipo de pedido",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "O fechamento resume as vendas e os pagamentos. O relatório de produtos cobre todo o dia comercial.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Mostrar correspondências em Todos",
     "orderSettledBanner": "Pagamento concluído",
     "nextActiveOrder": "Próximo pedido",
-    "viewInCompleted": "Ver em Concluídos"
+    "viewInCompleted": "Ver em Concluídos",
+    "driveThrough": "Drive-thru"
   },
   "pos": {
     "addCustomer": "Adicionar Cliente",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "O grupo de adicionais está cheio",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Diminuir a quantidade de {name}",
-    "increaseAddonQuantity": "Aumentar a quantidade de {name}"
+    "increaseAddonQuantity": "Aumentar a quantidade de {name}",
+    "orderTypeDriveThrough": "Drive-thru"
   },
   "printTest": {
     "amt": "Total",
@@ -4067,7 +4070,8 @@
       "server_changed": "Servidor alterado",
       "device_paired": "Celular pareado",
       "device_revoked": "Acesso do celular revogado",
-      "tool_called": "Ferramenta chamada"
+      "tool_called": "Ferramenta chamada",
+      "import_undone": "Importação desfeita"
     },
     "title": "Registro de auditoria",
     "subtitle": "Quem fez o quê, quando e de onde.",

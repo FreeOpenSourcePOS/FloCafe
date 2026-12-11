@@ -298,7 +298,8 @@
     "orderTypeDineIn": "డైన్-ఇన్",
     "orderTypeOnline": "ఆన్లైన్",
     "orderTypeDelivery": "డెలివరీ",
-    "atLeastOneOrderType": "కనీసం ఒక ఆర్డర్ రకాన్ని ఎంచుకోండి"
+    "atLeastOneOrderType": "కనీసం ఒక ఆర్డర్ రకాన్ని ఎంచుకోండి",
+    "orderTypeDriveThrough": "డ్రైవ్-త్రూ"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "ముగింపు నివేదిక అమ్మకాలు, చెల్లింపులను సంగ్రహిస్తుంది. ఉత్పత్తి నివేదిక పూర్తి వ్యాపార రోజును చూపుతుంది.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "అన్నీ విభాగంలో సరిపోలే ఆర్డర్లు చూపు",
     "orderSettledBanner": "చెల్లింపు పూర్తయింది",
     "nextActiveOrder": "తదుపరి ఆర్డర్",
-    "viewInCompleted": "పూర్తయినవిలో చూడండి"
+    "viewInCompleted": "పూర్తయినవిలో చూడండి",
+    "driveThrough": "డ్రైవ్-త్రూ"
   },
   "pos": {
     "addCustomer": "కస్టమర్ జోడించు",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "యాడ్-ఆన్ సమూహం నిండిపోయింది",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "{name} పరిమాణాన్ని తగ్గించండి",
-    "increaseAddonQuantity": "{name} పరిమాణాన్ని పెంచండి"
+    "increaseAddonQuantity": "{name} పరిమాణాన్ని పెంచండి",
+    "orderTypeDriveThrough": "డ్రైవ్-త్రూ"
   },
   "printTest": {
     "amt": "మొత్తం",
@@ -4067,7 +4070,8 @@
       "server_changed": "సర్వర్ మార్చబడింది",
       "device_paired": "ఫోన్ జత చేయబడింది",
       "device_revoked": "ఫోన్ యాక్సెస్ రద్దు చేయబడింది",
-      "tool_called": "సాధనం కాల్ చేయబడింది"
+      "tool_called": "సాధనం కాల్ చేయబడింది",
+      "import_undone": "దిగుమతి రద్దు చేయబడింది"
     },
     "title": "ఆడిట్ లాగ్",
     "subtitle": "ఎవరు ఏమి చేశారు, ఎప్పుడు, ఎక్కడి నుండి.",

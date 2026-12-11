@@ -212,7 +212,7 @@ export interface Order {
   expected_payment_method_id?: number | null;
   /** Courier-only note, printed on the delivery slip. */
   delivery_note?: string | null;
-  type: 'dine_in' | 'takeaway' | 'delivery' | 'online';
+  type: 'dine_in' | 'takeaway' | 'delivery' | 'online' | 'drive_through';
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'completed' | 'cancelled';
   subtotal: number;
   tax_amount: number;

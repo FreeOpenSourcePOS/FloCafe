@@ -298,7 +298,8 @@
     "orderTypeDineIn": "內用",
     "orderTypeOnline": "線上訂單",
     "orderTypeDelivery": "外送",
-    "atLeastOneOrderType": "請至少選擇一種訂單類型"
+    "atLeastOneOrderType": "請至少選擇一種訂單類型",
+    "orderTypeDriveThrough": "得來速"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "結帳報表彙總銷售與付款。商品報表涵蓋整個營業日。",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "在「全部」中顯示符合的訂單",
     "orderSettledBanner": "付款完成",
     "nextActiveOrder": "下一筆訂單",
-    "viewInCompleted": "在「已完成」中檢視"
+    "viewInCompleted": "在「已完成」中檢視",
+    "driveThrough": "得來速"
   },
   "pos": {
     "addCustomer": "新增顧客",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "加料群組已滿",
     "addonRunningPrice": "{name} ×{count, number}（+{price}）",
     "decreaseAddonQuantity": "減少 {name} 的數量",
-    "increaseAddonQuantity": "增加 {name} 的數量"
+    "increaseAddonQuantity": "增加 {name} 的數量",
+    "orderTypeDriveThrough": "得來速"
   },
   "printTest": {
     "amt": "金額",
@@ -4067,7 +4070,8 @@
       "server_changed": "伺服器已變更",
       "device_paired": "手機已配對",
       "device_revoked": "已撤銷手機的存取權限",
-      "tool_called": "已呼叫工具"
+      "tool_called": "已呼叫工具",
+      "import_undone": "已復原匯入"
     },
     "title": "稽核日誌",
     "subtitle": "誰在何時何地做了什麼。",

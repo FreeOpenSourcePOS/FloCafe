@@ -298,7 +298,8 @@
     "orderTypeDineIn": "ทานที่ร้าน",
     "orderTypeOnline": "ออนไลน์",
     "orderTypeDelivery": "เดลิเวอรี",
-    "atLeastOneOrderType": "กรุณาเลือกประเภทออเดอร์อย่างน้อยหนึ่งรายการ"
+    "atLeastOneOrderType": "กรุณาเลือกประเภทออเดอร์อย่างน้อยหนึ่งรายการ",
+    "orderTypeDriveThrough": "ไดร์ฟทรู"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "การปิดรอบสรุปยอดขายและการชำระเงิน รายงานแยกตามสินค้าครอบคลุมทั้งวันทำการ",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "แสดงออเดอร์ที่ตรงกันในทั้งหมด",
     "orderSettledBanner": "ชำระเงินเสร็จสมบูรณ์",
     "nextActiveOrder": "ออเดอร์ถัดไป",
-    "viewInCompleted": "ดูในเสร็จสิ้น"
+    "viewInCompleted": "ดูในเสร็จสิ้น",
+    "driveThrough": "ไดร์ฟทรู"
   },
   "pos": {
     "addCustomer": "เพิ่มลูกค้า",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "กลุ่มส่วนเสริมเต็มแล้ว",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "ลดจำนวน {name}",
-    "increaseAddonQuantity": "เพิ่มจำนวน {name}"
+    "increaseAddonQuantity": "เพิ่มจำนวน {name}",
+    "orderTypeDriveThrough": "ไดร์ฟทรู"
   },
   "printTest": {
     "amt": "จำนวนเงิน",
@@ -4067,7 +4070,8 @@
       "server_changed": "เปลี่ยนเซิร์ฟเวอร์แล้ว",
       "device_paired": "จับคู่โทรศัพท์แล้ว",
       "device_revoked": "เพิกถอนสิทธิ์โทรศัพท์แล้ว",
-      "tool_called": "เรียกใช้เครื่องมือ"
+      "tool_called": "เรียกใช้เครื่องมือ",
+      "import_undone": "ยกเลิกการนำเข้าแล้ว"
     },
     "title": "บันทึกการตรวจสอบ",
     "subtitle": "ใครทำอะไร เมื่อใด และจากที่ใด",

@@ -298,7 +298,8 @@
     "orderTypeDineIn": "En mesa",
     "orderTypeOnline": "En línea",
     "orderTypeDelivery": "Entrega a domicilio",
-    "atLeastOneOrderType": "Selecciona al menos un tipo de pedido"
+    "atLeastOneOrderType": "Selecciona al menos un tipo de pedido",
+    "orderTypeDriveThrough": "Autoservicio en coche"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "El cierre resume las ventas y los pagos. El informe por producto abarca todo el día comercial.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Mostrar coincidencias en Todos",
     "orderSettledBanner": "Pago completado",
     "nextActiveOrder": "Siguiente pedido",
-    "viewInCompleted": "Ver en Completados"
+    "viewInCompleted": "Ver en Completados",
+    "driveThrough": "Autoservicio en coche"
   },
   "pos": {
     "addCustomer": "Agregar Cliente",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "El grupo de complementos está lleno",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Reducir la cantidad de {name}",
-    "increaseAddonQuantity": "Aumentar la cantidad de {name}"
+    "increaseAddonQuantity": "Aumentar la cantidad de {name}",
+    "orderTypeDriveThrough": "Autoservicio en coche"
   },
   "printTest": {
     "amt": "Total",
@@ -4067,7 +4070,8 @@
       "server_changed": "Servidor cambiado",
       "device_paired": "Teléfono vinculado",
       "device_revoked": "Acceso del teléfono revocado",
-      "tool_called": "Herramienta invocada"
+      "tool_called": "Herramienta invocada",
+      "import_undone": "Importación deshecha"
     },
     "title": "Registro de auditoría",
     "subtitle": "Quién hizo qué, cuándo y desde dónde.",

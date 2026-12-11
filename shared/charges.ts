@@ -11,7 +11,13 @@
  * decimals.
  */
 
-export const VALID_CHARGE_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'online'] as const;
+export const VALID_CHARGE_ORDER_TYPES = [
+  'dine_in',
+  'takeaway',
+  'delivery',
+  'online',
+  'drive_through',
+] as const;
 export type ChargeOrderType = (typeof VALID_CHARGE_ORDER_TYPES)[number];
 
 export type ChargeType = 'percentage' | 'fixed';

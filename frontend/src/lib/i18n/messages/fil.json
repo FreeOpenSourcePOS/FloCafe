@@ -298,7 +298,8 @@
     "orderTypeDineIn": "Kakain sa loob",
     "orderTypeOnline": "Order sa internet",
     "orderTypeDelivery": "Paghahatid",
-    "atLeastOneOrderType": "Pumili ng kahit isang uri ng order"
+    "atLeastOneOrderType": "Pumili ng kahit isang uri ng order",
+    "orderTypeDriveThrough": "Serbisyo sa Sasakyan"
   },
   "dashboard": {
     "cashCloseDailySalesHint": "Buod ng benta at bayad ang pagsasara. Saklaw ng ulat ng produkto ang buong araw ng negosyo.",
@@ -920,7 +921,8 @@
     "showMatchesInAll": "Ipakita ang mga tugma sa Lahat",
     "orderSettledBanner": "Kumpleto na ang bayad",
     "nextActiveOrder": "Susunod na Order",
-    "viewInCompleted": "Tingnan sa Nakumpleto"
+    "viewInCompleted": "Tingnan sa Nakumpleto",
+    "driveThrough": "Serbisyo sa Sasakyan"
   },
   "pos": {
     "addCustomer": "Magdagdag ng Customer",
@@ -1368,7 +1370,8 @@
     "addonLimitedByGroup": "Puno na ang grupo ng add-on",
     "addonRunningPrice": "{name} ×{count, number} (+{price})",
     "decreaseAddonQuantity": "Bawasan ang dami ng {name}",
-    "increaseAddonQuantity": "Dagdagan ang dami ng {name}"
+    "increaseAddonQuantity": "Dagdagan ang dami ng {name}",
+    "orderTypeDriveThrough": "Serbisyo sa Sasakyan"
   },
   "printTest": {
     "amt": "Halaga",
@@ -4067,7 +4070,8 @@
       "server_changed": "Napalitan ang server",
       "device_paired": "Naipares ang telepono",
       "device_revoked": "Na-revoke ang access ng telepono",
-      "tool_called": "Tinawag ang tool"
+      "tool_called": "Tinawag ang tool",
+      "import_undone": "Na-undo ang pag-import"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",

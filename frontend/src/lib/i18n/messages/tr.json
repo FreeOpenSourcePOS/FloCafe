@@ -4110,7 +4110,9 @@
       "device_paired": "Telefon eşleştirildi",
       "device_revoked": "Telefon erişimi iptal edildi",
       "tool_called": "Araç çağrıldı",
-      "import_undone": "İçe aktarma geri alındı"
+      "import_undone": "İçe aktarma geri alındı",
+      "queue_retried": "Yeniden denendi",
+      "queue_cleared": "Temizlendi"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",
@@ -5197,6 +5199,10 @@
     "pickupCode": "Teslim alma kodu {code}",
     "byPartner": "Ortak teslim eder",
     "byRestaurant": "Siz teslim edersiniz",
-    "cashDue": "Kapıda ödeme"
+    "cashDue": "Kapıda ödeme",
+    "queuePending": "{count} güncelleme iş ortağına ulaşmayı bekliyor",
+    "queueFailed": "{count} güncelleme iletilemedi",
+    "retryNow": "Şimdi yeniden dene",
+    "clearFailed": "Başarısızları temizle"
   }
 }

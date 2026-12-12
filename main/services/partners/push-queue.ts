@@ -115,6 +115,52 @@ export async function processPartnerPushQueue(db: Db = getDatabase()): Promise<n
   return delivered;
 }
 
+export interface PartnerQueueStatus {
+  provider: string;
+  pending: number;
+  gave_up: number;
+  next_attempt_at: number | null;
+  attempts: number;
+  last_error: string | null;
+}
+
+/** Per-provider retry state: items still retrying, items past the attempt cap, and the latest error. */
+export function getPartnerQueueStatus(db: Db = getDatabase()): PartnerQueueStatus[] {
+  return db
+    .prepare(
+      `SELECT provider,
+              SUM(attempts < ?) AS pending,
+              SUM(attempts >= ?) AS gave_up,
+              MIN(CASE WHEN attempts < ? THEN next_attempt_at END) AS next_attempt_at,
+              MAX(attempts) AS attempts,
+              (SELECT q2.last_error FROM partner_push_queue q2
+                WHERE q2.provider = q.provider ORDER BY q2.id DESC LIMIT 1) AS last_error
+         FROM partner_push_queue q GROUP BY provider ORDER BY provider`,
+    )
+    .all(MAX_PUSH_ATTEMPTS, MAX_PUSH_ATTEMPTS, MAX_PUSH_ATTEMPTS) as PartnerQueueStatus[];
+}
+
+/** Makes a provider's retrying items due now and processes them; returns how many were delivered. */
+export async function retryPartnerQueueNow(db: Db, provider: string): Promise<number> {
+  db.prepare(
+    'UPDATE partner_push_queue SET next_attempt_at = ? WHERE provider = ? AND attempts < ?',
+  ).run(Date.now(), provider, MAX_PUSH_ATTEMPTS);
+  return processPartnerPushQueue(db);
+}
+
+/** Removes a provider's items that hit the attempt cap; returns how many were removed. */
+export function clearGaveUpPartnerPushes(db: Db, provider: string): number {
+  const removed = db
+    .prepare('DELETE FROM partner_push_queue WHERE provider = ? AND attempts >= ?')
+    .run(provider, MAX_PUSH_ATTEMPTS).changes;
+  const left = db
+    .prepare('SELECT 1 FROM partner_push_queue WHERE provider = ? LIMIT 1')
+    .get(provider);
+  if (!left)
+    db.prepare('UPDATE partner_connections SET last_error = NULL WHERE provider = ?').run(provider);
+  return removed;
+}
+
 let timer: NodeJS.Timeout | null = null;
 
 export function startPartnerPushRetry(): () => void {

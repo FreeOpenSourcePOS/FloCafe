@@ -4110,7 +4110,9 @@
       "device_paired": "Telpon disambungake",
       "device_revoked": "Akses telpon dicabut",
       "tool_called": "Piranti diceluk",
-      "import_undone": "Impor dibatalake"
+      "import_undone": "Impor dibatalake",
+      "queue_retried": "Dicoba maneh",
+      "queue_cleared": "Dibusak"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",
@@ -5197,6 +5199,10 @@
     "pickupCode": "Kode pengambilan {code}",
     "byPartner": "Mitra sing ngeterke",
     "byRestaurant": "Sampeyan sing ngeterke",
-    "cashDue": "Bayar ing panggonan"
+    "cashDue": "Bayar ing panggonan",
+    "queuePending": "{count} nganyari lagi ngenteni tekan mitra",
+    "queueFailed": "{count} nganyari ora bisa dikirim",
+    "retryNow": "Coba maneh saiki",
+    "clearFailed": "Busak sing gagal"
   }
 }

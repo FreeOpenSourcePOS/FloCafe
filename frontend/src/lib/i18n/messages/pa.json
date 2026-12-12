@@ -4110,7 +4110,9 @@
       "device_paired": "ਫ਼ੋਨ ਜੋੜਿਆ ਗਿਆ",
       "device_revoked": "ਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਰੱਦ ਕੀਤੀ ਗਈ",
       "tool_called": "ਟੂਲ ਕਾਲ ਕੀਤਾ ਗਿਆ",
-      "import_undone": "ਆਯਾਤ ਵਾਪਸ ਲਿਆ ਗਿਆ"
+      "import_undone": "ਆਯਾਤ ਵਾਪਸ ਲਿਆ ਗਿਆ",
+      "queue_retried": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕੀਤੀ",
+      "queue_cleared": "ਮਿਟਾਇਆ"
     },
     "title": "ਆਡਿਟ ਲੌਗ",
     "subtitle": "ਕਿਸ ਨੇ ਕੀ ਕੀਤਾ, ਕਦੋਂ ਅਤੇ ਕਿੱਥੋਂ।",
@@ -5197,6 +5199,10 @@
     "pickupCode": "ਪਿਕਅੱਪ ਕੋਡ {code}",
     "byPartner": "ਪਾਰਟਨਰ ਡਿਲੀਵਰ ਕਰਦਾ ਹੈ",
     "byRestaurant": "ਤੁਸੀਂ ਡਿਲੀਵਰ ਕਰਦੇ ਹੋ",
-    "cashDue": "ਡਿਲੀਵਰੀ ਤੇ ਨਕਦ"
+    "cashDue": "ਡਿਲੀਵਰੀ ਤੇ ਨਕਦ",
+    "queuePending": "{count} ਅੱਪਡੇਟ ਭਾਈਵਾਲ ਤੱਕ ਪਹੁੰਚਣ ਦੀ ਉਡੀਕ ਵਿੱਚ ਹਨ",
+    "queueFailed": "{count} ਅੱਪਡੇਟ ਭੇਜੇ ਨਹੀਂ ਜਾ ਸਕੇ",
+    "retryNow": "ਹੁਣੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
+    "clearFailed": "ਅਸਫਲ ਮਿਟਾਓ"
   }
 }

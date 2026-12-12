@@ -4110,7 +4110,9 @@
       "device_paired": "Telefon gekoppelt",
       "device_revoked": "Telefonzugriff widerrufen",
       "tool_called": "Werkzeug aufgerufen",
-      "import_undone": "Import rückgängig gemacht"
+      "import_undone": "Import rückgängig gemacht",
+      "queue_retried": "Erneut versucht",
+      "queue_cleared": "Gelöscht"
     },
     "title": "Prüfprotokoll",
     "subtitle": "Wer hat was getan, wann und von wo.",
@@ -5197,6 +5199,10 @@
     "pickupCode": "Abholcode {code}",
     "byPartner": "Partner liefert",
     "byRestaurant": "Du lieferst",
-    "cashDue": "Nachnahme"
+    "cashDue": "Nachnahme",
+    "queuePending": "{count} Aktualisierungen warten auf Zustellung an den Partner",
+    "queueFailed": "{count} Aktualisierungen konnten nicht zugestellt werden",
+    "retryNow": "Jetzt erneut versuchen",
+    "clearFailed": "Fehlgeschlagene löschen"
   }
 }

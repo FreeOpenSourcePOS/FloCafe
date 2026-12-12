@@ -4110,7 +4110,9 @@
       "device_paired": "Téléphone associé",
       "device_revoked": "Accès du téléphone révoqué",
       "tool_called": "Outil appelé",
-      "import_undone": "Import annulé"
+      "import_undone": "Import annulé",
+      "queue_retried": "Réessayé",
+      "queue_cleared": "Effacé"
     },
     "title": "Journal d’audit",
     "subtitle": "Qui a fait quoi, quand et d’où.",
@@ -5197,6 +5199,10 @@
     "pickupCode": "Code de retrait {code}",
     "byPartner": "Livraison par le partenaire",
     "byRestaurant": "Vous livrez",
-    "cashDue": "Paiement à la livraison"
+    "cashDue": "Paiement à la livraison",
+    "queuePending": "{count} mises à jour en attente d'envoi au partenaire",
+    "queueFailed": "{count} mises à jour n'ont pas pu être livrées",
+    "retryNow": "Réessayer maintenant",
+    "clearFailed": "Effacer les échecs"
   }
 }

@@ -4110,7 +4110,9 @@
       "device_paired": "फ़ोन जोड़ा गया",
       "device_revoked": "फ़ोन की पहुँच रद्द की गई",
       "tool_called": "टूल कॉल किया गया",
-      "import_undone": "आयात पूर्ववत किया गया"
+      "import_undone": "आयात पूर्ववत किया गया",
+      "queue_retried": "फिर कोशिश की गई",
+      "queue_cleared": "हटाया गया"
     },
     "title": "ऑडिट लॉग",
     "subtitle": "किसने क्या किया, कब और कहाँ से।",
@@ -5197,6 +5199,10 @@
     "pickupCode": "पिकअप कोड {code}",
     "byPartner": "पार्टनर डिलीवर करता है",
     "byRestaurant": "आप डिलीवर करते हैं",
-    "cashDue": "डिलीवरी पर नकद भुगतान"
+    "cashDue": "डिलीवरी पर नकद भुगतान",
+    "queuePending": "{count} अपडेट पार्टनर तक पहुँचने की प्रतीक्षा में हैं",
+    "queueFailed": "{count} अपडेट भेजे नहीं जा सके",
+    "retryNow": "अभी फिर कोशिश करें",
+    "clearFailed": "विफल हटाएँ"
   }
 }

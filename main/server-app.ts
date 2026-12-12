@@ -49,6 +49,7 @@ import {
 } from './middleware/security';
 import { getServerPort } from './server';
 import { getAppVersion } from './server-state';
+import { bumpUsageCounter } from './services/usage-counters';
 import {
   clearServerAppClientActivity,
   getDefaultServerAppPort,
@@ -202,6 +203,10 @@ async function forwardToMainApiImpl(req: Request, res: Response, targetPath: str
       body: ['GET', 'HEAD'].includes(req.method) ? undefined : JSON.stringify(req.body || {}),
       signal: getHttpRequestSignal(req),
     });
+    // 201 is a new order; an idempotent replay answers 200 and is not a second order.
+    if (upstream.status === 201 && req.method === 'POST' && targetPath === '/orders') {
+      bumpUsageCounter('server_app_orders');
+    }
     const buffer = Buffer.from(await upstream.arrayBuffer());
     res.status(upstream.status);
     res.type(upstream.headers.get('content-type') || 'application/json');

@@ -40,7 +40,9 @@ import { useCashClose } from '@/hooks/useCashClose';
 import toast from 'react-hot-toast';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
+import { isIsoDate } from '@/lib/iso-date';
 import { OrderTypesCard } from '@/components/dashboard/OrderTypesCard';
+import { TopProductRow, type TopProduct } from '@/components/dashboard/TopProductRow';
 import { PriceExceptionsCard } from '@/components/dashboard/PriceExceptionsCard';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
@@ -121,22 +123,6 @@ interface FinancialSummary {
   paymentMethods: PaymentMethodBreakdown[];
   refunds: RefundActivity[];
   profitability?: PeriodProfitability;
-}
-
-interface TopProduct {
-  product_id: number | string;
-  product_name: string;
-  total_quantity: number;
-  total_revenue: number;
-  order_count: number;
-  net_revenue?: number;
-  known_cost_revenue?: number;
-  known_cost_quantity?: number;
-  unknown_cost_quantity?: number;
-  cost_status?: 'known' | 'partial' | 'unknown';
-  ingredient_cost?: number | null;
-  profit?: number | null;
-  margin_percent?: number | null;
 }
 
 interface RecentOrder {
@@ -304,11 +290,19 @@ export default function DashboardPage() {
     timezone: timeZone,
     startTime: currentTenant?.business_day_start_time || '00:00',
   });
-  const [selectedDate, setSelectedDate] = useState(todayLocal);
+  // Coming back from the product sales page restores the period it was opened for.
+  const linkedStart = isIsoDate(searchParams.get('start')) ? searchParams.get('start') : null;
+  const linkedEnd = isIsoDate(searchParams.get('end')) ? searchParams.get('end') : null;
+  const linkedPeriod = linkedStart && linkedEnd && linkedStart <= linkedEnd;
+  const [selectedDate, setSelectedDate] = useState(linkedPeriod ? linkedStart : todayLocal);
   const [selectedMonth, setSelectedMonth] = useState(todayLocal.slice(0, 7));
-  const [rangeStartDate, setRangeStartDate] = useState(() => shiftDate(todayLocal, -6));
-  const [rangeEndDate, setRangeEndDate] = useState(todayLocal);
-  const [periodMode, setPeriodMode] = useState<'day' | 'month' | 'range'>('day');
+  const [rangeStartDate, setRangeStartDate] = useState(() =>
+    linkedPeriod ? linkedStart : shiftDate(todayLocal, -6),
+  );
+  const [rangeEndDate, setRangeEndDate] = useState(linkedPeriod ? linkedEnd : todayLocal);
+  const [periodMode, setPeriodMode] = useState<'day' | 'month' | 'range'>(
+    linkedPeriod && linkedStart !== linkedEnd ? 'range' : 'day',
+  );
   const isToday = periodMode === 'day' && selectedDate === todayLocal;
   const range =
     periodMode === 'month'
@@ -1177,7 +1171,7 @@ export default function DashboardPage() {
                   </h2>
                 </div>
                 <Link
-                  href="/products"
+                  href={`/dashboard/product-sales?start=${encodeURIComponent(range.startDate)}&end=${encodeURIComponent(range.endDate)}`}
                   className="flex items-center gap-1 text-xs text-brand hover:text-brand-hover font-medium"
                 >
                   {t('viewAll')} <ArrowRight size={12} className="rtl-flip" />
@@ -1193,62 +1187,11 @@ export default function DashboardPage() {
               ) : (
                 <div className="divide-y divide-border">
                   {topProducts.map((product) => (
-                    <div
+                    <TopProductRow
                       key={product.product_id}
-                      className="flex items-center justify-between gap-3 px-5 py-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-foreground">
-                            {product.product_name}
-                          </span>
-                          {canViewFinancials && product.cost_status === 'partial' && (
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                              {t('partialCost')}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {t('productSoldOrders', {
-                            quantity: product.total_quantity,
-                            orders: product.order_count,
-                          })}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-end">
-                        <span className="text-sm font-semibold text-foreground">
-                          {fmt(Number(product.total_revenue))}
-                        </span>
-                        {canViewFinancials && product.cost_status && (
-                          <div className="text-xs text-muted-foreground">
-                            {product.cost_status === 'unknown' ||
-                            product.ingredient_cost === null ||
-                            product.ingredient_cost === undefined ? (
-                              <span>{t('costUnknown')}</span>
-                            ) : (
-                              <span>
-                                {t('ingredientCostLabel', {
-                                  amount: fmt(Number(product.ingredient_cost)),
-                                })}
-                                {product.profit !== null && product.profit !== undefined && (
-                                  <>
-                                    {' · '}
-                                    {t('profitMarginLabel', {
-                                      profit: fmt(Number(product.profit)),
-                                      margin:
-                                        product.margin_percent !== null &&
-                                        product.margin_percent !== undefined
-                                          ? `${product.margin_percent}%`
-                                          : '—',
-                                    })}
-                                  </>
-                                )}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                      product={product}
+                      canViewFinancials={canViewFinancials}
+                    />
                   ))}
                 </div>
               )}

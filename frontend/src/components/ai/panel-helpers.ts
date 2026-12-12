@@ -1,11 +1,25 @@
 import type { AiProposalChange } from '@shared/ai';
+import type { AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
+
+export type AiToolChip = { id: string; name: string; status: 'running' | 'done' | 'failed' };
 
 export type AiPanelMessage = {
   id?: string;
   clientId?: number;
   role: 'user' | 'assistant';
   content: string;
+  tools?: AiToolChip[];
+  streaming?: boolean;
+  /** The user pressed Stop; the partial text is shown but was not saved. */
+  stopped?: boolean;
+  error?: AiStreamErrorInfo;
+  usage?: { inputTokens: number; outputTokens: number };
+  sentPreview?: AiSentPreview;
+  /** How to run this turn again when it failed or was stopped. */
+  resend?: { content?: string; retryOf?: string; files?: File[] };
 };
+
+export type AiConversationSummary = { id: string; title: string; updated_at?: string };
 
 export type PendingProposal = {
   id: string;

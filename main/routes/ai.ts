@@ -56,6 +56,7 @@ import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/
 import { resolveAiChatTarget } from '../services/ai/chat-target';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
+import { parseStoredUiSpec } from '../services/ai/ui-spec';
 
 const router = Router();
 router.use(aiProviderRoutes);
@@ -422,7 +423,7 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
     const messages = (
       getDatabase()
         .prepare(
-          'SELECT id,role,content,model_id,created_at FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
+          'SELECT id,role,content,model_id,created_at,ui_spec FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
         )
         .all(conv.id) as {
         id: string;
@@ -430,8 +431,14 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
         content: string;
         model_id: string | null;
         created_at: string;
+        ui_spec: string | null;
       }[]
-    ).reverse();
+    )
+      .reverse()
+      .map(({ ui_spec: uiSpec, ...message }) => {
+        const ui = message.role === 'assistant' ? parseStoredUiSpec(uiSpec) : null;
+        return ui ? { ...message, ui } : message;
+      });
     res.json({ conversation: conv, messages });
   } catch (err) {
     handleError(res, err);

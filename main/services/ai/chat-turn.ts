@@ -32,6 +32,15 @@ import {
   usesSavedProviders,
   withBudgetLock,
 } from './chat-support';
+import type { AiUiSpec } from '../../../shared/ai-ui';
+import { DEMO_RICH_PROMPT, DEMO_RICH_REPLY, DEMO_TOOL_RESULT } from './ui-spec-demo';
+import {
+  extractUiFence,
+  specPlainText,
+  specToPatches,
+  validateAiUiSpec,
+  type AiUiToolResult,
+} from './ui-spec';
 import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
 import {
   buildContextSystemMessage,
@@ -214,6 +223,8 @@ export type AiChatTurnResult = {
   proposalId?: string;
   proposalIds?: string[];
   toolsUsed?: { name: string; ok: boolean }[];
+  /** The validated rich-answer spec, when the model produced a valid one. */
+  ui?: AiUiSpec;
 };
 
 /**
@@ -283,7 +294,9 @@ export async function runAiChatTurn(input: {
     exceededMonthlyCap: false,
     hitRoundLimit: false,
     toolsUsed: [] as { name: string; ok: boolean }[],
+    toolResults: [] as AiUiToolResult[],
   };
+  let usageId: string | null = null;
   const stagedProposals: PreparedAiProposal[] = [];
   const runId = randomUUID();
   let contextKind: AiContextKind = 'general';
@@ -380,7 +393,7 @@ export async function runAiChatTurn(input: {
       try {
         // Persist completed provider spend across all rounds before releasing the reservation.
         if (usageState.anyRoundCompleted) {
-          recordAiUsage(
+          usageId = recordAiUsage(
             actorId,
             admission.providerKind,
             usageState.lastModel,
@@ -396,6 +409,11 @@ export async function runAiChatTurn(input: {
   let { finalText } = loopResult;
   const { exceededRequestCap, exceededMonthlyCap, hitRoundLimit, toolsUsed } = loopResult;
   const { lastModel, totalUsage } = usageState;
+  const toolResults = [...loopResult.toolResults];
+  if (admission.providerKind === 'mock' && DEMO_RICH_PROMPT.test(prompt)) {
+    finalText = DEMO_RICH_REPLY;
+    toolResults.push(DEMO_TOOL_RESULT);
+  }
 
   if (combinedSignal.aborted) {
     throw new AiError(499, 'The AI request was cancelled');
@@ -405,6 +423,27 @@ export async function runAiChatTurn(input: {
   }
   if (exceededMonthlyCap) {
     throw new AiError(400, 'The monthly AI budget has been reached');
+  }
+
+  // A rich answer is optional: any failure leaves the plain markdown reply as it is.
+  const fence = extractUiFence(finalText);
+  let ui: AiUiSpec | null = null;
+  let uiStatus: 'valid' | 'unverified' | 'invalid' | null = fence.found ? 'invalid' : null;
+  if (fence.found) {
+    finalText = fence.text;
+    let checked: ReturnType<typeof validateAiUiSpec> | null = null;
+    try {
+      checked = fence.json
+        ? validateAiUiSpec(JSON.parse(fence.json), { mode: 'model', results: toolResults })
+        : null;
+    } catch {
+      checked = null;
+    }
+    if (checked?.ok) {
+      ui = checked.spec;
+      uiStatus = checked.unverified > 0 ? 'unverified' : 'valid';
+      if (!finalText.trim()) finalText = specPlainText(ui);
+    }
   }
 
   const proposalIds = stagedProposals.map((staged) => staged.id);
@@ -425,10 +464,16 @@ export async function runAiChatTurn(input: {
     lastModel,
     stagedProposals,
     historyLimit: Number(setting('ai_history_limit', '30')) || 30,
+    uiSpec: ui,
     ...(retry
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
       : {}),
   });
+
+  if (uiStatus && usageId) {
+    getDatabase().prepare('UPDATE ai_usage SET ui_status = ? WHERE id = ?').run(uiStatus, usageId);
+  }
+  if (ui) for (const patch of specToPatches(ui)) events?.onUi?.(patch);
 
   if (
     conversationId &&
@@ -467,5 +512,6 @@ export async function runAiChatTurn(input: {
     ...(proposalId ? { proposalId } : {}),
     ...(proposalIds.length > 0 ? { proposalIds } : {}),
     ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
+    ...(ui ? { ui } : {}),
   };
 }

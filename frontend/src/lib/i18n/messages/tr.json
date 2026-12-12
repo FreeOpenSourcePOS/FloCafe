@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Mevcut veriler",
     "csvGroupsCreated": "Oluşturulan gruplar:",
     "csvImporting": "İçe aktarılıyor…",
+    "menuImportCountryRequired": "Menüyü içe aktarmadan önce Genel ayarlardan mağazanın ülkesini belirleyin.",
+    "menuImportUnexpectedError": "Tarafımızdan bir sorun oluştu, bu yüzden menü içe aktarılamadı. Tekrar deneyin. Sorun devam ederse FloCafe destek ekibiyle iletişime geçin.",
     "csvMissingFields": "Bazı satırlarda eksik alanlar vardı — varsayılanlarla içe aktarıldı",
     "csvModalTitle": "CSV İçe / Dışa Aktarma — {type}",
     "csvMenuTitle": "Menüyü içe aktar",

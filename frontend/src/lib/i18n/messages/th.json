@@ -1642,6 +1642,8 @@
     "csvCurrentData": "ข้อมูลปัจจุบัน",
     "csvGroupsCreated": "สร้างกลุ่มแล้ว:",
     "csvImporting": "กำลังนำเข้า…",
+    "menuImportCountryRequired": "ตั้งค่าประเทศของร้านในการตั้งค่าทั่วไปก่อนนำเข้าเมนู",
+    "menuImportUnexpectedError": "เกิดปัญหาทางฝั่งเรา เมนูจึงยังไม่ถูกนำเข้า ลองอีกครั้ง หากยังเกิดขึ้นอีก โปรดติดต่อฝ่ายสนับสนุนของ FloCafe",
     "csvMissingFields": "บางแถวไม่มีข้อมูล - นำเข้าโดยใช้ค่าเริ่มต้น",
     "csvModalTitle": "นำเข้า / ส่งออก CSV - {type}",
     "csvMenuTitle": "นำเข้าเมนู",

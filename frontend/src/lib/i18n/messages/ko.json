@@ -1642,6 +1642,8 @@
     "csvCurrentData": "현재 데이터",
     "csvGroupsCreated": "생성된 그룹:",
     "csvImporting": "가져오는 중…",
+    "menuImportCountryRequired": "메뉴를 가져오기 전에 일반 설정에서 매장 국가를 설정하세요.",
+    "menuImportUnexpectedError": "저희 쪽에서 문제가 발생해 메뉴를 가져오지 못했습니다. 다시 시도하세요. 계속 발생하면 FloCafe 지원팀에 문의하세요.",
     "csvMissingFields": "일부 행에 필드가 없어 기본값으로 가져왔습니다",
     "csvModalTitle": "CSV 가져오기 / 내보내기 — {type}",
     "csvMenuTitle": "메뉴 가져오기",

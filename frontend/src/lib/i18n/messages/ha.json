@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Bayanan yanzu",
     "csvGroupsCreated": "Rukunonin da aka ƙirƙira:",
     "csvImporting": "Ana shigowa da su…",
+    "menuImportCountryRequired": "Saita ƙasar shagon a Saitunan gaba ɗaya kafin shigo da menu.",
+    "menuImportUnexpectedError": "Wani abu ya faru daga ɓangarenmu, don haka ba a shigo da menu ba. Sake gwadawa. Idan hakan ya ci gaba, tuntuɓi tallafin FloCafe.",
     "csvMissingFields": "Wasu layuka sun rasa wasu bayanai — an shigo da su da saitunan farko",
     "csvModalTitle": "Shigo / Fitar da CSV — {type}",
     "csvMenuTitle": "Shigo da menu",

@@ -1642,6 +1642,8 @@
     "csvCurrentData": "موجودہ ڈیٹا",
     "csvGroupsCreated": "گروپ بنائے گئے:",
     "csvImporting": "درآمد ہو رہا ہے…",
+    "menuImportCountryRequired": "مینو درآمد کرنے سے پہلے عمومی ترتیبات میں اسٹور کا ملک منتخب کریں۔",
+    "menuImportUnexpectedError": "ہماری طرف سے مسئلہ پیش آیا، اس لیے مینو درآمد نہیں ہوا۔ دوبارہ کوشش کریں۔ اگر یہ بار بار ہو تو FloCafe سپورٹ سے رابطہ کریں۔",
     "csvMissingFields": "کچھ قطاروں میں فیلڈز نہیں تھیں — طے شدہ ڈیفالٹس کے ساتھ درآمد ہوئیں",
     "csvModalTitle": "CSV درآمد / برآمد — {type}",
     "csvMenuTitle": "مینو درآمد کریں",

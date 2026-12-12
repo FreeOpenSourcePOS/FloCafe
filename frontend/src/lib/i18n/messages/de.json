@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Aktuelle Daten",
     "csvGroupsCreated": "Erstellte Gruppen:",
     "csvImporting": "Wird importiert…",
+    "menuImportCountryRequired": "Lege das Land des Geschäfts in den allgemeinen Einstellungen fest, bevor du die Speisekarte importierst.",
+    "menuImportUnexpectedError": "Auf unserer Seite ist ein Fehler aufgetreten, daher wurde die Speisekarte nicht importiert. Versuche es erneut. Wenn das weiterhin passiert, wende dich an den FloCafe-Support.",
     "csvMissingFields": "Einige Zeilen hatten fehlende Felder – mit Standardwerten importiert",
     "csvModalTitle": "CSV importieren / exportieren – {type}",
     "csvMenuTitle": "Speisekarte importieren",

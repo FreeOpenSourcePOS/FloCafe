@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Të dhënat aktuale",
     "csvGroupsCreated": "Grupet e krijuara:",
     "csvImporting": "Importimi…",
+    "menuImportCountryRequired": "Vendos vendin e dyqanit te cilësimet e përgjithshme përpara importimit të menusë.",
+    "menuImportUnexpectedError": "Ndodhi një problem nga ana jonë, ndaj menuja nuk u importua. Provo përsëri. Nëse vazhdon, kontakto mbështetjen e FloCafe.",
     "csvMissingFields": "Disa rreshta kishin fusha të zbrazëta - u importuan me vlerat paraprake",
     "csvModalTitle": "Importi/Eksporti CSV - {type}",
     "csvMenuTitle": "Importo menunë",

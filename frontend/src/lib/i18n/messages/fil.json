@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Kasalukuyang data",
     "csvGroupsCreated": "Mga nagawang grupo:",
     "csvImporting": "Nag-iimport…",
+    "menuImportCountryRequired": "Itakda ang bansa ng tindahan sa General settings bago mag-import ng menu.",
+    "menuImportUnexpectedError": "May nagkaproblema sa panig namin, kaya hindi na-import ang menu. Subukan ulit. Kung patuloy itong mangyari, makipag-ugnayan sa FloCafe support.",
     "csvMissingFields": "May mga row na may nawawalang field — na-import gamit ang mga default",
     "csvModalTitle": "CSV Mag-import / I-export — {type}",
     "csvMenuTitle": "Mag-import ng menu",

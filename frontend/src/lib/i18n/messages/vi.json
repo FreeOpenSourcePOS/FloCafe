@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Dữ liệu hiện tại",
     "csvGroupsCreated": "Đã tạo nhóm:",
     "csvImporting": "Đang nhập…",
+    "menuImportCountryRequired": "Đặt quốc gia của cửa hàng trong Cài đặt chung trước khi nhập thực đơn.",
+    "menuImportUnexpectedError": "Đã xảy ra lỗi phía chúng tôi nên thực đơn chưa được nhập. Hãy thử lại. Nếu lỗi tiếp tục, hãy liên hệ bộ phận hỗ trợ FloCafe.",
     "csvMissingFields": "Một số dòng thiếu trường - đã nhập với giá trị mặc định",
     "csvModalTitle": "Nhập / xuất CSV - {type}",
     "csvMenuTitle": "Nhập thực đơn",

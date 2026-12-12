@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Data saat ini",
     "csvGroupsCreated": "Grup dibuat:",
     "csvImporting": "Mengimpor…",
+    "menuImportCountryRequired": "Atur negara toko di Pengaturan umum sebelum mengimpor menu.",
+    "menuImportUnexpectedError": "Terjadi masalah di pihak kami, sehingga menu tidak diimpor. Coba lagi. Jika terus terjadi, hubungi dukungan FloCafe.",
     "csvMissingFields": "Beberapa baris memiliki kolom yang hilang — diimpor dengan nilai bawaan",
     "csvModalTitle": "Impor / Ekspor CSV — {type}",
     "csvMenuTitle": "Impor menu",

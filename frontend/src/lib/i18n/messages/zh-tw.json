@@ -1642,6 +1642,8 @@
     "csvCurrentData": "目前資料",
     "csvGroupsCreated": "已建立分組：",
     "csvImporting": "匯入中…",
+    "menuImportCountryRequired": "匯入菜單前，請先在一般設定中設定店家所在國家。",
+    "menuImportUnexpectedError": "我們這邊發生問題，因此菜單未能匯入。請再試一次。如果問題持續發生，請聯絡 FloCafe 支援。",
     "csvMissingFields": "部分行缺少欄位——已使用預設值匯入",
     "csvModalTitle": "CSV 匯入 / 匯出 — {type}",
     "csvMenuTitle": "匯入菜單",

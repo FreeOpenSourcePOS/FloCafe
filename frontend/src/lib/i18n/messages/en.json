@@ -1642,6 +1642,8 @@
     "csvCurrentData": "Current data",
     "csvGroupsCreated": "Groups created:",
     "csvImporting": "Importing…",
+    "menuImportCountryRequired": "Set the store country in General settings before importing the menu.",
+    "menuImportUnexpectedError": "Something went wrong on our side, so the menu was not imported. Try again. If it keeps happening, contact FloCafe support.",
     "csvMissingFields": "Some rows had missing fields — imported with defaults",
     "csvModalTitle": "CSV Import / Export — {type}",
     "csvMenuTitle": "Import menu",

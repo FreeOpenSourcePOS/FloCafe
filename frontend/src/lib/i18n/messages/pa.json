@@ -1642,6 +1642,8 @@
     "csvCurrentData": "ਮੌਜੂਦਾ ਡਾਟਾ",
     "csvGroupsCreated": "ਬਣਾਏ ਗਏ ਗਰੁੱਪ:",
     "csvImporting": "ਇੰਪੋਰਟ ਹੋ ਰਿਹਾ ਹੈ…",
+    "menuImportCountryRequired": "ਮੀਨੂ ਇੰਪੋਰਟ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਜਨਰਲ ਸੈਟਿੰਗਜ਼ ਵਿੱਚ ਸਟੋਰ ਦਾ ਦੇਸ਼ ਸੈੱਟ ਕਰੋ।",
+    "menuImportUnexpectedError": "ਸਾਡੇ ਪਾਸੇ ਕੋਈ ਸਮੱਸਿਆ ਆਈ, ਇਸ ਲਈ ਮੀਨੂ ਇੰਪੋਰਟ ਨਹੀਂ ਹੋਇਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ। ਜੇ ਇਹ ਵਾਰ-ਵਾਰ ਹੋਵੇ, ਤਾਂ FloCafe ਸਪੋਰਟ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।",
     "csvMissingFields": "ਕੁਝ ਕਤਾਰਾਂ ਵਿੱਚ ਖਾਨੇ ਗਾਇਬ ਸਨ - ਡਿਫੌਲਟ ਮੁੱਲਾਂ ਨਾਲ ਇੰਪੋਰਟ ਕੀਤਾ ਗਿਆ",
     "csvModalTitle": "CSV ਇੰਪੋਰਟ / ਐਕਸਪੋਰਟ - {type}",
     "csvMenuTitle": "ਮੀਨੂ ਆਯਾਤ ਕਰੋ",

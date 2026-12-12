@@ -62,3 +62,40 @@ test('reviews and imports items with a new category from one CSV', async ({ page
     }
   }
 });
+
+test('checks a menu CSV before upload and blocks files the importer rejects', async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.getByLabel('Email').fill('owner@flo.local');
+  await page.getByLabel('Password').fill(E2E_PASSWORD);
+  await page.getByRole('button', { name: 'Sign In' }).click();
+  await page.waitForURL(/\/(pos|orders)/);
+  await page.goto('/products');
+  await page.getByRole('button', { name: 'CSV', exact: true }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Import menu' });
+  const picker = dialog.locator('input[type=file]');
+  const importButton = dialog.getByRole('button', { name: /^(Review import|Confirm import)$/ });
+
+  await picker.setInputFiles({
+    name: 'no-price.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,category\nTea,Drinks\n'),
+  });
+  await expect(dialog.getByRole('alert')).toContainText('The required column “price” is missing.');
+  await expect(importButton).toBeDisabled();
+
+  await picker.setInputFiles({
+    name: 'bad-row.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,price\nTea,10\nCoffee,abc\n'),
+  });
+  await expect(dialog.getByRole('alert')).toContainText('Row 3: “abc” in “price” is not a number.');
+  await expect(importButton, 'a bad row only warns; the other rows can still import').toBeEnabled();
+
+  await picker.setInputFiles({
+    name: 'good.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name,price\nTea,10\n'),
+  });
+  await expect(dialog.getByText('No problems found. The file is ready to import.')).toBeVisible();
+});

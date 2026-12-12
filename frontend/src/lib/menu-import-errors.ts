@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { csvImportErrorText } from '@/lib/csv-import-error';
 import type { MenuImportReview } from '@shared/menu-import';
 
 type ProductsTranslate = (key: 'menuImportCountryRequired' | 'menuImportUnexpectedError') => string;
@@ -31,7 +32,7 @@ export function menuImportFailureMessage(
     return t('menuImportCountryRequired');
   }
   if (status === 400 && apiError) {
-    return apiError;
+    return csvImportErrorText(error, tCommon('importFailed'));
   }
   if (status === 500) {
     return t('menuImportUnexpectedError');

@@ -40,6 +40,7 @@ import {
 import TagBadge, { tagLabel } from '@/components/pos/DietaryBadge';
 import { parseDbTimestamp } from '@/lib/utils';
 import ImageUploader from '@/components/products/ImageUploader';
+import { MenuCsvFilePicker, useCsvFileCheck } from '@/components/products/MenuCsvFilePicker';
 import MenuImportReviewPanel, { MenuImportIssues } from '@/components/products/MenuImportReview';
 import type { MenuCategoryChange, MenuImportReview } from '@shared/menu-import';
 import { menuImportChangedReview, menuImportFailureMessage } from '@/lib/menu-import-errors';
@@ -240,6 +241,7 @@ export default function ProductsPage() {
   const [menuReviewChanged, setMenuReviewChanged] = useState(false);
   const [csvResult, setCsvResult] = useState<Record<string, unknown> | null>(null);
   const [csvUploading, setCsvUploading] = useState(false);
+  const csvCheck = useCsvFileCheck(csvType);
   const [removal, setRemoval] = useState<(RemovalTarget & { after?: () => void }) | null>(null);
   const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(new Set());
   const [bulkSelection, setBulkSelection] = useState<BulkSelection | null>(null);
@@ -352,6 +354,7 @@ export default function ProductsPage() {
   }, []);
 
   const selectCsvFile = (file: File | null) => {
+    void csvCheck.check(file);
     setCsvFile(file);
     setCsvResult(null);
     setMenuReview(null);
@@ -3077,23 +3080,13 @@ export default function ProductsPage() {
                 )}
               </div>
 
-              {/* Upload section */}
-              <div className="space-y-3">
-                <p className="text-sm font-medium text-foreground">{t('uploadCsv')}</p>
-                <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-border rounded-xl cursor-pointer hover:bg-muted transition-colors">
-                  <Upload size={20} className="text-gray-400 mb-1" />
-                  <span className="text-sm text-muted-foreground">
-                    {csvFile ? csvFile.name : t('csvChooseFile')}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    className="hidden"
-                    disabled={csvUploading}
-                    onChange={(e) => selectCsvFile(e.target.files?.[0] ?? null)}
-                  />
-                </label>
-              </div>
+              <MenuCsvFilePicker
+                file={csvFile}
+                disabled={csvUploading}
+                issues={csvCheck.issues}
+                checked={csvCheck.checked}
+                onSelect={selectCsvFile}
+              />
               {menuReviewChanged && (
                 <p role="alert" className="text-sm">
                   {t('csvReviewChanged')}
@@ -3116,6 +3109,7 @@ export default function ProductsPage() {
                   onClick={handleCsvUpload}
                   disabled={
                     csvUploading ||
+                    csvCheck.blocked ||
                     (csvType === 'products' &&
                       (invalidMenuChange || (!reviewRequired && !menuHasChanges)))
                   }

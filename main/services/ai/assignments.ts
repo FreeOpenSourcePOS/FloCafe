@@ -8,6 +8,7 @@ import {
 } from '../../../shared/ai';
 import { getDatabase, now, withTxn } from '../../db';
 import { AiError } from '../ai-error';
+import { getStoredAiModel } from './models';
 import { getAiProviderConfig } from './registry';
 
 const NEEDS_KEY = new Set(['openrouter', 'openai', 'gemini']);
@@ -65,7 +66,13 @@ export function listAiAssignments(): AiAssignment[] {
 
 export function setAiAssignment(
   capability: unknown,
-  input: { providerId?: unknown; model?: unknown; fallbacks?: unknown; enabled?: unknown },
+  input: {
+    providerId?: unknown;
+    model?: unknown;
+    fallbacks?: unknown;
+    enabled?: unknown;
+    acknowledged?: unknown;
+  },
 ): AiAssignment {
   const name = assertCapability(capability);
   const primary = modelRef(input.providerId, input.model);
@@ -75,6 +82,12 @@ export function setAiAssignment(
   }
   const fallbacks = list.map((item) => modelRef(item?.providerId, item?.model));
   const enabled = input.enabled !== false;
+  for (const ref of [primary, ...fallbacks]) {
+    const support = getStoredAiModel(ref.providerId, ref.model)?.capabilities[name] ?? 'unverified';
+    if (support !== 'supported' && input.acknowledged !== true) {
+      throw new AiError(409, `${ref.model} is ${support} for ${name}. Confirm to use it anyway.`);
+    }
+  }
   withTxn(() => {
     getDatabase()
       .prepare(

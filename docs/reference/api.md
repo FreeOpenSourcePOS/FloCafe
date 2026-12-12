@@ -1716,3 +1716,18 @@ The `custom_api` partner connects the owner's own system. `POST /api/partners/cu
 | `POST` | `/partners/custom-api/deliveries/:id/updates`            | `event_id`, `status` (`assigned`, `picked_up`, `delivered`, `cancelled`, `failed`), optional `rider_name`, `rider_phone`, `rider_vehicle`, `tracking_url`, `eta_minutes`, `proof_code`, `failure_reason` | `200` `{ applied, delivery }`. An `event_id` is applied once, a job never moves backwards and a finished job ignores later events (`applied: false`); an unknown job is `404`. |
 
 Both routes answer `409` `not_enabled` until the matching capability (`inboundOrders`, `tracking`) is on.
+
+## AI providers
+
+All routes are under `/api/ai` and need `ai.manage`. Responses never contain keys or header values.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/providers` | Saved providers and capability assignments |
+| `POST` | `/providers` | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`) |
+| `PUT` | `/providers/:id` | Edit a provider |
+| `DELETE` | `/providers/:id` | Remove; add `?confirm=true` when it is assigned |
+| `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |
+| `GET` | `/providers/:id/models` | Cached model list |
+| `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
+| `DELETE` | `/assignments/:capability` | Clear an assignment |

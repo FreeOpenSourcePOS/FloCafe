@@ -142,11 +142,23 @@ async function main(): Promise<void> {
   );
 
   const openai = registry.createAiProviderConfig({ name: 'OpenAI', kind: 'openai' });
-  assignments.setAiAssignment('vision', { providerId: openai.id, model: 'v1' });
+  throws(
+    () => assignments.setAiAssignment('vision', { providerId: openai.id, model: 'v1' }),
+    /unverified for vision/,
+    'unknown model needs an acknowledgement',
+  );
+  const ack = { acknowledged: true };
+  assignments.setAiAssignment('vision', { providerId: openai.id, model: 'v1', ...ack });
   throws(() => assignments.resolveAiCapability('vision'), /no_key/, 'keyless cloud provider');
-  assignments.setAiAssignment('vision', { providerId: openai.id, model: 'v1', enabled: false });
+  assignments.setAiAssignment('vision', {
+    providerId: openai.id,
+    model: 'v1',
+    enabled: false,
+    ...ack,
+  });
   throws(() => assignments.resolveAiCapability('vision'), /disabled/, 'disabled capability');
   assignments.setAiAssignment('chat', {
+    ...ack,
     providerId: first.id,
     model: 'vendor/model-a',
     fallbacks: [
@@ -162,6 +174,61 @@ async function main(): Promise<void> {
     'ok',
     'unusable fallbacks are skipped',
   );
+
+  // Discovery reads capabilities from metadata only, and never sends the key elsewhere.
+  const discovery = require('../main/services/ai/discovery');
+  const router = registry.createAiProviderConfig({
+    name: 'Router',
+    kind: 'openrouter',
+    apiKey: 'sk-router-222222',
+  });
+  const seen: string[] = [];
+  const models = await discovery.refreshAiModels(router.id, async (url: URL, headers: any) => {
+    seen.push(url.href);
+    assertEqualOrThrow(headers.Authorization, 'Bearer sk-router-222222', 'key sent as bearer');
+    return {
+      data: [
+        {
+          id: 'vendor/vision-sounding-name',
+          pricing: { prompt: '0.000002', completion: '0.00001' },
+          architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+          supported_parameters: ['tools'],
+        },
+      ],
+    };
+  });
+  assertEqualOrThrow(
+    seen.join(),
+    'https://openrouter.ai/api/v1/key,https://openrouter.ai/api/v1/models',
+    'key is checked before the list',
+  );
+  assertEqualOrThrow(models[0].capabilities.vision, 'unsupported', 'name is not evidence');
+  assertEqualOrThrow(models[0].capabilities.reasoning, 'supported', 'tools from metadata');
+  assertEqualOrThrow(models[0].inputPrice, 2, 'price per million tokens');
+  assignments.setAiAssignment('reasoning', { providerId: router.id, model: models[0].id });
+  throws(
+    () => assignments.setAiAssignment('vision', { providerId: router.id, model: models[0].id }),
+    /unsupported for vision/,
+    'unsupported model needs an acknowledgement',
+  );
+  await discovery
+    .refreshAiModels(router.id, async () => {
+      throw new Error('boom');
+    })
+    .catch(() => undefined);
+  assertEqualOrThrow(registry.getAiProviderConfig(router.id).status, 'failed', 'failure recorded');
+
+  // Routes are owner-only and never return a key.
+  const express = require('express');
+  const request = require('supertest');
+  const expressRateLimit = require('express-rate-limit');
+  const { aiProviderRoutes } = require('../main/routes/ai-providers');
+  const app = express();
+  app.use(express.json());
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
+  app.use('/api/ai', aiProviderRoutes);
+  const anonymous = await request(app).get('/api/ai/providers');
+  assertOrThrow([401, 403].includes(anonymous.status), 'no access without a signed-in owner');
 
   throws(() => registry.removeAiProviderConfig(first.id), /Confirm/, 'assigned provider warns');
   registry.removeAiProviderConfig(first.id, { confirmed: true });

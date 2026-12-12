@@ -45,6 +45,7 @@ import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { getHttpRequestSignal } from '../shutdown';
 import { resolveStoreTimezone } from '../services/scheduled-orders';
 import { recordAudit } from '../services/audit-log';
+import { aiProviderRoutes } from './ai-providers';
 import { AiError } from '../services/ai-error';
 import { businessDateForInstant, dayBoundsInTimezone } from '../../shared/business-date';
 import {
@@ -55,6 +56,7 @@ import {
 } from '../../shared/ai';
 
 const router = Router();
+router.use(aiProviderRoutes);
 
 const DEFAULT_AI_SETTINGS = {
   ai_provider: 'openrouter',

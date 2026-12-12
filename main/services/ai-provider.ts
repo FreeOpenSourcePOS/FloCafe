@@ -388,15 +388,17 @@ function parseProviderToolCalls(message: Record<string, unknown> | null): AiTool
   return parsed;
 }
 
-async function requestJson(
+export async function requestJson(
   url: URL,
   body: unknown,
   headers: Record<string, string>,
   signal: AbortSignal,
   lookup: net.LookupFunction,
   resolveAbortError: () => AiError | null,
+  maxBytes: number = AI_RESPONSE_MAX_BYTES,
 ): Promise<Record<string, unknown>> {
-  const data = Buffer.from(JSON.stringify(body));
+  // An undefined body is a GET.
+  const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
     let settled = false;
     let ended = false;
@@ -422,12 +424,14 @@ async function requestJson(
     const request = (url.protocol === 'https:' ? https : http).request(
       url,
       {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'Content-Type': 'application/json',
-          'Content-Length': String(data.length),
-        },
+        method: data ? 'POST' : 'GET',
+        headers: data
+          ? {
+              ...headers,
+              'Content-Type': 'application/json',
+              'Content-Length': String(data.length),
+            }
+          : headers,
         signal,
         agent: false,
         lookup,
@@ -458,7 +462,7 @@ async function requestJson(
         });
         response.on('data', (chunk: Buffer) => {
           received += chunk.length;
-          if (received > AI_RESPONSE_MAX_BYTES) {
+          if (received > maxBytes) {
             finishReject(new AiError(502, 'AI response exceeded the size limit'));
             response.destroy();
             request.destroy();
@@ -508,7 +512,7 @@ async function requestJson(
       onAbort();
       return;
     }
-    request.end(data);
+    request.end(data ?? undefined);
   });
 }
 

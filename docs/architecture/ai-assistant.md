@@ -53,7 +53,12 @@ headers live in the encrypted `ai-provider-vault.enc`, bound to the provider kin
 were entered for, so changing either drops them. `Authorization`, `Host` and `Content-Length` cannot be
 set as custom headers. `resolveAiCapability` never borrows another capability's model: an unassigned,
 disabled or keyless capability fails with `capability_unavailable`. These tables are erased from
-backups and skipped by export and import. Chat requests use the single-provider settings, not the
+backups and skipped by export and import.
+
+Model lists are fetched only when an owner asks, through the outbound URL rules, and cached in
+`ai_provider_models`. Capability support (`supported`, `unsupported`, `unverified`) comes from provider
+metadata, never from a model's name; assigning a model that is not `supported` needs an explicit
+acknowledgement. Chat requests use the single-provider settings, not the
 registry.
 
 ## Semantic tool-calling boundary

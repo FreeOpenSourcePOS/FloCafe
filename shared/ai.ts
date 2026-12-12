@@ -336,3 +336,18 @@ export type AiAssignment = {
   fallbacks: AiModelRef[];
   enabled: boolean;
 };
+
+export type AiSupport = 'supported' | 'unsupported' | 'unverified';
+export type AiModelInfo = {
+  id: string;
+  name: string;
+  description: string | null;
+  contextLength: number | null;
+  /** USD per million tokens. */
+  inputPrice: number | null;
+  outputPrice: number | null;
+  capabilities: Record<AiCapability, AiSupport>;
+  tools: AiSupport;
+  structuredOutput: AiSupport;
+  evidence: 'metadata' | 'none';
+};

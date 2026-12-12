@@ -4861,7 +4861,12 @@
     "errNetwork": "De FloCafe-app is niet bereikbaar. Controleer de verbinding en probeer het opnieuw.",
     "errInternal": "De assistent had een probleem. Probeer het opnieuw.",
     "openAiSettings": "AI-instellingen openen",
-    "startNewConversation": "Een nieuw gesprek starten"
+    "startNewConversation": "Een nieuw gesprek starten",
+    "richChart": "Grafiek",
+    "richCopied": "Gekopieerd",
+    "richTable": "Tabel",
+    "richUnverified": "Niet geverifieerd",
+    "richUnverifiedHint": "Dit cijfer is niet gevonden in de gegevens die de assistent voor dit antwoord las. Controleer het voordat u erop vertrouwt."
   },
   "tour": {
     "startTour": "Rondleiding starten",

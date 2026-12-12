@@ -4861,7 +4861,12 @@
     "errNetwork": "Không thể kết nối với ứng dụng FloCafe. Hãy kiểm tra kết nối rồi thử lại.",
     "errInternal": "Trợ lý gặp sự cố. Hãy thử lại.",
     "openAiSettings": "Mở cài đặt AI",
-    "startNewConversation": "Bắt đầu cuộc trò chuyện mới"
+    "startNewConversation": "Bắt đầu cuộc trò chuyện mới",
+    "richChart": "Biểu đồ",
+    "richCopied": "Đã sao chép",
+    "richTable": "Bảng",
+    "richUnverified": "Chưa xác minh",
+    "richUnverifiedHint": "Con số này không có trong dữ liệu mà trợ lý đã đọc cho câu trả lời này. Hãy kiểm tra trước khi dựa vào nó."
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

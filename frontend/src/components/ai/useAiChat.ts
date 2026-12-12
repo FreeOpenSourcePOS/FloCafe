@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import type { AiUiSpec } from '@shared/ai-ui';
 import api from '@/lib/api';
 import { streamAiChat, type AiStreamBody, type AiStreamContext } from '@/lib/ai-stream-client';
 import type { AiStreamEvent } from '@/lib/ai-sse';
+import { applyUiPatch } from '@/lib/ai-ui-spec';
 import {
   apiErrorMessage,
   asContextKind,
@@ -32,11 +34,14 @@ type Options = {
 function loadMessages(data: unknown): AiPanelMessage[] {
   const raw = (data as { messages?: unknown } | null)?.messages;
   if (!Array.isArray(raw)) return [];
-  return raw.map((m: { id?: unknown; role: 'user' | 'assistant'; content: string }) => ({
-    id: typeof m.id === 'string' && m.id ? m.id : undefined,
-    role: m.role,
-    content: m.content,
-  }));
+  return raw.map(
+    (m: { id?: unknown; role: 'user' | 'assistant'; content: string; ui?: AiUiSpec }) => ({
+      id: typeof m.id === 'string' && m.id ? m.id : undefined,
+      role: m.role,
+      content: m.content,
+      ...(m.role === 'assistant' && m.ui && typeof m.ui.root === 'string' ? { ui: m.ui } : {}),
+    }),
+  );
 }
 
 export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
@@ -152,6 +157,9 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
               ),
             }));
             break;
+          case 'ui':
+            patchBot((m) => ({ ...m, ui: applyUiPatch(m.ui, event.patch) }));
+            break;
           case 'usage':
             patchBot((m) => ({
               ...m,
@@ -168,6 +176,7 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
               id: done.assistantMessageId,
               content: done.message.trim() ? done.message : failedText,
               streaming: false,
+              ui: done.ui ?? undefined,
               sentPreview: done.sentPreview,
               resend: undefined,
             }));

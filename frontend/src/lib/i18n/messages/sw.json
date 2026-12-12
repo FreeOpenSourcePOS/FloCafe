@@ -4861,7 +4861,12 @@
     "errNetwork": "Imeshindwa kufikia programu ya FloCafe. Angalia muunganisho kisha ujaribu tena.",
     "errInternal": "Msaidizi amekumbana na tatizo. Jaribu tena.",
     "openAiSettings": "Fungua mipangilio ya AI",
-    "startNewConversation": "Anzisha mazungumzo mapya"
+    "startNewConversation": "Anzisha mazungumzo mapya",
+    "richChart": "Chati",
+    "richCopied": "Imenakiliwa",
+    "richTable": "Jedwali",
+    "richUnverified": "Haijathibitishwa",
+    "richUnverifiedHint": "Nambari hii haikupatikana kwenye data ambayo msaidizi alisoma kwa jibu hili. Iangalie kabla ya kuitegemea."
   },
   "tour": {
     "startTour": "Anza ziara",

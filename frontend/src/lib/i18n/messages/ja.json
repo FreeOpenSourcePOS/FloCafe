@@ -4861,7 +4861,12 @@
     "errNetwork": "FloCafe アプリに接続できませんでした。接続を確認してもう一度お試しください。",
     "errInternal": "アシスタントで問題が発生しました。もう一度お試しください。",
     "openAiSettings": "AI 設定を開く",
-    "startNewConversation": "新しい会話を始める"
+    "startNewConversation": "新しい会話を始める",
+    "richChart": "グラフ",
+    "richCopied": "コピーしました",
+    "richTable": "表",
+    "richUnverified": "未検証",
+    "richUnverifiedHint": "この数値は、アシスタントがこの返信のために読み取ったデータの中に見つかりませんでした。頼る前に確認してください。"
   },
   "tour": {
     "startTour": "ツアーを開始",

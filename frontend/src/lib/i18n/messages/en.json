@@ -4861,7 +4861,12 @@
     "errNetwork": "Could not reach the FloCafe app. Check the connection and try again.",
     "errInternal": "The assistant hit a problem. Try again.",
     "openAiSettings": "Open AI settings",
-    "startNewConversation": "Start a new conversation"
+    "startNewConversation": "Start a new conversation",
+    "richChart": "Chart",
+    "richCopied": "Copied",
+    "richTable": "Table",
+    "richUnverified": "Unverified",
+    "richUnverifiedHint": "This figure was not found in the data the assistant read for this reply. Check it before relying on it."
   },
   "tour": {
     "startTour": "Start tour",

@@ -4861,7 +4861,12 @@
     "errNetwork": "Nuk u arrit aplikacioni FloCafe. Kontrollo lidhjen dhe provo përsëri.",
     "errInternal": "Asistenti has një problem. Provo përsëri.",
     "openAiSettings": "Hap cilësimet e AI",
-    "startNewConversation": "Nis një bisedë të re"
+    "startNewConversation": "Nis një bisedë të re",
+    "richChart": "Grafik",
+    "richCopied": "U kopjua",
+    "richTable": "Tabelë",
+    "richUnverified": "I paverifikuar",
+    "richUnverifiedHint": "Kjo shifër nuk u gjet te të dhënat që asistenti lexoi për këtë përgjigje. Kontrolloje para se të mbështetesh te ajo."
   },
   "tour": {
     "startTour": "Nis turin",

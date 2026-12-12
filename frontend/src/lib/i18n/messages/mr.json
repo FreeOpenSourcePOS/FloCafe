@@ -4861,7 +4861,12 @@
     "errNetwork": "FloCafe अॅपपर्यंत पोहोचता आले नाही. कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.",
     "errInternal": "असिस्टंटला समस्या आली. पुन्हा प्रयत्न करा.",
     "openAiSettings": "AI सेटिंग्ज उघडा",
-    "startNewConversation": "नवीन संभाषण सुरू करा"
+    "startNewConversation": "नवीन संभाषण सुरू करा",
+    "richChart": "चार्ट",
+    "richCopied": "कॉपी केले",
+    "richTable": "तक्ता",
+    "richUnverified": "पडताळलेले नाही",
+    "richUnverifiedHint": "हा आकडा सहाय्यकाने या उत्तरासाठी वाचलेल्या डेटामध्ये सापडला नाही. विश्वास ठेवण्यापूर्वी तपासा."
   },
   "tour": {
     "startTour": "टूर सुरू करा",

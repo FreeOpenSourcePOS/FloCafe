@@ -1,3 +1,4 @@
+import type { AiUiPatch, AiUiSpec } from '@shared/ai-ui';
 import type { AiContextKind } from '@/store/ai-page-context';
 /** Server-sent events parser and typed decoder for POST /api/ai/chat/stream. */
 
@@ -28,12 +29,15 @@ export type AiStreamDone = {
   proposalId?: string;
   proposalIds?: string[];
   toolsUsed?: string[];
+  /** The validated rich-answer spec, when the reply has one. */
+  ui?: AiUiSpec;
 };
 
 export type AiStreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'tool.start'; id: string; name: string }
   | { type: 'tool.result'; id: string; name: string; ok: boolean; error?: string }
+  | { type: 'ui'; patch: AiUiPatch }
   | { type: 'usage'; inputTokens: number; outputTokens: number; costMicros: number; model: string }
   | { type: 'done'; done: AiStreamDone }
   | { type: 'error'; error: AiStreamErrorInfo };
@@ -130,6 +134,10 @@ export function decodeAiStreamFrame(frame: SseFrame): AiStreamEvent | null {
             ok: data.ok === true,
             ...(typeof data.error === 'string' ? { error: data.error } : {}),
           }
+        : null;
+    case 'ui':
+      return (data.op === 'replace' || data.op === 'add') && typeof data.path === 'string'
+        ? { type: 'ui', patch: data as unknown as AiUiPatch }
         : null;
     case 'usage':
       return {

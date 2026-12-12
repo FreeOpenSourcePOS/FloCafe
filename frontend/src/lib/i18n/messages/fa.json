@@ -4861,7 +4861,12 @@
     "errNetwork": "دسترسی به برنامه FloCafe ممکن نشد. اتصال را بررسی کنید و دوباره امتحان کنید.",
     "errInternal": "دستیار با مشکلی روبه رو شد. دوباره امتحان کنید.",
     "openAiSettings": "باز کردن تنظیمات هوش مصنوعی",
-    "startNewConversation": "شروع گفتگوی جدید"
+    "startNewConversation": "شروع گفتگوی جدید",
+    "richChart": "نمودار",
+    "richCopied": "کپی شد",
+    "richTable": "جدول",
+    "richUnverified": "تأییدنشده",
+    "richUnverifiedHint": "این عدد در داده‌هایی که دستیار برای این پاسخ خوانده پیدا نشد. پیش از اتکا به آن بررسی‌اش کنید."
   },
   "tour": {
     "startTour": "شروع تور",

@@ -4861,7 +4861,12 @@
     "errNetwork": "Tidak dapat menjangkau aplikasi FloCafe. Periksa koneksi lalu coba lagi.",
     "errInternal": "Asisten mengalami masalah. Coba lagi.",
     "openAiSettings": "Buka pengaturan AI",
-    "startNewConversation": "Mulai percakapan baru"
+    "startNewConversation": "Mulai percakapan baru",
+    "richChart": "Grafik",
+    "richCopied": "Tersalin",
+    "richTable": "Tabel",
+    "richUnverified": "Belum diverifikasi",
+    "richUnverifiedHint": "Angka ini tidak ditemukan dalam data yang dibaca asisten untuk balasan ini. Periksa sebelum mengandalkannya."
   },
   "tour": {
     "startTour": "Mulai tur",

@@ -69,7 +69,10 @@ export function parsePageContext(raw: unknown): AiPageContext | null {
   if (raw === undefined || raw === null) return null;
   const input = plainObject(raw, 'page context');
   rejectUnknownKeys(input, ROOT_KEYS, 'page context');
-  const route = typeof input.route === 'string' ? input.route.replace(/(.)\/+$/, '$1') : '';
+  const given = typeof input.route === 'string' && input.route.length <= 100 ? input.route : '';
+  let end = given.length;
+  while (end > 1 && given[end - 1] === '/') end -= 1;
+  const route = given.slice(0, end);
   if (!ROUTE_RE.test(route)) throw new AiError(400, 'Invalid page context route');
   if (!isAiContextKind(input.kind)) throw new AiError(400, 'Unknown conversation kind');
 

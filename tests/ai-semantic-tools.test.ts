@@ -367,14 +367,23 @@ async function main() {
   // =========================================================================
   // 1. RBAC Matrix: Pre-LLM Tool Schema Filtering & Fail-Closed Execution
   // =========================================================================
-  const ownerToolNames = getPermittedAiToolDefinitions(owner.userId).map(
-    (t: { function: { name: string } }) => t.function.name,
+  // The nine curated semantic tools; read-only lookup tools are covered by ai-read-tools.test.ts.
+  const CURATED = new Set<string>(require('../shared/ai').AI_SEMANTIC_TOOL_NAMES.slice(0, 9));
+  const curatedOnly = (names: string[]) => names.filter((name) => CURATED.has(name));
+  const ownerToolNames = curatedOnly(
+    getPermittedAiToolDefinitions(owner.userId).map(
+      (t: { function: { name: string } }) => t.function.name,
+    ),
   );
-  const managerToolNames = getPermittedAiToolDefinitions('mgr-ai').map(
-    (t: { function: { name: string } }) => t.function.name,
+  const managerToolNames = curatedOnly(
+    getPermittedAiToolDefinitions('mgr-ai').map(
+      (t: { function: { name: string } }) => t.function.name,
+    ),
   );
-  const cashierToolNames = getPermittedAiToolDefinitions('cashier-ai-only').map(
-    (t: { function: { name: string } }) => t.function.name,
+  const cashierToolNames = curatedOnly(
+    getPermittedAiToolDefinitions('cashier-ai-only').map(
+      (t: { function: { name: string } }) => t.function.name,
+    ),
   );
 
   assertEqualOrThrow(ownerToolNames.length, 9, 'owner receives all 9 curated semantic tools');
@@ -2113,12 +2122,12 @@ async function main() {
     const ownerToolsRes = await request(appServer).get('/api/ai/tools');
     assertEqualOrThrow(ownerToolsRes.status, 200, 'GET /api/ai/tools succeeds');
     assertEqualOrThrow(
-      ownerToolsRes.body.semanticTools.length,
+      ownerToolsRes.body.semanticTools.filter((t: { name: string }) => CURATED.has(t.name)).length,
       9,
       'GET /api/ai/tools lists 9 semantic tools for owner',
     );
     assertEqualOrThrow(
-      listPermittedAiTools('mgr-ai').length,
+      listPermittedAiTools('mgr-ai').filter((t: { name: string }) => CURATED.has(t.name)).length,
       8,
       'listPermittedAiTools returns 8 tools for manager',
     );
@@ -2133,7 +2142,7 @@ async function main() {
     assertEqualOrThrow(e2eChat.status, 200, 'E2E tool-calling chat returns 200');
     assertEqualOrThrow(capturedBodies.length, 3, 'E2E flow completed in 3 provider round-trips');
     assertEqualOrThrow(
-      capturedBodies[0].tools.length,
+      capturedBodies[0].tools.filter((t: any) => CURATED.has(t.function.name)).length,
       9,
       'owner chat sends all 9 permitted tool definitions to LLM',
     );
@@ -2288,9 +2297,9 @@ async function main() {
       .send({ message: 'What were sales today?' });
     assertEqualOrThrow(cashierChat.status, 200, 'restricted user chat returns 200');
     assertEqualOrThrow(
-      capturedBodies[0].tools,
-      undefined,
-      'restricted user with zero permitted tools omits tools[] from LLM request',
+      (capturedBodies[0].tools ?? []).filter((t: any) => CURATED.has(t.function.name)).length,
+      0,
+      'restricted user receives none of the curated tools in the LLM request',
     );
     assertEqualOrThrow(
       cashierChat.body.toolsUsed[0]?.ok,
@@ -2318,7 +2327,8 @@ async function main() {
       `infinite tool loop stops at max ${AI_TOOL_MAX_ROUNDS} model round-trips`,
     );
     assertEqualOrThrow(
-      capturedBodies[AI_TOOL_MAX_ROUNDS - 1].tools.length,
+      capturedBodies[AI_TOOL_MAX_ROUNDS - 1].tools.filter((t: any) => CURATED.has(t.function.name))
+        .length,
       9,
       'final round retains tools when prior tool history exists',
     );
@@ -2358,7 +2368,7 @@ async function main() {
       'every retained tool_call_id receives a paired tool role message without skipped-call bloat',
     );
     assertEqualOrThrow(
-      capturedBodies[1].tools.length,
+      capturedBodies[1].tools.filter((t: any) => CURATED.has(t.function.name)).length,
       9,
       'post-cap summary round retains tools when prior tool history exists',
     );

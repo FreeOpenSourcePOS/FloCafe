@@ -33,6 +33,8 @@ export type ToolRunOutput<R = Record<string, unknown>> = {
   proposalId?: string;
   asOf?: string;
   businessDate?: string;
+  /** The tool capped its own rows; the result is a partial view. */
+  truncated?: boolean;
 };
 
 export interface AiTool<A = Record<string, unknown>, R = Record<string, unknown>> {
@@ -49,8 +51,10 @@ export interface AiTool<A = Record<string, unknown>, R = Record<string, unknown>
   optionalPermissions?: readonly PermissionId[];
   /** Conversation kinds that expose the tool; omitted means every kind. */
   contexts?: readonly AiContextKind[];
-  /** The `AI_TOOL_IDS` family the tool belongs to. */
-  family: AiToolId;
+  /** The `AI_TOOL_IDS` family the tool belongs to, or `read` for plain data lookups. */
+  family: AiToolId | 'read';
+  /** Chat only: never offered or run for local MCP clients, so existing tokens cannot read more. */
+  chatOnly?: boolean;
   /** Per-tool wall-clock cap and result size cap. */
   timeoutMs?: number;
   maxResultBytes?: number;

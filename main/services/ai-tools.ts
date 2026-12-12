@@ -37,7 +37,7 @@ function permittedTools(userId: string, contextKind?: AiContextKind): AiTool[] {
 
 export function listPermittedAiTools(userId: string): {
   name: AiSemanticToolName;
-  toolId: AiToolId;
+  toolId: AiToolId | 'read';
   mode: 'read' | 'propose';
   permissions: readonly PermissionId[];
 }[] {
@@ -72,7 +72,7 @@ export type ReadOnlyAiToolExecutionResult =
 export function getReadOnlyAiToolPermissionIds(): readonly PermissionId[] {
   const unique = new Set<PermissionId>();
   for (const tool of listAiTools()) {
-    if (tool.tier !== 0) continue;
+    if (tool.tier !== 0 || tool.chatOnly) continue;
     for (const perm of tool.permissions) unique.add(perm);
     for (const perm of tool.optionalPermissions ?? []) unique.add(perm);
   }
@@ -88,6 +88,7 @@ export function getPermittedReadOnlyAiTools(
     .filter(
       (tool) =>
         tool.tier === 0 &&
+        !tool.chatOnly &&
         (!allowedPermissions || tool.permissions.every((perm) => allowedPermissions.has(perm))),
     )
     .map((tool) => ({
@@ -120,7 +121,7 @@ export function executeReadOnlyAiTool(
 ): ReadOnlyAiToolExecutionResult {
   const normalizedName = typeof toolName === 'string' ? toolName.trim() : '';
   const tool = findAiTool(normalizedName);
-  if (!tool || tool.tier !== 0) {
+  if (!tool || tool.tier !== 0 || tool.chatOnly) {
     return {
       ok: false,
       toolName: sanitizeToolName(normalizedName, 'unknown'),

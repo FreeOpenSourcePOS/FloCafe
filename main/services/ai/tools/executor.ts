@@ -154,7 +154,7 @@ function succeed(tool: AiTool, args: Record<string, unknown>, out: ToolRunOutput
       asOf: out.asOf ?? new Date().toISOString(),
       ...(businessDate ? { businessDate } : {}),
     },
-    ...(bytes > cap ? { truncated: true } : {}),
+    ...(bytes > cap || out.truncated ? { truncated: true } : {}),
     ...(out.proposalId ? { proposalId: out.proposalId } : {}),
   };
 }
@@ -162,7 +162,10 @@ function succeed(tool: AiTool, args: Record<string, unknown>, out: ToolRunOutput
 function runFailure(tool: AiTool, err: unknown): ToolResult {
   if (err instanceof AiError) return fail(tool.id, 'execution_error', err.message);
   const rawDetail = err instanceof Error ? err.stack || err.message : String(err);
-  console.error(`[AI] Tool ${toolNameForId(tool.id)} failed unexpectedly:`, sanitizeLogTail(rawDetail));
+  console.error(
+    `[AI] Tool ${toolNameForId(tool.id)} failed unexpectedly:`,
+    sanitizeLogTail(rawDetail),
+  );
   return fail(tool.id, 'execution_error', 'Tool execution failed');
 }
 

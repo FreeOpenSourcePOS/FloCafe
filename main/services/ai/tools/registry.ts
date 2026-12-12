@@ -3,6 +3,10 @@ import { AUDIT_TOOLS } from './definitions/audit';
 import { CATALOG_TOOLS } from './definitions/catalog';
 import { INVENTORY_TOOLS } from './definitions/inventory';
 import { REPORT_TOOLS } from './definitions/reports';
+import { READ_BUSINESS_TOOLS } from './definitions/read-business';
+import { READ_CATALOG_TOOLS } from './definitions/read-catalog';
+import { READ_CUSTOMER_TOOLS } from './definitions/read-customers';
+import { READ_SALES_TOOLS } from './definitions/read-sales';
 import { SETTINGS_TOOLS } from './definitions/settings';
 
 /** Provider-safe function name for a dotted tool id (`reports.sales_summary` -> `reports_sales_summary`). */
@@ -16,6 +20,10 @@ const TOOLS: readonly AiTool[] = [
   ...INVENTORY_TOOLS,
   ...AUDIT_TOOLS,
   ...SETTINGS_TOOLS,
+  ...READ_CATALOG_TOOLS,
+  ...READ_SALES_TOOLS,
+  ...READ_CUSTOMER_TOOLS,
+  ...READ_BUSINESS_TOOLS,
 ];
 
 const BY_ID = new Map<string, AiTool>();

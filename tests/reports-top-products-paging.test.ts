@@ -22,6 +22,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 process.env.JWT_SECRET = 'test-secret-top-products';
 
 const express = require('express');
+const expressRateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
@@ -89,6 +90,7 @@ async function main() {
 
   const app = express();
   app.use(express.json());
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use((req: any, res: any, next: any) => {
     req.user = jwt.verify(String(req.headers.authorization).split(' ')[1], getJWTSecret());
     next();

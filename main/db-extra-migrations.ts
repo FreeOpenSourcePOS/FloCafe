@@ -316,3 +316,28 @@ export function migration150(getDb: () => Database.Database): Entry[] {
     { version: 150, name: 'add_ai_provider_registry', up: () => aiProviderRegistry(getDb()) },
   ];
 }
+
+const AI_CONVERSATION_COLUMNS: [string, string][] = [
+  ['context_kind', "TEXT NOT NULL DEFAULT 'general'"],
+  ['summary', 'TEXT'],
+  ['summarized_through', 'TEXT'],
+];
+
+/** Migration 151: conversation kind plus summary columns reserved for long-session summarising. */
+export function aiConversationMeta(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_conversations)').all() as { name: string }[]).map(
+      (c) => c.name,
+    ),
+  );
+  for (const [name, type] of AI_CONVERSATION_COLUMNS) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ai_conversations ADD COLUMN ${name} ${type}`);
+  }
+}
+
+export function migration150To151(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150(getDb),
+    { version: 151, name: 'add_ai_conversation_meta', up: () => aiConversationMeta(getDb()) },
+  ];
+}

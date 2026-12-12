@@ -46,6 +46,7 @@ import { getHttpRequestSignal } from '../shutdown';
 import { resolveStoreTimezone } from '../services/scheduled-orders';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
+import { aiConversationRoutes } from './ai-conversations';
 import {
   aiRegistryActive,
   assertAiProviderConsent,
@@ -63,6 +64,7 @@ import {
 
 const router = Router();
 router.use(aiProviderRoutes);
+router.use(aiConversationRoutes);
 
 const DEFAULT_AI_SETTINGS = {
   ai_provider: 'openrouter',
@@ -802,7 +804,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
 router.get('/history', requirePermission('ai.use'), (req, res) => {
   const rows = getDatabase()
     .prepare(
-      'SELECT id,title,created_at,updated_at FROM ai_conversations WHERE user_id=? ORDER BY updated_at DESC, rowid DESC LIMIT 100',
+      'SELECT id,title,context_kind,created_at,updated_at FROM ai_conversations WHERE user_id=? ORDER BY updated_at DESC, rowid DESC LIMIT 100',
     )
     .all(userId(req));
   res.json({ conversations: rows });
@@ -814,11 +816,9 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
     const id = String(req.params.id || '').trim();
     const conv = getDatabase()
       .prepare(
-        'SELECT id,title,created_at,updated_at FROM ai_conversations WHERE id=? AND user_id=?',
+        'SELECT id,title,context_kind,created_at,updated_at FROM ai_conversations WHERE id=? AND user_id=?',
       )
-      .get(id, actorId) as
-      | { id: string; title: string; created_at: string; updated_at: string }
-      | undefined;
+      .get(id, actorId) as Record<string, string> | undefined;
     if (!conv) {
       throw new AiError(404, 'Conversation not found');
     }

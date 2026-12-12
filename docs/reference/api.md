@@ -1731,3 +1731,17 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 | `GET` | `/providers/:id/models` | Cached model list |
 | `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
 | `DELETE` | `/assignments/:capability` | Clear an assignment |
+
+## AI conversations
+
+Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the signed-in user; another user's conversation answers `404`. Mutations are limited to 60 per minute.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/history` | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at` |
+| `GET` | `/history/:id` | One conversation with its messages |
+| `PATCH` | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order |
+| `DELETE` | `/history/:id` | Delete one conversation and its messages |
+| `DELETE` | `/history` | Delete all of the caller's conversations |
+
+`contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Deleting conversations also removes the caller's pending proposals, which carry no conversation link. Applied proposals and batches stay, so applied changes remain undoable.

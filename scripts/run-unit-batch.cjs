@@ -24,6 +24,7 @@ const PURE_UNIT_BATCH_FILES = Object.freeze([
   'tests/issue-788-order-attempt-storage.test.ts',
   'tests/locale-chunk-splitting.test.ts',
   'tests/mdns-ip-watch.test.ts',
+  'tests/menu-csv-validation.test.ts',
   'tests/order-notes-validation.test.ts',
   'tests/password-policy.test.ts',
   'tests/phone.test.ts',

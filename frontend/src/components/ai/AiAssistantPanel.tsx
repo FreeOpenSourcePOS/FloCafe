@@ -84,12 +84,15 @@ export default function AiAssistantPanel() {
   const permittedRecipes = useMemo(() => getPermittedRecipes(tenant), [tenant]);
   const storedKind = chat.conversations.find((c) => c.id === chat.conversationId)?.contextKind;
   const kind: AiContextKind = kindChoice ?? storedKind ?? pageContext?.kind ?? 'general';
+  // The screen's own suggestions are more specific; a topic's apply only when it differs from it.
+  const useTopicChips =
+    kind === 'inventory' || (pageContext ? kind !== pageContext.kind : kindChoice !== null);
   const starterChips = useMemo(
     () =>
-      pageContext || kindChoice
+      useTopicChips
         ? getKindStarterChips(kind, tenant, locale, billLanguagePolicy)
         : getRouteStarterChips(pathname, tenant, locale, billLanguagePolicy),
-    [pageContext, kindChoice, kind, pathname, tenant, locale, billLanguagePolicy],
+    [useTopicChips, kind, pathname, tenant, locale, billLanguagePolicy],
   );
   const knownPromptPrefixes = useMemo(() => getKnownPromptPrefixes(promptContext), [promptContext]);
 

@@ -14,6 +14,11 @@ import {
   updateAiProviderConfig,
 } from '../services/ai/registry';
 import { sendAiTestMessage } from '../services/ai/test-message';
+import {
+  getAiToolSettings,
+  listSwitchableAiTools,
+  saveAiToolSettings,
+} from '../services/ai/tools/settings';
 
 const router = Router();
 const manage = requirePermission('ai.manage');
@@ -130,6 +135,24 @@ router.delete(
     clearAiAssignment(req.params.capability);
     audit(String(req.params.capability), 'unassigned');
     res.json({ ok: true });
+  }),
+);
+
+router.get(
+  '/tool-settings',
+  manage,
+  handle((_req, res) => {
+    res.json({ ...getAiToolSettings(), tools: listSwitchableAiTools() });
+  }),
+);
+
+router.put(
+  '/tool-settings',
+  manage,
+  handle((req, res) => {
+    const saved = saveAiToolSettings(req.body);
+    audit('ai_tools', saved.enabled ? 'tools on' : 'tools off');
+    res.json({ ...saved, tools: listSwitchableAiTools() });
   }),
 );
 

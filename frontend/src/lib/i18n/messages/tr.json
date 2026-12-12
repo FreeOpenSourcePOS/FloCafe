@@ -4866,7 +4866,11 @@
     "richCopied": "Kopyalandı",
     "richTable": "Tablo",
     "richUnverified": "Doğrulanmadı",
-    "richUnverifiedHint": "Bu rakam, asistanın bu yanıt için okuduğu verilerde bulunamadı. Güvenmeden önce kontrol edin."
+    "richUnverifiedHint": "Bu rakam, asistanın bu yanıt için okuduğu verilerde bulunamadı. Güvenmeden önce kontrol edin.",
+    "toolsTitle": "Yapay zekâ araçları",
+    "toolsHint": "Araçlar, asistanın mağazanızın verilerine bakmasına ve incelemeniz için değişiklik taslakları hazırlamasına olanak tanır. Onayınız olmadan hiçbir şey değişmez.",
+    "toolsEnable": "Asistanın araçları kullanmasına izin ver",
+    "toolsReadHeading": "Asistanın bakabileceği veriler"
   },
   "tour": {
     "startTour": "Turu başlat",

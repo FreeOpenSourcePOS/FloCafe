@@ -4866,7 +4866,11 @@
     "richCopied": "已复制",
     "richTable": "表格",
     "richUnverified": "未验证",
-    "richUnverifiedHint": "在助手为本次回复读取的数据中找不到这个数字。采用前请先核实。"
+    "richUnverifiedHint": "在助手为本次回复读取的数据中找不到这个数字。采用前请先核实。",
+    "toolsTitle": "AI 工具",
+    "toolsHint": "工具可让助手查看您店铺的数据，并起草更改供您审核。未经您批准，不会更改任何内容。",
+    "toolsEnable": "允许助手使用工具",
+    "toolsReadHeading": "助手可以查看的数据"
   },
   "tour": {
     "startTour": "开始导览",

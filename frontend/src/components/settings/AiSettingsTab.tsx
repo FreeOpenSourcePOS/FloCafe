@@ -9,6 +9,7 @@ import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCar
 import { SettingsTabShell } from './SettingsTabShell';
 import { AiMcpSettingsCard } from './AiMcpSettingsCard';
 import { AiProvidersCard } from './AiProvidersCard';
+import { AiToolsCard } from './AiToolsCard';
 
 type AiSettingsForm = {
   ai_monthly_budget_micros: string;
@@ -150,6 +151,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   return (
     <SettingsTabShell>
       <AiProvidersCard isActive={isActive} />
+      <AiToolsCard isActive={isActive} />
 
       <SettingsSectionCard
         as="section"

@@ -4866,7 +4866,11 @@
     "richCopied": "Kopiert",
     "richTable": "Tabelle",
     "richUnverified": "Nicht verifiziert",
-    "richUnverifiedHint": "Diese Zahl wurde in den Daten, die der Assistent für diese Antwort gelesen hat, nicht gefunden. Prüfen Sie sie, bevor Sie sich darauf verlassen."
+    "richUnverifiedHint": "Diese Zahl wurde in den Daten, die der Assistent für diese Antwort gelesen hat, nicht gefunden. Prüfen Sie sie, bevor Sie sich darauf verlassen.",
+    "toolsTitle": "KI-Werkzeuge",
+    "toolsHint": "Mit Werkzeugen kann der Assistent Ihre Shop-Daten abrufen und Änderungen zur Prüfung vorbereiten. Ohne Ihre Zustimmung wird nichts geändert.",
+    "toolsEnable": "Assistenten die Nutzung von Werkzeugen erlauben",
+    "toolsReadHeading": "Daten, die der Assistent abrufen darf"
   },
   "tour": {
     "startTour": "Rundgang starten",

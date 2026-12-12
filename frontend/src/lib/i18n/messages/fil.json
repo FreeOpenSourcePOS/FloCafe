@@ -4866,7 +4866,11 @@
     "richCopied": "Nakopya",
     "richTable": "Talahanayan",
     "richUnverified": "Hindi napatunayan",
-    "richUnverifiedHint": "Hindi nakita ang bilang na ito sa data na binasa ng assistant para sa sagot na ito. Suriin ito bago umasa."
+    "richUnverifiedHint": "Hindi nakita ang bilang na ito sa data na binasa ng assistant para sa sagot na ito. Suriin ito bago umasa.",
+    "toolsTitle": "Mga tool ng AI",
+    "toolsHint": "Pinapahintulutan ng mga tool ang assistant na tingnan ang datos ng iyong tindahan at gumawa ng mga draft ng pagbabago para suriin mo. Walang magbabago nang walang pag-apruba mo.",
+    "toolsEnable": "Payagan ang assistant na gumamit ng mga tool",
+    "toolsReadHeading": "Datos na maaaring tingnan ng assistant"
   },
   "tour": {
     "startTour": "Simulan ang tour",

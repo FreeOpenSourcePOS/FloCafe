@@ -1,0 +1,46 @@
+import type { AiTool } from './types';
+import { AUDIT_TOOLS } from './definitions/audit';
+import { CATALOG_TOOLS } from './definitions/catalog';
+import { INVENTORY_TOOLS } from './definitions/inventory';
+import { REPORT_TOOLS } from './definitions/reports';
+import { SETTINGS_TOOLS } from './definitions/settings';
+
+/** Provider-safe function name for a dotted tool id (`reports.sales_summary` -> `reports_sales_summary`). */
+export function toolNameForId(id: string): string {
+  return id.replace(/\./g, '_');
+}
+
+const TOOLS: readonly AiTool[] = [
+  ...REPORT_TOOLS,
+  ...CATALOG_TOOLS,
+  ...INVENTORY_TOOLS,
+  ...AUDIT_TOOLS,
+  ...SETTINGS_TOOLS,
+];
+
+const BY_ID = new Map<string, AiTool>();
+const BY_NAME = new Map<string, AiTool>();
+for (const tool of TOOLS) {
+  const name = toolNameForId(tool.id);
+  if (!/^[a-z][a-z0-9_.]*$/.test(tool.id) || name.length > 64) {
+    throw new Error(`Invalid AI tool id: ${tool.id}`);
+  }
+  if (BY_ID.has(tool.id) || BY_NAME.has(name)) {
+    throw new Error(`Duplicate AI tool: ${tool.id}`);
+  }
+  BY_ID.set(tool.id, tool);
+  BY_NAME.set(name, tool);
+}
+
+export function listAiTools(): readonly AiTool[] {
+  return TOOLS;
+}
+
+/** Resolves either the dotted id or the provider-safe name. */
+export function findAiTool(idOrName: string): AiTool | undefined {
+  return BY_NAME.get(idOrName) ?? BY_ID.get(idOrName);
+}
+
+export function listReadToolIds(): string[] {
+  return TOOLS.filter((tool) => tool.tier === 0).map((tool) => tool.id);
+}

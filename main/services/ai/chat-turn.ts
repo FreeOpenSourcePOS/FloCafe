@@ -41,6 +41,7 @@ import {
   validateAiUiSpec,
   type AiUiToolResult,
 } from './ui-spec';
+import { acquireTurnSlot } from './tools/turn-limit';
 import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
 import {
   buildContextSystemMessage,
@@ -231,7 +232,7 @@ export type AiChatTurnResult = {
  * One chat turn: admission, consent, permissions, budget reservation, the tool loop, usage,
  * persistence and proposals. Both the JSON and the streaming route run exactly this.
  */
-export async function runAiChatTurn(input: {
+async function runAiChatTurnInner(input: {
   actorId: string;
   parsed: ParsedChatRequest;
   signal: AbortSignal;
@@ -350,6 +351,7 @@ export async function runAiChatTurn(input: {
       requestCap: admission.requestCap,
       monthlyCap: admission.monthlyCap,
       runId,
+      contextKind,
       stagedProposals,
       usageState,
       events,
@@ -514,4 +516,16 @@ export async function runAiChatTurn(input: {
     ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
     ...(ui ? { ui } : {}),
   };
+}
+
+/** Limits each user to a few concurrent turns, then runs the turn. */
+export async function runAiChatTurn(
+  input: Parameters<typeof runAiChatTurnInner>[0],
+): Promise<AiChatTurnResult> {
+  const release = acquireTurnSlot(input.actorId);
+  try {
+    return await runAiChatTurnInner(input);
+  } finally {
+    release();
+  }
 }

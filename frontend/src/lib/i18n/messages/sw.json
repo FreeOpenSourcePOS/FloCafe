@@ -4866,7 +4866,11 @@
     "richCopied": "Imenakiliwa",
     "richTable": "Jedwali",
     "richUnverified": "Haijathibitishwa",
-    "richUnverifiedHint": "Nambari hii haikupatikana kwenye data ambayo msaidizi alisoma kwa jibu hili. Iangalie kabla ya kuitegemea."
+    "richUnverifiedHint": "Nambari hii haikupatikana kwenye data ambayo msaidizi alisoma kwa jibu hili. Iangalie kabla ya kuitegemea.",
+    "toolsTitle": "Zana za AI",
+    "toolsHint": "Zana humruhusu msaidizi kuona data ya duka lako na kuandaa mabadiliko ili uyakague. Hakuna kinachobadilika bila idhini yako.",
+    "toolsEnable": "Mruhusu msaidizi kutumia zana",
+    "toolsReadHeading": "Data ambayo msaidizi anaweza kuona"
   },
   "tour": {
     "startTour": "Anza ziara",

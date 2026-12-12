@@ -4866,7 +4866,11 @@
     "richCopied": "Đã sao chép",
     "richTable": "Bảng",
     "richUnverified": "Chưa xác minh",
-    "richUnverifiedHint": "Con số này không có trong dữ liệu mà trợ lý đã đọc cho câu trả lời này. Hãy kiểm tra trước khi dựa vào nó."
+    "richUnverifiedHint": "Con số này không có trong dữ liệu mà trợ lý đã đọc cho câu trả lời này. Hãy kiểm tra trước khi dựa vào nó.",
+    "toolsTitle": "Công cụ AI",
+    "toolsHint": "Công cụ cho phép trợ lý xem dữ liệu cửa hàng của bạn và soạn các thay đổi để bạn xem xét. Không có gì thay đổi nếu bạn chưa duyệt.",
+    "toolsEnable": "Cho phép trợ lý dùng công cụ",
+    "toolsReadHeading": "Dữ liệu trợ lý có thể xem"
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

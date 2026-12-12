@@ -4866,7 +4866,11 @@
     "richCopied": "U kopjua",
     "richTable": "Tabelë",
     "richUnverified": "I paverifikuar",
-    "richUnverifiedHint": "Kjo shifër nuk u gjet te të dhënat që asistenti lexoi për këtë përgjigje. Kontrolloje para se të mbështetesh te ajo."
+    "richUnverifiedHint": "Kjo shifër nuk u gjet te të dhënat që asistenti lexoi për këtë përgjigje. Kontrolloje para se të mbështetesh te ajo.",
+    "toolsTitle": "Mjetet e IA-së",
+    "toolsHint": "Mjetet i lejojnë asistentit të shohë të dhënat e dyqanit tuaj dhe të përgatisë ndryshime që t'i shqyrtoni. Asgjë nuk ndryshon pa miratimin tuaj.",
+    "toolsEnable": "Lejo asistentin të përdorë mjete",
+    "toolsReadHeading": "Të dhënat që asistenti mund t'i shohë"
   },
   "tour": {
     "startTour": "Nis turin",

@@ -271,6 +271,7 @@ export const AI_ERASE_TABLES = [
   'ai_proposals',
   'ai_conversations',
   'ai_usage',
+  'ai_tool_calls',
 ];
 
 /** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
@@ -360,5 +361,33 @@ export function migration150To152(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To151(getDb),
     { version: 152, name: 'add_ai_rich_answers', up: () => aiRichAnswers(getDb()) },
+  ];
+}
+
+/** Migration 153: one audit row per AI tool call (redacted arguments, never prompts). */
+export function aiToolCalls(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_tool_calls (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      run_id TEXT,
+      tool_id TEXT NOT NULL,
+      arguments_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL CHECK (status IN ('ok','error','denied','invalid','disabled','timeout')),
+      error_code TEXT,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      confirmation_id TEXT,
+      model_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_tool_calls_user_created
+      ON ai_tool_calls(user_id, created_at);
+  `);
+}
+
+export function migration150To153(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To152(getDb),
+    { version: 153, name: 'add_ai_tool_calls', up: () => aiToolCalls(getDb()) },
   ];
 }

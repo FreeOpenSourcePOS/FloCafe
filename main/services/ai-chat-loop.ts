@@ -14,8 +14,9 @@ import { createProposal, insertPreparedProposal, type PreparedAiProposal } from 
 import type { AiChatMessage, AiChatResult, AiProvider, AiProviderAttachment } from './ai-provider';
 import { buildUiSpecPrompt, type AiUiToolResult } from './ai/ui-spec';
 import type { AiUiPatch, AiUiSpec } from '../../shared/ai-ui';
+import type { AiContextKind } from './ai/page-context';
 import {
-  executeAiTool,
+  executeAiToolAsync,
   formatUntrustedToolResult,
   getPermittedAiToolDefinitions,
 } from './ai-tools';
@@ -47,6 +48,8 @@ export type AiChatLoopInput = {
   requestCap: number;
   monthlyCap: number;
   runId: string;
+  /** Narrows the tools offered to the conversation kind; never widens permissions. */
+  contextKind?: AiContextKind;
   stagedProposals: PreparedAiProposal[];
   usageState: AiChatUsageAccumulator;
   checkMonthlyOverage: (costMicros: number) => Promise<boolean>;
@@ -102,6 +105,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     requestCap,
     monthlyCap,
     runId,
+    contextKind,
     stagedProposals,
     usageState,
     checkMonthlyOverage,
@@ -109,7 +113,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     events,
   } = input;
 
-  let permittedTools = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
+  let permittedTools =
+    providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId, contextKind);
   const toolNonce = randomBytes(12).toString('hex');
   const systemPrompt = buildSystemPrompt(toolNonce, permittedTools.length > 0);
   const loopMessages: AiChatMessage[] = [
@@ -131,7 +136,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     if (!hasPermission(actorId, 'ai.use')) {
       throw new AiError(403, 'Insufficient permissions');
     }
-    const nextPermitted = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
+    const nextPermitted =
+      providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId, contextKind);
     if (executedToolNames.size > 0) {
       const permittedNames = new Set(nextPermitted.map((tool) => tool.function.name));
       for (const usedName of executedToolNames) {
@@ -272,8 +278,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
             toolName: safeToolName,
             error: `Tool arguments exceed maximum size of ${AI_TOOL_MAX_CALL_ARGS_BYTES} bytes`,
           }
-        : executeAiTool(
-            { userId: actorId, modelId: usageState.lastModel, runId, stagedProposals },
+        : await executeAiToolAsync(
+            { userId: actorId, modelId: usageState.lastModel, runId, stagedProposals, contextKind },
             call.name,
             call.arguments,
           );

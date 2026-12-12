@@ -4866,7 +4866,11 @@
     "richCopied": "Copiado",
     "richTable": "Tabela",
     "richUnverified": "Não verificado",
-    "richUnverifiedHint": "Este valor não foi encontrado nos dados que o assistente leu para esta resposta. Confira-o antes de confiar nele."
+    "richUnverifiedHint": "Este valor não foi encontrado nos dados que o assistente leu para esta resposta. Confira-o antes de confiar nele.",
+    "toolsTitle": "Ferramentas de IA",
+    "toolsHint": "As ferramentas permitem que o assistente consulte os dados da sua loja e prepare alterações para você revisar. Nada muda sem a sua aprovação.",
+    "toolsEnable": "Permitir que o assistente use ferramentas",
+    "toolsReadHeading": "Dados que o assistente pode consultar"
   },
   "tour": {
     "startTour": "Iniciar tour",

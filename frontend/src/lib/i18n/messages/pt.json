@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Dados atuais",
     "csvGroupsCreated": "Grupos criados:",
     "csvImporting": "Importando…",
+    "menuImportCountryRequired": "Defina o país da loja nas configurações gerais antes de importar o cardápio.",
+    "menuImportUnexpectedError": "Algo deu errado do nosso lado, então o cardápio não foi importado. Tente novamente. Se continuar acontecendo, entre em contato com o suporte da FloCafe.",
     "csvMissingFields": "Algumas linhas tinham campos ausentes — importadas com padrões",
     "csvModalTitle": "Importar / Exportar CSV — {type}",
     "csvMenuTitle": "Importar menu",

@@ -1652,6 +1652,8 @@
     "csvCurrentData": "البيانات الحالية",
     "csvGroupsCreated": "المجموعات التي تم إنشاؤها:",
     "csvImporting": "جاري الاستيراد…",
+    "menuImportCountryRequired": "يجب تعيين دولة المتجر في الإعدادات العامة قبل استيراد القائمة.",
+    "menuImportUnexpectedError": "حدث خطأ من جهتنا، ولم يتم استيراد القائمة. حاول مرة أخرى. إذا تكرر ذلك، فتواصل مع دعم FloCafe.",
     "csvMissingFields": "كانت بعض الصفوف تحتوي على حقول فارغة — تم استيرادها بالقيم الافتراضية",
     "csvModalTitle": "استيراد/تصدير ملفات CSV — {type}",
     "csvMenuTitle": "استيراد القائمة",

@@ -1652,6 +1652,8 @@
     "csvCurrentData": "当前数据",
     "csvGroupsCreated": "已创建分组：",
     "csvImporting": "导入中…",
+    "menuImportCountryRequired": "导入菜单前，请先在通用设置中设置店铺所在国家。",
+    "menuImportUnexpectedError": "我们这边出现了问题，因此菜单未能导入。请重试。如果问题持续出现，请联系 FloCafe 支持。",
     "csvMissingFields": "部分行缺少字段——已使用默认值导入",
     "csvModalTitle": "CSV 导入 / 导出 — {type}",
     "csvMenuTitle": "导入菜单",

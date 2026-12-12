@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Data ya sasa",
     "csvGroupsCreated": "Vikundi vilivyoundwa:",
     "csvImporting": "Inaingiza…",
+    "menuImportCountryRequired": "Weka nchi ya duka katika Mipangilio ya jumla kabla ya kuingiza menyu.",
+    "menuImportUnexpectedError": "Kulitokea tatizo upande wetu, kwa hiyo menyu haikuingizwa. Jaribu tena. Ikiendelea kutokea, wasiliana na msaada wa FloCafe.",
     "csvMissingFields": "Baadhi ya mistari ilikosa sehemu — imeingizwa kwa chaguomsingi",
     "csvModalTitle": "Ingiza / Hamisha CSV — {type}",
     "csvMenuTitle": "Ingiza menyu",

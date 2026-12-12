@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Huidige gegevens",
     "csvGroupsCreated": "Groepen gemaakt:",
     "csvImporting": "Importeren…",
+    "menuImportCountryRequired": "Stel het land van de winkel in bij de algemene instellingen voordat je het menu importeert.",
+    "menuImportUnexpectedError": "Er is aan onze kant iets misgegaan, dus het menu is niet geïmporteerd. Probeer het opnieuw. Blijft het gebeuren, neem dan contact op met FloCafe-support.",
     "csvMissingFields": "Sommige rijen hadden ontbrekende velden – geïmporteerd met standaardwaarden",
     "csvModalTitle": "CSV Importeren / exporteren — {type}",
     "csvMenuTitle": "Menu importeren",

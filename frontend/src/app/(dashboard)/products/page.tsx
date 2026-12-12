@@ -41,10 +41,9 @@ import TagBadge, { tagLabel } from '@/components/pos/DietaryBadge';
 import { parseDbTimestamp } from '@/lib/utils';
 import ImageUploader from '@/components/products/ImageUploader';
 import { MenuCsvFilePicker, useCsvFileCheck } from '@/components/products/MenuCsvFilePicker';
-import { csvImportErrorText } from '@/lib/csv-import-error';
 import MenuImportReviewPanel, { MenuImportIssues } from '@/components/products/MenuImportReview';
 import type { MenuCategoryChange, MenuImportReview } from '@shared/menu-import';
-import { isAxiosError } from 'axios';
+import { menuImportChangedReview, menuImportFailureMessage } from '@/lib/menu-import-errors';
 import dynamic from 'next/dynamic';
 import { getCurrencySymbol, getCountryByCode, getCurrencyUnitAdapter } from '@/lib/countries';
 import { roundCurrencyValue } from '@/lib/currency-input';
@@ -449,15 +448,12 @@ export default function ProductsPage() {
       }
       fetchData();
     } catch (error) {
-      if (
-        isAxiosError<{ error: string; review?: MenuImportReview }>(error) &&
-        error.response?.data?.error === 'menu_import_changed' &&
-        error.response.data.review
-      ) {
-        setMenuReview(error.response.data.review);
+      const changedReview = menuImportChangedReview(error);
+      if (changedReview) {
+        setMenuReview(changedReview);
         setMenuReviewChanged(true);
       } else {
-        toast.error(csvImportErrorText(error, tCommon('importFailed')));
+        toast.error(menuImportFailureMessage(error, t, tCommon));
       }
     } finally {
       setCsvUploading(false);

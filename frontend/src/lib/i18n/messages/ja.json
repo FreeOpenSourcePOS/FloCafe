@@ -1652,6 +1652,8 @@
     "csvCurrentData": "現在のデータ",
     "csvGroupsCreated": "グループを作成しました：",
     "csvImporting": "インポート中…",
+    "menuImportCountryRequired": "メニューをインポートする前に、一般設定で店舗の国を設定してください。",
+    "menuImportUnexpectedError": "こちら側で問題が発生したため、メニューはインポートされませんでした。もう一度お試しください。繰り返し発生する場合は、FloCafe サポートにお問い合わせください。",
     "csvMissingFields": "一部の行に不足項目があったため、既定値でインポートしました",
     "csvModalTitle": "CSVインポート / エクスポート - {type}",
     "csvMenuTitle": "メニューをインポート",

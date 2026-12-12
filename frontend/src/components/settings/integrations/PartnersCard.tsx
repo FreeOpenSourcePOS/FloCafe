@@ -9,9 +9,15 @@ import {
 } from '@/components/settings/SettingsSectionCard';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
-import { PARTNER_CAPABILITY_CHOICES, type PartnerCard, type PendingMapping } from '@/lib/partners';
+import {
+  PARTNER_CAPABILITY_CHOICES,
+  type PartnerCard,
+  type PartnerQueueStatus,
+  type PendingMapping,
+} from '@/lib/partners';
 import { INPUT_CLASS, errorMessage } from './shared';
 import { PartnerMappingList } from './PartnerMappingList';
+import { PartnerQueueLine } from './PartnerQueueLine';
 
 function ConnectForm({ partner, onDone }: { partner: PartnerCard; onDone: () => void }) {
   const t = useTranslations('partners');
@@ -134,17 +140,23 @@ export function PartnersCard() {
   const t = useTranslations('partners');
   const [partners, setPartners] = useState<PartnerCard[]>([]);
   const [pending, setPending] = useState<PendingMapping[]>([]);
+  const [queue, setQueue] = useState<PartnerQueueStatus[]>([]);
 
   const [tick, setTick] = useState(0);
   const load = useCallback(async () => setTick((n) => n + 1), []);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([api.get('/partners'), api.get('/partners/mappings/pending')])
-      .then(([list, held]) => {
+    Promise.all([
+      api.get('/partners'),
+      api.get('/partners/mappings/pending'),
+      api.get('/partners/queue'),
+    ])
+      .then(([list, held, waiting]) => {
         if (!alive) return;
         setPartners(list.data.partners);
         setPending(held.data.pending);
+        setQueue(waiting.data.queue);
       })
       .catch(() => alive && setPartners([]));
     return () => {
@@ -168,6 +180,10 @@ export function PartnersCard() {
               </span>
             </div>
             <p className="text-muted-foreground">{partner.onboarding}</p>
+            <PartnerQueueLine
+              status={queue.find((q) => q.provider === partner.id)}
+              onChange={load}
+            />
             <ConnectForm partner={partner} onDone={load} />
           </li>
         ))}

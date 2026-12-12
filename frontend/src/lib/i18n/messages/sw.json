@@ -4110,7 +4110,9 @@
       "device_paired": "Simu imeoanishwa",
       "device_revoked": "Ufikiaji wa simu umebatilishwa",
       "tool_called": "Zana iliitwa",
-      "import_undone": "Uagizaji umebatilishwa"
+      "import_undone": "Uagizaji umebatilishwa",
+      "queue_retried": "Imejaribiwa tena",
+      "queue_cleared": "Imefutwa"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",
@@ -5197,6 +5199,10 @@
     "pickupCode": "Msimbo wa kuchukua {code}",
     "byPartner": "Mshirika anawasilisha",
     "byRestaurant": "Unawasilisha wewe",
-    "cashDue": "Malipo wakati wa kupokea"
+    "cashDue": "Malipo wakati wa kupokea",
+    "queuePending": "Masasisho {count} yanasubiri kumfikia mshirika",
+    "queueFailed": "Masasisho {count} hayakuweza kutumwa",
+    "retryNow": "Jaribu tena sasa",
+    "clearFailed": "Futa yaliyoshindwa"
   }
 }

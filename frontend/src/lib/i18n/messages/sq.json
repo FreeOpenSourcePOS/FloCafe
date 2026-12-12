@@ -4110,7 +4110,9 @@
       "device_paired": "Telefoni u çiftua",
       "device_revoked": "Qasja e telefonit u revokua",
       "tool_called": "Mjeti u thirr",
-      "import_undone": "Importi u zhbë"
+      "import_undone": "Importi u zhbë",
+      "queue_retried": "Provuar përsëri",
+      "queue_cleared": "Pastruar"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",
@@ -5197,6 +5199,10 @@
     "pickupCode": "Kodi i marrjes {code}",
     "byPartner": "Dorëzon partneri",
     "byRestaurant": "Dorëzon ti",
-    "cashDue": "Pagesë në dorëzim"
+    "cashDue": "Pagesë në dorëzim",
+    "queuePending": "{count} përditësime po presin t'i arrijnë partnerit",
+    "queueFailed": "{count} përditësime nuk u dorëzuan",
+    "retryNow": "Provo përsëri tani",
+    "clearFailed": "Pastro të dështuarat"
   }
 }

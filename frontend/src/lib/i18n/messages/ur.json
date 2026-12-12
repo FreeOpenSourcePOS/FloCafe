@@ -4110,7 +4110,9 @@
       "device_paired": "فون جوڑا گیا",
       "device_revoked": "فون کی رسائی منسوخ کر دی گئی",
       "tool_called": "ٹول کال کیا گیا",
-      "import_undone": "درآمد واپس کر دی گئی"
+      "import_undone": "درآمد واپس کر دی گئی",
+      "queue_retried": "دوبارہ کوشش کی گئی",
+      "queue_cleared": "صاف کر دیا گیا"
     },
     "title": "آڈٹ لاگ",
     "subtitle": "کس نے کیا کیا، کب اور کہاں سے۔",
@@ -5197,6 +5199,10 @@
     "pickupCode": "پک اپ کوڈ {code}",
     "byPartner": "پارٹنر ڈیلیور کرتا ہے",
     "byRestaurant": "آپ ڈیلیور کرتے ہیں",
-    "cashDue": "ڈیلیوری پر ادائیگی"
+    "cashDue": "ڈیلیوری پر ادائیگی",
+    "queuePending": "{count} اپ ڈیٹس پارٹنر تک پہنچنے کے انتظار میں ہیں",
+    "queueFailed": "{count} اپ ڈیٹس پہنچائی نہیں جا سکیں",
+    "retryNow": "ابھی دوبارہ کوشش کریں",
+    "clearFailed": "ناکام صاف کریں"
   }
 }

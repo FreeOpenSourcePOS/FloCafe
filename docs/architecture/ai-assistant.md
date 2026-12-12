@@ -45,6 +45,39 @@ unpermitted slash commands are sent unexpanded. Pressing `Escape` dismisses an o
 before closing the panel, `Shift+Tab` preserves backward focus movement, and keyboard shortcuts
 ignore active IME composition.
 
+### Copilot panel
+
+The panel sends turns to `POST /api/ai/chat/stream` through `streamAiChat`
+(`frontend/src/lib/ai-stream-client.ts`), a `fetch` call to `window.location.origin` with the
+stored bearer token and an `AbortController`. `frontend/src/lib/ai-sse.ts` parses the event stream
+and decodes each event; transport failures and a stream that ends without `done` or `error`
+become a client `network` error, and a 401 becomes `unauthorized`. `POST /api/ai/chat` stays
+available for non-streaming callers.
+
+- **Streaming and Stop.** Text is appended as it arrives, batched per animation frame. Stop aborts
+  the request: the partial text stays visible, marked as not saved, with **Try again**. Closing the
+  panel or switching conversation also aborts the turn in flight.
+- **Retry and Try again.** **Retry** on the latest saved reply sends `retryOf`; the server replaces
+  the old pair. After an `error` event or a stop nothing was saved, so **Try again** resends the
+  original message.
+- **Errors.** `components/ai/ai-errors.ts` maps each error code to a translated message and its next
+  step: settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
+  `budget_exceeded`, `insufficient_credits` and `consent_required`; a new conversation for
+  `context_limit`; **Try again** when the event is `retryable`. Validation and unknown codes show
+  the server's message.
+- **Tool chips** show each `tool.start` and `tool.result` as running, done or failed; tool output
+  is never sent to the browser.
+- **Markdown.** `frontend/src/lib/ai-markdown.ts` parses a fixed subset (paragraphs, headings,
+  lists, quotes, fenced code, rules, tables, bold, italic, inline code and links) into an AST that
+  React renders as elements. HTML stays literal text, and links keep only `http` and `https`
+  targets.
+- **Conversations.** The list view loads `GET /api/ai/history`, opens one with
+  `GET /api/ai/history/:id`, renames with `PATCH` and deletes with `DELETE` (after a confirm
+  step). **Clear history** removes all of them. Deleting conversations also drops the caller's
+  pending proposals, so the panel refreshes them.
+- **Sent preview.** Each reply keeps the `sentPreview` from `done` (provider, model, message and
+  attachment names) in a collapsed disclosure, with the turn's token counts.
+
 ## Saved providers and capability assignments
 
 `main/services/ai/` holds a registry of provider configurations (`ai_providers`) and one assignment

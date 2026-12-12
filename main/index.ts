@@ -45,6 +45,7 @@ import { startServer, stopServer, getLocalIP, isServerRunning, getServerPort } f
 import { cloudSync } from './services/cloud-sync';
 import { isOfflineMode, onOfflineModeEnabled } from './services/offline-mode';
 import { telemetry } from './services/telemetry';
+import { logMdnsEndpoints, unwatchLocalIp, watchLocalIp } from './services/mdns-ip-watch';
 import { capturePostHogException, startPostHog, stopPostHog } from './services/posthog';
 import {
   backupCloudOnGracefulQuit,
@@ -1159,6 +1160,7 @@ function registerPowerMonitorRecovery(): void {
     gatewayConnector.resume();
     connectConnector.resume();
     void triggerScheduledOrderSweep('resume');
+    republishMdns();
     // Allow display pipeline to wake before nudging.
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
@@ -1330,7 +1332,7 @@ function startMdns(): void {
       name: 'Flo',
       type: 'http',
       port: getServerPort(),
-      host: 'flo', // resolves as flo.local on the LAN
+      host: 'flo.local', // the A/SRV record name must be the full .local hostname
       txt: {
         version: app.getVersion(),
         ...(isDemoMode() ? { demo: '1' } : {}),
@@ -1341,19 +1343,13 @@ function startMdns(): void {
         ...secureNetworkTxt(),
       },
     });
-    const ip = getLocalIP();
-    console.log(
-      `[mDNS] Advertising flo.local:${getServerPort()}  (IP fallback: http://${ip}:${getServerPort()})`,
-    );
-    console.log(
-      `[mDNS] KDS available at http://flo.local:${getKdsPort()}  (IP fallback: http://${ip}:${getKdsPort()})`,
-    );
-    console.log(
-      `[mDNS] Server App available at http://flo.local:${getServerAppPort()}  (IP fallback: http://${ip}:${getServerAppPort()})`,
-    );
-    if (getHttpsPort()) {
-      console.log(`[mDNS] Secure POS available at https://flo.local:${getHttpsPort()}`);
-    }
+    watchLocalIp(getLocalIP, republishMdns);
+    logMdnsEndpoints(getLocalIP(), {
+      pos: getServerPort(),
+      kds: getKdsPort(),
+      serverApp: getServerAppPort(),
+      https: getHttpsPort() || undefined,
+    });
   } catch (err) {
     console.warn('[mDNS] Could not start Bonjour:', err);
   }
@@ -1370,6 +1366,7 @@ function republishMdns(): void {
 }
 
 function stopMdns(): Promise<void> {
+  unwatchLocalIp();
   // Capture the instance before clearing the global reference. Bonjour invokes
   // this callback later, after unpublishAll has finished.
   const instance = bonjour;

@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
-import { streamAiChat, type AiStreamBody } from '@/lib/ai-stream-client';
+import { streamAiChat, type AiStreamBody, type AiStreamContext } from '@/lib/ai-stream-client';
 import type { AiStreamEvent } from '@/lib/ai-sse';
 import {
   apiErrorMessage,
+  asContextKind,
   createClientConversationId,
   encodeFile,
   isCanceledError,
@@ -14,7 +15,12 @@ import {
   type AiPanelMessage,
 } from './panel-helpers';
 
-type RunRequest = { content?: string; files?: File[]; retryOf?: string };
+type RunRequest = {
+  content?: string;
+  files?: File[];
+  retryOf?: string;
+  context?: AiStreamContext;
+};
 
 type Options = {
   /** Called when a turn finished and may have created proposals or changed the conversation list. */
@@ -54,11 +60,14 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
       setConversations(
         list
           .filter((c: { id?: unknown }) => typeof c?.id === 'string')
-          .map((c: { id: string; title?: unknown; updated_at?: string }) => ({
-            id: c.id,
-            title: typeof c.title === 'string' ? c.title : '',
-            updated_at: c.updated_at,
-          })),
+          .map(
+            (c: { id: string; title?: unknown; updated_at?: string; context_kind?: unknown }) => ({
+              id: c.id,
+              title: typeof c.title === 'string' ? c.title : '',
+              updated_at: c.updated_at,
+              contextKind: asContextKind(c.context_kind),
+            }),
+          ),
       );
       return list as { id?: unknown }[];
     } catch {
@@ -88,7 +97,12 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
       abortRef.current = controller;
       const botKey = ++keyRef.current;
       const target = conversationRef.current || createClientConversationId();
-      const resend = { content: request.content, retryOf: request.retryOf, files: request.files };
+      const resend = {
+        content: request.content,
+        retryOf: request.retryOf,
+        files: request.files,
+        context: request.context,
+      };
       const patchBot = (patch: (m: AiPanelMessage) => AiPanelMessage) =>
         setMessages((list) => list.map((m) => (m.clientId === botKey ? patch(m) : m)));
       const live = () => seqRef.current === seq;
@@ -171,8 +185,13 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
 
       try {
         const body: AiStreamBody = request.retryOf
-          ? { retryOf: request.retryOf, conversationId: conversationRef.current ?? undefined }
+          ? {
+              retryOf: request.retryOf,
+              conversationId: conversationRef.current ?? undefined,
+              ...request.context,
+            }
           : {
+              ...request.context,
               message: request.content ?? '',
               conversationId: target,
               attachments: await Promise.all((request.files ?? []).map(encodeFile)),
@@ -204,8 +223,14 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
     [failedText, onTurnDone],
   );
 
-  const send = useCallback((content: string, files: File[]) => run({ content, files }), [run]);
-  const retry = useCallback((assistantId: string) => run({ retryOf: assistantId }), [run]);
+  const send = useCallback(
+    (content: string, files: File[], context?: AiStreamContext) => run({ content, files, context }),
+    [run],
+  );
+  const retry = useCallback(
+    (assistantId: string, context?: AiStreamContext) => run({ retryOf: assistantId, context }),
+    [run],
+  );
 
   /** Run a failed or stopped turn again from the information stored on its message. */
   const tryAgain = useCallback(

@@ -1,5 +1,13 @@
 import type { AiProposalChange } from '@shared/ai';
 import type { AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
+import type { AiStreamContext } from '@/lib/ai-stream-client';
+import { AI_CONTEXT_KINDS, type AiContextKind } from '@/store/ai-page-context';
+
+export function asContextKind(value: unknown): AiContextKind | undefined {
+  return (AI_CONTEXT_KINDS as readonly unknown[]).includes(value)
+    ? (value as AiContextKind)
+    : undefined;
+}
 
 export type AiToolChip = { id: string; name: string; status: 'running' | 'done' | 'failed' };
 
@@ -16,10 +24,15 @@ export type AiPanelMessage = {
   usage?: { inputTokens: number; outputTokens: number };
   sentPreview?: AiSentPreview;
   /** How to run this turn again when it failed or was stopped. */
-  resend?: { content?: string; retryOf?: string; files?: File[] };
+  resend?: { content?: string; retryOf?: string; files?: File[]; context?: AiStreamContext };
 };
 
-export type AiConversationSummary = { id: string; title: string; updated_at?: string };
+export type AiConversationSummary = {
+  id: string;
+  title: string;
+  updated_at?: string;
+  contextKind?: AiContextKind;
+};
 
 export type PendingProposal = {
   id: string;

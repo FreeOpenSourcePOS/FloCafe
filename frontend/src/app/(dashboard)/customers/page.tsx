@@ -7,6 +7,7 @@ import { useCustomerProfileForm } from '@/hooks/use-customer-profile-form';
 import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
+import { useDeclareAiPageContext, customersPageContext } from '@/store/ai-page-context';
 import { Button } from '@/components/ui/button';
 
 import toast from 'react-hot-toast';
@@ -77,6 +78,7 @@ export default function CustomersPage() {
   const filter = searchParams.get('filter');
 
   const [customers, setCustomers] = useState<Customer[]>([]);
+  useDeclareAiPageContext(customersPageContext);
   const [, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [search, setSearch] = useState('');

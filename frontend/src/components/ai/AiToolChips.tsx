@@ -5,6 +5,24 @@ import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils';
 import type { AiToolChip } from './panel-helpers';
 
+const TOOL_LABEL_KEYS = {
+  reports_sales_summary: 'toolReportsSalesSummary',
+  reports_menu_performance: 'toolReportsMenuPerformance',
+  shifts_summary: 'toolShiftsSummary',
+  catalog_inspect: 'toolCatalogInspect',
+  inventory_status: 'toolInventoryStatus',
+  audit_filter: 'toolAuditFilter',
+  catalog_describe: 'toolCatalogDescribe',
+  catalog_propose: 'toolCatalogPropose',
+  settings_text_propose: 'toolSettingsTextPropose',
+} as const;
+
+export function toolLabelKey(name: string) {
+  return (TOOL_LABEL_KEYS as Record<string, string | undefined>)[name] as
+    | (typeof TOOL_LABEL_KEYS)[keyof typeof TOOL_LABEL_KEYS]
+    | undefined;
+}
+
 const STATUS_KEY = { running: 'toolRunning', done: 'toolDone', failed: 'toolFailed' } as const;
 
 export function AiToolChips({ tools }: { tools: readonly AiToolChip[] }) {
@@ -34,9 +52,7 @@ export function AiToolChips({ tools }: { tools: readonly AiToolChip[] }) {
           ) : (
             <AlertTriangle size={12} aria-hidden="true" />
           )}
-          <code dir="ltr" className="truncate font-mono">
-            {tool.name}
-          </code>
+          <span className="truncate">{t(toolLabelKey(tool.name) ?? 'toolGeneric')}</span>
           <span className="sr-only">{t(STATUS_KEY[tool.status])}</span>
         </li>
       ))}

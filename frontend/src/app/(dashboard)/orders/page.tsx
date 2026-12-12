@@ -7,6 +7,7 @@ import api, {
   operationHeaders,
 } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
+import { useDeclareAiPageContext, ordersPageContext } from '@/store/ai-page-context';
 import { Button } from '@/components/ui/button';
 import {
   Trash2,
@@ -526,6 +527,7 @@ export default function OrdersPage() {
   const { layout: ordersLayout } = useOrdersLayoutPreference();
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const selectedOrderIdRef = useRef<number | null>(selectedOrderId);
+  useDeclareAiPageContext(ordersPageContext(selectedOrderId));
   useEffect(() => {
     selectedOrderIdRef.current = selectedOrderId;
   }, [selectedOrderId]);
@@ -1226,7 +1228,6 @@ export default function OrdersPage() {
       .then((res) => setTables(res.data.tables || []))
       .catch(() => {});
   }, [filters.table, tables.length]);
-
   const handleCreateNewOrderForCustomer = async (order: Order) => {
     if (!order.customer) return;
 
@@ -1301,7 +1302,6 @@ export default function OrdersPage() {
       : selectedOrderSnapshot?.id === selectedOrderId
         ? selectedOrderSnapshot
         : undefined;
-
   const handleSelectOrder = (orderId: number) => {
     selectedOrderLookupIdRef.current++;
     selectedOrderLookupInProgressRef.current = null;

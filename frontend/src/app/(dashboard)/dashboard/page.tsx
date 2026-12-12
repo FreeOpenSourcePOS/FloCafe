@@ -63,6 +63,7 @@ import { downloadBlob } from '@/lib/download';
 import { exportReportAsPdf, MenuPopupBlockedError } from '@/lib/export-pdf';
 import { SendWhatsAppReportModal } from '@/components/dashboard/SendWhatsAppReportModal';
 import { shareDailySalesViaWhatsApp } from '@/lib/whatsapp-share';
+import { useDeclareAiPageContext, salesPageContext } from '@/store/ai-page-context';
 
 interface PaymentMethodBreakdown {
   method: string | null;
@@ -310,6 +311,7 @@ export default function DashboardPage() {
       : periodMode === 'range'
         ? { startDate: rangeStartDate, endDate: rangeEndDate }
         : { startDate: selectedDate, endDate: selectedDate };
+  useDeclareAiPageContext(salesPageContext(periodMode, range.startDate, range.endDate));
 
   const handleRangeStartChange = (nextFrom: string) => {
     if (!nextFrom) return;

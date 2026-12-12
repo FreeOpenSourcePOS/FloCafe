@@ -127,6 +127,18 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
       },
     };
   }
+  if (request === '@/lib/ai-stream-client') {
+    return {
+      streamAiChat: async (
+        body: Record<string, unknown>,
+        _signal: AbortSignal,
+        onEvent: (event: unknown) => void,
+      ) => {
+        postedChatPayloads.push(body);
+        onEvent({ type: 'done', done: mockChatReply });
+      },
+    };
+  }
   if (request === '@/lib/tour/engine') {
     return { startTour: () => {} };
   }

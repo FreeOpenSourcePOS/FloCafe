@@ -47,6 +47,7 @@ import {
 } from './cash-closures';
 import { getCurrencyFractionDigits } from '../countries';
 import { roundCurrencyCost } from '../services/supplies';
+import { pageTopProducts, parseTopProductsQuery } from '../services/top-products-query';
 import {
   buildDailySalesExportDataset,
   DailySalesExportValidationError,
@@ -830,10 +831,7 @@ router.get('/topProducts', requirePermission('reports.view'), (req: Request, res
       captureReportsDateRangeRejection('reversed_range');
       return res.status(400).json({ error: 'start_date must be on or before end_date' });
     }
-    const requestedLimit = Number(req.query.limit);
-    const limit = Number.isInteger(requestedLimit)
-      ? Math.min(Math.max(requestedLimit, 1), 100)
-      : 10;
+    const query = parseTopProductsQuery(req.query);
     const windowStart = reportDayBounds(startDate)[0];
     const windowEnd = reportDayBounds(endDate)[1];
     const userId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
@@ -868,14 +866,15 @@ router.get('/topProducts', requirePermission('reports.view'), (req: Request, res
       FROM win
       JOIN order_items oi ON oi.order_id = win.id
       WHERE COALESCE(oi.status, 'active') NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
+        ${query.filterSql}
       GROUP BY oi.product_id
       ORDER BY total_quantity DESC
-      LIMIT ?
+      ${query.limitSql}
     `,
       )
-      .all(windowStart, windowEnd, limit) as RawTopProductRow[];
+      .all(windowStart, windowEnd, ...query.params) as RawTopProductRow[];
 
-    const topProducts = rawTopProducts.map((row) => {
+    const allTopProducts = rawTopProducts.map((row) => {
       const base = {
         product_id: row.product_id,
         product_name: row.product_name,
@@ -890,6 +889,7 @@ router.get('/topProducts', requirePermission('reports.view'), (req: Request, res
       };
     });
 
+    const page = pageTopProducts(allTopProducts, query, canViewFinancials);
     if (canViewFinancials) {
       const profitability = computePeriodProfitabilitySummary(
         db,
@@ -897,10 +897,10 @@ router.get('/topProducts', requirePermission('reports.view'), (req: Request, res
         windowEnd,
         fractionDigits,
       );
-      return res.json({ topProducts, profitability });
+      return res.json({ topProducts: page.rows, total_count: page.total, profitability });
     }
 
-    res.json({ topProducts });
+    res.json({ topProducts: page.rows, total_count: page.total });
   } catch (error: any) {
     res.locals.postHogError = error;
     console.error('[API] Internal error:', error);

@@ -1108,12 +1108,13 @@ export default function PrepaidCheckoutModal({
 
   if (success) {
     const shareReceipt = async () => {
-      if (!success.customer?.phone) return;
       try {
         const { shareBillViaWhatsApp } = await import('@/lib/whatsapp-share');
         const opened = await shareBillViaWhatsApp(
           success.bill,
-          { phone: success.customer.phone, country_code: success.customer.country_code || '' },
+          success.customer?.phone
+            ? { phone: success.customer.phone, country_code: success.customer.country_code || '' }
+            : null,
           {
             business_name: currentTenant?.business_name || tCommon('businessNameFallback'),
             currency: currentTenant?.currency || '',
@@ -1182,17 +1183,15 @@ export default function PrepaidCheckoutModal({
               <Printer size={16} className="me-2" />
               {tOrders('printReceiptTitle')}
             </Button>
-            {success.customer?.phone && (
-              <Button
-                type="button"
-                onClick={() => void shareReceipt()}
-                variant="outline"
-                className="min-h-11 w-full rounded-xl border-emerald-500/35 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
-              >
-                <Send size={16} className="me-2" />
-                {tCommon('shareViaWhatsApp')}
-              </Button>
-            )}
+            <Button
+              type="button"
+              onClick={() => void shareReceipt()}
+              variant="outline"
+              className="min-h-11 w-full rounded-xl border-emerald-500/35 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+            >
+              <Send size={16} className="me-2" />
+              {tCommon('shareViaWhatsApp')}
+            </Button>
             <Button
               ref={doneButtonRef}
               type="button"

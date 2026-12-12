@@ -424,9 +424,7 @@ test.describe('Copilot panel', () => {
     await context.setOffline(false);
   });
 
-  test('rich answer: a partly streamed spec renders without errors', async ({
-    page,
-  }) => {
+  test('rich answer: a partly streamed spec renders without errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('**/api/ai/chat/stream', (route) =>

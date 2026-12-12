@@ -27,16 +27,20 @@ function renderInline(nodes: readonly MdInline[]): ReactNode {
       case 'em':
         return <em key={i}>{renderInline(node.c)}</em>;
       case 'link':
+        // The host is always shown: link text written by a model can name a different site.
         return (
-          <a
-            key={i}
-            href={node.href}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="text-brand underline underline-offset-2 break-words"
-          >
-            {renderInline(node.c)}
-          </a>
+          <span key={i}>
+            <a
+              href={node.href}
+              title={node.href}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="text-brand underline underline-offset-2 break-words"
+            >
+              {renderInline(node.c)}
+            </a>
+            <span className="text-muted-foreground"> ({new URL(node.href).host})</span>
+          </span>
         );
     }
   });

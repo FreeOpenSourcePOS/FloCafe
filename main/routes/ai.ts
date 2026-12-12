@@ -2,32 +2,23 @@ import { randomUUID } from 'node:crypto';
 import { app } from 'electron';
 import { Router, type Request, type Response } from 'express';
 import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { getDatabase, getSettingValue, now } from '../db';
+import { getDatabase, now } from '../db';
 import { hasPermission, requirePermission } from '../services/authorization';
 import {
   AI_CREDENTIAL_ID_SETTING_KEY,
   maskAiKeyLastFour,
   normalizeAiBaseUrl,
-  readAiCredential,
   removeAiCredentialOrThrow,
   restoreAiCredentialBytes,
   saveAiCredential,
   snapshotAiCredentialBytes,
   validateAiApiKey,
 } from '../services/ai-credentials';
-import { sanitizeAttachments } from '../services/ai-attachments';
 import {
   createAiProvider,
   validateLocalEndpointUrl,
   validateRemoteProviderUrl,
 } from '../services/ai-provider';
-import {
-  createDemoMenuProposal,
-  persistAiChatTurn,
-  recordAiUsage,
-  runAiChatToolLoop,
-  type AiChatUsageAccumulator,
-} from '../services/ai-chat-loop';
 import { listPermittedAiTools } from '../services/ai-tools';
 import {
   aiToolRegistry,
@@ -36,14 +27,12 @@ import {
   discardProposal,
   listProposalsAndBatches,
   undoBatch,
-  type PreparedAiProposal,
 } from '../services/ai-proposals';
 import { isDemoMode } from '../demo/runtime';
 import { isOfflineMode } from '../services/offline-mode';
 import { OutboundUrlError } from '../security/outbound-url';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { getHttpRequestSignal } from '../shutdown';
-import { resolveStoreTimezone } from '../services/scheduled-orders';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
 import { aiConversationRoutes } from './ai-conversations';
@@ -64,20 +53,9 @@ import {
   withBudgetLock,
 } from '../services/ai/chat-support';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
-import {
-  aiRegistryActive,
-  assertAiProviderConsent,
-  createAiChatProvider,
-  resolveAiChatTarget,
-} from '../services/ai/chat-target';
+import { resolveAiChatTarget } from '../services/ai/chat-target';
 import { AiError } from '../services/ai-error';
-import { businessDateForInstant, dayBoundsInTimezone } from '../../shared/business-date';
-import {
-  AI_CONFIGURABLE_PROVIDERS,
-  AI_VOICE_MAX_SECONDS,
-  type AiConfigurableProviderKind,
-  type AiProviderKind,
-} from '../../shared/ai';
+import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
 
 const router = Router();
 router.use(aiProviderRoutes);

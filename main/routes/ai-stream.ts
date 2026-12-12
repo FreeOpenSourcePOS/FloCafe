@@ -115,7 +115,7 @@ router.post('/chat/stream', requirePermission('ai.use'), limiter, async (req, re
       },
     });
     send('usage', { ...result.usage, model: result.model });
-    const { usage: _usage, ...rest } = result;
+    const rest = { ...result, usage: undefined };
     send('done', {
       ...rest,
       ...(parsed.retry ? { retryOf: parsed.retry.assistantMessageId } : {}),

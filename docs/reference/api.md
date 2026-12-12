@@ -1730,6 +1730,8 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 | `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |
 | `GET` | `/providers/:id/models` | Cached model list and `updatedAt` |
 | `POST` | `/providers/:id/test` | Send one fixed short message to `model`; needs consent, refuses offline |
+| `GET` | `/tool-settings` | `{ enabled, disabledReadTools, tools }`: the master switch, the read tool ids turned off, and the read tools that can be switched |
+| `PUT` | `/tool-settings` | Body `enabled` (boolean) and/or `disabledReadTools` (read tool ids); unknown fields or ids are `400`. Only read tools can be switched one by one |
 | `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
 | `DELETE` | `/assignments/:capability` | Clear an assignment |
 

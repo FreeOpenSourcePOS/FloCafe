@@ -186,21 +186,31 @@ offline abort and no-redirect behaviour; a provider that ignores streaming still
 
 ## Semantic tool-calling boundary
 
-`main/services/ai-tools.ts` provides a closed catalogue of strictly typed, parameterized semantic
-tools that `POST /api/ai/chat` exposes to OpenAI-compatible providers through a bounded
-tool-calling loop (raw SQL generation is never used):
+Tools live in a registry under `main/services/ai/tools/`: one definition file per domain in
+`definitions/`, `registry.ts`, `executor.ts`, `schema.ts`, `settings.ts`, `audit.ts` and
+`turn-limit.ts`. `main/services/ai-tools.ts` adapts the registry for the chat loop, local MCP and
+page context. The catalogue is closed and strictly typed (raw SQL generation is never used), and
+`POST /api/ai/chat` exposes it to OpenAI-compatible providers through a bounded tool-calling loop.
+The backing logic stays in `ai-tools-reports.ts`, `ai-tools-catalog.ts`, `ai-tools-inventory.ts` and
+`ai-tools-audit.ts`.
 
-| Tool name | Mode | Required permissions | Scope |
+Each `AiTool` declares a dotted `id`, a model-facing `description`, an `inputSchema`, a `tier`
+(0 read, 1 proposal), the `permissions` it needs, optional `contexts`, and `run`. The model and MCP
+clients see the provider-safe name, the id with `.` replaced by `_`. Tiers 2 (confirmed operation)
+and 3 (financial or destructive) have no executor path: financial and destructive actions are never
+run by the AI.
+
+| Tool name (id) | Mode | Required permissions | Scope |
 | --- | --- | --- | --- |
-| `reports_sales_summary` | read | `ai.use`, `reports.view` | Aggregated revenue, order/bill counts, average ticket, discounts, refunds, taxes, payment methods, channels, and store-timezone daily/hourly breakdowns |
-| `reports_menu_performance` | read | `ai.use`, `reports.view` | Top sellers, slow movers, zero-sale active items, and category totals (excluding cancelled orders and voided/refunded items) |
-| `shifts_summary` | read | `ai.use`, `reports.view`, `cash.day-close` | Day-close and shift totals, expected vs counted cash variance, open session expected cash (closed and open shift details require `cash.shifts.view`; non-owner/manager callers see only their own shifts), and void/refund counts |
-| `catalog_inspect` | read | `ai.use`, `catalog.manage` | Read-only menu search, categories, availability, prices, descriptions, image presence, dietary tags, and catalog gaps |
-| `inventory_status` | read | `ai.use`, `inventory.manage` | Tracked stock levels and low-stock / out-of-stock status for direct product pools, independent variants, linked items, and active-group add-ons (supplies additionally require `supplies.manage`) |
-| `audit_filter` | read | `ai.use`, `audit.view` | Recent store audit events filtered by bounded date range, entity, allow-listed action, category, or outcome (`entity_id` filtering is restricted to allow-listed operational entity types; security events additionally require `audit.security.view`) |
-| `catalog_describe` | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `description` via `prepareProposal()` (committed atomically with the chat turn) |
-| `catalog_propose` | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `name`, `description`, or `is_available` via `prepareProposal()` (committed atomically with the chat turn) |
-| `settings_text_propose` | propose | `ai.use`, `settings.manage` | Stages pending `ai_proposals` for `receipt_footer` or `qr_card_text` via `prepareProposal()` (committed atomically with the chat turn) |
+| `reports_sales_summary` (`reports.sales_summary`) | read | `ai.use`, `reports.view` | Aggregated revenue, order/bill counts, average ticket, discounts, refunds, taxes, payment methods, channels, and store-timezone daily/hourly breakdowns |
+| `reports_menu_performance` (`reports.menu_performance`) | read | `ai.use`, `reports.view` | Top sellers, slow movers, zero-sale active items, and category totals (excluding cancelled orders and voided/refunded items) |
+| `shifts_summary` (`shifts.summary`) | read | `ai.use`, `reports.view`, `cash.day-close` | Day-close and shift totals, expected vs counted cash variance, open session expected cash (closed and open shift details require `cash.shifts.view`; non-owner/manager callers see only their own shifts), and void/refund counts |
+| `catalog_inspect` (`catalog.inspect`) | read | `ai.use`, `catalog.manage` | Read-only menu search, categories, availability, prices, descriptions, image presence, dietary tags, and catalog gaps |
+| `inventory_status` (`inventory.status`) | read | `ai.use`, `inventory.manage` | Tracked stock levels and low-stock / out-of-stock status for direct product pools, independent variants, linked items, and active-group add-ons (supplies additionally require `supplies.manage`) |
+| `audit_filter` (`audit.filter`) | read | `ai.use`, `audit.view` | Recent store audit events filtered by bounded date range, entity, allow-listed action, category, or outcome (`entity_id` filtering is restricted to allow-listed operational entity types; security events additionally require `audit.security.view`) |
+| `catalog_describe` (`catalog.describe`) | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `description` via `prepareProposal()` (committed atomically with the chat turn) |
+| `catalog_propose` (`catalog.propose`) | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `name`, `description`, or `is_available` via `prepareProposal()` (committed atomically with the chat turn) |
+| `settings_text_propose` (`settings.text_propose`) | propose | `ai.use`, `settings.manage` | Stages pending `ai_proposals` for `receipt_footer` or `qr_card_text` via `prepareProposal()` (committed atomically with the chat turn) |
 
 - **Double RBAC enforcement:** Tool definitions are filtered by the authenticated user's permissions
   for each chat turn before provider dispatch (and returned as `semanticTools` from
@@ -220,11 +230,12 @@ tool-calling loop (raw SQL generation is never used):
 - **Bounded queries and loop limits:** Date ranges respect the store's configured timezone and
   `business_day_start_time` and are capped at 90 days; list results are capped at 50 rows (with
   fair per-bucket allocation and explicit truncation flags in `inventory_status`). Each chat turn is
-  bounded to at most 5 model round-trips, 12 total tool executions, 16 KB per tool-call argument
+  bounded to at most 8 model round-trips, 12 total tool executions, 16 KB per tool-call argument
   payload, and 32 KB per serialized tool result, with cumulative token and cost usage enforced under
   the store budget lock across concurrent turns and full `AbortSignal` cancellation propagation.
-  Tool arguments are strictly validated against each tool's declared JSON schema properties before
-  execution. Providers that reject `tools` with an unsupported-tools 400/422 error fall back cleanly
+  A user may have at most three chat turns in flight; a fourth gets `429`.
+  Tool arguments are validated server-side against each tool's `inputSchema` (types, enums, bounds,
+  required fields) and unknown fields are rejected at every level before execution. Providers that reject `tools` with an unsupported-tools 400/422 error fall back cleanly
   to a plain chat call when no tool history is present.
 - **Prompt-injection nonce framing:** Every tool result JSON payload is wrapped in a per-request
   cryptographic nonce tag (`<untrusted_tool_result_<nonce>>...</untrusted_tool_result_<nonce>>`),
@@ -237,6 +248,36 @@ tool-calling loop (raw SQL generation is never used):
   turn aborts, fails, or exceeds budget). `POST /api/ai/chat` returns a PII-free `toolsUsed`
   summary (`{ name, ok }[]`) whenever tools run, plus `proposalId` (the latest created proposal)
   and `proposalIds` when proposals are created.
+
+### Executor, results and audit
+
+`executeTool` (chat loop) and `executeToolSync` (local MCP and server-side lookups) run the same
+steps: resolve the tool, check live permissions, check the owner switches and the conversation
+kind, validate the arguments, run, then record. A result is `{ ok, data, source: { tool, params,
+asOf, businessDate }, truncated?, proposalId? }` or `{ ok: false, error: { code, message } }` with
+`code` one of `unknown_tool`, `permission_denied`, `disabled`, `not_in_context`,
+`invalid_arguments`, `timeout`, `execution_error`. `source.params` is redacted, `asOf` is an ISO
+instant, and `businessDate` is the store's business day.
+
+- **Caps:** each tool has a wall-clock cap (default 10 s) and a result size cap (default 32 KB).
+  An oversized result sets `truncated: true`; the model-facing payload is cut at the same cap.
+  Tools backed by synchronous SQLite cannot be pre-empted, so the synchronous path discards a
+  result that arrives after the cap and returns `timeout`.
+- **Conversation kind:** `contexts` on a tool narrows which tools a `general`, `inventory`,
+  `sales`, `customers` or `products` conversation offers. A tool without `contexts` is offered in
+  every kind. The kind only removes tools; permissions are checked the same way, so no kind can
+  grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
+- **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
+  gets no tools) and `ai_tools_disabled` lists read tools turned off one by one. Proposal tools
+  follow the master switch only. They are managed in the AI settings tab and through
+  `GET/PUT /api/ai/tool-settings`.
+- **Audit:** every call, including refused and invalid ones, appends a row to `ai_tool_calls`
+  (migration 153): actor, tool id, redacted and size-bounded arguments, status (`ok`, `error`,
+  `denied`, `invalid`, `disabled`, `timeout`), error code, duration, nullable `confirmation_id`
+  and the model id. Prompts and results are never stored. Lookups the server makes for page
+  context pass `audit: false`. A failed audit write never fails the call. `ai_tool_calls` is in
+  `AI_ERASE_TABLES`, so it is skipped by export and import and erased from backups, pre-restore
+  copies and database replacement together with the other AI tables.
 
 ## Provider boundary
 
@@ -392,6 +433,7 @@ npm run test:ai-assistant
 npm run test:ai-page-context
 npm run test:ai-rich-answers
 npm run test:ai-semantic-tools
+npm run test:ai-tool-registry
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp
 npm run lint

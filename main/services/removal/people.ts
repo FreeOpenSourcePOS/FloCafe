@@ -226,6 +226,7 @@ export const STAFF_ACTIVITY_COLUMNS: readonly (readonly [table: string, column: 
   ['ai_proposals', 'user_id'],
   ['ai_batches', 'user_id'],
   ['ai_usage', 'user_id'],
+  ['ai_tool_calls', 'user_id'],
 ];
 
 type StaffRow = { id: string; name: string; role: string; is_active: number };

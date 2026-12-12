@@ -1,0 +1,39 @@
+# 0006: AI tools run through one registry and executor, and financial actions are prepare-only
+
+Status: Accepted
+Recorded: 2026-12-12
+
+## Context
+
+The assistant needs tools to read store data and stage changes. Tools were first a single array
+inside `ai-tools.ts`, executed synchronously, and the same logic had to serve chat, local MCP
+clients and page context. Later tiers (confirmed operations, financial actions) need a place to
+declare risk, permissions and previews without each tool re-implementing validation, authorisation
+and audit.
+
+## Decision
+
+- Every tool is an `AiTool` in `main/services/ai/tools/`: dotted id, description, `inputSchema`,
+  tier, permissions from `shared/permissions.ts`, optional conversation kinds, and `run`. One
+  executor validates, authorises against live permissions, applies the owner switches, runs under a
+  time cap, caps the result size and records an `ai_tool_calls` row.
+- Provider-facing names are the dotted ids with `.` replaced by `_`, so existing local MCP clients
+  keep working.
+- Arguments are checked by a small in-repo validator for the JSON Schema subset the tools use. The
+  repository has no schema library and the subset is a few dozen lines, so no dependency is added.
+  Unknown fields are rejected at every level.
+- A conversation kind only removes tools from the offer; it never grants one.
+- Tiers: 0 read, 1 proposal. Tier 2 (confirmed operations) arrives with single-use confirmations.
+  Tier 3 (refunds, voids, cancellations, discounts, price overrides, deletions, cash) is
+  prepare-only: the AI may pre-fill a card that opens the normal UI flow, where a person enters the
+  Staff Approval PIN. The executor has no path that runs a tier 3 action.
+- The owner can turn every tool off and can turn read tools off one by one. The audit table holds
+  arguments in redacted form and never prompts, and is erased with the other AI tables.
+
+## Consequences
+
+- Adding a tool is one definition in the domain file; validation, permissions, caps and audit come
+  with it.
+- Synchronous SQLite work cannot be interrupted, so the time cap on that path discards a late
+  result rather than stopping the work.
+- Per-tool rate limits and the confirmation table are separate, later changes.

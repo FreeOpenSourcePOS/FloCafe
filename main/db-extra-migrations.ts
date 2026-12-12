@@ -203,3 +203,22 @@ export function migrations141To147(getDb: () => Database.Database): Entry[] {
     { version: 147, name: 'add_partner_push_queue', up: () => partnerPushQueue(getDb()) },
   ];
 }
+
+/** Migration 148: commission, fees and expected payout per partner order, in integer minor units. */
+export function partnerOrderMoney(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_order_money (
+      channel_order_id TEXT PRIMARY KEY REFERENCES channel_orders(id),
+      commission_minor INTEGER NOT NULL DEFAULT 0 CHECK (commission_minor >= 0),
+      delivery_cost_minor INTEGER NOT NULL DEFAULT 0 CHECK (delivery_cost_minor >= 0),
+      rider_cash_returned_minor INTEGER NOT NULL DEFAULT 0 CHECK (rider_cash_returned_minor >= 0),
+      payout_expected_minor INTEGER CHECK (payout_expected_minor IS NULL OR payout_expected_minor >= 0),
+      source TEXT NOT NULL DEFAULT 'owner' CHECK (source IN ('owner', 'partner')),
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+export function migration148(getDb: () => Database.Database): Entry[] {
+  return [{ version: 148, name: 'add_partner_order_money', up: () => partnerOrderMoney(getDb()) }];
+}

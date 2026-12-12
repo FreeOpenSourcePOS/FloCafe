@@ -10814,6 +10814,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
   },
   ...extra.migrations141To147(() => db),
   ...extra.migration148(() => db),
+  ...extra.migration149(() => db),
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

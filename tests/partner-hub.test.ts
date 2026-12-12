@@ -116,7 +116,12 @@ async function main() {
   // Capabilities never exceed the definition
   await refuses(
     async () => {
-      await hub.connectPartner(db, 'custom_api', {});
+      await hub.connectPartner(db, 'custom_api', {
+        credentials: {
+          webhook_url: 'https://erp.example.com/hook',
+          webhook_secret: 'a-long-enough-secret',
+        },
+      });
       hub.setPartnerCapabilities(db, 'custom_api', { menuSync: true });
     },
     400,

@@ -4861,7 +4861,12 @@
     "errNetwork": "Ora bisa nyambung menyang aplikasi FloCafe. Priksa sambungan banjur coba maneh.",
     "errInternal": "Asisten ngalami masalah. Coba maneh.",
     "openAiSettings": "Bukak setelan AI",
-    "startNewConversation": "Wiwiti obrolan anyar"
+    "startNewConversation": "Wiwiti obrolan anyar",
+    "richChart": "Grafik",
+    "richCopied": "Wis disalin",
+    "richTable": "Tabel",
+    "richUnverified": "Durung diverifikasi",
+    "richUnverifiedHint": "Angka iki ora ditemokake ing data sing diwaca asisten kanggo wangsulan iki. Priksa sadurunge diandelake."
   },
   "tour": {
     "startTour": "Miwiti tur",

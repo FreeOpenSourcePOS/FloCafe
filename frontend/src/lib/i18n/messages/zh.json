@@ -4861,7 +4861,12 @@
     "errNetwork": "无法连接到 FloCafe 应用。请检查连接后重试。",
     "errInternal": "助手遇到了问题。请重试。",
     "openAiSettings": "打开 AI 设置",
-    "startNewConversation": "开始新对话"
+    "startNewConversation": "开始新对话",
+    "richChart": "图表",
+    "richCopied": "已复制",
+    "richTable": "表格",
+    "richUnverified": "未验证",
+    "richUnverifiedHint": "在助手为本次回复读取的数据中找不到这个数字。采用前请先核实。"
   },
   "tour": {
     "startTour": "开始导览",

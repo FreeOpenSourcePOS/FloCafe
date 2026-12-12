@@ -112,6 +112,7 @@ router.post('/chat/stream', requirePermission('ai.use'), limiter, async (req, re
         onDelta: (text) => send('delta', { text }),
         onToolStart: (call) => send('tool.start', call),
         onToolResult: (outcome) => send('tool.result', outcome),
+        onUi: (patch) => send('ui', patch),
       },
     });
     send('usage', { ...result.usage, model: result.model });

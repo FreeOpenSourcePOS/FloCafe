@@ -332,4 +332,145 @@ test.describe('Copilot panel', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   });
+
+  const richSpec = {
+    root: 'main',
+    elements: {
+      main: { type: 'stack', props: {}, children: ['kpi', 'chart', 'tbl', 'note'] },
+      kpi: {
+        type: 'stat',
+        props: { label: 'Net sales', value: { kind: 'money', value: 1842.5, bound: true } },
+        actions: [{ type: 'open', label: 'Open reports', page: 'reports' }],
+      },
+      chart: {
+        type: 'barChart',
+        props: {
+          title: 'Sales by day',
+          points: [
+            { label: 'Mon', value: { kind: 'money', value: 10, bound: true } },
+            { label: 'Tue', value: { kind: 'money', value: 25, bound: true } },
+          ],
+        },
+      },
+      tbl: {
+        type: 'table',
+        props: {
+          columns: [
+            { key: 'd', label: 'Day' },
+            { key: 'v', label: 'Orders' },
+          ],
+          rows: [
+            {
+              d: { kind: 'text', value: 'Mon', bound: true },
+              v: { kind: 'number', value: 4, bound: true },
+            },
+          ],
+        },
+      },
+      note: { type: 'text', props: { text: 'About 9,999 units' }, unverified: true },
+    },
+  };
+  const richPatches = [
+    { op: 'replace', path: '/root', value: richSpec.root },
+    ...Object.entries(richSpec.elements).map(([id, value]) => ({
+      op: 'add',
+      path: `/elements/${id}`,
+      value,
+    })),
+  ];
+
+  test('rich answer: bound figures, SVG chart, table, unverified flag, keyboard, RTL, offline', async ({
+    page,
+    context,
+  }) => {
+    await page.route('**/api/ai/chat/stream', (route) =>
+      fulfillSse(
+        route,
+        sse([
+          ['delta', { text: 'Summary.\n```flo-ui\n{"root"' }],
+          ...richPatches.map((patch): [string, unknown] => ['ui', patch]),
+          [
+            'done',
+            {
+              conversationId: 'conv-rich',
+              assistantMessageId: 'a-rich',
+              message: 'Summary.',
+              ui: richSpec,
+            },
+          ],
+        ]),
+      ),
+    );
+    const dialog = await openPanel(page);
+    await context.setOffline(true);
+    await ask(dialog, 'Sales chart');
+    const rich = dialog.getByTestId('ai-rich');
+    await expect(rich.getByText('Net sales')).toBeVisible();
+    await expect(dialog.getByTestId('ai-assistant-message')).not.toContainText('flo-ui');
+    await expect(rich.getByRole('columnheader', { name: 'Orders' })).toBeVisible();
+    await expect(rich.getByRole('cell', { name: '4' })).toBeVisible();
+    await expect(rich.locator('svg rect')).toHaveCount(2);
+    await expect(rich.getByText('Unverified')).toBeVisible();
+    await expect(rich.locator('script, iframe')).toHaveCount(0);
+
+    // Keyboard: a bar takes focus and its value is read out below the chart.
+    await rich.locator('svg rect').first().focus();
+    await expect(rich.getByTestId('ai-rich-chart').locator('p')).toContainText('Mon');
+
+    // RTL: the chart stays an LTR island and the table headers flip to the end side.
+    await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+    await expect(rich.getByTestId('ai-rich-chart').locator('[dir="ltr"]')).toHaveCount(1);
+    await expect(rich.getByRole('columnheader', { name: 'Day' })).toHaveCSS('direction', 'rtl');
+    await context.setOffline(false);
+  });
+
+  test('rich answer: a partly streamed spec renders without errors', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/api/ai/chat/stream', (route) =>
+      fulfillSse(
+        route,
+        sse([
+          ['ui', richPatches[0]],
+          ['ui', richPatches[1]],
+          // The error ends the turn with only the first elements delivered.
+          ['error', { code: 'timeout', message: 'slow', retryable: true, status: 504 }],
+        ]),
+      ),
+    );
+    const dialog = await openPanel(page);
+    await ask(dialog, 'Partial');
+    await expect(dialog.getByTestId('ai-error')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('rich answer: history re-renders the saved spec and its open action works', async ({
+    page,
+  }) => {
+    await page.route('**/api/ai/history', (route) =>
+      route.fulfill({
+        json: {
+          conversations: [
+            { id: 'c9', title: 'Rich', context_kind: 'general', updated_at: '2026-01-02' },
+          ],
+        },
+      }),
+    );
+    await page.route('**/api/ai/history/c9', (route) =>
+      route.fulfill({
+        json: {
+          messages: [
+            { id: 'u9', role: 'user', content: 'Show sales' },
+            { id: 'a9', role: 'assistant', content: 'Here you go.', ui: richSpec },
+          ],
+        },
+      }),
+    );
+    const reopened = await openPanel(page);
+    await expect(reopened.getByTestId('ai-rich').getByText('Net sales')).toBeVisible();
+    await reopened.getByRole('button', { name: 'Open reports' }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+  });
 });

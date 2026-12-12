@@ -80,6 +80,43 @@ available for non-streaming callers.
   attachment names and the page context) in a collapsed disclosure, with the turn's token counts.
 - **Topic and page context.** See the next section.
 
+### Rich answers
+
+A reply can carry a rich layout beside its markdown: a flat spec `{ root, elements }` whose
+elements name a catalogue component, typed props, optional `children` and optional `actions`. The
+renderer is in-house (`frontend/src/components/ai/rich/`), with the same shape as a catalogue plus
+a type-to-component registry. The wire types and limits live in `shared/ai-ui.ts`.
+
+- **Catalogue.** `stack` (layout, the only type with children), `text`, `heading`, `stat`, `table`,
+  `barChart`, `lineChart`, `keyValue`, `badge`, `list`, `empty` and `error`. Charts are SVG; every
+  point is focusable and read out below the plot, and the plot stays a left-to-right island in RTL.
+- **Transport.** The model appends one fenced `flo-ui` JSON block after its markdown (the system
+  prompt asks for it only when tools are offered, so providers without tool support answer
+  plainly). `main/services/ai/ui-spec.ts` strips the block from the saved text, validates the spec
+  and emits it as `ui` events carrying JSON-patch lines (`replace /root`, then `add /elements/<id>`
+  parents first) before `done`; `done.ui` carries the final spec. The renderer renders a partly
+  delivered spec without errors and hides the block while text streams.
+- **Validation.** Unknown component types, props, element fields and actions are rejected, as are
+  forged figures, cycles, shared elements, over-deep or oversized specs. Only structure is
+  repaired: elements unreachable from `root` are dropped. A spec that fails validation is
+  discarded and the plain markdown answer stands; the turn's `ai_usage.ui_status` records
+  `valid`, `unverified` or `invalid`.
+- **Figures are bound.** A figure is `{ "$tool": <tool name or call id>, "path": "a.b", "format":
+  "money" | "number" | "percent" | "text" }`, or a table/chart `source` over a list in a successful
+  tool result of the same turn. The server resolves it to `{ kind, value, bound: true }`; the model
+  cannot write a bound figure itself. A literal string whose numbers (dates and clock times
+  excluded) are not in this turn's tool results marks its element `unverified`, shown as a badge.
+  Money is formatted in the renderer through the store's regional settings.
+- **Actions carry no authority.** Only `copy` and `open` (a fixed list of existing pages) exist;
+  anything else is rejected by the server and ignored by the client. Confirmation and approval
+  stay outside any spec.
+- **Persistence.** The resolved spec is saved in `ai_messages.ui_spec` (migration 152), returned by
+  `GET /api/ai/history/:id` as `ui` after re-validation (a stored spec that no longer validates is
+  dropped), erased with the conversation, and excluded from export and backup with the rest of
+  `ai_messages`.
+- **Demo mode.** The mock provider answers prompts containing "chart", "table" or "rich" with a
+  sample spec bound to built-in sample figures.
+
 ### Page context and conversation kinds
 
 Screens declare what they show through `useDeclareAiPageContext`
@@ -353,6 +390,7 @@ advertised) at `POST http://127.0.0.1:<port>/mcp` that wraps the read-only subse
 ```sh
 npm run test:ai-assistant
 npm run test:ai-page-context
+npm run test:ai-rich-answers
 npm run test:ai-semantic-tools
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp

@@ -4861,7 +4861,12 @@
     "errNetwork": "FloCafe uygulamasına ulaşılamadı. Bağlantıyı kontrol edip tekrar deneyin.",
     "errInternal": "Asistan bir sorunla karşılaştı. Tekrar deneyin.",
     "openAiSettings": "Yapay zekâ ayarlarını aç",
-    "startNewConversation": "Yeni sohbet başlat"
+    "startNewConversation": "Yeni sohbet başlat",
+    "richChart": "Grafik",
+    "richCopied": "Kopyalandı",
+    "richTable": "Tablo",
+    "richUnverified": "Doğrulanmadı",
+    "richUnverifiedHint": "Bu rakam, asistanın bu yanıt için okuduğu verilerde bulunamadı. Güvenmeden önce kontrol edin."
   },
   "tour": {
     "startTour": "Turu başlat",

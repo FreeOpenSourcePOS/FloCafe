@@ -341,3 +341,24 @@ export function migration150To151(getDb: () => Database.Database): Entry[] {
     { version: 151, name: 'add_ai_conversation_meta', up: () => aiConversationMeta(getDb()) },
   ];
 }
+
+/** Migration 152: a validated rich-answer spec per assistant message and its status on the usage row. */
+export function aiRichAnswers(db: Database.Database): void {
+  const columns = (table: string) =>
+    new Set(
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name),
+    );
+  if (!columns('ai_messages').has('ui_spec')) {
+    db.exec('ALTER TABLE ai_messages ADD COLUMN ui_spec TEXT');
+  }
+  if (!columns('ai_usage').has('ui_status')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN ui_status TEXT');
+  }
+}
+
+export function migration150To152(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To151(getDb),
+    { version: 152, name: 'add_ai_rich_answers', up: () => aiRichAnswers(getDb()) },
+  ];
+}

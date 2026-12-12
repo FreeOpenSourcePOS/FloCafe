@@ -4861,7 +4861,12 @@
     "errNetwork": "تعذّر الوصول إلى تطبيق FloCafe. تحقق من الاتصال وحاول مرة أخرى.",
     "errInternal": "واجه المساعد مشكلة. حاول مرة أخرى.",
     "openAiSettings": "فتح إعدادات الذكاء الاصطناعي",
-    "startNewConversation": "بدء محادثة جديدة"
+    "startNewConversation": "بدء محادثة جديدة",
+    "richChart": "مخطط",
+    "richCopied": "تم النسخ",
+    "richTable": "جدول",
+    "richUnverified": "غير موثّق",
+    "richUnverifiedHint": "لم يُعثر على هذا الرقم في البيانات التي قرأها المساعد لهذا الرد. تحقق منه قبل الاعتماد عليه."
   },
   "tour": {
     "startTour": "ابدأ الجولة",

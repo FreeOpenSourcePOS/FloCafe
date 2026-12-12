@@ -1,4 +1,5 @@
 import type { AiProposalChange } from '@shared/ai';
+import type { AiUiSpec } from '@shared/ai-ui';
 import type { AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
 import type { AiStreamContext } from '@/lib/ai-stream-client';
 import { AI_CONTEXT_KINDS, type AiContextKind } from '@/store/ai-page-context';
@@ -17,6 +18,8 @@ export type AiPanelMessage = {
   role: 'user' | 'assistant';
   content: string;
   tools?: AiToolChip[];
+  /** Rich-answer spec: built up from `ui` patches while streaming, or loaded from history. */
+  ui?: AiUiSpec;
   streaming?: boolean;
   /** The user pressed Stop; the partial text is shown but was not saved. */
   stopped?: boolean;

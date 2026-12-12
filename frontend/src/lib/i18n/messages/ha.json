@@ -4861,7 +4861,12 @@
     "errNetwork": "Ba a iya isa ga manhajar FloCafe ba. Duba haɗin kuma a sake gwadawa.",
     "errInternal": "Mataimaki ya fuskanci matsala. Sake gwadawa.",
     "openAiSettings": "Buɗe saitunan AI",
-    "startNewConversation": "Fara sabuwar tattaunawa"
+    "startNewConversation": "Fara sabuwar tattaunawa",
+    "richChart": "Zane",
+    "richCopied": "An kwafa",
+    "richTable": "Tebur",
+    "richUnverified": "Ba a tabbatar ba",
+    "richUnverifiedHint": "Ba a samu wannan adadin a cikin bayanan da mataimaki ya karanta don wannan amsa ba. Duba shi kafin ka dogara da shi."
   },
   "tour": {
     "startTour": "Fara rangadin",

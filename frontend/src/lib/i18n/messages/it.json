@@ -4861,7 +4861,12 @@
     "errNetwork": "Impossibile raggiungere l'app FloCafe. Controlla la connessione e riprova.",
     "errInternal": "L'assistente ha avuto un problema. Riprova.",
     "openAiSettings": "Apri impostazioni IA",
-    "startNewConversation": "Avvia una nuova conversazione"
+    "startNewConversation": "Avvia una nuova conversazione",
+    "richChart": "Grafico",
+    "richCopied": "Copiato",
+    "richTable": "Tabella",
+    "richUnverified": "Non verificato",
+    "richUnverifiedHint": "Questa cifra non è stata trovata nei dati letti dall'assistente per questa risposta. Controllala prima di farci affidamento."
   },
   "tour": {
     "startTour": "Avvia il tour",

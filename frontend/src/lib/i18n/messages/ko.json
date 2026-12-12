@@ -4861,7 +4861,12 @@
     "errNetwork": "FloCafe 앱에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
     "errInternal": "어시스턴트에 문제가 발생했습니다. 다시 시도하세요.",
     "openAiSettings": "AI 설정 열기",
-    "startNewConversation": "새 대화 시작"
+    "startNewConversation": "새 대화 시작",
+    "richChart": "차트",
+    "richCopied": "복사됨",
+    "richTable": "표",
+    "richUnverified": "검증되지 않음",
+    "richUnverifiedHint": "이 숫자는 어시스턴트가 이번 답변을 위해 읽은 데이터에서 찾을 수 없습니다. 의존하기 전에 확인하세요."
   },
   "tour": {
     "startTour": "둘러보기 시작",

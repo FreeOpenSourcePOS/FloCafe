@@ -4861,7 +4861,12 @@
     "errNetwork": "Hindi maabot ang FloCafe app. Suriin ang koneksyon at subukan muli.",
     "errInternal": "Nagkaproblema ang assistant. Subukan muli.",
     "openAiSettings": "Buksan ang mga setting ng AI",
-    "startNewConversation": "Magsimula ng bagong pag-uusap"
+    "startNewConversation": "Magsimula ng bagong pag-uusap",
+    "richChart": "Tsart",
+    "richCopied": "Nakopya",
+    "richTable": "Talahanayan",
+    "richUnverified": "Hindi napatunayan",
+    "richUnverifiedHint": "Hindi nakita ang bilang na ito sa data na binasa ng assistant para sa sagot na ito. Suriin ito bago umasa."
   },
   "tour": {
     "startTour": "Simulan ang tour",

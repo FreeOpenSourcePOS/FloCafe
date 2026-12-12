@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 import { AiErrorNotice } from './AiErrorNotice';
 import { AiMarkdown } from './AiMarkdown';
 import { AiToolChips } from './AiToolChips';
+import { AiRichAnswer } from './rich/AiRichAnswer';
+import { stripUiFence } from '@/lib/ai-ui-spec';
 import type { AiPanelMessage } from './panel-helpers';
 
 type Props = {
@@ -57,7 +59,9 @@ export function AiMessageBubble({
     timer.current = window.setTimeout(() => setCopied(false), 1500);
   };
 
-  const waiting = message.streaming && !message.content && (message.tools?.length ?? 0) === 0;
+  const shownText = message.streaming ? stripUiFence(message.content) : message.content;
+  const waiting =
+    message.streaming && !shownText && !message.ui && (message.tools?.length ?? 0) === 0;
   const settled = !message.streaming && !message.error;
   const preview = message.sentPreview;
 
@@ -71,7 +75,8 @@ export function AiMessageBubble({
     >
       <AiToolChips tools={message.tools ?? []} />
       {waiting && <p className="text-muted-foreground">{t('thinking')}</p>}
-      {message.content && <AiMarkdown text={message.content} />}
+      {shownText && <AiMarkdown text={shownText} />}
+      <AiRichAnswer spec={message.ui} />
       {message.stopped && (
         <p className="text-xs text-muted-foreground" data-testid="ai-stopped">
           {t('stopped')}

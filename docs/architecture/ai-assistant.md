@@ -58,7 +58,20 @@ backups and skipped by export and import.
 Model lists are fetched only when an owner asks, through the outbound URL rules, and cached in
 `ai_provider_models`. Capability support (`supported`, `unsupported`, `unverified`) comes from provider
 metadata, never from a model's name; assigning a model that is not `supported` needs an explicit
-acknowledgement.
+acknowledgement. `GET /api/ai/providers/:id/models` returns the cached list with the time it was
+saved, so the picker works offline. Demo mode and mock providers serve a small sample catalogue in
+the same shape.
+
+The chat model picker (`AiModelPicker.tsx`, filters in `ai-model-catalogue.ts`) searches and filters
+that cached list by free, minimum context, image input, tool support and vendor, and sorts by name,
+price or context. Its cost hint is an approximation for a short chat message, from the listed
+prices. A saved model missing from a non-empty list is flagged with a suggested replacement, and a
+model that does not support tools shows a warning. Typing a model id stays available as a fallback.
+Adding an OpenRouter, OpenAI or Gemini provider checks the key and loads models in the same step.
+
+`POST /api/ai/providers/:id/test` (owner only) sends one fixed short message, with no store data
+and no tools, to the chosen provider and model. It needs that provider's consent and refuses in
+Offline mode; demo mode answers from the mock provider.
 
 Once a provider is saved, `POST /api/ai/chat` uses the `chat` assignment and ignores the older
 single-provider settings, which then refuse edits to provider, address, model and key. Each provider

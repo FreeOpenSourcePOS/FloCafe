@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
+import type { AiModelInfo } from '@shared/ai';
 import { Button } from '@/components/ui/button';
+import { AiChatModelSection } from './AiChatModelSection';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 
 type Kind = 'openrouter' | 'openai' | 'gemini' | 'openai-compatible' | 'local';
@@ -16,9 +18,9 @@ type Provider = {
   hasKey: boolean;
   keyLastFour: string | null;
 };
-type Model = { id: string; capabilities: { chat: string } };
 
 const NEEDS_ADDRESS: Kind[] = ['openai-compatible', 'local'];
+const HOSTED: Kind[] = ['openrouter', 'openai', 'gemini'];
 const EMPTY = { kind: 'openrouter' as Kind, name: '', baseUrl: '', apiKey: '' };
 const INPUT = 'w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60';
 
@@ -35,9 +37,7 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [draft, setDraft] = useState(EMPTY);
   const [keys, setKeys] = useState<Record<string, string>>({});
-  const [chat, setChat] = useState({ providerId: '', model: '' });
-  const [models, setModels] = useState<Model[]>([]);
-  const [acknowledged, setAcknowledged] = useState(false);
+  const [modelsVersion, setModelsVersion] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
   const [saved, setSaved] = useState({ providerId: '', model: '' });
   const [busy, setBusy] = useState(false);
@@ -51,7 +51,6 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
         );
         const next = { providerId: assigned?.providerId ?? '', model: assigned?.model ?? '' };
         setSaved(next);
-        setChat(next);
       }),
     [],
   );
@@ -60,22 +59,6 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
     if (!isActive) return;
     load().catch((error) => toast.error(apiErrorMessage(error) || tCommon('saveFailed')));
   }, [isActive, load, tCommon]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (
-      chat.providerId
-        ? api.get(`/ai/providers/${chat.providerId}/models`).then(({ data }) => data?.models ?? [])
-        : Promise.resolve([])
-    )
-      .catch(() => [])
-      .then((list: Model[]) => {
-        if (!cancelled) setModels(list);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [chat.providerId]);
 
   const run = async (action: () => Promise<unknown>, done = tSettings('allSaved')) => {
     setBusy(true);
@@ -99,36 +82,45 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
       local: t('local'),
     })[kind];
 
-  const add = () =>
-    run(async () => {
-      await api.post('/ai/providers', {
-        kind: draft.kind,
-        name: draft.name.trim() || typeName(draft.kind),
-        ...(NEEDS_ADDRESS.includes(draft.kind) ? { baseUrl: draft.baseUrl } : {}),
-        ...(draft.apiKey ? { apiKey: draft.apiKey } : {}),
-      });
-      setDraft(EMPTY);
-    });
-
-  const refresh = async (id: string) => {
+  const refresh = async (id: string): Promise<AiModelInfo[] | null> => {
     setBusy(true);
     try {
       const { data } = await api.post(`/ai/providers/${id}/models/refresh`);
-      const list: Model[] = data?.models ?? [];
-      if (id === chat.providerId) setModels(list);
+      const list: AiModelInfo[] = data?.models ?? [];
       toast.success(t('modelsLoaded', { count: list.length }));
+      return list;
     } catch (error) {
       toast.error(apiErrorMessage(error) || t('failed'));
+      return null;
     } finally {
       setBusy(false);
     }
   };
 
-  // A saved assignment was already confirmed; only a new choice asks again.
-  const unconfirmed =
-    Boolean(chat.model.trim()) &&
-    (chat.providerId !== saved.providerId || chat.model.trim() !== saved.model) &&
-    models.find((model) => model.id === chat.model.trim())?.capabilities.chat !== 'supported';
+  // Adding a hosted provider checks the key and loads its models in the same step.
+  const add = async () => {
+    setBusy(true);
+    let createdId = '';
+    try {
+      const { data } = await api.post('/ai/providers', {
+        kind: draft.kind,
+        name: draft.name.trim() || typeName(draft.kind),
+        ...(NEEDS_ADDRESS.includes(draft.kind) ? { baseUrl: draft.baseUrl } : {}),
+        ...(draft.apiKey ? { apiKey: draft.apiKey } : {}),
+      });
+      createdId = data?.provider?.id ?? '';
+      setDraft(EMPTY);
+      await load();
+      toast.success(tSettings('allSaved'));
+    } catch (error) {
+      toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
+    } finally {
+      setBusy(false);
+    }
+    if (createdId && HOSTED.includes(draft.kind) && (await refresh(createdId))) {
+      setModelsVersion((value) => value + 1);
+    }
+  };
 
   return (
     <SettingsSectionCard as="section" className="space-y-4" data-testid="ai-providers">
@@ -186,7 +178,7 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => void refresh(provider.id)}
+              onClick={() => void refresh(provider.id).then(() => setModelsVersion((v) => v + 1))}
             >
               {t('refreshModels')}
             </Button>
@@ -269,68 +261,15 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
       </Button>
 
       {providers.length > 0 && (
-        <div className="space-y-3 border-t border-border pt-4">
-          <div className="grid items-end gap-3 sm:grid-cols-2">
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium">{t('chatProvider')}</span>
-              <select
-                disabled={busy}
-                className={INPUT}
-                value={chat.providerId}
-                onChange={(event) => {
-                  setAcknowledged(false);
-                  setChat({ providerId: event.target.value, model: '' });
-                }}
-              >
-                <option value="">{t('chooseProvider')}</option>
-                {providers.map((provider) => (
-                  <option key={provider.id} value={provider.id}>
-                    {provider.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium">{t('chatModel')}</span>
-              <input
-                list="ai-chat-models"
-                disabled={busy || !chat.providerId}
-                className={INPUT}
-                value={chat.model}
-                onChange={(event) => {
-                  setAcknowledged(false);
-                  setChat({ ...chat, model: event.target.value });
-                }}
-              />
-              <datalist id="ai-chat-models">
-                {models.map((model) => (
-                  <option key={model.id} value={model.id} />
-                ))}
-              </datalist>
-            </label>
-          </div>
-          {unconfirmed && (
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={acknowledged}
-                onChange={(event) => setAcknowledged(event.target.checked)}
-              />
-              <span>{t('useUnverified')}</span>
-            </label>
-          )}
-          <Button
-            type="button"
-            disabled={
-              busy || !chat.providerId || !chat.model.trim() || (unconfirmed && !acknowledged)
-            }
-            onClick={() =>
-              void run(() => api.put('/ai/assignments/chat', { ...chat, acknowledged }))
-            }
-          >
-            {tCommon('save')}
-          </Button>
-        </div>
+        <AiChatModelSection
+          key={`${saved.providerId}:${saved.model}`}
+          providers={providers}
+          saved={saved}
+          busy={busy}
+          modelsVersion={modelsVersion}
+          run={run}
+          refresh={refresh}
+        />
       )}
     </SettingsSectionCard>
   );

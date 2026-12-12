@@ -57,3 +57,12 @@ export const DELIVERY_STATUS_KEYS: Record<string, string> = {
   cancelled: 'statusCancelled',
   failed: 'statusFailed',
 };
+
+export interface PartnerQueueStatus {
+  provider: string;
+  pending: number;
+  gave_up: number;
+  next_attempt_at: number | null;
+  attempts: number;
+  last_error: string | null;
+}

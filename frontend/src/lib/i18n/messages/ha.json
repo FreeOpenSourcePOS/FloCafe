@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "Duba don yin oda"
+    },
+    "partner": {
+      "pickupCode": "Lambar ɗauka",
+      "byPartner": "Mahayin abokin hulɗa zai kai",
+      "byUs": "Mu ne za mu kai",
+      "customerPickup": "Abokin ciniki zai ɗauka"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "An haɗa waya",
       "device_revoked": "An soke damar wayar",
       "tool_called": "An kira kayan aiki",
-      "import_undone": "An soke shigo da bayanai"
+      "import_undone": "An soke shigo da bayanai",
+      "queue_retried": "An sake gwadawa",
+      "queue_cleared": "An share"
     },
     "title": "Rajistar bincike",
     "subtitle": "Wane ne ya yi me, yaushe, kuma daga ina.",
@@ -5213,6 +5221,10 @@
     "pickupCode": "Lambar ɗauka {code}",
     "byPartner": "Abokin hulɗa ne zai kai",
     "byRestaurant": "Kai ne za ka kai",
-    "cashDue": "Biya idan an kawo"
+    "cashDue": "Biya idan an kawo",
+    "queuePending": "Sabuntawa {count} suna jiran isa wurin abokin hulɗa",
+    "queueFailed": "Ba a iya isar da sabuntawa {count} ba",
+    "retryNow": "Sake gwadawa yanzu",
+    "clearFailed": "Share waɗanda suka gaza"
   }
 }

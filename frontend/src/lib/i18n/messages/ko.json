@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "스캔하여 주문"
+    },
+    "partner": {
+      "pickupCode": "픽업 코드",
+      "byPartner": "파트너 라이더 배달",
+      "byUs": "직접 배달",
+      "customerPickup": "고객 픽업"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "휴대폰 페어링됨",
       "device_revoked": "휴대폰 접근이 해제되었습니다",
       "tool_called": "도구 호출됨",
-      "import_undone": "가져오기 취소됨"
+      "import_undone": "가져오기 취소됨",
+      "queue_retried": "다시 시도함",
+      "queue_cleared": "지움"
     },
     "title": "감사 로그",
     "subtitle": "누가, 무엇을, 언제, 어디에서 했는지.",
@@ -5213,6 +5221,10 @@
     "pickupCode": "픽업 코드 {code}",
     "byPartner": "파트너가 배달",
     "byRestaurant": "직접 배달",
-    "cashDue": "현장 결제"
+    "cashDue": "현장 결제",
+    "queuePending": "업데이트 {count}건이 파트너에게 전달되기를 기다리는 중입니다",
+    "queueFailed": "업데이트 {count}건을 전달하지 못했습니다",
+    "retryNow": "지금 다시 시도",
+    "clearFailed": "실패 항목 지우기"
   }
 }

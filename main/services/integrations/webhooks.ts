@@ -412,10 +412,10 @@ export function enqueueWebhookEvents(): number {
   return queued;
 }
 
-type SendResult = { status: number | null; error: string | null; aborted: boolean };
+export type SendResult = { status: number | null; error: string | null; aborted: boolean };
 
 /** One POST. Redirects are not followed and the answer is read only to a limit. */
-function post(
+export function post(
   url: URL,
   headers: Record<string, string>,
   body: string,

@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "Leia para pedir"
+    },
+    "partner": {
+      "pickupCode": "Código de retirada",
+      "byPartner": "Entrega por entregador parceiro",
+      "byUs": "Entrega própria",
+      "customerPickup": "Retirada pelo cliente"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "Celular pareado",
       "device_revoked": "Acesso do celular revogado",
       "tool_called": "Ferramenta chamada",
-      "import_undone": "Importação desfeita"
+      "import_undone": "Importação desfeita",
+      "queue_retried": "Tentado novamente",
+      "queue_cleared": "Limpo"
     },
     "title": "Registro de auditoria",
     "subtitle": "Quem fez o quê, quando e de onde.",
@@ -5213,6 +5221,10 @@
     "pickupCode": "Código de retirada {code}",
     "byPartner": "Entrega do parceiro",
     "byRestaurant": "Você entrega",
-    "cashDue": "Pagamento na entrega"
+    "cashDue": "Pagamento na entrega",
+    "queuePending": "{count} atualizações aguardando chegar ao parceiro",
+    "queueFailed": "{count} atualizações não puderam ser entregues",
+    "retryNow": "Tentar agora",
+    "clearFailed": "Limpar falhas"
   }
 }

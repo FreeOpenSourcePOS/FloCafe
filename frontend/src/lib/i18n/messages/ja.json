@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "スキャンして注文"
+    },
+    "partner": {
+      "pickupCode": "受け取りコード",
+      "byPartner": "パートナーのライダーが配達",
+      "byUs": "自店で配達",
+      "customerPickup": "お客様のお受け取り"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "スマートフォンをペアリングしました",
       "device_revoked": "スマートフォンのアクセスを取り消しました",
       "tool_called": "ツール呼び出し",
-      "import_undone": "インポートを取り消しました"
+      "import_undone": "インポートを取り消しました",
+      "queue_retried": "再試行しました",
+      "queue_cleared": "消去しました"
     },
     "title": "監査ログ",
     "subtitle": "誰が、何を、いつ、どこから行ったか。",
@@ -5213,6 +5221,10 @@
     "pickupCode": "受け取りコード {code}",
     "byPartner": "パートナーが配達",
     "byRestaurant": "自店で配達",
-    "cashDue": "代金引換"
+    "cashDue": "代金引換",
+    "queuePending": "{count}件の更新がパートナーへの送信待ちです",
+    "queueFailed": "{count}件の更新を配信できませんでした",
+    "retryNow": "今すぐ再試行",
+    "clearFailed": "失敗分を消去"
   }
 }

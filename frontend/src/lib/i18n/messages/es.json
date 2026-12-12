@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "Escanea para pedir"
+    },
+    "partner": {
+      "pickupCode": "Código de recogida",
+      "byPartner": "Entrega con repartidor del socio",
+      "byUs": "Entrega propia",
+      "customerPickup": "Recogida por el cliente"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "Teléfono vinculado",
       "device_revoked": "Acceso del teléfono revocado",
       "tool_called": "Herramienta invocada",
-      "import_undone": "Importación deshecha"
+      "import_undone": "Importación deshecha",
+      "queue_retried": "Reintentado",
+      "queue_cleared": "Borrado"
     },
     "title": "Registro de auditoría",
     "subtitle": "Quién hizo qué, cuándo y desde dónde.",
@@ -5213,6 +5221,10 @@
     "pickupCode": "Código de recogida {code}",
     "byPartner": "Entrega el socio",
     "byRestaurant": "Entregas tú",
-    "cashDue": "Pago contra entrega"
+    "cashDue": "Pago contra entrega",
+    "queuePending": "{count} actualizaciones esperando llegar al socio",
+    "queueFailed": "{count} actualizaciones no se pudieron entregar",
+    "retryNow": "Reintentar ahora",
+    "clearFailed": "Borrar fallidas"
   }
 }

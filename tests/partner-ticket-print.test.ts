@@ -17,17 +17,21 @@ db.exec(`
   INSERT INTO partner_order_meta VALUES (2, 'p', 'x2', 'own', NULL, 'prepaid');
 `);
 
-const COD = 'Cash on delivery';
+const COD = 'en';
 assert.deepEqual(partnerTicketFields(db, { id: 99 }, COD), {});
 assert.deepEqual(partnerTicketFields(db, {}, COD), {});
 
 const a = partnerTicketFields(db, { id: 10, special_instructions: 'no onion' }, COD);
 assert.equal(
   a.special_instructions,
-  'no onion\nPickup code: K7Q2 · Delivered by partner rider · Cash on delivery',
+  'no onion\nPickup code: K7Q2 · Delivered by partner rider · Cash on Delivery',
 );
 const b = partnerTicketFields(db, { id: 11 }, COD);
 assert.equal(b.special_instructions, 'Delivered by us');
+assert.ok(
+  partnerTicketFields(db, { id: 10 }, 'de').special_instructions?.includes('Nachnahme'),
+  'ticket lines follow the print language',
+);
 
 const rendered = renderKotViaDocument(
   {
@@ -53,7 +57,7 @@ assert.ok(
   text
     .replace(/\{\/?[A-Z_]+\}/g, '')
     .replace(/\s+/g, ' ')
-    .includes('Cash on delivery'),
+    .includes('Cash on Delivery'),
   'KOT prints cash on delivery',
 );
 

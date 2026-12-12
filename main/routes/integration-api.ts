@@ -62,6 +62,7 @@ import {
   productRow,
   storeInfo,
 } from '../services/integrations/read';
+import { pushCustomApiDeliveryUpdate, pushCustomApiOrder } from '../services/partners/custom-api';
 import { isIntegrationApiEnabled } from '../services/integrations/settings';
 
 const REQUESTS_PER_MINUTE = 300;
@@ -300,6 +301,60 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     },
     required: ['gateway_order_id', 'order_type', 'items'],
     write: (context, req) => submitChannelOrder(context, req.body),
+  },
+  {
+    method: 'post',
+    path: '/partners/custom-api/orders',
+    scope: 'orders:write',
+    summary: 'Push an order from your own system into the partner hub (Custom API partner)',
+    created: true,
+    body: {
+      external_order_id: text,
+      order_type: { type: 'string', enum: ['delivery', 'takeaway'] },
+      customer: { type: 'object', properties: { name: text, phone: text } },
+      note: text,
+      payment: { type: 'string', enum: ['prepaid', 'cod'] },
+      fulfilled_by: { type: 'string', enum: ['platform', 'own', 'customer_pickup'] },
+      pickup_code: text,
+      items: list({
+        type: 'object',
+        required: ['external_id', 'name', 'quantity'],
+        properties: {
+          external_id: text,
+          name: text,
+          quantity: number,
+          special_instructions: text,
+          modifiers: list({
+            type: 'object',
+            properties: { external_id: text, name: text, quantity: number },
+          }),
+        },
+      }),
+    },
+    required: ['external_order_id', 'order_type', 'payment', 'items'],
+    write: (_context, req) => pushCustomApiOrder(req.body),
+  },
+  {
+    method: 'post',
+    path: '/partners/custom-api/deliveries/:id/updates',
+    scope: 'orders:write',
+    summary: 'Push a delivery status or rider update for a delivery job',
+    body: {
+      event_id: text,
+      status: {
+        type: 'string',
+        enum: ['assigned', 'picked_up', 'delivered', 'cancelled', 'failed'],
+      },
+      rider_name: text,
+      rider_phone: text,
+      rider_vehicle: text,
+      tracking_url: text,
+      eta_minutes: number,
+      proof_code: text,
+      failure_reason: text,
+    },
+    required: ['event_id', 'status'],
+    write: (_context, req) => pushCustomApiDeliveryUpdate(id(req), req.body),
   },
   {
     method: 'post',

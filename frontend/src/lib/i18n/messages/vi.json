@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "Quét để gọi món"
+    },
+    "partner": {
+      "pickupCode": "Mã nhận hàng",
+      "byPartner": "Tài xế đối tác giao",
+      "byUs": "Tự giao hàng",
+      "customerPickup": "Khách tự đến lấy"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "Đã ghép nối điện thoại",
       "device_revoked": "Đã thu hồi quyền truy cập của điện thoại",
       "tool_called": "Đã gọi công cụ",
-      "import_undone": "Đã hoàn tác nhập"
+      "import_undone": "Đã hoàn tác nhập",
+      "queue_retried": "Đã thử lại",
+      "queue_cleared": "Đã xóa"
     },
     "title": "Nhật ký kiểm tra",
     "subtitle": "Ai đã làm gì, khi nào và từ đâu.",
@@ -5213,6 +5221,10 @@
     "pickupCode": "Mã nhận hàng {code}",
     "byPartner": "Đối tác giao hàng",
     "byRestaurant": "Bạn tự giao",
-    "cashDue": "Thanh toán khi nhận hàng"
+    "cashDue": "Thanh toán khi nhận hàng",
+    "queuePending": "{count} cập nhật đang chờ gửi đến đối tác",
+    "queueFailed": "{count} cập nhật không gửi được",
+    "retryNow": "Thử lại ngay",
+    "clearFailed": "Xóa các mục lỗi"
   }
 }

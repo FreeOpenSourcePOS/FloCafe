@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "برای سفارش اسکن کنید"
+    },
+    "partner": {
+      "pickupCode": "کد تحویل",
+      "byPartner": "تحویل با پیک شریک",
+      "byUs": "تحویل توسط خودمان",
+      "customerPickup": "تحویل حضوری مشتری"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "تلفن جفت شد",
       "device_revoked": "دسترسی تلفن لغو شد",
       "tool_called": "ابزار فراخوانی شد",
-      "import_undone": "واردات برگردانده شد"
+      "import_undone": "واردات برگردانده شد",
+      "queue_retried": "دوباره تلاش شد",
+      "queue_cleared": "پاک شد"
     },
     "title": "گزارش حسابرسی",
     "subtitle": "چه کسی چه کاری را، کی و از کجا انجام داد.",
@@ -5213,6 +5221,10 @@
     "pickupCode": "کد تحویل {code}",
     "byPartner": "شریک تحویل می‌دهد",
     "byRestaurant": "شما تحویل می‌دهید",
-    "cashDue": "پرداخت در محل"
+    "cashDue": "پرداخت در محل",
+    "queuePending": "{count} بهروزرسانی در انتظار رسیدن به شریک",
+    "queueFailed": "تحویل {count} بهروزرسانی ناموفق بود",
+    "retryNow": "اکنون دوباره تلاش کن",
+    "clearFailed": "پاککردن ناموفقها"
   }
 }

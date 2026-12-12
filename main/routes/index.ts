@@ -67,6 +67,7 @@ import { demoRoutes } from './demo';
 import { integrationApiRoutes } from './integration-api';
 import { channelOrderRoutes } from './channel-orders';
 import { partnerRoutes } from './partners';
+import { partnerReportRoutes } from './partner-report';
 import { integrationRoutes } from './integrations';
 import { aiRoutes } from './ai';
 import { aiMcpRoutes } from './ai-mcp';
@@ -143,6 +144,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/settings', settingsRoutes);
   app.use('/api/payment-methods', paymentMethodRoutes);
   app.use('/api/reports/order-types', orderTypeReportRoutes);
+  app.use('/api/reports/partners', partnerReportRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/kds', kdsRoutes);
   app.use('/api/customer-display', customerDisplayFeedRoutes);

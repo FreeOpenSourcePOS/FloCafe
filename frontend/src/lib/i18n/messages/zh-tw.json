@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "掃描點餐"
+    },
+    "partner": {
+      "pickupCode": "取餐碼",
+      "byPartner": "由合作夥伴外送員配送",
+      "byUs": "自行配送",
+      "customerPickup": "顧客自取"
     }
   },
   "products": {
@@ -4126,7 +4132,9 @@
       "device_paired": "手機已配對",
       "device_revoked": "已撤銷手機的存取權限",
       "tool_called": "已呼叫工具",
-      "import_undone": "已復原匯入"
+      "import_undone": "已復原匯入",
+      "queue_retried": "已重試",
+      "queue_cleared": "已清除"
     },
     "title": "稽核日誌",
     "subtitle": "誰在何時何地做了什麼。",
@@ -5213,6 +5221,10 @@
     "pickupCode": "取餐碼 {code}",
     "byPartner": "由合作夥伴配送",
     "byRestaurant": "由您配送",
-    "cashDue": "貨到付款"
+    "cashDue": "貨到付款",
+    "queuePending": "有 {count} 項更新等待傳送給合作夥伴",
+    "queueFailed": "有 {count} 項更新無法送達",
+    "retryNow": "立即重試",
+    "clearFailed": "清除失敗項目"
   }
 }

@@ -27,6 +27,10 @@ and audit.
   Tier 3 (refunds, voids, cancellations, discounts, price overrides, deletions, cash) is
   prepare-only: the AI may pre-fill a card that opens the normal UI flow, where a person enters the
   Staff Approval PIN. The executor has no path that runs a tier 3 action.
+- A tool can be `chatOnly`: it is offered to the chat loop but never listed, granted or run for local
+  MCP clients, so adding lookups cannot widen what an existing MCP token reads. Store lookups that
+  return customer, order, payment or staff data are chat only and never return contact data,
+  credentials, payment references or free-text notes.
 - The owner can turn every tool off and can turn read tools off one by one. The audit table holds
   arguments in redacted form and never prompts, and is erased with the other AI tables.
 

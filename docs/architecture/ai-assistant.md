@@ -188,8 +188,9 @@ offline abort and no-redirect behaviour; a provider that ignores streaming still
 
 Tools live in a registry under `main/services/ai/tools/`: one definition file per domain in
 `definitions/`, `registry.ts`, `executor.ts`, `schema.ts`, `settings.ts`, `audit.ts` and
-`turn-limit.ts`. `main/services/ai-tools.ts` adapts the registry for the chat loop, local MCP and
-page context. The catalogue is closed and strictly typed (raw SQL generation is never used), and
+`turn-limit.ts`. The lookup tools below read through `main/services/ai/reads/` (one module per
+domain plus `privacy.ts`). `main/services/ai-tools.ts` adapts the registry for the chat loop, local
+MCP and page context. The catalogue is closed and strictly typed (raw SQL generation is never used), and
 `POST /api/ai/chat` exposes it to OpenAI-compatible providers through a bounded tool-calling loop.
 The backing logic stays in `ai-tools-reports.ts`, `ai-tools-catalog.ts`, `ai-tools-inventory.ts` and
 `ai-tools-audit.ts`.
@@ -211,6 +212,41 @@ run by the AI.
 | `catalog_describe` (`catalog.describe`) | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `description` via `prepareProposal()` (committed atomically with the chat turn) |
 | `catalog_propose` (`catalog.propose`) | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `name`, `description`, or `is_available` via `prepareProposal()` (committed atomically with the chat turn) |
 | `settings_text_propose` (`settings.text_propose`) | propose | `ai.use`, `settings.manage` | Stages pending `ai_proposals` for `receipt_footer` or `qr_card_text` via `prepareProposal()` (committed atomically with the chat turn) |
+
+Store lookup tools are tier 0, chat only and share one shape: each requires `ai.use` plus the
+permission of the screen that shows the data, reads through an existing service or report builder
+where one exists (`listCustomersWithStats`, `getCustomerTopItems`, `listInventoryMovements`,
+`listSupplies`, `listCatalogProducts`, `buildDailySalesExportDataset`, `executeSalesSummary`), and
+returns bounded rows with a `truncated` flag. Dates are store business dates, ranges are capped at
+90 days, and every total, change and percentage is computed in code.
+
+| Tools | Required permissions (plus `ai.use`) | Conversation kinds |
+| --- | --- | --- |
+| `catalog_search`, `catalog_product_get`, `catalog_categories_list` | `catalog.view` | general, products (search and product also inventory, sales) |
+| `inventory_history` | `inventory.view` | general, inventory |
+| `supplies_list` | `supplies.manage` | general, inventory |
+| `sales_records`, `sales_compare_periods`, `sales_trend`, `sales_busiest_periods` | `reports.view` | general, sales |
+| `sales_transaction_get` | `reports.view`, `bills.read` | general, sales |
+| `bills_get`, `payments_get` | `bills.read` (refunds in `payments_get` also need `refunds.view`) | general, sales |
+| `orders_list`, `orders_get` | `orders.read`, never filtered by who created the order | general, sales, customers |
+| `customers_search`, `customers_get`, `customers_purchase_history`, `customers_activity`, `customers_lapsed` | `customers.view` | general, customers |
+| `business_info`, `settings_get` | `settings.view` | every kind |
+| `staff_directory` | `staff.view` | every kind |
+| `ops_summary` | `dashboard.view` | general, sales |
+
+Sales summaries and top sellers stay on `reports_sales_summary` and `reports_menu_performance`, and
+low stock stays on `inventory_status`; they are not repeated.
+
+- **Never returned, whatever the permissions:** customer and staff phone, e-mail and address, PINs,
+  password hashes, tokens, payment references (transaction ids), cost data, and every free-text
+  notes field (order, item and delivery instructions, discount and cancellation reasons, customer
+  notes, ledger and stock-movement reasons). Tools select explicit fields, customer search matches
+  names only, names are stripped of control characters, e-mail addresses and phone-like numbers
+  (`safeText`), and `readTool` runs `scrubOutput` over every result, which drops any key that
+  names contact, credential, reference or notes data. `settings_get` reads a fixed allow-list of
+  non-secret keys, and `business_info` omits the store address, phone and tax number.
+- **Chat only:** `chatOnly` tools are not listed by, grantable to or callable through the local MCP
+  server, so an existing MCP token reads nothing it could not read before.
 
 - **Double RBAC enforcement:** Tool definitions are filtered by the authenticated user's permissions
   for each chat turn before provider dispatch (and returned as `semanticTools` from

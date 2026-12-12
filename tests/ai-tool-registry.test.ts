@@ -65,7 +65,7 @@ async function main(): Promise<void> {
     'tool names unchanged',
   );
   assertOrThrow(
-    registry.listAiTools().every((t: any) => /^[a-z]+\.[a-z_]+$/.test(t.id)),
+    registry.listAiTools().every((t: any) => /^[a-z]+(\.[a-z_]+)+$/.test(t.id)),
     'ids are dotted',
   );
   assertEqualOrThrow(

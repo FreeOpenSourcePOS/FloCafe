@@ -16,52 +16,8 @@ import {
   type AiToolExecutionContext,
 } from './ai-tools-shared';
 
-export function executeCatalogInspect(_ctx: AiToolExecutionContext, args: Record<string, unknown>) {
-  const db = getDatabase();
-  const { currency, fractionDigits } = currencyMeta(db);
-  const search = parseOptionalString(args.search, 'search', 100);
-  const categoryId = parseOptionalString(args.category_id, 'category_id', 128);
-  const limit = parseBoundedLimit(args.limit, 25);
-  const includeInactive = parseOptionalBoolean(args.include_inactive, 'include_inactive', true);
-
-  const rawGap = args.gap === undefined ? 'all' : args.gap;
-  if (
-    rawGap !== 'all' &&
-    rawGap !== 'missing_description' &&
-    rawGap !== 'missing_image' &&
-    rawGap !== 'missing_dietary_tags' &&
-    rawGap !== 'unavailable'
-  ) {
-    throw new AiError(
-      400,
-      'gap must be one of: all, missing_description, missing_image, missing_dietary_tags, unavailable',
-    );
-  }
-
-  const summaryRow = db
-    .prepare(
-      `
-      SELECT
-        COUNT(*) AS total_products,
-        SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS available_count,
-        SUM(CASE WHEN COALESCE(is_active, 0) = 0 THEN 1 ELSE 0 END) AS unavailable_count,
-        SUM(CASE WHEN description IS NULL OR trim(description) = '' THEN 1 ELSE 0 END) AS missing_description_count,
-        SUM(CASE WHEN image_url IS NULL OR trim(image_url) = '' THEN 1 ELSE 0 END) AS missing_image_count,
-        SUM(CASE WHEN dietary_tags IS NULL OR trim(dietary_tags) IN ('', '[]', 'null') THEN 1 ELSE 0 END) AS missing_dietary_tags_count
-      FROM products
-      WHERE deleted_at IS NULL
-      `,
-    )
-    .get() as {
-    total_products: number;
-    available_count: number;
-    unavailable_count: number;
-    missing_description_count: number;
-    missing_image_count: number;
-    missing_dietary_tags_count: number;
-  };
-
-  const categories = (
+export function listCatalogCategories(db: ReturnType<typeof getDatabase>) {
+  return (
     db
       .prepare(
         `
@@ -90,7 +46,22 @@ export function executeCatalogInspect(_ctx: AiToolExecutionContext, args: Record
     isActive: Boolean(row.is_active),
     productCount: Number(row.product_count || 0),
   }));
+}
 
+export type CatalogProductFilters = {
+  search?: string;
+  categoryId?: string;
+  gap: 'all' | 'missing_description' | 'missing_image' | 'missing_dietary_tags' | 'unavailable';
+  includeInactive: boolean;
+  limit: number;
+};
+
+export function listCatalogProducts(
+  db: ReturnType<typeof getDatabase>,
+  filters: CatalogProductFilters,
+  fractionDigits: number,
+) {
+  const { search, categoryId, gap: rawGap, includeInactive, limit } = filters;
   const clauses: string[] = ['p.deleted_at IS NULL'];
   const params: unknown[] = [];
 
@@ -173,6 +144,60 @@ export function executeCatalogInspect(_ctx: AiToolExecutionContext, args: Record
     tags: parseStringArrayJson(row.tags),
     updatedAt: row.updated_at,
   }));
+  return products;
+}
+
+export function executeCatalogInspect(_ctx: AiToolExecutionContext, args: Record<string, unknown>) {
+  const db = getDatabase();
+  const { currency, fractionDigits } = currencyMeta(db);
+  const search = parseOptionalString(args.search, 'search', 100);
+  const categoryId = parseOptionalString(args.category_id, 'category_id', 128);
+  const limit = parseBoundedLimit(args.limit, 25);
+  const includeInactive = parseOptionalBoolean(args.include_inactive, 'include_inactive', true);
+
+  const rawGap = args.gap === undefined ? 'all' : args.gap;
+  if (
+    rawGap !== 'all' &&
+    rawGap !== 'missing_description' &&
+    rawGap !== 'missing_image' &&
+    rawGap !== 'missing_dietary_tags' &&
+    rawGap !== 'unavailable'
+  ) {
+    throw new AiError(
+      400,
+      'gap must be one of: all, missing_description, missing_image, missing_dietary_tags, unavailable',
+    );
+  }
+
+  const summaryRow = db
+    .prepare(
+      `
+      SELECT
+        COUNT(*) AS total_products,
+        SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS available_count,
+        SUM(CASE WHEN COALESCE(is_active, 0) = 0 THEN 1 ELSE 0 END) AS unavailable_count,
+        SUM(CASE WHEN description IS NULL OR trim(description) = '' THEN 1 ELSE 0 END) AS missing_description_count,
+        SUM(CASE WHEN image_url IS NULL OR trim(image_url) = '' THEN 1 ELSE 0 END) AS missing_image_count,
+        SUM(CASE WHEN dietary_tags IS NULL OR trim(dietary_tags) IN ('', '[]', 'null') THEN 1 ELSE 0 END) AS missing_dietary_tags_count
+      FROM products
+      WHERE deleted_at IS NULL
+      `,
+    )
+    .get() as {
+    total_products: number;
+    available_count: number;
+    unavailable_count: number;
+    missing_description_count: number;
+    missing_image_count: number;
+    missing_dietary_tags_count: number;
+  };
+
+  const categories = listCatalogCategories(db);
+  const products = listCatalogProducts(
+    db,
+    { search, categoryId, gap: rawGap, includeInactive, limit },
+    fractionDigits,
+  );
 
   return {
     data: {

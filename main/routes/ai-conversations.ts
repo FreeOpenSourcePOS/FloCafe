@@ -87,16 +87,11 @@ router.delete('/history/:id', requirePermission('ai.use'), limiter, (req, res) =
     const db = getDatabase();
     const actorId = userId(req);
     const id = String(req.params.id || '').trim();
-    db.transaction(() => {
-      const result = db
-        .prepare('DELETE FROM ai_conversations WHERE id=? AND user_id=?')
-        .run(id, actorId);
-      if (!result.changes) throw new AiError(404, 'Conversation not found');
-      // Proposals carry no conversation link, so this matches clearing history; applied batches stay undoable.
-      db.prepare(
-        "DELETE FROM ai_proposals WHERE user_id=? AND status='pending' AND id NOT IN (SELECT proposal_id FROM ai_batches)",
-      ).run(actorId);
-    })();
+    // Proposals carry no conversation link, so they are left for the owner to apply or discard.
+    const result = db
+      .prepare('DELETE FROM ai_conversations WHERE id=? AND user_id=?')
+      .run(id, actorId);
+    if (!result.changes) throw new AiError(404, 'Conversation not found');
     res.json({ ok: true, deletedAt: now() });
   } catch (err) {
     handleError(res, err);

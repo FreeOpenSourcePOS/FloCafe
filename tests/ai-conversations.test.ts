@@ -151,8 +151,8 @@ async function main(): Promise<void> {
     'messages cascade',
   );
   assertOrThrow(
-    !db.prepare("SELECT 1 FROM ai_proposals WHERE id='p-pending'").get(),
-    'pending gone',
+    !!db.prepare("SELECT 1 FROM ai_proposals WHERE id='p-pending'").get(),
+    'pending proposals are not tied to a conversation, so they stay',
   );
   assertOrThrow(
     !!db.prepare("SELECT 1 FROM ai_proposals WHERE id='p-applied'").get(),

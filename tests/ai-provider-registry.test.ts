@@ -128,7 +128,11 @@ async function testMessage(ctx: any): Promise<void> {
   const address = `http://127.0.0.1:${upstream.address().port}/v1`;
   const local = registry.createAiProviderConfig({ name: 'Probe', kind: 'local', baseUrl: address });
 
-  const refused = await sendAiTestMessage(local.id, 'm').then(
+  const db = require('../main/db').getDatabase();
+  const owner = seedOwnerUser(db).userId;
+  const usageRows = () => db.prepare('SELECT COUNT(*) c FROM ai_usage').get().c;
+  const before = usageRows();
+  const refused = await sendAiTestMessage(owner, local.id, 'm').then(
     () => null,
     (error: Error) => error,
   );
@@ -136,15 +140,16 @@ async function testMessage(ctx: any): Promise<void> {
   assertEqualOrThrow(bodies.length, 0, 'nothing sent without consent');
 
   registry.updateAiProviderConfig(local.id, { consent: true });
-  const result = await sendAiTestMessage(local.id, 'house-model');
+  const result = await sendAiTestMessage(owner, local.id, 'house-model');
   assertEqualOrThrow(result.reply, 'OK', 'reply is returned');
   assertEqualOrThrow(bodies.length, 1, 'exactly one message is sent');
   assertEqualOrThrow(bodies[0].model, 'house-model', 'the chosen model is used');
   assertEqualOrThrow(bodies[0].messages.length, 1, 'no store context is attached');
   assertOrThrow(!('tools' in bodies[0]), 'no tools are offered');
+  assertEqualOrThrow(usageRows(), before + 1, 'the test is recorded as usage');
 
   setSetting('offline_mode', 'true');
-  const offline = await sendAiTestMessage(local.id, 'house-model').then(
+  const offline = await sendAiTestMessage(owner, local.id, 'house-model').then(
     () => null,
     (error: Error) => error,
   );

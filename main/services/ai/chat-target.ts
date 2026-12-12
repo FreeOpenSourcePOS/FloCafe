@@ -19,7 +19,7 @@ export type AiChatTarget = {
   model: string;
 };
 
-function transportFor(kind: AiRegistryProviderKind): AiProviderKind {
+export function transportFor(kind: AiRegistryProviderKind): AiProviderKind {
   return kind === 'openai' || kind === 'gemini' ? 'openai-compatible' : kind;
 }
 

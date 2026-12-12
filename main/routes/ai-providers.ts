@@ -108,7 +108,8 @@ router.post(
   '/providers/:id/test',
   manage,
   handle(async (req, res) => {
-    res.json(await sendAiTestMessage(String(req.params.id), req.body?.model));
+    const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
+    res.json(await sendAiTestMessage(actorId, String(req.params.id), req.body?.model));
   }),
 );
 

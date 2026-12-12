@@ -1745,7 +1745,7 @@ Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the sign
 | `DELETE` | `/history/:id` | Delete one conversation and its messages |
 | `DELETE` | `/history` | Delete all of the caller's conversations |
 
-`contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Deleting conversations also removes the caller's pending proposals, which carry no conversation link. Applied proposals and batches stay, so applied changes remain undoable.
+`contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Proposals carry no conversation link: deleting one conversation leaves them, and clearing all history removes the pending ones. Applied proposals and batches stay, so applied changes remain undoable.
 
 ## AI chat streaming
 

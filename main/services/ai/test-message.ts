@@ -1,7 +1,8 @@
 import { isDemoMode } from '../../demo/runtime';
 import { AiError } from '../ai-error';
 import { isOfflineMode } from '../offline-mode';
-import { assertAiProviderConsent, createAiChatProvider } from './chat-target';
+import { recordAiUsage } from '../ai-chat-loop';
+import { assertAiProviderConsent, createAiChatProvider, transportFor } from './chat-target';
 import { getAiProviderConfig } from './registry';
 
 /** Fixed text so a test never carries store data. */
@@ -11,7 +12,11 @@ const TEST_TIMEOUT_MS = 20_000;
 export type AiTestResult = { ok: true; reply: string; model: string; elapsedMs: number };
 
 /** Sends one short fixed message to a saved provider and model, only on an owner action. */
-export async function sendAiTestMessage(providerId: string, model: unknown): Promise<AiTestResult> {
+export async function sendAiTestMessage(
+  actorId: string,
+  providerId: string,
+  model: unknown,
+): Promise<AiTestResult> {
   const config = getAiProviderConfig(providerId);
   if (!config) throw new AiError(404, 'Provider not found');
   if (typeof model !== 'string' || !model.trim() || model.trim().length > 200) {
@@ -24,8 +29,7 @@ export async function sendAiTestMessage(providerId: string, model: unknown): Pro
       throw new AiError(400, 'AI network calls are unavailable offline');
     }
   }
-  const transport =
-    config.kind === 'openai' || config.kind === 'gemini' ? 'openai-compatible' : config.kind;
+  const transport = transportFor(config.kind);
   const provider = createAiChatProvider({ config, transport, model: model.trim() });
   const started = Date.now();
   const result = await provider.chat({
@@ -34,6 +38,8 @@ export async function sendAiTestMessage(providerId: string, model: unknown): Pro
     toolChoice: 'none',
     timeoutMs: TEST_TIMEOUT_MS,
   });
+  // A test is billed like any other request, so it shows in usage and counts toward the budget.
+  recordAiUsage(actorId, transport, result.model, result.usage);
   return {
     ok: true,
     reply: result.text.trim().slice(0, 200),

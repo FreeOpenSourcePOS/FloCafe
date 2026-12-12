@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "स्थानीय एन्डपोइन्ट",
     "mcpTokenHintLabel": "सक्रिय टोकन उपसर्ग",
     "mcpToolsLabel": "अनुमति प्राप्त पढ्ने मात्र उपकरणहरू ({count})",
-    "mcpClientConfigLabel": "क्लाइन्ट कन्फिगरेसन (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "क्लाइन्ट कन्फिगरेसन (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI प्रदायकहरू",
+    "providersHint": "कुञ्जीहरू यस उपकरणमा इन्क्रिप्ट गरेर राखिन्छन्। पसलको डेटा तपाईंले सहमति दिएको प्रदायकलाई मात्र पठाइन्छ।",
+    "providerName": "नाम",
+    "addProvider": "प्रदायक थप्नुहोस्",
+    "noKey": "कुनै कुञ्जी सुरक्षित गरिएको छैन",
+    "providerConsent": "सहायकले प्रयोग गर्दा पसलको डेटा {name} लाई पठाउन म सहमत छु।",
+    "refreshModels": "मोडेल सूची लोड गर्नुहोस्",
+    "modelsLoaded": "लोड भएका मोडेल: {count}",
+    "chatProvider": "च्याटका लागि प्रदायक",
+    "chooseProvider": "प्रदायक छान्नुहोस्",
+    "useUnverified": "यो मोडेलले च्याटमा काम गर्छ भन्ने पुष्टि छैन। तैपनि प्रयोग गर्नुहोस्।",
+    "confirmRemove": "{name} च्याटका लागि प्रयोगमा छ। मेटाउन हटाउनुहोस् फेरि थिच्नुहोस्।"
   },
   "tour": {
     "startTour": "भ्रमण सुरु गर्नुहोस्",

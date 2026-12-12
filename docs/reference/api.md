@@ -1724,7 +1724,7 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/providers` | Saved providers and capability assignments |
-| `POST` | `/providers` | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`) |
+| `POST` | `/providers` | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`, `consent`) |
 | `PUT` | `/providers/:id` | Edit a provider |
 | `DELETE` | `/providers/:id` | Remove; add `?confirm=true` when it is assigned |
 | `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |

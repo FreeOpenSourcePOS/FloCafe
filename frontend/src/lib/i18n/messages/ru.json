@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Локальная конечная точка",
     "mcpTokenHintLabel": "Префикс активного токена",
     "mcpToolsLabel": "Разрешённые инструменты только для чтения ({count})",
-    "mcpClientConfigLabel": "Конфигурация клиента (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Конфигурация клиента (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Поставщики ИИ",
+    "providersHint": "Ключи хранятся в зашифрованном виде на этом устройстве. Данные заведения отправляются только поставщику, на которого вы дали согласие.",
+    "providerName": "Название",
+    "addProvider": "Добавить поставщика",
+    "noKey": "Ключ не сохранён",
+    "providerConsent": "Я согласен отправлять данные заведения в {name}, когда ассистент его использует.",
+    "refreshModels": "Загрузить список моделей",
+    "modelsLoaded": "Загружено моделей: {count}",
+    "chatProvider": "Поставщик для чата",
+    "chooseProvider": "Выберите поставщика",
+    "useUnverified": "Не подтверждено, что эта модель подходит для чата. Всё равно использовать.",
+    "confirmRemove": "{name} используется для чата. Нажмите «Удалить» ещё раз, чтобы удалить."
   },
   "tour": {
     "startTour": "Начать обзор",

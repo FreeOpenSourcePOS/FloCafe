@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Pika lokale e qasjes",
     "mcpTokenHintLabel": "Parashtesa e tokenit aktiv",
     "mcpToolsLabel": "Mjetet e lejuara vetëm-lexim ({count})",
-    "mcpClientConfigLabel": "Konfigurimi i klientit (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Konfigurimi i klientit (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Ofruesit e AI",
+    "providersHint": "Çelësat ruhen të enkriptuar në këtë pajisje. Të dhënat e dyqanit dërgohen vetëm te një ofrues që keni pranuar.",
+    "providerName": "Emri",
+    "addProvider": "Shto ofrues",
+    "noKey": "Asnjë çelës i ruajtur",
+    "providerConsent": "Pranoj që të dhënat e dyqanit t’i dërgohen {name} kur asistenti e përdor.",
+    "refreshModels": "Ngarko listën e modeleve",
+    "modelsLoaded": "Modele të ngarkuara: {count}",
+    "chatProvider": "Ofruesi për bisedën",
+    "chooseProvider": "Zgjidhni një ofrues",
+    "useUnverified": "Nuk është konfirmuar se ky model funksionon për bisedë. Përdore gjithsesi.",
+    "confirmRemove": "{name} përdoret për bisedë. Shtypni sërish Hiq për ta fshirë."
   },
   "tour": {
     "startTour": "Nis turin",

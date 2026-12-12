@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "स्थानिक एंडपॉइंट",
     "mcpTokenHintLabel": "सक्रिय टोकन उपसर्ग",
     "mcpToolsLabel": "परवानगी असलेली केवळ-वाचन साधने ({count})",
-    "mcpClientConfigLabel": "क्लायंट कॉन्फिगरेशन (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "क्लायंट कॉन्फिगरेशन (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI पुरवठादार",
+    "providersHint": "की या डिव्हाइसवर कूटबद्ध करून ठेवल्या जातात. स्टोअरचा डेटा तुम्ही संमती दिलेल्या पुरवठादारालाच पाठवला जातो.",
+    "providerName": "नाव",
+    "addProvider": "पुरवठादार जोडा",
+    "noKey": "कोणतीही की जतन केलेली नाही",
+    "providerConsent": "सहाय्यक वापरताना स्टोअरचा डेटा {name} कडे पाठवण्यास मी सहमत आहे.",
+    "refreshModels": "मॉडेल यादी लोड करा",
+    "modelsLoaded": "लोड झालेली मॉडेल्स: {count}",
+    "chatProvider": "चॅटसाठी पुरवठादार",
+    "chooseProvider": "पुरवठादार निवडा",
+    "useUnverified": "हे मॉडेल चॅटसाठी चालते याची खात्री नाही. तरीही वापरा.",
+    "confirmRemove": "{name} चॅटसाठी वापरात आहे. काढण्यासाठी पुन्हा काढा दाबा."
   },
   "tour": {
     "startTour": "टूर सुरू करा",

@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "ローカルエンドポイント",
     "mcpTokenHintLabel": "有効なトークン接頭辞",
     "mcpToolsLabel": "許可された読み取り専用ツール（{count}）",
-    "mcpClientConfigLabel": "クライアント設定（Claude Desktop / Cursor / VS Code）"
+    "mcpClientConfigLabel": "クライアント設定（Claude Desktop / Cursor / VS Code）",
+    "providersTitle": "AIプロバイダー",
+    "providersHint": "キーは暗号化してこの端末に保存されます。店舗データは同意したプロバイダーにのみ送信されます。",
+    "providerName": "名前",
+    "addProvider": "プロバイダーを追加",
+    "noKey": "キーは未保存です",
+    "providerConsent": "アシスタントが{name}を使うとき、店舗データを送信することに同意します。",
+    "refreshModels": "モデル一覧を読み込む",
+    "modelsLoaded": "読み込んだモデル数: {count}",
+    "chatProvider": "チャットのプロバイダー",
+    "chooseProvider": "プロバイダーを選択",
+    "useUnverified": "このモデルはチャットで使えるか未確認です。それでも使う。",
+    "confirmRemove": "{name}はチャットで使用中です。削除するにはもう一度「削除」を押してください。"
   },
   "tour": {
     "startTour": "ツアーを開始",

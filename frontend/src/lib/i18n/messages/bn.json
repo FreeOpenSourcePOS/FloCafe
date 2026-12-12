@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "স্থানীয় এন্ডপয়েন্ট",
     "mcpTokenHintLabel": "সক্রিয় টোকেন উপসর্গ",
     "mcpToolsLabel": "অনুমোদিত শুধুমাত্র-পঠনযোগ্য টুল ({count})",
-    "mcpClientConfigLabel": "ক্লায়েন্ট কনফিগারেশন (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "ক্লায়েন্ট কনফিগারেশন (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI প্রদানকারী",
+    "providersHint": "কী এই ডিভাইসে এনক্রিপ্ট করে রাখা হয়। আপনি যে প্রদানকারীকে সম্মতি দিয়েছেন শুধু তার কাছেই স্টোরের ডেটা পাঠানো হয়।",
+    "providerName": "নাম",
+    "addProvider": "প্রদানকারী যোগ করুন",
+    "noKey": "কোনো কী সংরক্ষিত নেই",
+    "providerConsent": "সহকারী ব্যবহার করলে স্টোরের ডেটা {name}-এ পাঠাতে আমি সম্মত।",
+    "refreshModels": "মডেলের তালিকা লোড করুন",
+    "modelsLoaded": "লোড হওয়া মডেল: {count}",
+    "chatProvider": "চ্যাটের প্রদানকারী",
+    "chooseProvider": "প্রদানকারী বেছে নিন",
+    "useUnverified": "এই মডেল চ্যাটে কাজ করে কি না নিশ্চিত নয়। তবুও ব্যবহার করুন।",
+    "confirmRemove": "{name} চ্যাটে ব্যবহৃত হচ্ছে। মুছতে আবার সরান চাপুন।"
   },
   "tour": {
     "startTour": "ট্যুর শুরু করুন",

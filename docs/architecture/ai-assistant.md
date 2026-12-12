@@ -58,8 +58,15 @@ backups and skipped by export and import.
 Model lists are fetched only when an owner asks, through the outbound URL rules, and cached in
 `ai_provider_models`. Capability support (`supported`, `unsupported`, `unverified`) comes from provider
 metadata, never from a model's name; assigning a model that is not `supported` needs an explicit
-acknowledgement. Chat requests use the single-provider settings, not the
-registry.
+acknowledgement.
+
+Once a provider is saved, `POST /api/ai/chat` uses the `chat` assignment and ignores the older
+single-provider settings, which then refuse edits to provider, address, model and key. Each provider
+needs its own owner consent, cleared when its type or address changes; an unassigned or unconsented
+provider sends nothing. OpenAI and Gemini are reached through their OpenAI-compatible endpoints.
+Opening **Settings > AI assistant** turns an existing single-provider setup into the first saved
+provider, keeping its consent choice and moving its key into the vault. Demo mode and installs with no
+saved provider use the single-provider settings. Transcription always does.
 
 ## Semantic tool-calling boundary
 

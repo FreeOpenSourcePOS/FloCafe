@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Endpoint locale",
     "mcpTokenHintLabel": "Prefisso token attivo",
     "mcpToolsLabel": "Strumenti di sola lettura consentiti ({count})",
-    "mcpClientConfigLabel": "Configurazione client (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Configurazione client (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Fornitori di IA",
+    "providersHint": "Le chiavi sono salvate cifrate su questo dispositivo. I dati del negozio vengono inviati solo a un fornitore che hai accettato.",
+    "providerName": "Nome",
+    "addProvider": "Aggiungi fornitore",
+    "noKey": "Nessuna chiave salvata",
+    "providerConsent": "Accetto di inviare i dati del negozio a {name} quando l’assistente lo usa.",
+    "refreshModels": "Carica elenco modelli",
+    "modelsLoaded": "Modelli caricati: {count}",
+    "chatProvider": "Fornitore per la chat",
+    "chooseProvider": "Scegli un fornitore",
+    "useUnverified": "Non è confermato che questo modello funzioni per la chat. Usalo comunque.",
+    "confirmRemove": "{name} è usato per la chat. Premi di nuovo Rimuovi per eliminarlo."
   },
   "tour": {
     "startTour": "Avvia il tour",

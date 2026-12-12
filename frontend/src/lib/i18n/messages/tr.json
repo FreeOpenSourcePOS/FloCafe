@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Yerel uç nokta",
     "mcpTokenHintLabel": "Etkin belirteç ön eki",
     "mcpToolsLabel": "İzin verilen salt okunur araçlar ({count})",
-    "mcpClientConfigLabel": "İstemci yapılandırması (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "İstemci yapılandırması (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Yapay zekâ sağlayıcıları",
+    "providersHint": "Anahtarlar bu cihazda şifreli olarak saklanır. Mağaza verileri yalnızca onay verdiğiniz sağlayıcıya gönderilir.",
+    "providerName": "Ad",
+    "addProvider": "Sağlayıcı ekle",
+    "noKey": "Kayıtlı anahtar yok",
+    "providerConsent": "Asistan {name} sağlayıcısını kullandığında mağaza verilerinin gönderilmesini kabul ediyorum.",
+    "refreshModels": "Model listesini yükle",
+    "modelsLoaded": "Yüklenen model sayısı: {count}",
+    "chatProvider": "Sohbet sağlayıcısı",
+    "chooseProvider": "Bir sağlayıcı seçin",
+    "useUnverified": "Bu modelin sohbet için çalıştığı doğrulanmadı. Yine de kullan.",
+    "confirmRemove": "{name} sohbet için kullanılıyor. Silmek için Kaldır düğmesine tekrar basın."
   },
   "tour": {
     "startTour": "Turu başlat",

@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "نشانی محلی",
     "mcpTokenHintLabel": "پیشوند توکن فعال",
     "mcpToolsLabel": "ابزارهای فقط‌خواندنی مجاز ({count})",
-    "mcpClientConfigLabel": "پیکربندی کلاینت (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "پیکربندی کلاینت (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "ارائه دهندگان هوش مصنوعی",
+    "providersHint": "کلیدها به صورت رمزنگاری شده روی این دستگاه ذخیره می شوند. داده های فروشگاه فقط به ارائه دهنده ای فرستاده می شود که با آن موافقت کرده اید.",
+    "providerName": "نام",
+    "addProvider": "افزودن ارائه دهنده",
+    "noKey": "کلیدی ذخیره نشده",
+    "providerConsent": "موافقم که داده های فروشگاه هنگام استفاده دستیار به {name} فرستاده شود.",
+    "refreshModels": "بارگیری فهرست مدل ها",
+    "modelsLoaded": "مدل های بارگیری شده: {count}",
+    "chatProvider": "ارائه دهنده گفتگو",
+    "chooseProvider": "یک ارائه دهنده انتخاب کنید",
+    "useUnverified": "کارکرد این مدل برای گفتگو تأیید نشده است. با این حال استفاده شود.",
+    "confirmRemove": "{name} برای گفتگو استفاده می شود. برای حذف، دوباره دکمه حذف را بزنید."
   },
   "tour": {
     "startTour": "شروع تور",

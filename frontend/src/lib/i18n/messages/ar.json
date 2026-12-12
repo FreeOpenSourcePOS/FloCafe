@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "نقطة النهاية المحلية",
     "mcpTokenHintLabel": "بادئة الرمز النشط",
     "mcpToolsLabel": "أدوات القراءة فقط المسموح بها ({count})",
-    "mcpClientConfigLabel": "إعدادات العميل (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "إعدادات العميل (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "مزودو الذكاء الاصطناعي",
+    "providersHint": "تُحفظ المفاتيح مشفرة على هذا الجهاز. لا تُرسل بيانات المتجر إلا إلى مزود وافقت عليه.",
+    "providerName": "الاسم",
+    "addProvider": "إضافة مزود",
+    "noKey": "لا يوجد مفتاح محفوظ",
+    "providerConsent": "أوافق على إرسال بيانات المتجر إلى {name} عندما يستخدمه المساعد.",
+    "refreshModels": "تحميل قائمة النماذج",
+    "modelsLoaded": "النماذج المحمّلة: {count}",
+    "chatProvider": "مزود المحادثة",
+    "chooseProvider": "اختر مزودًا",
+    "useUnverified": "لم يتأكد أن هذا النموذج يصلح للمحادثة. استخدمه على أي حال.",
+    "confirmRemove": "{name} مستخدم في المحادثة. اضغط إزالة مرة أخرى لحذفه."
   },
   "tour": {
     "startTour": "ابدأ الجولة",

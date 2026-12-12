@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Lokaler Endpunkt",
     "mcpTokenHintLabel": "Aktives Token-Präfix",
     "mcpToolsLabel": "Erlaubte schreibgeschützte Werkzeuge ({count})",
-    "mcpClientConfigLabel": "Client-Konfiguration (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Client-Konfiguration (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "KI-Anbieter",
+    "providersHint": "Schlüssel werden verschlüsselt auf diesem Gerät gespeichert. Geschäftsdaten gehen nur an Anbieter, denen Sie zugestimmt haben.",
+    "providerName": "Bezeichnung",
+    "addProvider": "Anbieter hinzufügen",
+    "noKey": "Kein Schlüssel gespeichert",
+    "providerConsent": "Ich stimme zu, dass Geschäftsdaten an {name} gesendet werden, wenn der Assistent ihn nutzt.",
+    "refreshModels": "Modellliste laden",
+    "modelsLoaded": "Geladene Modelle: {count}",
+    "chatProvider": "Anbieter für den Chat",
+    "chooseProvider": "Anbieter wählen",
+    "useUnverified": "Für dieses Modell ist nicht bestätigt, dass es für den Chat funktioniert. Trotzdem verwenden.",
+    "confirmRemove": "{name} wird für den Chat verwendet. Erneut auf Entfernen tippen, um ihn zu löschen."
   },
   "tour": {
     "startTour": "Rundgang starten",

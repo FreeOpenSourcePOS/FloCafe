@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Anwani ya ndani",
     "mcpTokenHintLabel": "Kiambishi awali cha tokeni hai",
     "mcpToolsLabel": "Zana za kusoma tu zilizoruhusiwa ({count})",
-    "mcpClientConfigLabel": "Usanidi wa mteja (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Usanidi wa mteja (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Watoa huduma za AI",
+    "providersHint": "Funguo huhifadhiwa kwa usimbaji kwenye kifaa hiki. Data ya duka hutumwa tu kwa mtoa huduma uliyemkubali.",
+    "providerName": "Jina",
+    "addProvider": "Ongeza mtoa huduma",
+    "noKey": "Hakuna ufunguo uliohifadhiwa",
+    "providerConsent": "Ninakubali data ya duka itumwe kwa {name} msaidizi anapomtumia.",
+    "refreshModels": "Pakia orodha ya miundo",
+    "modelsLoaded": "Miundo iliyopakiwa: {count}",
+    "chatProvider": "Mtoa huduma wa gumzo",
+    "chooseProvider": "Chagua mtoa huduma",
+    "useUnverified": "Haijathibitishwa kuwa muundo huu unafanya kazi kwa gumzo. Utumie hata hivyo.",
+    "confirmRemove": "{name} anatumika kwa gumzo. Bonyeza Ondoa tena ili kumfuta."
   },
   "tour": {
     "startTour": "Anza ziara",

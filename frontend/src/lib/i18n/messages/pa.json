@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "ਸਥਾਨਕ ਐਂਡਪੁਆਇੰਟ",
     "mcpTokenHintLabel": "ਸਰਗਰਮ ਟੋਕਨ ਅਗੇਤਰ",
     "mcpToolsLabel": "ਇਜਾਜ਼ਤ ਪ੍ਰਾਪਤ ਸਿਰਫ਼-ਪੜ੍ਹਨ ਵਾਲੇ ਟੂਲ ({count})",
-    "mcpClientConfigLabel": "ਕਲਾਇੰਟ ਕੌਨਫਿਗਰੇਸ਼ਨ (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "ਕਲਾਇੰਟ ਕੌਨਫਿਗਰੇਸ਼ਨ (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI ਪ੍ਰਦਾਤਾ",
+    "providersHint": "ਕੁੰਜੀਆਂ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਇਨਕ੍ਰਿਪਟ ਕਰਕੇ ਰੱਖੀਆਂ ਜਾਂਦੀਆਂ ਹਨ। ਸਟੋਰ ਦਾ ਡਾਟਾ ਸਿਰਫ਼ ਉਸ ਪ੍ਰਦਾਤਾ ਨੂੰ ਭੇਜਿਆ ਜਾਂਦਾ ਹੈ ਜਿਸ ਲਈ ਤੁਸੀਂ ਸਹਿਮਤੀ ਦਿੱਤੀ ਹੈ।",
+    "providerName": "ਨਾਮ",
+    "addProvider": "ਪ੍ਰਦਾਤਾ ਜੋੜੋ",
+    "noKey": "ਕੋਈ ਕੁੰਜੀ ਸੰਭਾਲੀ ਨਹੀਂ ਗਈ",
+    "providerConsent": "ਮੈਂ ਸਹਿਮਤ ਹਾਂ ਕਿ ਸਹਾਇਕ ਵੱਲੋਂ ਵਰਤਣ ਵੇਲੇ ਸਟੋਰ ਦਾ ਡਾਟਾ {name} ਨੂੰ ਭੇਜਿਆ ਜਾਵੇ।",
+    "refreshModels": "ਮਾਡਲ ਸੂਚੀ ਲੋਡ ਕਰੋ",
+    "modelsLoaded": "ਲੋਡ ਹੋਏ ਮਾਡਲ: {count}",
+    "chatProvider": "ਚੈਟ ਲਈ ਪ੍ਰਦਾਤਾ",
+    "chooseProvider": "ਪ੍ਰਦਾਤਾ ਚੁਣੋ",
+    "useUnverified": "ਇਹ ਪੱਕਾ ਨਹੀਂ ਕਿ ਇਹ ਮਾਡਲ ਚੈਟ ਲਈ ਕੰਮ ਕਰਦਾ ਹੈ। ਫਿਰ ਵੀ ਵਰਤੋ।",
+    "confirmRemove": "{name} ਚੈਟ ਲਈ ਵਰਤਿਆ ਜਾ ਰਿਹਾ ਹੈ। ਮਿਟਾਉਣ ਲਈ ਹਟਾਓ ਦੁਬਾਰਾ ਦਬਾਓ।"
   },
   "tour": {
     "startTour": "ਟੂਰ ਸ਼ੁਰੂ ਕਰੋ",

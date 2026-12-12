@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "本地端点",
     "mcpTokenHintLabel": "当前令牌前缀",
     "mcpToolsLabel": "允许的只读工具（{count}）",
-    "mcpClientConfigLabel": "客户端配置（Claude Desktop / Cursor / VS Code）"
+    "mcpClientConfigLabel": "客户端配置（Claude Desktop / Cursor / VS Code）",
+    "providersTitle": "AI 服务商",
+    "providersHint": "密钥经加密后保存在本设备上。门店数据只会发送给您已同意的服务商。",
+    "providerName": "名称",
+    "addProvider": "添加服务商",
+    "noKey": "未保存密钥",
+    "providerConsent": "我同意在助手使用 {name} 时向其发送门店数据。",
+    "refreshModels": "加载模型列表",
+    "modelsLoaded": "已加载模型：{count}",
+    "chatProvider": "聊天服务商",
+    "chooseProvider": "选择服务商",
+    "useUnverified": "尚未确认此模型可用于聊天。仍然使用。",
+    "confirmRemove": "{name} 正用于聊天。再次点击“移除”即可删除。"
   },
   "tour": {
     "startTour": "开始导览",

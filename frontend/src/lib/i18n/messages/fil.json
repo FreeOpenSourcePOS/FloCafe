@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Lokal na endpoint",
     "mcpTokenHintLabel": "Aktibong prefix ng token",
     "mcpToolsLabel": "Pinapayagang read-only na tool ({count})",
-    "mcpClientConfigLabel": "Konpigurasyon ng kliyente (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Konpigurasyon ng kliyente (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Mga provider ng AI",
+    "providersHint": "Naka-encrypt ang mga key sa device na ito. Ipinapadala lang ang datos ng tindahan sa provider na pinayagan mo.",
+    "providerName": "Pangalan",
+    "addProvider": "Magdagdag ng provider",
+    "noKey": "Walang naka-save na key",
+    "providerConsent": "Pumapayag akong ipadala ang datos ng tindahan sa {name} kapag ginamit ito ng assistant.",
+    "refreshModels": "I-load ang listahan ng modelo",
+    "modelsLoaded": "Na-load na modelo: {count}",
+    "chatProvider": "Provider para sa chat",
+    "chooseProvider": "Pumili ng provider",
+    "useUnverified": "Hindi pa kumpirmadong gumagana sa chat ang modelong ito. Gamitin pa rin.",
+    "confirmRemove": "Ginagamit ang {name} sa chat. Pindutin muli ang Alisin para burahin ito."
   },
   "tour": {
     "startTour": "Simulan ang tour",

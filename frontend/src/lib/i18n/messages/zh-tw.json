@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "本機端點",
     "mcpTokenHintLabel": "使用中權杖前綴",
     "mcpToolsLabel": "允許的唯讀工具（{count}）",
-    "mcpClientConfigLabel": "用戶端設定（Claude Desktop / Cursor / VS Code）"
+    "mcpClientConfigLabel": "用戶端設定（Claude Desktop / Cursor / VS Code）",
+    "providersTitle": "AI 供應商",
+    "providersHint": "金鑰會加密儲存在本裝置。門市資料只會傳送給您同意的供應商。",
+    "providerName": "名稱",
+    "addProvider": "新增供應商",
+    "noKey": "尚未儲存金鑰",
+    "providerConsent": "我同意在助理使用 {name} 時傳送門市資料給它。",
+    "refreshModels": "載入模型清單",
+    "modelsLoaded": "已載入模型：{count}",
+    "chatProvider": "聊天供應商",
+    "chooseProvider": "選擇供應商",
+    "useUnverified": "尚未確認此模型可用於聊天。仍要使用。",
+    "confirmRemove": "{name} 正用於聊天。再按一次「移除」即可刪除。"
   },
   "tour": {
     "startTour": "開始導覽",

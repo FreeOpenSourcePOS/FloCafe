@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Điểm cuối cục bộ",
     "mcpTokenHintLabel": "Tiền tố mã đang hoạt động",
     "mcpToolsLabel": "Công cụ chỉ đọc được phép ({count})",
-    "mcpClientConfigLabel": "Cấu hình máy khách (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Cấu hình máy khách (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Nhà cung cấp AI",
+    "providersHint": "Khóa được mã hóa và lưu trên thiết bị này. Dữ liệu cửa hàng chỉ được gửi đến nhà cung cấp mà bạn đã đồng ý.",
+    "providerName": "Tên",
+    "addProvider": "Thêm nhà cung cấp",
+    "noKey": "Chưa lưu khóa",
+    "providerConsent": "Tôi đồng ý gửi dữ liệu cửa hàng đến {name} khi trợ lý sử dụng dịch vụ này.",
+    "refreshModels": "Tải danh sách mô hình",
+    "modelsLoaded": "Số mô hình đã tải: {count}",
+    "chatProvider": "Nhà cung cấp cho trò chuyện",
+    "chooseProvider": "Chọn nhà cung cấp",
+    "useUnverified": "Chưa xác nhận mô hình này dùng được cho trò chuyện. Vẫn dùng.",
+    "confirmRemove": "{name} đang được dùng cho trò chuyện. Nhấn Xóa lần nữa để gỡ."
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "ปลายทางในเครื่อง",
     "mcpTokenHintLabel": "คำนำหน้าโทเค็นที่ใช้งานอยู่",
     "mcpToolsLabel": "เครื่องมืออ่านอย่างเดียวที่อนุญาต ({count})",
-    "mcpClientConfigLabel": "การตั้งค่าไคลเอนต์ (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "การตั้งค่าไคลเอนต์ (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "ผู้ให้บริการ AI",
+    "providersHint": "คีย์ถูกเข้ารหัสและเก็บไว้บนอุปกรณ์นี้ ข้อมูลร้านจะถูกส่งไปยังผู้ให้บริการที่คุณยินยอมเท่านั้น",
+    "providerName": "ชื่อ",
+    "addProvider": "เพิ่มผู้ให้บริการ",
+    "noKey": "ยังไม่มีคีย์ที่บันทึก",
+    "providerConsent": "ฉันยินยอมให้ส่งข้อมูลร้านไปยัง {name} เมื่อผู้ช่วยใช้งาน",
+    "refreshModels": "โหลดรายการโมเดล",
+    "modelsLoaded": "โหลดโมเดลแล้ว: {count}",
+    "chatProvider": "ผู้ให้บริการสำหรับแชต",
+    "chooseProvider": "เลือกผู้ให้บริการ",
+    "useUnverified": "ยังไม่ยืนยันว่าโมเดลนี้ใช้แชตได้ ใช้ต่อไป",
+    "confirmRemove": "{name} ใช้สำหรับแชตอยู่ กดนำออกอีกครั้งเพื่อลบ"
   },
   "tour": {
     "startTour": "เริ่มทัวร์",

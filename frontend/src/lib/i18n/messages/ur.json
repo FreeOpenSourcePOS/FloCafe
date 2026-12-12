@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "مقامی اینڈ پوائنٹ",
     "mcpTokenHintLabel": "فعال ٹوکن کا سابقہ",
     "mcpToolsLabel": "اجازت یافتہ صرف پڑھنے والے ٹولز ({count})",
-    "mcpClientConfigLabel": "کلائنٹ کنفیگریشن (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "کلائنٹ کنفیگریشن (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI فراہم کنندگان",
+    "providersHint": "کلیدیں اس آلے پر خفیہ شکل میں محفوظ ہوتی ہیں۔ اسٹور کا ڈیٹا صرف اسی فراہم کنندہ کو بھیجا جاتا ہے جس کی آپ نے اجازت دی ہو۔",
+    "providerName": "نام",
+    "addProvider": "فراہم کنندہ شامل کریں",
+    "noKey": "کوئی کلید محفوظ نہیں",
+    "providerConsent": "میں متفق ہوں کہ اسسٹنٹ کے استعمال پر اسٹور کا ڈیٹا {name} کو بھیجا جائے۔",
+    "refreshModels": "ماڈلز کی فہرست لوڈ کریں",
+    "modelsLoaded": "لوڈ شدہ ماڈلز: {count}",
+    "chatProvider": "چیٹ کا فراہم کنندہ",
+    "chooseProvider": "فراہم کنندہ منتخب کریں",
+    "useUnverified": "اس ماڈل کے چیٹ میں کام کرنے کی تصدیق نہیں۔ پھر بھی استعمال کریں۔",
+    "confirmRemove": "{name} چیٹ کے لیے استعمال ہو رہا ہے۔ حذف کرنے کے لیے ہٹائیں دوبارہ دبائیں۔"
   },
   "tour": {
     "startTour": "ٹور شروع کریں",

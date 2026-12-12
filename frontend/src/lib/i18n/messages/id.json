@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Endpoint lokal",
     "mcpTokenHintLabel": "Awalan token aktif",
     "mcpToolsLabel": "Alat baca-saja yang diizinkan ({count})",
-    "mcpClientConfigLabel": "Konfigurasi klien (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Konfigurasi klien (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Penyedia AI",
+    "providersHint": "Kunci disimpan terenkripsi di perangkat ini. Data toko hanya dikirim ke penyedia yang Anda setujui.",
+    "providerName": "Nama",
+    "addProvider": "Tambah penyedia",
+    "noKey": "Belum ada kunci tersimpan",
+    "providerConsent": "Saya setuju data toko dikirim ke {name} saat asisten menggunakannya.",
+    "refreshModels": "Muat daftar model",
+    "modelsLoaded": "Model dimuat: {count}",
+    "chatProvider": "Penyedia untuk obrolan",
+    "chooseProvider": "Pilih penyedia",
+    "useUnverified": "Model ini belum dipastikan bisa untuk obrolan. Tetap gunakan.",
+    "confirmRemove": "{name} dipakai untuk obrolan. Tekan Hapus sekali lagi untuk menghapusnya."
   },
   "tour": {
     "startTour": "Mulai tur",

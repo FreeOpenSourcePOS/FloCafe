@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Titik pungkasan lokal",
     "mcpTokenHintLabel": "Ater-ater token aktif",
     "mcpToolsLabel": "Piranti mung-waca sing diidini ({count})",
-    "mcpClientConfigLabel": "Konfigurasi klien (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Konfigurasi klien (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Panyedhiya AI",
+    "providersHint": "Kunci disimpen kanthi enkripsi ing piranti iki. Data toko mung dikirim menyang panyedhiya sing wis sampeyan setujoni.",
+    "providerName": "Jeneng",
+    "addProvider": "Tambah panyedhiya",
+    "noKey": "Durung ana kunci sing disimpen",
+    "providerConsent": "Aku setuju data toko dikirim menyang {name} nalika asisten nggunakake.",
+    "refreshModels": "Muat dhaptar model",
+    "modelsLoaded": "Model sing dimuat: {count}",
+    "chatProvider": "Panyedhiya kanggo obrolan",
+    "chooseProvider": "Pilih panyedhiya",
+    "useUnverified": "Durung mesthi model iki bisa kanggo obrolan. Tetep gunakake.",
+    "confirmRemove": "{name} dienggo obrolan. Pencet Busak maneh kanggo mbusak."
   },
   "tour": {
     "startTour": "Miwiti tur",

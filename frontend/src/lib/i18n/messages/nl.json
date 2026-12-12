@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Lokaal eindpunt",
     "mcpTokenHintLabel": "Actief tokenvoorvoegsel",
     "mcpToolsLabel": "Toegestane alleen-lezen tools ({count})",
-    "mcpClientConfigLabel": "Clientconfiguratie (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Clientconfiguratie (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI-aanbieders",
+    "providersHint": "Sleutels worden versleuteld op dit apparaat bewaard. Winkelgegevens gaan alleen naar een aanbieder waarmee u hebt ingestemd.",
+    "providerName": "Naam",
+    "addProvider": "Aanbieder toevoegen",
+    "noKey": "Geen sleutel opgeslagen",
+    "providerConsent": "Ik ga ermee akkoord dat winkelgegevens naar {name} worden gestuurd wanneer de assistent die gebruikt.",
+    "refreshModels": "Modellenlijst laden",
+    "modelsLoaded": "Geladen modellen: {count}",
+    "chatProvider": "Aanbieder voor de chat",
+    "chooseProvider": "Kies een aanbieder",
+    "useUnverified": "Niet bevestigd dat dit model geschikt is voor de chat. Toch gebruiken.",
+    "confirmRemove": "{name} wordt voor de chat gebruikt. Druk nogmaals op Verwijderen om het te wissen."
   },
   "tour": {
     "startTour": "Rondleiding starten",

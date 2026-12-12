@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Point de terminaison local",
     "mcpTokenHintLabel": "Préfixe du jeton actif",
     "mcpToolsLabel": "Outils en lecture seule autorisés ({count})",
-    "mcpClientConfigLabel": "Configuration client (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Configuration client (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Fournisseurs d’IA",
+    "providersHint": "Les clés sont chiffrées et conservées sur cet appareil. Les données du magasin ne sont envoyées qu’à un fournisseur que vous avez accepté.",
+    "providerName": "Nom",
+    "addProvider": "Ajouter un fournisseur",
+    "noKey": "Aucune clé enregistrée",
+    "providerConsent": "J’accepte que les données du magasin soient envoyées à {name} lorsque l’assistant l’utilise.",
+    "refreshModels": "Charger la liste des modèles",
+    "modelsLoaded": "Modèles chargés : {count}",
+    "chatProvider": "Fournisseur pour la discussion",
+    "chooseProvider": "Choisissez un fournisseur",
+    "useUnverified": "Il n’est pas confirmé que ce modèle fonctionne pour la discussion. L’utiliser quand même.",
+    "confirmRemove": "{name} sert à la discussion. Appuyez de nouveau sur Supprimer pour le retirer."
   },
   "tour": {
     "startTour": "Démarrer la visite",

@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "Adireshin gida",
     "mcpTokenHintLabel": "Farkon alamar mai aiki",
     "mcpToolsLabel": "Kayan aikin karatu kawai da aka yarda ({count})",
-    "mcpClientConfigLabel": "Saitin abokin ciniki (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "Saitin abokin ciniki (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "Masu samar da AI",
+    "providersHint": "Ana adana mabuɗai a ɓoye a wannan na'urar. Ana aika bayanan shago ne kawai ga mai samarwa da ka amince da shi.",
+    "providerName": "Suna",
+    "addProvider": "Ƙara mai samarwa",
+    "noKey": "Ba a adana mabuɗi ba",
+    "providerConsent": "Na yarda a aika bayanan shago zuwa {name} idan mataimaki ya yi amfani da shi.",
+    "refreshModels": "Loda jerin samfura",
+    "modelsLoaded": "Samfuran da aka loda: {count}",
+    "chatProvider": "Mai samarwa na hira",
+    "chooseProvider": "Zaɓi mai samarwa",
+    "useUnverified": "Ba a tabbatar wannan samfurin yana aiki don hira ba. Yi amfani da shi duk da haka.",
+    "confirmRemove": "Ana amfani da {name} don hira. Danna Cire sake don share shi."
   },
   "tour": {
     "startTour": "Fara rangadin",

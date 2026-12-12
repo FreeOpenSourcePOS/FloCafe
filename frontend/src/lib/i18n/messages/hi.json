@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "लोकल एंडपॉइंट",
     "mcpTokenHintLabel": "सक्रिय टोकन उपसर्ग",
     "mcpToolsLabel": "अनुमत केवल-पढ़ने वाले टूल ({count})",
-    "mcpClientConfigLabel": "क्लाइंट कॉन्फ़िगरेशन (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "क्लाइंट कॉन्फ़िगरेशन (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI प्रदाता",
+    "providersHint": "कुंजियाँ इस डिवाइस पर एन्क्रिप्ट करके रखी जाती हैं। स्टोर का डेटा केवल उसी प्रदाता को भेजा जाता है जिसके लिए आपने सहमति दी है।",
+    "providerName": "नाम",
+    "addProvider": "प्रदाता जोड़ें",
+    "noKey": "कोई कुंजी सहेजी नहीं गई",
+    "providerConsent": "मैं सहमत हूँ कि सहायक के उपयोग करने पर स्टोर का डेटा {name} को भेजा जाए।",
+    "refreshModels": "मॉडल सूची लोड करें",
+    "modelsLoaded": "लोड किए गए मॉडल: {count}",
+    "chatProvider": "चैट के लिए प्रदाता",
+    "chooseProvider": "प्रदाता चुनें",
+    "useUnverified": "पुष्टि नहीं है कि यह मॉडल चैट के लिए काम करता है। फिर भी उपयोग करें।",
+    "confirmRemove": "{name} चैट के लिए उपयोग में है। हटाने के लिए हटाएँ दोबारा दबाएँ।"
   },
   "tour": {
     "startTour": "टूर शुरू करें",

@@ -4761,7 +4761,19 @@
     "mcpEndpointLabel": "로컬 엔드포인트",
     "mcpTokenHintLabel": "활성 토큰 접두사",
     "mcpToolsLabel": "허용된 읽기 전용 도구 ({count})",
-    "mcpClientConfigLabel": "클라이언트 구성 (Claude Desktop / Cursor / VS Code)"
+    "mcpClientConfigLabel": "클라이언트 구성 (Claude Desktop / Cursor / VS Code)",
+    "providersTitle": "AI 제공업체",
+    "providersHint": "키는 이 기기에 암호화되어 저장됩니다. 매장 데이터는 동의한 제공업체에만 전송됩니다.",
+    "providerName": "이름",
+    "addProvider": "제공업체 추가",
+    "noKey": "저장된 키 없음",
+    "providerConsent": "도우미가 {name}을(를) 사용할 때 매장 데이터를 전송하는 데 동의합니다.",
+    "refreshModels": "모델 목록 불러오기",
+    "modelsLoaded": "불러온 모델: {count}",
+    "chatProvider": "채팅 제공업체",
+    "chooseProvider": "제공업체 선택",
+    "useUnverified": "이 모델은 채팅에서 작동하는지 확인되지 않았습니다. 그래도 사용합니다.",
+    "confirmRemove": "{name}은(는) 채팅에 사용 중입니다. 삭제하려면 제거를 한 번 더 누르세요."
   },
   "tour": {
     "startTour": "둘러보기 시작",

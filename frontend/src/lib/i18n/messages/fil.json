@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "I-scan para umorder"
+    },
+    "partner": {
+      "pickupCode": "Code sa pagkuha",
+      "byPartner": "Ihahatid ng rider ng partner",
+      "byUs": "Kami ang maghahatid",
+      "customerPickup": "Kukunin ng customer"
     }
   },
   "products": {
@@ -4128,7 +4134,9 @@
       "device_paired": "Naipares ang telepono",
       "device_revoked": "Na-revoke ang access ng telepono",
       "tool_called": "Tinawag ang tool",
-      "import_undone": "Na-undo ang pag-import"
+      "import_undone": "Na-undo ang pag-import",
+      "queue_retried": "Sinubukang muli",
+      "queue_cleared": "Na-clear"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",
@@ -5215,6 +5223,10 @@
     "pickupCode": "Code sa pagkuha {code}",
     "byPartner": "Partner ang maghahatid",
     "byRestaurant": "Ikaw ang maghahatid",
-    "cashDue": "Bayad pagkatanggap"
+    "cashDue": "Bayad pagkatanggap",
+    "queuePending": "{count} update ang naghihintay na maipadala sa partner",
+    "queueFailed": "{count} update ang hindi naihatid",
+    "retryNow": "Subukan ulit ngayon",
+    "clearFailed": "I-clear ang nabigo"
   }
 }

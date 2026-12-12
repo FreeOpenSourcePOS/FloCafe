@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "امسح للطلب"
+    },
+    "partner": {
+      "pickupCode": "رمز الاستلام",
+      "byPartner": "يوصّل مندوب الشريك",
+      "byUs": "نوصّل بأنفسنا",
+      "customerPickup": "استلام العميل"
     }
   },
   "products": {
@@ -4128,7 +4134,9 @@
       "device_paired": "تم إقران الهاتف",
       "device_revoked": "تم إلغاء وصول الهاتف",
       "tool_called": "تم استدعاء الأداة",
-      "import_undone": "تم التراجع عن الاستيراد"
+      "import_undone": "تم التراجع عن الاستيراد",
+      "queue_retried": "أُعيدت المحاولة",
+      "queue_cleared": "تم المسح"
     },
     "title": "سجل التدقيق",
     "subtitle": "من فعل ماذا ومتى ومن أين.",
@@ -5215,6 +5223,10 @@
     "pickupCode": "رمز الاستلام {code}",
     "byPartner": "الشريك يوصّل",
     "byRestaurant": "أنت توصّل",
-    "cashDue": "الدفع عند الاستلام"
+    "cashDue": "الدفع عند الاستلام",
+    "queuePending": "{count} تحديثات بانتظار الوصول إلى الشريك",
+    "queueFailed": "تعذّر تسليم {count} تحديثات",
+    "retryNow": "إعادة المحاولة الآن",
+    "clearFailed": "مسح الفاشلة"
   }
 }

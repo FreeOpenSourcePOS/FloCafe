@@ -51,15 +51,7 @@ export function getConnection(db: Db, provider: string): PartnerConnection | nul
 
 /** Partners offered to the store with their connection state; credential values are masked. */
 export function listPartners(db: Db, country: string) {
-  const legacy =
-    (
-      db.prepare("SELECT value FROM settings WHERE key = 'cloud_orders_enabled'").get() as
-        | { value: string }
-        | undefined
-    )?.value === 'true'
-      ? ['orderflow']
-      : [];
-  return partnersForCountry(country, legacy).map((definition) => ({
+  return partnersForCountry(country).map((definition) => ({
     ...definition,
     connection: getConnection(db, definition.id),
     credentials: maskedPartnerCredentials(definition.id),

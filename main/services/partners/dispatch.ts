@@ -164,7 +164,7 @@ export async function dispatchDelivery(
     ts,
   );
   try {
-    const update = await adapter.dispatch(request);
+    const update = await adapter.dispatch({ ...request, job_id: jobId });
     db.prepare('UPDATE delivery_jobs SET external_id = ? WHERE id = ?').run(
       update.external_id,
       jobId,

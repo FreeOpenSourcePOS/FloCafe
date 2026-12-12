@@ -25,16 +25,26 @@ import {
   partnerOrderMetaFor,
   resolvePendingOrder,
 } from '../services/partners/inbound';
+import { partnerOrderMoneyFor, setPartnerOrderMoney } from '../services/partners/money';
 import { startPartnerStatusPush } from '../services/partners/status-push';
 import { startPartnerStockSync } from '../services/partners/stock-sync';
-import { startPartnerPushRetry } from '../services/partners/push-queue';
+import {
+  clearGaveUpPartnerPushes,
+  getPartnerQueueStatus,
+  retryPartnerQueueNow,
+  startPartnerPushRetry,
+} from '../services/partners/push-queue';
 import { pushProductAvailability } from '../services/partners/availability';
+import { startPartnerMenuSync } from '../services/partners/menu-sync';
+import { pushMenuNow } from '../services/partners/menu-push';
+import { enqueuePartnerPush } from '../services/partners/push-queue';
 import { nextMockOrder } from '../services/partners/mock-adapter';
 
 /** Accept and reject decisions on partner orders are pushed back to the partner. */
 startPartnerStatusPush();
 startPartnerStockSync();
 startPartnerPushRetry();
+startPartnerMenuSync();
 
 const router = Router();
 const manage = requirePermission('settings.manage');
@@ -59,16 +69,58 @@ const handle =
   };
 
 const audit = (
-  action: 'partner.connected' | 'partner.updated' | 'partner.disconnected',
+  action:
+    | 'partner.connected'
+    | 'partner.updated'
+    | 'partner.disconnected'
+    | 'partner.queue_retried'
+    | 'partner.queue_cleared',
   id: string,
 ) =>
-  withTxn(() => recordAudit({ action, entityId: id, entityName: id, details: { provider: id } }));
+  withTxn(() =>
+    recordAudit({
+      action,
+      entityId: id,
+      entityName: id,
+      details: { provider: id },
+    }),
+  );
 
 router.get(
   '/',
   manage,
   handle((_req, res) => {
-    res.json({ partners: listPartners(getDatabase(), getSettingValue('country') || '') });
+    res.json({
+      partners: listPartners(getDatabase(), getSettingValue('country') || ''),
+    });
+  }),
+);
+
+router.get(
+  '/queue',
+  manage,
+  handle((_req, res) => {
+    res.json({ queue: getPartnerQueueStatus(getDatabase()) });
+  }),
+);
+
+router.post(
+  '/queue/:provider/retry',
+  manage,
+  handle(async (req, res) => {
+    const delivered = await retryPartnerQueueNow(getDatabase(), String(req.params.provider));
+    audit('partner.queue_retried', String(req.params.provider));
+    res.json({ delivered, queue: getPartnerQueueStatus(getDatabase()) });
+  }),
+);
+
+router.delete(
+  '/queue/:provider',
+  manage,
+  handle((req, res) => {
+    const cleared = clearGaveUpPartnerPushes(getDatabase(), String(req.params.provider));
+    if (cleared > 0) audit('partner.queue_cleared', String(req.params.provider));
+    res.json({ cleared, queue: getPartnerQueueStatus(getDatabase()) });
   }),
 );
 
@@ -128,6 +180,27 @@ router.post(
 );
 
 router.post(
+  '/:provider/menu/sync',
+  manage,
+  handle(async (req, res) => {
+    const db = getDatabase();
+    const provider = String(req.params.provider);
+    requireCapability(db, provider, 'menuSync');
+    try {
+      res.json({ result: await pushMenuNow(db, provider) });
+    } catch (error) {
+      if (error instanceof PartnerError) throw error;
+      enqueuePartnerPush(db, { kind: 'menu', provider, key: `menu:${provider}` }, error);
+      throw new PartnerError(
+        502,
+        'The partner did not accept the menu; it will be retried',
+        'push_failed',
+      );
+    }
+  }),
+);
+
+router.post(
   '/mock/simulate-order',
   manage,
   handle(async (req, res) => {
@@ -152,7 +225,9 @@ router.post(
   requirePermission('orders.status.update'),
   handle(async (req, res) => {
     const mappings = Array.isArray(req.body?.mappings) ? req.body.mappings : [];
-    res.json({ result: await resolvePendingOrder(String(req.params.id), mappings) });
+    res.json({
+      result: await resolvePendingOrder(String(req.params.id), mappings),
+    });
   }),
 );
 
@@ -173,7 +248,35 @@ router.get(
   '/orders/:id/meta',
   requirePermission('orders.read'),
   handle((req, res) => {
-    res.json({ meta: partnerOrderMetaFor(getDatabase(), Number(req.params.id)) });
+    res.json({
+      meta: partnerOrderMetaFor(getDatabase(), Number(req.params.id)),
+    });
+  }),
+);
+
+router.get(
+  '/orders/:id/money',
+  requirePermission('reports.view'),
+  handle((req, res) => {
+    res.json({ money: partnerOrderMoneyFor(getDatabase(), Number(req.params.id)) });
+  }),
+);
+
+router.put(
+  '/orders/:id/money',
+  manage,
+  handle((req, res) => {
+    const orderId = Number(req.params.id);
+    const money = setPartnerOrderMoney(getDatabase(), orderId, req.body ?? {}, 'owner');
+    withTxn(() =>
+      recordAudit({
+        action: 'partner.updated',
+        entityId: String(orderId),
+        entityName: `order:${orderId}`,
+        details: { order_id: orderId, money: true },
+      }),
+    );
+    res.json({ money });
   }),
 );
 
@@ -181,7 +284,9 @@ router.get(
   '/orders/:id/quotes',
   requirePermission('orders.read'),
   handle(async (req, res) => {
-    res.json({ quotes: await quoteDelivery(getDatabase(), Number(String(req.params.id))) });
+    res.json({
+      quotes: await quoteDelivery(getDatabase(), Number(String(req.params.id))),
+    });
   }),
 );
 
@@ -189,7 +294,9 @@ router.get(
   '/orders/:id/deliveries',
   requirePermission('orders.read'),
   handle((req, res) => {
-    res.json({ deliveries: deliveryJobsForOrder(getDatabase(), Number(String(req.params.id))) });
+    res.json({
+      deliveries: deliveryJobsForOrder(getDatabase(), Number(String(req.params.id))),
+    });
   }),
 );
 
@@ -219,7 +326,9 @@ router.post(
   '/deliveries/:id/cancel',
   requirePermission('orders.status.update'),
   handle(async (req, res) => {
-    res.json({ delivery: await cancelDelivery(getDatabase(), String(req.params.id)) });
+    res.json({
+      delivery: await cancelDelivery(getDatabase(), String(req.params.id)),
+    });
   }),
 );
 

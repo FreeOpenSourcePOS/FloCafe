@@ -39,8 +39,6 @@ export interface PartnerDefinition {
   onboarding: string;
   docsUrl: string | null;
   verifiedAt: string | null;
-  /** Shown only for installs that already depend on it. */
-  legacy?: boolean;
   /** The partner pushes events to a gateway webhook URL (`partner-<id>`), verified by its adapter. */
   inboundWebhook?: boolean;
 }
@@ -98,9 +96,12 @@ export const PARTNERS: readonly PartnerDefinition[] = [
       tracking: true,
       cancel: true,
     },
-    credentialFields: [],
+    credentialFields: [
+      { key: 'webhook_url', label: 'Your webhook URL', secret: false },
+      { key: 'webhook_secret', label: 'Webhook signing secret', secret: true },
+    ],
     onboarding:
-      'Uses the Integration API: create a key with channel-order scopes and subscribe a signed webhook.',
+      'Your system receives signed delivery.requested and delivery.cancelled webhooks and pushes orders and rider updates through the Integration API with an orders:write key.',
     docsUrl: null,
     verifiedAt: '2026-12-11',
   },
@@ -118,14 +119,10 @@ export function partnerById(id: string): PartnerDefinition | undefined {
   return PARTNERS.find((partner) => partner.id === id);
 }
 
-/** Partners offered for a store country; `legacyIds` are installs that already depend on one. */
-export function partnersForCountry(country: string, legacyIds: readonly string[] = []) {
+/** Partners offered for a store country. */
+export function partnersForCountry(country: string) {
   const code = country.toUpperCase();
-  return PARTNERS.filter(
-    (p) =>
-      (!p.legacy || legacyIds.includes(p.id)) &&
-      (p.countries.includes('*') || p.countries.includes(code)),
-  );
+  return PARTNERS.filter((p) => p.countries.includes('*') || p.countries.includes(code));
 }
 
 /** Gateway webhook provider id for a partner; payment providers never start with this prefix. */

@@ -173,6 +173,34 @@ export function partnerPushQueue(db: Database.Database): void {
   `);
 }
 
+/** Migration 149: the push queue also carries menu, store-open and signed webhook pushes. */
+export function partnerPushQueueKinds(db: Database.Database): void {
+  const sql = (
+    db.prepare("SELECT sql FROM sqlite_master WHERE name = 'partner_push_queue'").get() as
+      | { sql: string }
+      | undefined
+  )?.sql;
+  if (!sql || sql.includes("'webhook'")) return;
+  db.exec(`
+    ALTER TABLE partner_push_queue RENAME TO partner_push_queue_old;
+    CREATE TABLE partner_push_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dedupe_key TEXT NOT NULL UNIQUE,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('status', 'availability', 'menu', 'store', 'webhook')),
+      payload_json TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      next_attempt_at INTEGER NOT NULL,
+      last_error TEXT,
+      created_at TEXT
+    );
+    INSERT INTO partner_push_queue
+      SELECT id, dedupe_key, provider, kind, payload_json, attempts, next_attempt_at, last_error, created_at
+      FROM partner_push_queue_old;
+    DROP TABLE partner_push_queue_old;
+  `);
+}
+
 type Entry = { version: number; name: string; up: () => void };
 
 /** Registry entries 141 to 147, kept here so main/db.ts does not grow. */
@@ -201,5 +229,34 @@ export function migrations141To147(getDb: () => Database.Database): Entry[] {
     { version: 145, name: 'add_partner_hub', up: () => partnerHub(getDb()) },
     { version: 146, name: 'add_partner_order_meta', up: () => partnerOrderMeta(getDb()) },
     { version: 147, name: 'add_partner_push_queue', up: () => partnerPushQueue(getDb()) },
+  ];
+}
+
+/** Migration 148: commission, fees and expected payout per partner order, in integer minor units. */
+export function partnerOrderMoney(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_order_money (
+      channel_order_id TEXT PRIMARY KEY REFERENCES channel_orders(id),
+      commission_minor INTEGER NOT NULL DEFAULT 0 CHECK (commission_minor >= 0),
+      delivery_cost_minor INTEGER NOT NULL DEFAULT 0 CHECK (delivery_cost_minor >= 0),
+      rider_cash_returned_minor INTEGER NOT NULL DEFAULT 0 CHECK (rider_cash_returned_minor >= 0),
+      payout_expected_minor INTEGER CHECK (payout_expected_minor IS NULL OR payout_expected_minor >= 0),
+      source TEXT NOT NULL DEFAULT 'owner' CHECK (source IN ('owner', 'partner')),
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+export function migration148(getDb: () => Database.Database): Entry[] {
+  return [{ version: 148, name: 'add_partner_order_money', up: () => partnerOrderMoney(getDb()) }];
+}
+
+export function migration149(getDb: () => Database.Database): Entry[] {
+  return [
+    {
+      version: 149,
+      name: 'partner_push_queue_menu_store_webhook_kinds',
+      up: () => partnerPushQueueKinds(getDb()),
+    },
   ];
 }

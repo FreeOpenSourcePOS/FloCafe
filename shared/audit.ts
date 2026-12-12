@@ -261,6 +261,8 @@ export const AUDIT_ACTIONS = {
   'partner.connected': action('settings', 'notable'),
   'partner.updated': action('settings', 'notable'),
   'partner.disconnected': action('settings', 'notable'),
+  'partner.queue_retried': action('settings', 'info'),
+  'partner.queue_cleared': action('settings', 'notable'),
   'delivery_job.created': action('orders', 'info'),
   'delivery_job.updated': action('orders', 'info'),
   'channel_order.received': action('orders', 'info', 'channel_order.received'),

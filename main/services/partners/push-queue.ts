@@ -2,6 +2,7 @@ import { getDatabase } from '../../db';
 import { adapterFor } from './adapters';
 import { readPartnerCredentials } from './credentials';
 import { getConnection } from './connections';
+import { pushMenuNow, pushStoreOpenNow } from './menu-push';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -23,7 +24,17 @@ export type QueuedPush =
       provider: string;
       key: string;
       items: { external_id: string; in_stock: boolean }[];
-    };
+    }
+  | {
+      kind: 'webhook';
+      provider: string;
+      key: string;
+      event: string;
+      /** The exact JSON body; signed afresh on every attempt. */
+      body: string;
+    }
+  | { kind: 'menu'; provider: string; key: string }
+  | { kind: 'store'; provider: string; key: string; open: boolean };
 
 export const backoffMs = (attempts: number) =>
   Math.min(BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1), MAX_DELAY_MS);
@@ -36,7 +47,13 @@ export function enqueuePartnerPush(db: Db, push: QueuedPush, error: unknown): vo
   const payload = JSON.stringify(
     push.kind === 'status'
       ? { gatewayOrderId: push.gatewayOrderId, status: push.status }
-      : { items: push.items },
+      : push.kind === 'webhook'
+        ? { event: push.event, body: push.body }
+        : push.kind === 'availability'
+          ? { items: push.items }
+          : push.kind === 'store'
+            ? { open: push.open }
+            : {},
   );
   const text = message(error, 'Partner push failed');
   db.prepare(
@@ -66,6 +83,13 @@ async function deliver(row: Record<string, any>): Promise<void> {
   if (row.kind === 'status') {
     if (!adapter?.pushOrderStatus) throw new Error('Partner no longer supports status push');
     await adapter.pushOrderStatus(payload.gatewayOrderId, payload.status);
+  } else if (row.kind === 'webhook') {
+    if (!adapter?.pushWebhook) throw new Error('Partner no longer supports webhooks');
+    await adapter.pushWebhook(payload.event, payload.body);
+  } else if (row.kind === 'menu') {
+    await pushMenuNow(getDatabase(), row.provider);
+  } else if (row.kind === 'store') {
+    await pushStoreOpenNow(getDatabase(), row.provider, payload.open === true);
   } else {
     if (!adapter?.pushAvailability) throw new Error('Partner no longer supports availability sync');
     await adapter.pushAvailability(readPartnerCredentials(row.provider) ?? {}, payload.items);
@@ -113,6 +137,52 @@ export async function processPartnerPushQueue(db: Db = getDatabase()): Promise<n
     console.warn('[Partners] Push retry skipped:', error);
   }
   return delivered;
+}
+
+export interface PartnerQueueStatus {
+  provider: string;
+  pending: number;
+  gave_up: number;
+  next_attempt_at: number | null;
+  attempts: number;
+  last_error: string | null;
+}
+
+/** Per-provider retry state: items still retrying, items past the attempt cap, and the latest error. */
+export function getPartnerQueueStatus(db: Db = getDatabase()): PartnerQueueStatus[] {
+  return db
+    .prepare(
+      `SELECT provider,
+              SUM(attempts < ?) AS pending,
+              SUM(attempts >= ?) AS gave_up,
+              MIN(CASE WHEN attempts < ? THEN next_attempt_at END) AS next_attempt_at,
+              MAX(attempts) AS attempts,
+              (SELECT q2.last_error FROM partner_push_queue q2
+                WHERE q2.provider = q.provider ORDER BY q2.id DESC LIMIT 1) AS last_error
+         FROM partner_push_queue q GROUP BY provider ORDER BY provider`,
+    )
+    .all(MAX_PUSH_ATTEMPTS, MAX_PUSH_ATTEMPTS, MAX_PUSH_ATTEMPTS) as PartnerQueueStatus[];
+}
+
+/** Makes a provider's retrying items due now and processes them; returns how many were delivered. */
+export async function retryPartnerQueueNow(db: Db, provider: string): Promise<number> {
+  db.prepare(
+    'UPDATE partner_push_queue SET next_attempt_at = ? WHERE provider = ? AND attempts < ?',
+  ).run(Date.now(), provider, MAX_PUSH_ATTEMPTS);
+  return processPartnerPushQueue(db);
+}
+
+/** Removes a provider's items that hit the attempt cap; returns how many were removed. */
+export function clearGaveUpPartnerPushes(db: Db, provider: string): number {
+  const removed = db
+    .prepare('DELETE FROM partner_push_queue WHERE provider = ? AND attempts >= ?')
+    .run(provider, MAX_PUSH_ATTEMPTS).changes;
+  const left = db
+    .prepare('SELECT 1 FROM partner_push_queue WHERE provider = ? LIMIT 1')
+    .get(provider);
+  if (!left)
+    db.prepare('UPDATE partner_connections SET last_error = NULL WHERE provider = ?').run(provider);
+  return removed;
 }
 
 let timer: NodeJS.Timeout | null = null;

@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "扫码点餐"
+    },
+    "partner": {
+      "pickupCode": "取餐码",
+      "byPartner": "由合作伙伴骑手配送",
+      "byUs": "自行配送",
+      "customerPickup": "顾客自取"
     }
   },
   "products": {
@@ -4128,7 +4134,9 @@
       "device_paired": "手机已配对",
       "device_revoked": "已撤销手机的访问权限",
       "tool_called": "调用了工具",
-      "import_undone": "已撤销导入"
+      "import_undone": "已撤销导入",
+      "queue_retried": "已重试",
+      "queue_cleared": "已清除"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",
@@ -5215,6 +5223,10 @@
     "pickupCode": "取餐码 {code}",
     "byPartner": "由合作伙伴配送",
     "byRestaurant": "由您配送",
-    "cashDue": "货到付款"
+    "cashDue": "货到付款",
+    "queuePending": "有 {count} 条更新等待发送给合作伙伴",
+    "queueFailed": "有 {count} 条更新无法送达",
+    "retryNow": "立即重试",
+    "clearFailed": "清除失败项"
   }
 }

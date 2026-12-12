@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "ऑर्डरसाठी स्कॅन करा"
+    },
+    "partner": {
+      "pickupCode": "पिकअप कोड",
+      "byPartner": "पार्टनर रायडरद्वारे डिलिव्हरी",
+      "byUs": "आम्ही स्वतः डिलिव्हरी करू",
+      "customerPickup": "ग्राहक स्वतः घेऊन जाईल"
     }
   },
   "products": {
@@ -4128,7 +4134,9 @@
       "device_paired": "फोन जोडला",
       "device_revoked": "फोनचा प्रवेश रद्द केला",
       "tool_called": "टूल कॉल केले",
-      "import_undone": "आयात पूर्ववत केले"
+      "import_undone": "आयात पूर्ववत केले",
+      "queue_retried": "पुन्हा प्रयत्न केला",
+      "queue_cleared": "हटवले"
     },
     "title": "ऑडिट नोंद",
     "subtitle": "कोणी काय केले, कधी आणि कुठून.",
@@ -5215,6 +5223,10 @@
     "pickupCode": "पिकअप कोड {code}",
     "byPartner": "पार्टनर डिलिव्हरी करतो",
     "byRestaurant": "तुम्ही डिलिव्हरी करता",
-    "cashDue": "डिलिव्हरीवर रोख"
+    "cashDue": "डिलिव्हरीवर रोख",
+    "queuePending": "{count} अपडेट भागीदारापर्यंत पोहोचण्याची वाट पाहत आहेत",
+    "queueFailed": "{count} अपडेट पाठवता आले नाहीत",
+    "retryNow": "आता पुन्हा प्रयत्न करा",
+    "clearFailed": "अयशस्वी हटवा"
   }
 }

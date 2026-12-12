@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "Pindai untuk memesan"
+    },
+    "partner": {
+      "pickupCode": "Kode pengambilan",
+      "byPartner": "Diantar kurir mitra",
+      "byUs": "Diantar sendiri",
+      "customerPickup": "Diambil pelanggan"
     }
   },
   "products": {
@@ -4128,7 +4134,9 @@
       "device_paired": "Ponsel dihubungkan",
       "device_revoked": "Akses ponsel dicabut",
       "tool_called": "Alat dipanggil",
-      "import_undone": "Impor dibatalkan"
+      "import_undone": "Impor dibatalkan",
+      "queue_retried": "Dicoba ulang",
+      "queue_cleared": "Dihapus"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",
@@ -5215,6 +5223,10 @@
     "pickupCode": "Kode pengambilan {code}",
     "byPartner": "Mitra mengantar",
     "byRestaurant": "Anda mengantar",
-    "cashDue": "Bayar di tempat"
+    "cashDue": "Bayar di tempat",
+    "queuePending": "{count} pembaruan menunggu dikirim ke mitra",
+    "queueFailed": "{count} pembaruan gagal terkirim",
+    "retryNow": "Coba lagi sekarang",
+    "clearFailed": "Hapus yang gagal"
   }
 }

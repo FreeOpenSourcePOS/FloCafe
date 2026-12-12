@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "Scansiona per ordinare"
+    },
+    "partner": {
+      "pickupCode": "Codice di ritiro",
+      "byPartner": "Consegna con fattorino partner",
+      "byUs": "Consegna nostra",
+      "customerPickup": "Ritiro del cliente"
     }
   },
   "products": {
@@ -4128,7 +4134,9 @@
       "device_paired": "Telefono associato",
       "device_revoked": "Accesso del telefono revocato",
       "tool_called": "Strumento chiamato",
-      "import_undone": "Importazione annullata"
+      "import_undone": "Importazione annullata",
+      "queue_retried": "Riprovato",
+      "queue_cleared": "Cancellato"
     },
     "title": "Registro di controllo",
     "subtitle": "Chi ha fatto cosa, quando e da dove.",
@@ -5215,6 +5223,10 @@
     "pickupCode": "Codice di ritiro {code}",
     "byPartner": "Consegna il partner",
     "byRestaurant": "Consegni tu",
-    "cashDue": "Pagamento alla consegna"
+    "cashDue": "Pagamento alla consegna",
+    "queuePending": "{count} aggiornamenti in attesa di raggiungere il partner",
+    "queueFailed": "{count} aggiornamenti non sono stati consegnati",
+    "retryNow": "Riprova ora",
+    "clearFailed": "Cancella i falliti"
   }
 }

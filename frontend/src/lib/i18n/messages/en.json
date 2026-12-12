@@ -1561,6 +1561,12 @@
     },
     "tableQr": {
       "scanToOrder": "Scan to order"
+    },
+    "partner": {
+      "pickupCode": "Pickup code",
+      "byPartner": "Delivered by partner rider",
+      "byUs": "Delivered by us",
+      "customerPickup": "Customer pickup"
     }
   },
   "products": {
@@ -4198,7 +4204,9 @@
       "device_paired": "Phone paired",
       "device_revoked": "Phone access revoked",
       "tool_called": "Tool called",
-      "import_undone": "Import undone"
+      "import_undone": "Import undone",
+      "queue_retried": "Retried",
+      "queue_cleared": "Cleared"
     }
   },
   "sounds": {
@@ -5215,6 +5223,10 @@
     "pickupCode": "Pickup code {code}",
     "byPartner": "Partner delivers",
     "byRestaurant": "You deliver",
-    "cashDue": "Cash on delivery"
+    "cashDue": "Cash on delivery",
+    "queuePending": "{count} updates waiting to reach the partner",
+    "queueFailed": "{count} updates could not be delivered",
+    "retryNow": "Retry now",
+    "clearFailed": "Clear failed"
   }
 }

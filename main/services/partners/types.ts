@@ -27,6 +27,8 @@ export interface PartnerQuote {
 
 export interface PartnerDispatchRequest {
   order_id: number;
+  /** The hub's delivery job id, set when the hub dispatches. */
+  job_id?: string;
   pickup_address: string;
   dropoff_address: string;
   dropoff_phone?: string | null;
@@ -55,6 +57,56 @@ export interface AvailabilityItem {
   in_stock: boolean;
 }
 
+/** A sellable line on a partner menu: a product, or one variant of a product. */
+export interface PartnerMenuItem {
+  product_id: string;
+  variant_id: string | null;
+  category_id: string | null;
+  name: string;
+  description: string | null;
+  price_minor: number;
+  available: boolean;
+  modifier_group_ids: string[];
+  sort_order: number;
+}
+
+export interface PartnerMenuModifierGroup {
+  id: string;
+  name: string;
+  required: boolean;
+  min_selection: number;
+  max_selection: number | null;
+  modifiers: {
+    addon_id: string;
+    name: string;
+    price_minor: number;
+    available: boolean;
+  }[];
+}
+
+/** Partner-neutral view of the POS catalog, derived from the public menu; prices are minor units. */
+export interface PartnerMenuSnapshot {
+  currency: string;
+  categories: {
+    id: string;
+    name: string;
+    parent_id: string | null;
+    sort_order: number;
+  }[];
+  items: PartnerMenuItem[];
+  modifier_groups: PartnerMenuModifierGroup[];
+}
+
+/** The ids the partner assigned, so inbound orders map without the fix-up screen. */
+export interface PartnerMenuPushResult {
+  items: {
+    product_id: string;
+    variant_id: string | null;
+    external_id: string;
+  }[];
+  modifiers: { addon_id: string; external_id: string }[];
+}
+
 /** Each adapter implements only the capabilities its partner's real API offers. */
 export interface PartnerAdapter {
   id: string;
@@ -64,6 +116,8 @@ export interface PartnerAdapter {
   quote?(request: PartnerDispatchRequest): Promise<PartnerQuote>;
   dispatch?(request: PartnerDispatchRequest): Promise<PartnerJobUpdate>;
   cancel?(externalId: string): Promise<PartnerJobUpdate>;
+  /** Delivers a queued signed webhook body to the partner's own endpoint. */
+  pushWebhook?(event: string, body: string): Promise<void>;
   /** Verifies the partner's signature and turns a pushed webhook into orders and delivery updates. */
   parseWebhook?(
     rawBody: Buffer,
@@ -71,4 +125,11 @@ export interface PartnerAdapter {
     credentials: Record<string, string>,
   ): PartnerWebhookResult;
   pushAvailability?(credentials: Record<string, string>, items: AvailabilityItem[]): Promise<void>;
+  /** Replaces the partner's menu with the snapshot and reports the external ids it assigned. */
+  pushMenu?(
+    credentials: Record<string, string>,
+    snapshot: PartnerMenuSnapshot,
+  ): Promise<PartnerMenuPushResult>;
+  /** Opens or closes the partner storefront (the POS paused switch). */
+  pushStoreOpen?(credentials: Record<string, string>, open: boolean): Promise<void>;
 }

@@ -46,6 +46,12 @@ import { getHttpRequestSignal } from '../shutdown';
 import { resolveStoreTimezone } from '../services/scheduled-orders';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
+import {
+  aiRegistryActive,
+  assertAiProviderConsent,
+  createAiChatProvider,
+  resolveAiChatTarget,
+} from '../services/ai/chat-target';
 import { AiError } from '../services/ai-error';
 import { businessDateForInstant, dayBoundsInTimezone } from '../../shared/business-date';
 import {
@@ -256,12 +262,23 @@ function readAllSettings(): Record<keyof typeof DEFAULT_AI_SETTINGS, string> {
   };
 }
 
+function usesSavedProviders(): boolean {
+  return !isDemoMode() && aiRegistryActive();
+}
+
 router.get('/status', requirePermission('ai.use'), (_req, res) => {
-  const providerKind = resolveEffectiveProviderKind();
-  const provider = createAiProvider({
-    provider: providerKind,
-    baseUrl: setting('ai_base_url', ''),
-  });
+  let providerKind = resolveEffectiveProviderKind();
+  let baseUrl = setting('ai_base_url', '');
+  if (usesSavedProviders()) {
+    try {
+      const target = resolveAiChatTarget();
+      providerKind = target.transport;
+      baseUrl = target.config.baseUrl;
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+    }
+  }
+  const provider = createAiProvider({ provider: providerKind, baseUrl });
   res.json({
     demo: isDemoMode(),
     offline: isOfflineMode(),
@@ -291,6 +308,14 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
     const actorId = userId(req);
 
     const result = await withBudgetLock('__store_budget__', () => {
+      if (
+        usesSavedProviders() &&
+        ['ai_provider', 'ai_base_url', 'ai_chat_model', 'apiKey'].some(
+          (key) => body[key] !== undefined,
+        )
+      ) {
+        throw new AiError(409, 'Change the provider and model under saved AI providers');
+      }
       const beforeSettings = readAllSettings();
       const nextSettings: Record<keyof typeof DEFAULT_AI_SETTINGS, string> = { ...beforeSettings };
 
@@ -519,9 +544,13 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
       previewProvider === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
     const model = requestedModel || setting('ai_chat_model', defaultModel).slice(0, 120);
 
+    let previewTarget = { provider: previewProvider as string, model };
+    if (previewOnly && usesSavedProviders()) {
+      const target = resolveAiChatTarget();
+      previewTarget = { provider: target.config.name, model: requestedModel || target.model };
+    }
     const sentPreview = {
-      provider: previewProvider,
-      model,
+      ...previewTarget,
       message: prompt,
       attachments: attachments.map((item) => ({
         name: item.name,
@@ -579,19 +608,26 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
         if (!hasPermission(actorId, 'ai.use')) {
           throw new AiError(403, 'Insufficient permissions');
         }
-        const liveProviderKind = resolveEffectiveProviderKind();
+        const target = usesSavedProviders() ? resolveAiChatTarget() : null;
+        const liveProviderKind = target ? target.transport : resolveEffectiveProviderKind();
         assertNetworkAllowed(liveProviderKind);
-        assertConsentGranted();
-        const liveProvider = resolveProviderForRequest(liveProviderKind);
+        if (target) assertAiProviderConsent(target.config);
+        else assertConsentGranted();
+        const liveProvider = target
+          ? createAiChatProvider(target)
+          : resolveProviderForRequest(liveProviderKind);
         const liveRequestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
         const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
         const liveDefaultModel =
           liveProviderKind === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
         const liveModel =
-          requestedModel || setting('ai_chat_model', liveDefaultModel).slice(0, 120);
+          requestedModel ||
+          target?.model ||
+          setting('ai_chat_model', liveDefaultModel).slice(0, 120);
         const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
         return {
           providerKind: liveProviderKind,
+          providerLabel: target ? target.config.name : liveProviderKind,
           provider: liveProvider,
           model: liveModel,
           requestCap: liveRequestCap,
@@ -750,7 +786,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
         message: finalText,
         model: lastModel,
         usage: totalUsage,
-        sentPreview: { ...sentPreview, provider: admission.providerKind, model: admission.model },
+        sentPreview: { ...sentPreview, provider: admission.providerLabel, model: admission.model },
         ...(proposalId ? { proposalId } : {}),
         ...(proposalIds.length > 0 ? { proposalIds } : {}),
         ...(toolsUsed.length > 0 ? { toolsUsed } : {}),

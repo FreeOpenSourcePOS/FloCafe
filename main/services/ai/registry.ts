@@ -8,11 +8,13 @@ import {
   type AiRegistryProviderKind,
 } from '../../../shared/ai';
 import { getDatabase, getSettingValue, now, withTxn } from '../../db';
+import { isDemoMode } from '../../demo/runtime';
 import {
   AI_CREDENTIAL_ID_SETTING_KEY,
   normalizeAiBaseUrl,
   OPENROUTER_BASE_URL,
   readAiCredential,
+  removeAiCredentialOrThrow,
 } from '../ai-credentials';
 import { AiError } from '../ai-error';
 import { validateLocalEndpointUrl, validateRemoteProviderUrl } from '../ai-provider';
@@ -33,6 +35,7 @@ export type AiProviderInput = {
   projectId?: unknown;
   customModelId?: unknown;
   isDefault?: unknown;
+  consent?: unknown;
   apiKey?: unknown;
   headers?: unknown;
 };
@@ -47,6 +50,7 @@ type Row = {
   custom_model_id: string | null;
   status: AiProviderStatus;
   is_default: number;
+  consent_at: string | null;
   last_test_at: string | null;
   last_test_result: string | null;
 };
@@ -79,6 +83,7 @@ function summary(row: Row): AiProviderSummary {
     customModelId: row.custom_model_id,
     status: row.status,
     isDefault: row.is_default === 1,
+    consented: row.consent_at !== null,
     lastTestAt: row.last_test_at,
     lastTestResult: row.last_test_result,
     ...aiSecretSummary(row.id, { kind: row.kind, baseUrl: row.base_url }),
@@ -115,13 +120,13 @@ function write(row: Row, secret: AiProviderInput): void {
     if (row.is_default) db.prepare('UPDATE ai_providers SET is_default = 0').run();
     db.prepare(
       `INSERT INTO ai_providers (id, name, kind, base_url, organization_id, project_id,
-         custom_model_id, status, is_default, created_at, updated_at)
+         custom_model_id, status, is_default, consent_at, created_at, updated_at)
        VALUES (@id, @name, @kind, @base_url, @organization_id, @project_id,
-         @custom_model_id, @status, @is_default, @stamp, @stamp)
+         @custom_model_id, @status, @is_default, @consent_at, @stamp, @stamp)
        ON CONFLICT(id) DO UPDATE SET name = @name, kind = @kind, base_url = @base_url,
          organization_id = @organization_id, project_id = @project_id,
          custom_model_id = @custom_model_id, status = @status, is_default = @is_default,
-         updated_at = @stamp`,
+         consent_at = @consent_at, updated_at = @stamp`,
     ).run({ ...row, stamp });
     // Inside the transaction so a refused key leaves no half-saved provider.
     if (touchesSecret || secret.apiKey === '') {
@@ -147,8 +152,15 @@ function merged(current: Row, input: AiProviderInput): Row {
     input.baseUrl ?? (kind === current.kind ? current.base_url : ''),
   );
   const moved = kind !== current.kind || baseUrl !== current.base_url;
+  if (input.consent !== undefined && typeof input.consent !== 'boolean') {
+    throw new AiError(400, 'Consent must be true or false');
+  }
+  // Consent was given for one address; a moved provider has to be agreed to again.
+  const kept = moved ? null : current.consent_at;
+  const consentAt = input.consent === undefined ? kept : input.consent ? (kept ?? now()) : null;
   return {
     ...current,
+    consent_at: consentAt,
     name,
     kind,
     base_url: baseUrl,
@@ -173,6 +185,7 @@ export function createAiProviderConfig(input: AiProviderInput): AiProviderSummar
     custom_model_id: null,
     status: 'unconfigured',
     is_default: 0,
+    consent_at: null,
     last_test_at: null,
     last_test_result: null,
   };
@@ -214,7 +227,8 @@ export function removeAiProviderConfig(id: string, options: { confirmed?: boolea
 
 /** Turns the single-provider settings into configuration number one, once. */
 export function adoptLegacyAiProvider(): AiProviderSummary | null {
-  if (getSettingValue(AI_PROVIDERS_ADOPTED_SETTING_KEY) === '1') return null;
+  if (isDemoMode() || getSettingValue(AI_PROVIDERS_ADOPTED_SETTING_KEY) === '1') return null;
+  if (getDatabase().prepare('SELECT 1 FROM ai_providers LIMIT 1').get()) return null;
   const kind = getSettingValue('ai_provider') as AiRegistryProviderKind | null;
   if (!kind || !['openrouter', 'openai-compatible', 'local'].includes(kind)) return null;
   const baseUrl = getSettingValue('ai_base_url') || '';
@@ -224,13 +238,21 @@ export function adoptLegacyAiProvider(): AiProviderSummary | null {
     credentialId: getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
   });
   if (kind === 'openrouter' && !credential) return null;
-  const created = createAiProviderConfig({
-    name: { openrouter: 'OpenRouter', local: 'Local' }[kind as string] ?? 'OpenAI-compatible',
-    kind,
-    baseUrl,
-    isDefault: true,
-    ...(credential ? { apiKey: credential.apiKey } : {}),
-  });
+  let created: AiProviderSummary;
+  try {
+    created = createAiProviderConfig({
+      name: { openrouter: 'OpenRouter', local: 'Local' }[kind as string] ?? 'OpenAI-compatible',
+      kind,
+      baseUrl,
+      isDefault: true,
+      consent: getSettingValue('ai_consent') === 'true',
+      ...(credential ? { apiKey: credential.apiKey } : {}),
+    });
+  } catch (error) {
+    // Settings the registry will not accept stay as they are; the owner adds a provider by hand.
+    if (error instanceof AiError) return null;
+    throw error;
+  }
   const model =
     getSettingValue('ai_chat_model') || (kind === 'openrouter' ? 'openai/gpt-4.1-mini' : 'default');
   const stamp = now();
@@ -242,10 +264,14 @@ export function adoptLegacyAiProvider(): AiProviderSummary | null {
     );
     for (const capability of ['chat', 'reasoning'])
       assign.run(capability, created.id, model, stamp);
-    db.prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, '1', ?)
-       ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
-    ).run(AI_PROVIDERS_ADOPTED_SETTING_KEY, stamp);
+    const save = db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    );
+    save.run(AI_PROVIDERS_ADOPTED_SETTING_KEY, '1', stamp);
+    if (credential) save.run(AI_CREDENTIAL_ID_SETTING_KEY, '', stamp);
   });
+  // The vault now holds the only copy, so removing the provider removes the key.
+  if (credential) removeAiCredentialOrThrow();
   return created;
 }

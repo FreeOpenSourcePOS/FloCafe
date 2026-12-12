@@ -521,6 +521,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     private kind: AiProviderKind,
     private baseUrl: string,
     private apiKey: string,
+    private extraHeaders: Record<string, string> = {},
   ) {}
   private endpoint(endpointPath: string): { url: URL; lookup: net.LookupFunction } {
     const local = this.kind === 'local';
@@ -600,7 +601,10 @@ export class OpenAiCompatibleProvider implements AiProvider {
     if (this.kind === 'openrouter') {
       payload.usage = { include: true };
     }
-    const headers: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+    const headers: Record<string, string> = {
+      ...this.extraHeaders,
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+    };
     let json: Record<string, unknown>;
     try {
       json = await requestJson(url, payload, headers, signal, lookup, resolveAbortError);
@@ -673,9 +677,15 @@ export function createAiProvider(settings: {
   provider: AiProviderKind;
   baseUrl?: string;
   apiKey?: string;
+  headers?: Record<string, string>;
 }): AiProvider {
   if (isDemoMode() || settings.provider === 'mock') return new MockAiProvider();
   const baseUrl =
     settings.provider === 'openrouter' ? `${OPENROUTER_BASE_URL}/` : settings.baseUrl || '';
-  return new OpenAiCompatibleProvider(settings.provider, baseUrl, settings.apiKey || '');
+  return new OpenAiCompatibleProvider(
+    settings.provider,
+    baseUrl,
+    settings.apiKey || '',
+    settings.headers,
+  );
 }

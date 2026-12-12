@@ -322,6 +322,8 @@ export type AiProviderSummary = {
   customModelId: string | null;
   status: AiProviderStatus;
   isDefault: boolean;
+  /** The owner agreed to send store data to this provider at its current address. */
+  consented: boolean;
   lastTestAt: string | null;
   lastTestResult: string | null;
   hasKey: boolean;

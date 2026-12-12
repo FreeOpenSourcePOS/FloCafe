@@ -286,6 +286,7 @@ export function aiProviderRegistry(db: Database.Database): void {
       custom_model_id TEXT,
       status TEXT NOT NULL DEFAULT 'unconfigured',
       is_default INTEGER NOT NULL DEFAULT 0,
+      consent_at TEXT,
       last_test_at TEXT,
       last_test_result TEXT,
       created_at TEXT NOT NULL,

@@ -1,0 +1,55 @@
+import type { AiProviderKind, AiProviderSummary, AiRegistryProviderKind } from '../../../shared/ai';
+import { getDatabase, getSettingValue } from '../../db';
+import { AiError } from '../ai-error';
+import { createAiProvider, type AiProvider } from '../ai-provider';
+import { CapabilityUnavailableError, resolveAiCapability } from './assignments';
+import { AI_PROVIDERS_ADOPTED_SETTING_KEY } from './registry';
+import { readAiSecret } from './vault';
+
+/** Once saved providers exist, the older single-provider settings no longer drive chat. */
+export function aiRegistryActive(): boolean {
+  if (getSettingValue(AI_PROVIDERS_ADOPTED_SETTING_KEY) === '1') return true;
+  return Boolean(getDatabase().prepare('SELECT 1 FROM ai_providers LIMIT 1').get());
+}
+
+export type AiChatTarget = {
+  config: AiProviderSummary;
+  /** How to talk to it; OpenAI and Gemini are reached through the OpenAI-compatible protocol. */
+  transport: AiProviderKind;
+  model: string;
+};
+
+function transportFor(kind: AiRegistryProviderKind): AiProviderKind {
+  return kind === 'openai' || kind === 'gemini' ? 'openai-compatible' : kind;
+}
+
+export function resolveAiChatTarget(): AiChatTarget {
+  try {
+    const { provider, model } = resolveAiCapability('chat');
+    return { config: provider, transport: transportFor(provider.kind), model };
+  } catch (error) {
+    if (!(error instanceof CapabilityUnavailableError)) throw error;
+    throw new AiError(409, 'Choose a provider and model for chat in the AI assistant settings');
+  }
+}
+
+export function assertAiProviderConsent(config: AiProviderSummary): void {
+  if (!config.consented) {
+    throw new AiError(400, `Owner consent is required before sending data to ${config.name}`);
+  }
+}
+
+export function createAiChatProvider({ config, transport }: AiChatTarget): AiProvider {
+  const secret = readAiSecret(config.id, config);
+  return createAiProvider({
+    provider: transport,
+    // Gemini serves the OpenAI protocol under its own sub-path.
+    baseUrl: config.kind === 'gemini' ? `${config.baseUrl}/openai` : config.baseUrl,
+    apiKey: secret?.apiKey,
+    headers: {
+      ...(config.organizationId ? { 'OpenAI-Organization': config.organizationId } : {}),
+      ...(config.projectId ? { 'OpenAI-Project': config.projectId } : {}),
+      ...secret?.headers,
+    },
+  });
+}

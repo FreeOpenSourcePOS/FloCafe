@@ -56,7 +56,7 @@ router.post(
   manage,
   handle((req, res) => {
     const provider = createAiProviderConfig(req.body ?? {});
-    audit(provider.id, 'created');
+    audit(provider.id, provider.consented ? 'created with consent' : 'created');
     res.status(201).json({ provider });
   }),
 );
@@ -66,7 +66,11 @@ router.put(
   manage,
   handle((req, res) => {
     const provider = updateAiProviderConfig(String(req.params.id), req.body ?? {});
-    audit(provider.id, 'updated');
+    const consent = req.body?.consent;
+    audit(
+      provider.id,
+      consent === undefined ? 'updated' : consent ? 'consent given' : 'consent withdrawn',
+    );
     res.json({ provider });
   }),
 );

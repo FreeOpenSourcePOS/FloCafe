@@ -28,6 +28,7 @@ const {
   assertEqualOrThrow,
   closeDatabase,
   now,
+  seedOwnerUser,
 } = require('./helpers/test-setup');
 
 function throws(fn: () => unknown, pattern: RegExp, label: string): void {
@@ -38,6 +39,73 @@ function throws(fn: () => unknown, pattern: RegExp, label: string): void {
     return;
   }
   throw new Error(`${label}: expected a failure`);
+}
+
+async function chatRouting(ctx: any): Promise<void> {
+  const { db, express, request, expressRateLimit, registry, assignments, setSetting } = ctx;
+  const http = require('node:http');
+  const seen: { url: string; headers: any; body: any }[] = [];
+  const upstream = http.createServer((req: any, res: any) => {
+    let raw = '';
+    req.on('data', (chunk: Buffer) => (raw += chunk));
+    req.on('end', () => {
+      seen.push({ url: req.url, headers: req.headers, body: JSON.parse(raw) });
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: 'hello' } }] }));
+    });
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const address = `http://127.0.0.1:${upstream.address().port}/v1`;
+
+  const owner = seedOwnerUser(db);
+  const { aiRoutes } = require('../main/routes/ai');
+  const app = express();
+  app.use(express.json());
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
+  app.use((req: any, _res: unknown, next: () => void) => {
+    req.user = { userId: owner.userId };
+    next();
+  });
+  app.use('/api/ai', aiRoutes);
+  const chat = () => request(app).post('/api/ai/chat').send({ message: 'Hi' });
+
+  // A store-wide consent from the old settings does not cover a newly added provider.
+  setSetting('ai_consent', 'true');
+  const local = registry.createAiProviderConfig({
+    name: 'Desk',
+    kind: 'local',
+    baseUrl: address,
+    headers: { 'X-Team': 'front' },
+  });
+  const unassigned = await chat();
+  assertEqualOrThrow(unassigned.status, 409, 'chat needs an assignment');
+  assignments.setAiAssignment('chat', {
+    providerId: local.id,
+    model: 'house-model',
+    acknowledged: true,
+  });
+  const refused = await chat();
+  assertOrThrow(/consent/i.test(refused.body.error), `consent needed: ${refused.body.error}`);
+  assertEqualOrThrow(seen.length, 0, 'nothing leaves the device without consent');
+
+  registry.updateAiProviderConfig(local.id, { consent: true });
+  const answered = await chat();
+  assertEqualOrThrow(answered.status, 200, `chat answers: ${answered.body.error ?? ''}`);
+  assertEqualOrThrow(answered.body.message, 'hello', 'reply from the assigned provider');
+  assertEqualOrThrow(answered.body.sentPreview.provider, 'Desk', 'preview names the provider');
+  assertEqualOrThrow(seen[0].body.model, 'house-model', 'assigned model is used');
+  assertEqualOrThrow(seen[0].headers['x-team'], 'front', 'custom header is sent');
+
+  const moved = registry.updateAiProviderConfig(local.id, { baseUrl: `${address}/other` });
+  assertEqualOrThrow(moved.consented, false, 'a new address needs consent again');
+  assertEqualOrThrow((await chat()).status, 400, 'and chat stops until it is given');
+
+  const legacy = await request(app).put('/api/ai/settings').send({ ai_chat_model: 'x' });
+  assertEqualOrThrow(legacy.status, 409, 'old provider settings cannot silently diverge');
+  const budget = await request(app).put('/api/ai/settings').send({ ai_history_limit: 10 });
+  assertEqualOrThrow(budget.status, 200, 'other AI settings still save');
+
+  await new Promise((resolve) => upstream.close(resolve));
 }
 
 async function main(): Promise<void> {
@@ -68,6 +136,8 @@ async function main(): Promise<void> {
   const first = registry.adoptLegacyAiProvider();
   assertOrThrow(first?.hasKey, 'legacy key carried into the vault');
   assertEqualOrThrow(first.keyLastFour, '3456', 'only the last four characters are exposed');
+  assertEqualOrThrow(first.consented, false, 'consent is carried over, never assumed');
+  assertEqualOrThrow(credentials.snapshotAiCredentialBytes(), null, 'the vault holds the only key');
   assertEqualOrThrow(
     assignments
       .listAiAssignments()
@@ -234,6 +304,8 @@ async function main(): Promise<void> {
   registry.removeAiProviderConfig(first.id, { confirmed: true });
   throws(() => assignments.resolveAiCapability('chat'), /unassigned/, 'assignment cleared');
   assertEqualOrThrow(registry.adoptLegacyAiProvider(), null, 'a removed provider stays removed');
+
+  await chatRouting({ db, express, request, expressRateLimit, registry, assignments, setSetting });
 
   // Backups and database replacement drop providers and secrets.
   clearAiPrivateDataForBackup(db);

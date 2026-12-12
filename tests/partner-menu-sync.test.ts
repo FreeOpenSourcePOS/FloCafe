@@ -55,6 +55,7 @@ const { emitDomainEvent, dispatchPendingEvents } = require('../main/services/dom
 const channel = require('../main/services/channel-orders');
 const request = require('supertest');
 const express = require('express');
+const expressRateLimit = require('express-rate-limit');
 const { requireAuth } = require('../main/server');
 const { registerRoutes } = require('../main/routes');
 const { changeContextMiddleware } = require('../main/services/change-context');
@@ -215,6 +216,7 @@ async function main() {
   // POST /api/partners/:provider/menu/sync triggers a full push for settings.manage
   const app = express();
   app.use(express.json());
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use(requireAuth);
   app.use(changeContextMiddleware('pos'));
   registerRoutes(app);

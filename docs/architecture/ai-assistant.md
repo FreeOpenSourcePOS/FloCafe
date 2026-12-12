@@ -45,6 +45,17 @@ unpermitted slash commands are sent unexpanded. Pressing `Escape` dismisses an o
 before closing the panel, `Shift+Tab` preserves backward focus movement, and keyboard shortcuts
 ignore active IME composition.
 
+## Saved providers and capability assignments
+
+`main/services/ai/` holds a registry of provider configurations (`ai_providers`) and one assignment
+per capability (`chat`, `reasoning`, `vision`, `image_generation`, `embedding`). API keys and custom
+headers live in the encrypted `ai-provider-vault.enc`, bound to the provider kind and web address they
+were entered for, so changing either drops them. `Authorization`, `Host` and `Content-Length` cannot be
+set as custom headers. `resolveAiCapability` never borrows another capability's model: an unassigned,
+disabled or keyless capability fails with `capability_unavailable`. These tables are erased from
+backups and skipped by export and import. Chat requests use the single-provider settings, not the
+registry.
+
 ## Semantic tool-calling boundary
 
 `main/services/ai-tools.ts` provides a closed catalogue of strictly typed, parameterized semantic

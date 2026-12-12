@@ -59,6 +59,7 @@ import {
 } from '../services/restore-file-selection';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { tryClearAiCredential } from '../services/ai-credentials';
+import { AI_ERASE_TABLES } from '../db-extra-migrations';
 import { isSecretKey } from '../lib/audit-redaction';
 import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
@@ -134,11 +135,7 @@ const EXPORT_EXCLUDE_TABLES = new Set([
   'integration_idempotency',
   'webhook_endpoints',
   'webhook_deliveries',
-  'ai_conversations',
-  'ai_messages',
-  'ai_proposals',
-  'ai_batches',
-  'ai_usage',
+  ...AI_ERASE_TABLES,
 ]);
 
 const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
@@ -151,11 +148,7 @@ const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
   'integration_idempotency',
   'webhook_endpoints',
   'webhook_deliveries',
-  'ai_conversations',
-  'ai_messages',
-  'ai_proposals',
-  'ai_batches',
-  'ai_usage',
+  ...AI_ERASE_TABLES,
 ]);
 
 // Parse schema version; invalid or missing versions collapse to -1 or 0 to trigger mismatch handling.

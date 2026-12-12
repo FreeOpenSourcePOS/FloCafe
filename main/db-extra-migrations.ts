@@ -260,3 +260,58 @@ export function migration149(getDb: () => Database.Database): Entry[] {
     },
   ];
 }
+
+/** AI tables wiped from backups and skipped by export and import, children first. */
+export const AI_ERASE_TABLES = [
+  'ai_capability_assignments',
+  'ai_provider_models',
+  'ai_providers',
+  'ai_messages',
+  'ai_batches',
+  'ai_proposals',
+  'ai_conversations',
+  'ai_usage',
+];
+
+/** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
+export function aiProviderRegistry(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_providers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      base_url TEXT NOT NULL DEFAULT '',
+      organization_id TEXT,
+      project_id TEXT,
+      custom_model_id TEXT,
+      status TEXT NOT NULL DEFAULT 'unconfigured',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      last_test_at TEXT,
+      last_test_result TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ai_provider_models (
+      provider_id TEXT NOT NULL REFERENCES ai_providers(id) ON DELETE CASCADE,
+      model_id TEXT NOT NULL,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      capabilities_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (provider_id, model_id)
+    );
+    CREATE TABLE IF NOT EXISTS ai_capability_assignments (
+      capability TEXT PRIMARY KEY,
+      provider_id TEXT NOT NULL REFERENCES ai_providers(id) ON DELETE CASCADE,
+      model TEXT NOT NULL,
+      fallbacks_json TEXT NOT NULL DEFAULT '[]',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+export function migration150(getDb: () => Database.Database): Entry[] {
+  return [
+    { version: 150, name: 'add_ai_provider_registry', up: () => aiProviderRegistry(getDb()) },
+  ];
+}

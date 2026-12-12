@@ -3063,7 +3063,7 @@ type BackupOptions = { stagingDirectory?: string };
 
 export function clearAiPrivateDataForBackup(backupDb: Database.Database): void {
   const tables = new Set(getTables(backupDb));
-  const ordered = ['ai_messages', 'ai_batches', 'ai_proposals', 'ai_conversations', 'ai_usage'];
+  const ordered = extra.AI_ERASE_TABLES;
   const present = ordered.filter((table) => tables.has(table));
   const hasSettings = tables.has('settings');
   if (present.length === 0 && !hasSettings) return;
@@ -10815,6 +10815,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
   ...extra.migrations141To147(() => db),
   ...extra.migration148(() => db),
   ...extra.migration149(() => db),
+  ...extra.migration150(() => db),
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

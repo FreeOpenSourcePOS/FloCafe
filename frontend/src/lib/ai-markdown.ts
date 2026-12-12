@@ -37,6 +37,17 @@ export function safeHttpUrl(raw: string): string | null {
   }
 }
 
+/** Index of the `)` that closes a link destination, skipping balanced pairs such as `alert(1)`. */
+function closingParen(src: string, from: number): number {
+  let depth = 1;
+  for (let i = from; i < src.length; i += 1) {
+    if (src[i] === '\\') i += 1;
+    else if (src[i] === '(') depth += 1;
+    else if (src[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
 const ESCAPABLE = '\\`*_[]()#+-.!|>~{}<';
 
 export function parseInline(src: string, depth = 0): MdInline[] {
@@ -99,7 +110,7 @@ export function parseInline(src: string, depth = 0): MdInline[] {
     }
     if (ch === '[') {
       const close = src.indexOf('](', i + 1);
-      const end = close === -1 ? -1 : src.indexOf(')', close + 2);
+      const end = close === -1 ? -1 : closingParen(src, close + 2);
       if (close > i && end > close) {
         const label = src.slice(i + 1, close);
         const target =

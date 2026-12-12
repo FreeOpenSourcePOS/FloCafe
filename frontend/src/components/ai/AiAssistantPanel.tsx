@@ -9,6 +9,7 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
+import { useAiPageContextStore, type AiContextKind } from '@/store/ai-page-context';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
@@ -16,9 +17,11 @@ import {
   applyStarterChipToDraft,
   getKnownPromptPrefixes,
   getPermittedRecipes,
+  getKindStarterChips,
   getRouteStarterChips,
   type AiStarterChip,
 } from './recipes';
+import { AiContextBar } from './AiContextBar';
 import { RouteStarterChips } from './RouteStarterChips';
 import { AiProposalSection } from './AiProposalSection';
 import { AiComposer } from './AiComposer';
@@ -44,6 +47,9 @@ export default function AiAssistantPanel() {
   const [showList, setShowList] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [composerKey, setComposerKey] = useState(0);
+  const [kindChoice, setKindChoice] = useState<AiContextKind | null>(null);
+  const [includeContext, setIncludeContext] = useState(true);
+  const pageContext = useAiPageContextStore((state) => state.descriptor);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
@@ -76,9 +82,14 @@ export default function AiAssistantPanel() {
     [tenant, locale, billLanguagePolicy],
   );
   const permittedRecipes = useMemo(() => getPermittedRecipes(tenant), [tenant]);
+  const storedKind = chat.conversations.find((c) => c.id === chat.conversationId)?.contextKind;
+  const kind: AiContextKind = kindChoice ?? storedKind ?? pageContext?.kind ?? 'general';
   const starterChips = useMemo(
-    () => getRouteStarterChips(pathname, tenant, locale, billLanguagePolicy),
-    [pathname, tenant, locale, billLanguagePolicy],
+    () =>
+      pageContext || kindChoice
+        ? getKindStarterChips(kind, tenant, locale, billLanguagePolicy)
+        : getRouteStarterChips(pathname, tenant, locale, billLanguagePolicy),
+    [pageContext, kindChoice, kind, pathname, tenant, locale, billLanguagePolicy],
   );
   const knownPromptPrefixes = useMemo(() => getKnownPromptPrefixes(promptContext), [promptContext]);
 
@@ -144,6 +155,7 @@ export default function AiAssistantPanel() {
     if (clearing) return;
     setClearing(true);
     chat.reset();
+    setKindChoice(null);
     try {
       await api.delete('/ai/history');
       setMessage('');
@@ -156,7 +168,22 @@ export default function AiAssistantPanel() {
     }
   };
 
+  const chooseKind = (next: AiContextKind) => {
+    setKindChoice(next);
+    if (chat.conversationId) {
+      void api.patch(`/ai/history/${encodeURIComponent(chat.conversationId)}`, {
+        contextKind: next,
+      });
+    }
+  };
+
+  const streamContext = () => ({
+    contextKind: kind,
+    ...(pageContext && includeContext ? { pageContext } : {}),
+  });
+
   const startNew = () => {
+    setKindChoice(null);
     chat.reset();
     setShowList(false);
     textareaRef.current?.focus();
@@ -239,7 +266,11 @@ export default function AiAssistantPanel() {
                 disabled={clearing}
                 onNew={startNew}
                 onOpen={(id) =>
-                  void chat.openConversation(id).then((ok) => ok && setShowList(false))
+                  void chat.openConversation(id).then((ok) => {
+                    if (!ok) return;
+                    setKindChoice(null);
+                    setShowList(false);
+                  })
                 }
                 onRename={chat.renameConversation}
                 onDelete={async (id) => {
@@ -269,7 +300,7 @@ export default function AiAssistantPanel() {
                     message={item}
                     canRetry={index === lastIndex}
                     busy={chat.busy}
-                    onRetry={(id) => void chat.retry(id)}
+                    onRetry={(id) => void chat.retry(id, streamContext())}
                     onTryAgain={chat.tryAgain}
                     onNewConversation={startNew}
                   />
@@ -290,6 +321,14 @@ export default function AiAssistantPanel() {
           </div>
 
           <div className="space-y-2 border-t border-border p-4">
+            <AiContextBar
+              kind={kind}
+              onKindChange={chooseKind}
+              hasPageContext={Boolean(pageContext)}
+              includeContext={includeContext}
+              onIncludeChange={setIncludeContext}
+              disabled={chat.busy || clearing}
+            />
             <AiComposer
               key={composerKey}
               message={message}
@@ -302,7 +341,8 @@ export default function AiAssistantPanel() {
               onSend={(content, files) => {
                 setShowList(false);
                 stickRef.current = true;
-                return chat.send(content, files);
+                setKindChoice(kind);
+                return chat.send(content, files, streamContext());
               }}
               onStop={chat.stop}
               dismissSlashRef={dismissSlashRef}

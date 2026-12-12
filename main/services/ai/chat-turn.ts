@@ -33,6 +33,15 @@ import {
   withBudgetLock,
 } from './chat-support';
 import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
+import {
+  buildContextSystemMessage,
+  buildPageContextText,
+  isAiContextKind,
+  parseContextKind,
+  parsePageContext,
+  type AiContextKind,
+  type AiPageContext,
+} from './page-context';
 
 const MAX_HISTORY_TURNS = 20;
 
@@ -47,7 +56,13 @@ export type ParsedChatRequest = {
     model: string;
     message: string;
     attachments: { name: string; mimeType: string; bytes: number }[];
+    /** Filled in when the turn runs: the kind and page context that went to the provider. */
+    context?: { kind: AiContextKind; text: string | null };
   };
+  /** What the renderer says the user is viewing; validated, never record data. */
+  pageContext: AiPageContext | null;
+  /** The conversation kind the user chose, if any. */
+  contextKind: AiContextKind | null;
   /** Set for a retry: the user message and the reply it replaces. */
   retry: { assistantMessageId: string; userMessageId: string } | null;
 };
@@ -121,6 +136,8 @@ export function parseChatRequest(
     throw new AiError(400, 'Enter a message of at most 20,000 characters');
   }
   const attachments = sanitizeAttachments(input.attachments ?? []);
+  const pageContext = parsePageContext(input.pageContext);
+  const contextKind = parseContextKind(input.contextKind);
   const previewOnly = options.allowPreview && input.previewOnly === true;
 
   const configuredProvider = resolveEffectiveProviderKind();
@@ -157,6 +174,8 @@ export function parseChatRequest(
     requestedModel,
     requestedConversationId,
     retry,
+    pageContext,
+    contextKind,
     sentPreview: {
       ...previewTarget,
       message: prompt,
@@ -208,8 +227,15 @@ export async function runAiChatTurn(input: {
   events?: AiChatLoopEvents;
 }): Promise<AiChatTurnResult> {
   const { actorId, parsed, signal: combinedSignal, events } = input;
-  const { prompt, attachments, requestedModel, requestedConversationId, sentPreview, retry } =
-    parsed;
+  const {
+    prompt,
+    attachments,
+    requestedModel,
+    requestedConversationId,
+    sentPreview,
+    retry,
+    pageContext,
+  } = parsed;
 
   // Hold the lock ONLY for synchronous admission + budget reservation, never across network I/O.
   const admission = await withBudgetLock('__store_budget__', () => {
@@ -260,6 +286,9 @@ export async function runAiChatTurn(input: {
   };
   const stagedProposals: PreparedAiProposal[] = [];
   const runId = randomUUID();
+  let contextKind: AiContextKind = 'general';
+  let pageText: string | null = null;
+  let storedContextKind: string | undefined;
 
   try {
     let priorMessages: { role: string; content: string }[] = [];
@@ -277,6 +306,24 @@ export async function runAiChatTurn(input: {
       // The pair being retried is not history for its own re-run.
       if (retry) priorMessages = priorMessages.slice(0, -2);
     }
+    storedContextKind = requestedConversationId
+      ? (
+          getDatabase()
+            .prepare('SELECT context_kind FROM ai_conversations WHERE id = ? AND user_id = ?')
+            .get(requestedConversationId, actorId) as { context_kind?: string } | undefined
+        )?.context_kind
+      : undefined;
+    contextKind =
+      parsed.contextKind ??
+      (isAiContextKind(storedContextKind) ? storedContextKind : null) ??
+      pageContext?.kind ??
+      'general';
+    pageText = pageContext
+      ? buildPageContextText({ userId: actorId, modelId: 'page-context', runId }, pageContext)
+      : null;
+    const contextMessage = buildContextSystemMessage(contextKind, pageText);
+    if (contextMessage)
+      priorMessages = [{ role: 'system', content: contextMessage }, ...priorMessages];
 
     loopResult = await runAiChatToolLoop({
       actorId,
@@ -383,6 +430,16 @@ export async function runAiChatTurn(input: {
       : {}),
   });
 
+  if (
+    conversationId &&
+    contextKind !== storedContextKind &&
+    (storedContextKind || contextKind !== 'general')
+  ) {
+    getDatabase()
+      .prepare('UPDATE ai_conversations SET context_kind = ? WHERE id = ? AND user_id = ?')
+      .run(contextKind, conversationId, actorId);
+  }
+
   let proposalId: string | null =
     proposalIds.length > 0 ? proposalIds[proposalIds.length - 1] : null;
   if (!proposalId && isDemoMode() && prompt.toLowerCase().includes('menu')) {
@@ -399,7 +456,14 @@ export async function runAiChatTurn(input: {
     message: finalText,
     model: lastModel,
     usage: totalUsage,
-    sentPreview: { ...sentPreview, provider: admission.providerLabel, model: admission.model },
+    sentPreview: {
+      ...sentPreview,
+      provider: admission.providerLabel,
+      model: admission.model,
+      ...(pageText || contextKind !== 'general'
+        ? { context: { kind: contextKind, text: pageText } }
+        : {}),
+    },
     ...(proposalId ? { proposalId } : {}),
     ...(proposalIds.length > 0 ? { proposalIds } : {}),
     ...(toolsUsed.length > 0 ? { toolsUsed } : {}),

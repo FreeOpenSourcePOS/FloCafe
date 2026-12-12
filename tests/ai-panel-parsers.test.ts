@@ -90,6 +90,10 @@ assert.ok(
   'unsafe link target is dropped',
 );
 assert.equal(bad[0].t === 'text' && bad[0].v, 'click');
+assert.equal(bad.length, 1, 'no stray ")" is left behind a dropped link');
+const nested = parseInline('[w](https://example.com/a_(b)) done');
+assert.equal(nested[0].t === 'link' && nested[0].href, 'https://example.com/a_(b)');
+assert.equal(nested[1].t === 'text' && nested[1].v, ' done');
 const good = parseInline('[docs](https://example.com)');
 assert.equal(good[0].t, 'link');
 

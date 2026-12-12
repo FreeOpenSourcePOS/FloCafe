@@ -91,6 +91,20 @@ export function AiMessageBubble({
             {t('sentTo', { provider: preview.provider })}
           </summary>
           <p className="mt-1 whitespace-pre-wrap">{preview.message}</p>
+          <p className="mt-2 font-medium" data-testid="ai-sent-context-title">
+            {t('contextSent')}
+          </p>
+          {preview.context?.text ? (
+            <pre
+              dir="ltr"
+              data-testid="ai-sent-context"
+              className="mt-1 max-h-40 overflow-auto rounded bg-background p-2 font-mono text-[11px] whitespace-pre-wrap"
+            >
+              {preview.context.text}
+            </pre>
+          ) : (
+            <p data-testid="ai-sent-context-none">{t('contextNone')}</p>
+          )}
           {preview.attachments.length > 0 && (
             <p className="mt-1">{preview.attachments.map((a) => a.name).join(', ')}</p>
           )}

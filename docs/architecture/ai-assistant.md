@@ -65,8 +65,9 @@ available for non-streaming callers.
   `budget_exceeded`, `insufficient_credits` and `consent_required`; a new conversation for
   `context_limit`; **Try again** when the event is `retryable`. Validation and unknown codes show
   the server's message.
-- **Tool chips** show each `tool.start` and `tool.result` as running, done or failed; tool output
-  is never sent to the browser.
+- **Tool chips** show each `tool.start` and `tool.result` as running, done or failed, labelled with
+  a translated plain name (unknown tools read "Store lookup"); tool output is never sent to the
+  browser.
 - **Markdown.** `frontend/src/lib/ai-markdown.ts` parses a fixed subset (paragraphs, headings,
   lists, quotes, fenced code, rules, tables, bold, italic, inline code and links) into an AST that
   React renders as elements. HTML stays literal text, and links keep only `http` and `https`
@@ -75,8 +76,35 @@ available for non-streaming callers.
   `GET /api/ai/history/:id`, renames with `PATCH` and deletes with `DELETE` (after a confirm
   step). **Clear history** removes all of them. Deleting conversations also drops the caller's
   pending proposals, so the panel refreshes them.
-- **Sent preview.** Each reply keeps the `sentPreview` from `done` (provider, model, message and
-  attachment names) in a collapsed disclosure, with the turn's token counts.
+- **Sent preview.** Each reply keeps the `sentPreview` from `done` (provider, model, message,
+  attachment names and the page context) in a collapsed disclosure, with the turn's token counts.
+- **Topic and page context.** See the next section.
+
+### Page context and conversation kinds
+
+Screens declare what they show through `useDeclareAiPageContext`
+(`frontend/src/store/ai-page-context.ts`): route, kind, an entity type and id, a few filters and a
+date range. Declaring screens are the inventory list (search and stock filter), the products page
+(the product being edited), the dashboard (period and date range), the orders page (the selected
+order) and the customers page. A descriptor names things and never carries record data.
+
+The panel sends `contextKind` (the topic in the selector) with every turn and `pageContext` unless
+the user cleared **Share what I'm viewing with this message**. A new conversation takes the page's
+kind; an opened one keeps its stored kind. Changing the selector on a saved conversation calls
+`PATCH /api/ai/history/:id`, and a turn persists a changed kind itself. The kind also picks the
+suggested prompts (`getKindStarterChips`).
+
+On the server, `main/services/ai/page-context.ts` validates the descriptor strictly: unknown
+fields, ids outside `[A-Za-z0-9_-]{1,64}`, unknown filters, invalid or longer-than-90-day ranges
+and unknown kinds all return 400 before any provider call. The kind selects a fixed system-prompt
+addendum. When a page context is present the server resolves details itself through
+`executeReadOnlyAiTool`, so the caller's permissions apply: `reports_sales_summary` for a date
+range, the `inventory_status` summary for the inventory list and `catalog_inspect` for a product.
+Customer and order entities contribute their id only. Results are reduced to scalar aggregates,
+redacted with `redactForAudit`, capped at 2,000 characters and added as a second system message
+inside an `untrusted_page_context` wrapper. The kind and the exact context text return in
+`sentPreview.context`. A kind other than `general`, or a page context, is stored on the
+conversation as `context_kind`.
 
 ## Saved providers and capability assignments
 
@@ -324,6 +352,7 @@ advertised) at `POST http://127.0.0.1:<port>/mcp` that wraps the read-only subse
 
 ```sh
 npm run test:ai-assistant
+npm run test:ai-page-context
 npm run test:ai-semantic-tools
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp

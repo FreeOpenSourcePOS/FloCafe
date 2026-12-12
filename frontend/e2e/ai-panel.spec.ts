@@ -20,8 +20,8 @@ const TABLE_REPLY = [
 
 const okStream = (message: string, extra: Record<string, unknown> = {}) =>
   sse([
-    ['tool.start', { id: 't1', name: 'reports.read' }],
-    ['tool.result', { id: 't1', name: 'reports.read', ok: true }],
+    ['tool.start', { id: 't1', name: 'reports_sales_summary' }],
+    ['tool.result', { id: 't1', name: 'reports_sales_summary', ok: true }],
     ['delta', { text: message.slice(0, 10) }],
     ['delta', { text: message.slice(10) }],
     ['usage', { inputTokens: 12, outputTokens: 34, costMicros: 0, model: 'm' }],
@@ -90,6 +90,10 @@ test.describe('Copilot panel', () => {
     );
     // An unsafe link target is dropped and raw HTML stays literal text.
     await expect(reply.locator('a[href^="javascript"]')).toHaveCount(0);
+    await expect(reply).toContainText('and bad.');
+    await expect(reply).not.toContainText('bad).');
+    await expect(dialog.getByTestId('ai-tool-chips')).toContainText('Sales summary');
+    await expect(dialog.getByTestId('ai-tool-chips')).not.toContainText('reports_sales_summary');
     await expect(reply.locator('script')).toHaveCount(0);
     await expect(reply).toContainText('<script>window.__xss = 1</script>');
     expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined();
@@ -98,6 +102,49 @@ test.describe('Copilot panel', () => {
 
     expect(bodies[0].message).toBe('Sales today');
     await expect(dialog.getByRole('combobox', { name: 'Ask FloCafe assistant…' })).toHaveValue('');
+  });
+
+  test('page context: kind defaults from the page, can be switched and turned off', async ({
+    page,
+  }) => {
+    const bodies: Record<string, unknown>[] = [];
+    await page.route('**/api/ai/chat/stream', (route) => {
+      bodies.push(route.request().postDataJSON());
+      return fulfillSse(
+        route,
+        okStream('All finished', {
+          sentPreview: {
+            provider: 'Back office',
+            model: 'm',
+            message: 'hi',
+            attachments: [],
+            context: { kind: 'sales', text: 'page: /orders\nview: sales' },
+          },
+        }),
+      );
+    });
+    const dialog = await openPanel(page);
+    await expect(dialog.getByTestId('ai-context-kind-sales')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await ask(dialog, 'First');
+    await expect(dialog.getByText('All finished')).toBeVisible();
+    expect(bodies[0]).toMatchObject({
+      contextKind: 'sales',
+      pageContext: { route: '/orders', kind: 'sales' },
+    });
+    await dialog.getByText('What was sent to Back office').click();
+    await expect(dialog.getByTestId('ai-sent-context')).toContainText('page: /orders');
+
+    // Switching the topic applies to the next message; turning context off omits the descriptor.
+    await dialog.getByTestId('ai-context-kind-inventory').click();
+    await dialog.getByTestId('ai-context-toggle').uncheck();
+    await ask(dialog, 'Second');
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1]).toMatchObject({ contextKind: 'inventory' });
+    expect(bodies[1]).not.toHaveProperty('pageContext');
   });
 
   test('Retry sends retryOf and Copy confirms', async ({ page, context }) => {

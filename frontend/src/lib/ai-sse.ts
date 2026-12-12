@@ -1,3 +1,4 @@
+import type { AiContextKind } from '@/store/ai-page-context';
 /** Server-sent events parser and typed decoder for POST /api/ai/chat/stream. */
 
 export type SseFrame = { event: string; data: string };
@@ -14,6 +15,8 @@ export type AiSentPreview = {
   model: string;
   message: string;
   attachments: { name: string; mimeType: string; bytes: number }[];
+  /** The conversation kind and page context that were added to the request. */
+  context?: { kind: AiContextKind; text: string | null };
 };
 
 export type AiStreamDone = {

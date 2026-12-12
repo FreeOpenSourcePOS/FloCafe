@@ -1,3 +1,4 @@
+import type { AiContextKind, AiPageDescriptor } from '@/store/ai-page-context';
 import {
   createSseParser,
   decodeAiStreamFrame,
@@ -5,13 +6,19 @@ import {
   type AiStreamEvent,
 } from './ai-sse';
 
+export type AiStreamContext = {
+  contextKind?: AiContextKind;
+  /** Omitted when the user turned page context off for this message. */
+  pageContext?: AiPageDescriptor;
+};
+
 export type AiStreamBody =
-  | {
+  | ({
       message: string;
       conversationId?: string;
       attachments?: { name: string; dataBase64: string }[];
-    }
-  | { retryOf: string; conversationId?: string };
+    } & AiStreamContext)
+  | ({ retryOf: string; conversationId?: string } & AiStreamContext);
 
 /**
  * Runs one streamed chat turn. Resolves after the terminal event (`done` or `error`);

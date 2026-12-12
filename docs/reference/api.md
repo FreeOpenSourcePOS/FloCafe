@@ -1758,7 +1758,11 @@ Body: `message` (up to 20,000 characters), optional `conversationId`, `attachmen
 (owners only), or `retryOf`: the id of the latest assistant message of one of the caller's
 conversations. A retry re-runs that conversation's last user message and replaces the user and assistant
 pair rather than adding a second one; `message` is ignored. Only the latest reply can be retried (`409`
-otherwise, `404` for an unknown reply). `previewOnly` is not supported here. Each user may have two
+otherwise, `404` for an unknown reply). Both forms accept `contextKind` (`general`, `inventory`,
+`sales`, `customers` or `products`) and `pageContext`, a descriptor of `route`, `kind`, `entity`
+(`type` and `id`), `filters` and `dateRange` (at most 90 days); any other field, id or value returns
+`400`. The server resolves details through read tools the caller may use and returns what it added
+as `sentPreview.context`. `previewOnly` is not supported here. Each user may have two
 streams open at once (`429` `rate_limited` beyond that).
 
 Each event is `event: <name>` and `data: <JSON>`:

@@ -3,23 +3,52 @@
 import { useCallback, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle, Upload } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import { validateMenuCsv, type MenuCsvIssue, type MenuCsvType } from '@shared/menu-csv-validation';
+import {
+  MENU_CSV_LIMITS,
+  validateMenuCsv,
+  type MenuCsvIssue,
+  type MenuCsvType,
+} from '@shared/menu-csv-validation';
 
 const SHOWN_PER_SEVERITY = 8;
 
+type CheckState = { status: 'idle' | 'checking' | 'unreadable' | 'done'; issues: MenuCsvIssue[] };
+
 /** Checks the chosen file as soon as it is picked; errors block the upload, warnings do not. */
 export function useCsvFileCheck(type: MenuCsvType) {
-  const [issues, setIssues] = useState<MenuCsvIssue[]>([]);
+  const [state, setState] = useState<CheckState>({ status: 'idle', issues: [] });
   const latest = useRef(0);
   const check = useCallback(
     async (file: File | null) => {
       const request = ++latest.current;
-      const found = file ? validateMenuCsv(type, await file.text().catch(() => '')) : [];
-      if (request === latest.current) setIssues(found);
+      const finish = (next: CheckState) => request === latest.current && setState(next);
+      if (!file) return finish({ status: 'idle', issues: [] });
+      setState({ status: 'checking', issues: [] });
+      // Skip reading a file that is over the limit anyway.
+      if (file.size > MENU_CSV_LIMITS.maxBytes) {
+        const tooLarge: MenuCsvIssue = {
+          severity: 'error',
+          code: 'too_large',
+          limit: MENU_CSV_LIMITS.maxBytes,
+        };
+        return finish({ status: 'done', issues: [tooLarge] });
+      }
+      try {
+        finish({ status: 'done', issues: validateMenuCsv(type, await file.text()) });
+      } catch {
+        // The upload will report it; claiming the file is empty or fine would be wrong.
+        finish({ status: 'unreadable', issues: [] });
+      }
     },
     [type],
   );
-  return { issues, check, blocked: issues.some((issue) => issue.severity === 'error') };
+  const { status, issues } = state;
+  return {
+    issues,
+    checked: status === 'done',
+    blocked: status === 'checking' || issues.some((issue) => issue.severity === 'error'),
+    check,
+  };
 }
 
 function useIssueText() {
@@ -95,11 +124,13 @@ export function MenuCsvFilePicker({
   file,
   disabled,
   issues,
+  checked,
   onSelect,
 }: {
   file: File | null;
   disabled: boolean;
   issues: MenuCsvIssue[];
+  checked: boolean;
   onSelect: (file: File | null) => void;
 }) {
   const t = useTranslations('products');
@@ -131,7 +162,7 @@ export function MenuCsvFilePicker({
         heading={t('csvCheckWarnings', { count: warnings.length })}
         tone="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200"
       />
-      {file && issues.length === 0 && (
+      {file && checked && issues.length === 0 && (
         <p className="flex items-center gap-2 text-sm text-green-700 dark:text-emerald-300">
           <CheckCircle size={15} /> {t('csvCheckOk')}
         </p>

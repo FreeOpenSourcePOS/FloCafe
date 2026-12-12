@@ -1666,7 +1666,7 @@
     "csvIssueRowTooManyCells": "A linha {row} tem {found} células, mas o cabeçalho tem {expected}. Verifique se há uma vírgula a mais.",
     "csvIssueEmptyRequired": "Linha {row}: “{column}” é obrigatório, mas está vazio.",
     "csvIssueNotANumber": "Linha {row}: “{value}” em “{column}” não é um número.",
-    "csvIssueNotABoolean": "Linha {row}: “{value}” em “{column}” deve ser sim, não, true, false, 1 ou 0.",
+    "csvIssueNotABoolean": "Linha {row}: “{value}” em “{column}” deve ser yes, no, true, false, 1 ou 0.",
     "csvNewCategories": "Novas categorias: {count, number}",
     "csvCategoryItems": "Itens: {count, number}",
     "csvCategoryCreate": "Associar ou criar pelo nome",

@@ -33,6 +33,8 @@ export interface MenuCsvIssue {
   expected?: number;
 }
 
+import { listSupportedCurrencyCodes } from './currencies';
+
 /** Same bounds as `parseCSV` in main/lib/csv.ts. */
 export const MENU_CSV_LIMITS = Object.freeze({
   maxBytes: 100_000,
@@ -45,12 +47,20 @@ const MAX_ISSUES = 200;
 const ENCODING_COLUMN = 'flo_csv_encoding';
 const TRUE_FALSE = new Set(['true', 'yes', '1', 'false', 'no', '0']);
 
+interface NumericRule {
+  /** Amounts follow the store's number format, so only the obvious mistakes are caught. */
+  localized?: boolean;
+  integer?: boolean;
+  min?: number;
+  max?: number;
+}
+
 interface TypeRules {
   columns: readonly string[];
   /** Must exist in the header and be filled on every row. */
   required: readonly string[];
-  /** May be empty, but must look like a number when filled. */
-  numeric: readonly string[];
+  /** May be empty (price excepted, it is required), but must be a valid number when filled. */
+  numeric: Readonly<Record<string, NumericRule>>;
   /** May be empty, but must be yes/no/true/false/1/0 when filled. */
   boolean: readonly string[];
 }
@@ -59,7 +69,7 @@ const RULES: Record<MenuCsvType, TypeRules> = {
   categories: {
     columns: ['name', 'parent', 'description', 'color', 'icon', 'sort_order'],
     required: ['name'],
-    numeric: ['sort_order'],
+    numeric: { sort_order: { integer: true } },
     boolean: [],
   },
   products: {
@@ -79,11 +89,19 @@ const RULES: Record<MenuCsvType, TypeRules> = {
       'is_active',
     ],
     required: ['name', 'price'],
-    numeric: ['price', 'cost', 'cashback_percent'],
+    numeric: {
+      price: { localized: true, min: 0 },
+      cost: { localized: true, min: 0 },
+      cashback_percent: { min: 0, max: 100 },
+    },
     boolean: ['is_active'],
   },
   addons: {
     columns: [
+      'id',
+      'addon_id',
+      'group_id',
+      'addon_group_id',
       'group_name',
       'addon_name',
       'price',
@@ -95,40 +113,45 @@ const RULES: Record<MenuCsvType, TypeRules> = {
       'low_stock_threshold',
     ],
     required: ['group_name', 'addon_name', 'price'],
-    numeric: [
-      'price',
-      'group_min_select',
-      'group_max_select',
-      'stock_quantity',
-      'low_stock_threshold',
-    ],
+    numeric: {
+      price: { localized: true, min: 0 },
+      group_min_select: { integer: true, min: 0 },
+      group_max_select: { integer: true, min: 0 },
+      stock_quantity: { min: 0 },
+      low_stock_threshold: { min: 0 },
+    },
     boolean: ['group_required', 'track_inventory'],
   },
 };
 
 interface ParsedCsv {
   rows: string[][];
+  /** Spreadsheet row of each entry in `rows`; blank rows are skipped but still counted. */
+  rowNumbers: number[];
   issues: MenuCsvIssue[];
 }
 
 /** Tolerant twin of `parseCSV`: reports what the server would throw and stops at the first break. */
 function parseRows(source: string): ParsedCsv {
   const rows: string[][] = [];
+  const rowNumbers: number[] = [];
   const issues: MenuCsvIssue[] = [];
   let fields: string[] = [];
   let field = '';
   let inQuotes = false;
   let afterClosingQuote = false;
-  let line = 1;
+  let record = 1;
   let stopped = false;
 
-  const fail = (issue: Omit<MenuCsvIssue, 'severity'>) => {
-    issues.push({ severity: 'error', ...issue });
+  const fail = (issue: Omit<MenuCsvIssue, 'severity' | 'row' | 'column'>) => {
+    // The header names the field that was being read when the record broke.
+    const column = rows[0]?.[fields.length]?.trim().toLowerCase();
+    issues.push({ severity: 'error', row: record, ...(column && { column }), ...issue });
     stopped = true;
   };
   const pushField = () => {
     if (fields.length >= MENU_CSV_LIMITS.maxColumns) {
-      fail({ code: 'too_many_columns', row: line, limit: MENU_CSV_LIMITS.maxColumns });
+      fail({ code: 'too_many_columns', limit: MENU_CSV_LIMITS.maxColumns });
       return;
     }
     fields.push(field);
@@ -137,14 +160,18 @@ function parseRows(source: string): ParsedCsv {
   const pushRow = () => {
     pushField();
     if (stopped) return;
-    if (fields.some((value) => value.trim())) rows.push(fields);
+    if (fields.some((value) => value.trim())) {
+      rows.push(fields);
+      rowNumbers.push(record);
+    }
+    record++;
     fields = [];
     field = '';
   };
   const append = (value: string) => {
     field += value;
     if (field.length > MENU_CSV_LIMITS.maxCellLength) {
-      fail({ code: 'cell_too_long', row: line, limit: MENU_CSV_LIMITS.maxCellLength });
+      fail({ code: 'cell_too_long', limit: MENU_CSV_LIMITS.maxCellLength });
     }
   };
 
@@ -159,13 +186,9 @@ function parseRows(source: string): ParsedCsv {
         afterClosingQuote = true;
       } else {
         append(char);
-        if (char === '\n') line++;
-        else if (char === '\r') {
-          if (source[i + 1] === '\n') {
-            append('\n');
-            i++;
-          }
-          line++;
+        if (char === '\r' && source[i + 1] === '\n') {
+          append('\n');
+          i++;
         }
       }
       continue;
@@ -177,41 +200,75 @@ function parseRows(source: string): ParsedCsv {
       } else if (char === '\n' || char === '\r') {
         pushRow();
         if (char === '\r' && source[i + 1] === '\n') i++;
-        line++;
         afterClosingQuote = false;
       } else {
-        fail({ code: 'malformed_quote', row: line });
+        fail({ code: 'malformed_quote' });
       }
       continue;
     }
     if (char === '"') {
-      if (field.length !== 0) fail({ code: 'malformed_quote', row: line });
+      if (field.length !== 0) fail({ code: 'malformed_quote' });
       else inQuotes = true;
     } else if (char === ',') {
       pushField();
     } else if (char === '\n' || char === '\r') {
       pushRow();
       if (char === '\r' && source[i + 1] === '\n') i++;
-      line++;
     } else {
       append(char);
     }
   }
-  if (!stopped && inQuotes) fail({ code: 'malformed_quote', row: line });
+  if (!stopped && inQuotes) fail({ code: 'malformed_quote' });
   if (!stopped && (field.length > 0 || fields.length > 0 || afterClosingQuote)) pushRow();
-  return { rows, issues };
+  return { rows, rowNumbers, issues };
 }
 
 function byteLength(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
-/** A cell with no digit can never be an amount, however the store formats numbers. */
-function looksNumeric(value: string): boolean {
-  return /\d/.test(value);
+/** The importer strips spreadsheet padding (spaces, no-break spaces, direction and zero-width marks). */
+function trimCell(value: string): string {
+  return value.replace(
+    /^[\s\u00A0\u202F\u200E\u200F\u200B]+|[\s\u00A0\u202F\u200E\u200F\u200B]+$/g,
+    '',
+  );
 }
 
-/** Returns every problem found, errors first within each pass. An empty list means the file looks importable. */
+const NUMBER_TOKEN = /^[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?$/;
+
+const ISO_CURRENCY_CODES: ReadonlySet<string> = new Set(listSupportedCurrencyCodes());
+const AMOUNT_CORE = /^([^\d]*)(\d(?:[\d.,\s'’\u00A0\u202F\u066B\u066C]*\d)?)([^\d]*)$/;
+
+/** A currency marker around an amount is a short symbol or an ISO code, never arbitrary text. */
+function isCurrencyAffix(affix: string): boolean {
+  const marker = affix.replace(/[+\-\s]/g, '');
+  if (marker.length > 6) return false;
+  const letters = marker.replace(/[^A-Za-z]/g, '');
+  return letters.length < 3 || ISO_CURRENCY_CODES.has(letters.toUpperCase());
+}
+
+/** True when the importer would reject the value. Localized amounts are only checked for the obvious. */
+function isBadNumber(value: string, rule: NumericRule): boolean {
+  if (rule.localized) {
+    const match = AMOUNT_CORE.exec(value);
+    if (!match || !isCurrencyAffix(match[1]) || !isCurrencyAffix(match[3])) return true;
+    return rule.min !== undefined && rule.min >= 0 && match[1].includes('-');
+  }
+  if (!NUMBER_TOKEN.test(value)) return true;
+  const parsed = Number(value);
+  return (
+    !Number.isFinite(parsed) ||
+    (rule.integer === true && !Number.isInteger(parsed)) ||
+    (rule.min !== undefined && parsed < rule.min) ||
+    (rule.max !== undefined && parsed > rule.max)
+  );
+}
+
+/**
+ * Returns every problem found. Errors stop the whole import (the importer rejects the file); warnings
+ * are row-level problems, where the importer skips that row and imports the rest.
+ */
 export function validateMenuCsv(type: MenuCsvType, text: string): MenuCsvIssue[] {
   const rules = RULES[type];
   const issues: MenuCsvIssue[] = [];
@@ -220,14 +277,18 @@ export function validateMenuCsv(type: MenuCsvType, text: string): MenuCsvIssue[]
   };
 
   if (!text.trim()) return [{ severity: 'error', code: 'empty_file' }];
-  if (byteLength(text) > MENU_CSV_LIMITS.maxBytes) {
+  // A string longer than the byte limit is over it whatever the encoding, so skip the encode.
+  if (text.length > MENU_CSV_LIMITS.maxBytes || byteLength(text) > MENU_CSV_LIMITS.maxBytes) {
     return [{ severity: 'error', code: 'too_large', limit: MENU_CSV_LIMITS.maxBytes }];
   }
 
-  const parsed = parseRows(text.startsWith('﻿') ? text.slice(1) : text);
+  const parsed = parseRows(text.startsWith('\uFEFF') ? text.slice(1) : text);
   parsed.issues.forEach(add);
   const [headerRow, ...dataRows] = parsed.rows;
-  if (!headerRow) return issues;
+  if (!headerRow) {
+    if (parsed.issues.length === 0) add({ severity: 'error', code: 'no_data_rows' });
+    return issues;
+  }
   if (parsed.rows.length > MENU_CSV_LIMITS.maxRows) {
     add({ severity: 'error', code: 'too_many_rows', limit: MENU_CSV_LIMITS.maxRows });
   }
@@ -253,7 +314,7 @@ export function validateMenuCsv(type: MenuCsvType, text: string): MenuCsvIssue[]
 
   const indexOf = (column: string) => headers.lastIndexOf(column);
   dataRows.forEach((cells, i) => {
-    const row = i + 2;
+    const row = parsed.rowNumbers[i + 1];
     if (cells.length > headers.length) {
       add({
         severity: 'error',
@@ -264,21 +325,19 @@ export function validateMenuCsv(type: MenuCsvType, text: string): MenuCsvIssue[]
       });
       return;
     }
-    const cell = (column: string) => (cells[indexOf(column)] ?? '').trim();
+    const cell = (column: string) => trimCell(cells[indexOf(column)] ?? '');
+    const skipped = (code: MenuCsvIssueCode, column: string, value?: string) =>
+      add({ severity: 'warning', code, row, column, ...(value !== undefined && { value }) });
     for (const column of rules.required) {
-      if (!cell(column)) add({ severity: 'error', code: 'empty_required', row, column });
+      if (!cell(column)) skipped('empty_required', column);
     }
-    for (const column of rules.numeric) {
+    for (const [column, rule] of Object.entries(rules.numeric)) {
       const value = cell(column);
-      if (value && !looksNumeric(value)) {
-        add({ severity: 'error', code: 'not_a_number', row, column, value });
-      }
+      if (value && isBadNumber(value, rule)) skipped('not_a_number', column, value);
     }
     for (const column of rules.boolean) {
       const value = cell(column);
-      if (value && !TRUE_FALSE.has(value.toLowerCase())) {
-        add({ severity: 'error', code: 'not_a_boolean', row, column, value });
-      }
+      if (value && !TRUE_FALSE.has(value.toLowerCase())) skipped('not_a_boolean', column, value);
     }
   });
   return issues;

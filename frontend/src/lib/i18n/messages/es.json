@@ -1666,7 +1666,7 @@
     "csvIssueRowTooManyCells": "La fila {row} tiene {found} celdas pero el encabezado tiene {expected}. Revise si hay una coma de más.",
     "csvIssueEmptyRequired": "Fila {row}: “{column}” es obligatorio pero está vacío.",
     "csvIssueNotANumber": "Fila {row}: “{value}” en “{column}” no es un número.",
-    "csvIssueNotABoolean": "Fila {row}: “{value}” en “{column}” debe ser sí, no, true, false, 1 o 0.",
+    "csvIssueNotABoolean": "Fila {row}: “{value}” en “{column}” debe ser yes, no, true, false, 1 o 0.",
     "csvNewCategories": "Categorías nuevas: {count, number}",
     "csvCategoryItems": "Artículos: {count, number}",
     "csvCategoryCreate": "Buscar o crear por nombre",

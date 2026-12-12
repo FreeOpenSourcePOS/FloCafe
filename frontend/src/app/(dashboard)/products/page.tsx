@@ -3088,6 +3088,7 @@ export default function ProductsPage() {
                 file={csvFile}
                 disabled={csvUploading}
                 issues={csvCheck.issues}
+                checked={csvCheck.checked}
                 onSelect={selectCsvFile}
               />
               {menuReviewChanged && (

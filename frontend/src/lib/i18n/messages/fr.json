@@ -1666,7 +1666,7 @@
     "csvIssueRowTooManyCells": "La ligne {row} contient {found} cellules mais l’en-tête en compte {expected}. Vérifiez s’il y a une virgule en trop.",
     "csvIssueEmptyRequired": "Ligne {row} : « {column} » est obligatoire mais vide.",
     "csvIssueNotANumber": "Ligne {row} : « {value} » dans « {column} » n’est pas un nombre.",
-    "csvIssueNotABoolean": "Ligne {row} : « {value} » dans « {column} » doit être oui, non, true, false, 1 ou 0.",
+    "csvIssueNotABoolean": "Ligne {row} : « {value} » dans « {column} » doit être yes, no, true, false, 1 ou 0.",
     "csvNewCategories": "Nouvelles catégories : {count, number}",
     "csvCategoryItems": "Articles : {count, number}",
     "csvCategoryCreate": "Associer ou créer par nom",

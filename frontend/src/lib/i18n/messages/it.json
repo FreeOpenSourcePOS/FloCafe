@@ -1666,7 +1666,7 @@
     "csvIssueRowTooManyCells": "La riga {row} ha {found} celle ma l’intestazione ne ha {expected}. Controlla se c’è una virgola in più.",
     "csvIssueEmptyRequired": "Riga {row}: “{column}” è obbligatorio ma vuoto.",
     "csvIssueNotANumber": "Riga {row}: “{value}” in “{column}” non è un numero.",
-    "csvIssueNotABoolean": "Riga {row}: “{value}” in “{column}” deve essere sì, no, true, false, 1 o 0.",
+    "csvIssueNotABoolean": "Riga {row}: “{value}” in “{column}” deve essere yes, no, true, false, 1 o 0.",
     "csvNewCategories": "Nuove categorie: {count, number}",
     "csvCategoryItems": "Articoli: {count, number}",
     "csvCategoryCreate": "Abbina o crea per nome",

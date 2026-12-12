@@ -1666,7 +1666,7 @@
     "csvIssueRowTooManyCells": "Zeile {row} hat {found} Zellen, die Kopfzeile aber {expected}. Prüfen Sie, ob ein Komma zu viel ist.",
     "csvIssueEmptyRequired": "Zeile {row}: „{column}“ ist erforderlich, aber leer.",
     "csvIssueNotANumber": "Zeile {row}: „{value}“ in „{column}“ ist keine Zahl.",
-    "csvIssueNotABoolean": "Zeile {row}: „{value}“ in „{column}“ muss ja, nein, true, false, 1 oder 0 sein.",
+    "csvIssueNotABoolean": "Zeile {row}: „{value}“ in „{column}“ muss yes, no, true, false, 1 oder 0 sein.",
     "csvNewCategories": "Neue Kategorien: {count, number}",
     "csvCategoryItems": "Artikel: {count, number}",
     "csvCategoryCreate": "Nach Namen zuordnen oder erstellen",

@@ -13,6 +13,7 @@ import {
 } from '../ai-provider';
 import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
 import { parseAiModelList, saveAiModels } from './models';
+import { sampleAiCatalogue } from './sample-catalogue';
 import { getAiProviderConfig } from './registry';
 import { readAiSecret } from './vault';
 
@@ -85,9 +86,9 @@ export async function refreshAiModels(
   const provider = getAiProviderConfig(providerId);
   if (!provider) throw new AiError(404, 'Provider not found');
   if (provider.kind === 'mock' || isDemoMode()) {
-    const sample = parseAiModelList('mock', { data: [{ id: 'flo-demo' }] });
+    const sample = sampleAiCatalogue();
     saveAiModels(providerId, sample);
-    recordTest(providerId, 'connected', '1 model');
+    recordTest(providerId, 'connected', `${sample.length} models`);
     return sample;
   }
   if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable offline');

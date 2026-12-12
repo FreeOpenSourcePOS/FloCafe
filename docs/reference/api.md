@@ -1728,6 +1728,7 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 | `PUT` | `/providers/:id` | Edit a provider |
 | `DELETE` | `/providers/:id` | Remove; add `?confirm=true` when it is assigned |
 | `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |
-| `GET` | `/providers/:id/models` | Cached model list |
+| `GET` | `/providers/:id/models` | Cached model list and `updatedAt` |
+| `POST` | `/providers/:id/test` | Send one fixed short message to `model`; needs consent, refuses offline |
 | `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
 | `DELETE` | `/assignments/:capability` | Clear an assignment |

@@ -135,3 +135,11 @@ export function getStoredAiModel(providerId: string, modelId: string): AiModelIn
     .get(providerId, modelId) as Row | undefined;
   return row ? toModel(row) : null;
 }
+
+/** When the cached list was last replaced, or null when nothing is cached. */
+export function aiModelsUpdatedAt(providerId: string): string | null {
+  const row = getDatabase()
+    .prepare('SELECT MAX(updated_at) AS at FROM ai_provider_models WHERE provider_id = ?')
+    .get(providerId) as { at: string | null } | undefined;
+  return row?.at ?? null;
+}

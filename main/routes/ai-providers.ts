@@ -5,7 +5,7 @@ import { AiError } from '../services/ai-error';
 import { recordAudit } from '../services/audit-log';
 import { clearAiAssignment, listAiAssignments, setAiAssignment } from '../services/ai/assignments';
 import { refreshAiModels } from '../services/ai/discovery';
-import { listStoredAiModels } from '../services/ai/models';
+import { aiModelsUpdatedAt, listStoredAiModels } from '../services/ai/models';
 import {
   adoptLegacyAiProvider,
   createAiProviderConfig,
@@ -13,6 +13,7 @@ import {
   removeAiProviderConfig,
   updateAiProviderConfig,
 } from '../services/ai/registry';
+import { sendAiTestMessage } from '../services/ai/test-message';
 
 const router = Router();
 const manage = requirePermission('ai.manage');
@@ -98,7 +99,16 @@ router.get(
   '/providers/:id/models',
   manage,
   handle((req, res) => {
-    res.json({ models: listStoredAiModels(String(req.params.id)) });
+    const id = String(req.params.id);
+    res.json({ models: listStoredAiModels(id), updatedAt: aiModelsUpdatedAt(id) });
+  }),
+);
+
+router.post(
+  '/providers/:id/test',
+  manage,
+  handle(async (req, res) => {
+    res.json(await sendAiTestMessage(String(req.params.id), req.body?.model));
   }),
 );
 

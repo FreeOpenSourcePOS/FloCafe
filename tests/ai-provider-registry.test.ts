@@ -108,6 +108,61 @@ async function chatRouting(ctx: any): Promise<void> {
   await new Promise((resolve) => upstream.close(resolve));
 }
 
+async function testMessage(ctx: any): Promise<void> {
+  const { registry, setSetting } = ctx;
+  const http = require('node:http');
+  const { sendAiTestMessage } = require('../main/services/ai/test-message');
+  const { sampleAiCatalogue } = require('../main/services/ai/sample-catalogue');
+  const { aiModelsUpdatedAt } = require('../main/services/ai/models');
+  const bodies: any[] = [];
+  const upstream = http.createServer((req: any, res: any) => {
+    let raw = '';
+    req.on('data', (chunk: Buffer) => (raw += chunk));
+    req.on('end', () => {
+      bodies.push(JSON.parse(raw));
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
+    });
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const address = `http://127.0.0.1:${upstream.address().port}/v1`;
+  const local = registry.createAiProviderConfig({ name: 'Probe', kind: 'local', baseUrl: address });
+
+  const refused = await sendAiTestMessage(local.id, 'm').then(
+    () => null,
+    (error: Error) => error,
+  );
+  assertOrThrow(/consent/i.test(refused?.message ?? ''), 'a test needs consent too');
+  assertEqualOrThrow(bodies.length, 0, 'nothing sent without consent');
+
+  registry.updateAiProviderConfig(local.id, { consent: true });
+  const result = await sendAiTestMessage(local.id, 'house-model');
+  assertEqualOrThrow(result.reply, 'OK', 'reply is returned');
+  assertEqualOrThrow(bodies.length, 1, 'exactly one message is sent');
+  assertEqualOrThrow(bodies[0].model, 'house-model', 'the chosen model is used');
+  assertEqualOrThrow(bodies[0].messages.length, 1, 'no store context is attached');
+  assertOrThrow(!('tools' in bodies[0]), 'no tools are offered');
+
+  setSetting('offline_mode', 'true');
+  const offline = await sendAiTestMessage(local.id, 'house-model').then(
+    () => null,
+    (error: Error) => error,
+  );
+  assertOrThrow(/offline/i.test(offline?.message ?? ''), 'offline mode blocks the test');
+  assertEqualOrThrow(bodies.length, 1, 'nothing sent offline');
+  setSetting('offline_mode', 'false');
+
+  assertEqualOrThrow(aiModelsUpdatedAt(local.id), null, 'no cache yet');
+  const sample = sampleAiCatalogue();
+  assertOrThrow(
+    sample.some((m: any) => m.evidence === 'metadata' && m.capabilities.vision === 'supported') &&
+      sample.some((m: any) => m.tools === 'unsupported'),
+    'sample catalogue carries capability metadata',
+  );
+  registry.removeAiProviderConfig(local.id, { confirmed: true });
+  await new Promise((resolve) => upstream.close(resolve));
+}
+
 async function main(): Promise<void> {
   initTestDb();
   const { getDatabase, clearAiPrivateDataForBackup } = require('../main/db');
@@ -306,6 +361,7 @@ async function main(): Promise<void> {
   assertEqualOrThrow(registry.adoptLegacyAiProvider(), null, 'a removed provider stays removed');
 
   await chatRouting({ db, express, request, expressRateLimit, registry, assignments, setSetting });
+  await testMessage({ registry, setSetting });
 
   // Backups and database replacement drop providers and secrets.
   clearAiPrivateDataForBackup(db);

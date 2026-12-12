@@ -82,6 +82,7 @@ async function main(): Promise<void> {
     { ...good, extra: 1 },
     { ...good, kind: 'finance' },
     { ...good, route: 'https://evil.example/' },
+    { ...good, route: `/a${'/'.repeat(50_000)}a` },
     { ...good, entity: { type: 'product', id: 'p 1' } },
     { ...good, entity: { type: 'product', id: 'p-1', name: 'Latte' } },
     { ...good, filters: { phone: '555' } },

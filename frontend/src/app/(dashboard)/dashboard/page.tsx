@@ -40,6 +40,7 @@ import { useCashClose } from '@/hooks/useCashClose';
 import toast from 'react-hot-toast';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
+import { isIsoDate } from '@/lib/iso-date';
 import { OrderTypesCard } from '@/components/dashboard/OrderTypesCard';
 import { TopProductRow, type TopProduct } from '@/components/dashboard/TopProductRow';
 import { PriceExceptionsCard } from '@/components/dashboard/PriceExceptionsCard';
@@ -289,11 +290,19 @@ export default function DashboardPage() {
     timezone: timeZone,
     startTime: currentTenant?.business_day_start_time || '00:00',
   });
-  const [selectedDate, setSelectedDate] = useState(todayLocal);
+  // Coming back from the product sales page restores the period it was opened for.
+  const linkedStart = isIsoDate(searchParams.get('start')) ? searchParams.get('start') : null;
+  const linkedEnd = isIsoDate(searchParams.get('end')) ? searchParams.get('end') : null;
+  const linkedPeriod = linkedStart && linkedEnd && linkedStart <= linkedEnd;
+  const [selectedDate, setSelectedDate] = useState(linkedPeriod ? linkedStart : todayLocal);
   const [selectedMonth, setSelectedMonth] = useState(todayLocal.slice(0, 7));
-  const [rangeStartDate, setRangeStartDate] = useState(() => shiftDate(todayLocal, -6));
-  const [rangeEndDate, setRangeEndDate] = useState(todayLocal);
-  const [periodMode, setPeriodMode] = useState<'day' | 'month' | 'range'>('day');
+  const [rangeStartDate, setRangeStartDate] = useState(() =>
+    linkedPeriod ? linkedStart : shiftDate(todayLocal, -6),
+  );
+  const [rangeEndDate, setRangeEndDate] = useState(linkedPeriod ? linkedEnd : todayLocal);
+  const [periodMode, setPeriodMode] = useState<'day' | 'month' | 'range'>(
+    linkedPeriod && linkedStart !== linkedEnd ? 'range' : 'day',
+  );
   const isToday = periodMode === 'day' && selectedDate === todayLocal;
   const range =
     periodMode === 'month'
@@ -1162,7 +1171,7 @@ export default function DashboardPage() {
                   </h2>
                 </div>
                 <Link
-                  href={`/dashboard/product-sales?start=${range.startDate}&end=${range.endDate}`}
+                  href={`/dashboard/product-sales?start=${encodeURIComponent(range.startDate)}&end=${encodeURIComponent(range.endDate)}`}
                   className="flex items-center gap-1 text-xs text-brand hover:text-brand-hover font-medium"
                 >
                   {t('viewAll')} <ArrowRight size={12} className="rtl-flip" />

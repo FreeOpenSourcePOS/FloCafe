@@ -8,6 +8,7 @@ import { requirePermission } from '../services/authorization';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { parsePhoneE164, stripPhoneDigits } from '../lib/phone';
+import { listCustomersWithStats } from '../services/customer-list';
 import { CsvImportError } from '../lib/csv';
 import { parseCustomerCsv } from '../lib/customer-csv';
 import type { CustomerCsvImportResult } from '../../shared/customer-csv';
@@ -334,85 +335,10 @@ router.get(
   (req: Request, res: Response) => {
     try {
       const db = getDatabase();
-      // Aggregate customer order and wallet stats using CTEs and indexes.
-      let query = `
-      WITH order_stats AS (
-        SELECT customer_id,
-          COUNT(*) AS visits_count,
-          COALESCE(SUM(total), 0) AS total_spent,
-          MAX(created_at) AS last_visit_at
-        FROM orders
-        WHERE customer_id IS NOT NULL
-        GROUP BY customer_id
-      ),
-      ledger_credits AS (
-        SELECT customer_id, COALESCE(SUM(amount), 0) AS credits
-        FROM loyalty_ledger
-        WHERE type = 'credit'
-        GROUP BY customer_id
-      ),
-      ledger_debits AS (
-        SELECT customer_id, COALESCE(SUM(amount), 0) AS debits
-        FROM loyalty_ledger
-        WHERE type = 'debit'
-        GROUP BY customer_id
-      )
-      SELECT c.*,
-        COALESCE(os.visits_count, 0) as visits_count,
-        COALESCE(os.total_spent, 0) as total_spent,
-        MAX(0, COALESCE(lc.credits, 0) - COALESCE(ld.debits, 0)) as wallet_balance,
-        os.last_visit_at
-      FROM customers c
-      LEFT JOIN order_stats os ON os.customer_id = c.id
-      LEFT JOIN ledger_credits lc ON lc.customer_id = c.id
-      LEFT JOIN ledger_debits ld ON ld.customer_id = c.id
-      WHERE c.is_active = 1
-    `;
-      const params: any[] = [];
-      const phoneDigitsSearch = `REPLACE(c.phone_digits, '/', '')`;
-
-      if (req.query.search) {
-        const rawSearch = String(req.query.search || '').trim();
-        const digitsSearch = stripPhoneDigits(rawSearch);
-        const isPhoneLikeSearch = digitsSearch.length > 0 && !/\p{L}/u.test(rawSearch);
-        const search = `%${rawSearch}%`;
-
-        if (isPhoneLikeSearch) {
-          const tenantCountry = getSettingValue('country') || '';
-          const parsedPhone = parsePhoneE164(rawSearch, tenantCountry);
-          const e164Digits = parsedPhone ? stripPhoneDigits(parsedPhone.e164) : '';
-          if (e164Digits && e164Digits !== digitsSearch) {
-            query += ` AND (c.name LIKE ? OR ${phoneDigitsSearch} LIKE ? OR ${phoneDigitsSearch} LIKE ? OR c.email LIKE ?)`;
-            params.push(search, `%${digitsSearch}%`, `%${e164Digits}%`, search);
-          } else {
-            query += ` AND (c.name LIKE ? OR ${phoneDigitsSearch} LIKE ? OR c.email LIKE ?)`;
-            params.push(search, `%${digitsSearch}%`, search);
-          }
-        } else {
-          query += ' AND (c.name LIKE ? OR c.email LIKE ?)';
-          params.push(search, search);
-        }
-      }
-
-      if (req.query.filter === 'invalid_phones') {
-        query += ` AND (${invalidPhonePredicate('c')})`;
-      }
-
+      const search = req.query.search ? String(req.query.search || '').trim() : '';
       const sortField = (req.query.sort as string) || 'name';
-      const sortOrder = (req.query.order as string) === 'desc' ? 'DESC' : 'ASC';
-
-      const allowedSortFields: Record<string, string> = {
-        name: 'c.name COLLATE NOCASE',
-        phone: 'c.phone_digits',
-        visits: 'visits_count',
-        spent: 'total_spent',
-        loyalty: 'wallet_balance',
-        last_visit: 'last_visit_at',
-      };
-
-      const orderBy = allowedSortFields[sortField] || 'c.name COLLATE NOCASE';
-      query += ` ORDER BY ${orderBy} ${sortOrder}`;
-
+      const sortOrder = (req.query.order as string) === 'desc' ? 'desc' : 'asc';
+      let limit = 200; // Default to 200 customers when per_page is omitted.
       if (req.query.per_page !== undefined) {
         const rawPerPage = String(req.query.per_page).trim();
         if (!/^\d+$/.test(rawPerPage)) {
@@ -428,14 +354,17 @@ router.get(
             .status(400)
             .json({ error: 'Invalid per_page parameter. Must be a positive integer.' });
         }
-        const limit = Math.min(parsed, 500);
-        query += ` LIMIT ${limit}`;
-      } else {
-        // Default to 200 customers when per_page is omitted.
-        query += ` LIMIT 200`;
+        limit = Math.min(parsed, 500);
       }
 
-      const customers = db.prepare(query).all(...params);
+      const customers = listCustomersWithStats(db, {
+        search,
+        extraPredicate:
+          req.query.filter === 'invalid_phones' ? invalidPhonePredicate('c') : undefined,
+        sort: sortField,
+        order: sortOrder,
+        limit,
+      });
       res.json({ data: customers });
     } catch (error: any) {
       res.locals.postHogError = error;

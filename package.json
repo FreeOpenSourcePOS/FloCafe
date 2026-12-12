@@ -311,7 +311,7 @@
     "test:birthday-messages": "node tests/run-electron-node-test.cjs tests/birthday-messages.test.ts",
     "test:kds-partner-snapshot": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/kds-partner-snapshot.test.ts",
     "test:partner-ticket-print": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/partner-ticket-print.test.ts",
-    "test:partner-hub": "node tests/run-electron-node-test.cjs tests/partner-hub.test.ts && node tests/run-electron-node-test.cjs tests/partner-push-queue.test.ts && node tests/run-electron-node-test.cjs tests/partner-queue-routes.test.ts && node tests/run-electron-node-test.cjs tests/partner-custom-api.test.ts",
+    "test:partner-hub": "node tests/run-electron-node-test.cjs tests/partner-hub.test.ts && node tests/run-electron-node-test.cjs tests/partner-push-queue.test.ts && node tests/run-electron-node-test.cjs tests/partner-queue-routes.test.ts && node tests/run-electron-node-test.cjs tests/partner-menu-sync.test.ts && node tests/run-electron-node-test.cjs tests/partner-custom-api.test.ts",
     "test:partner-money": "node tests/run-electron-node-test.cjs tests/partner-money.test.ts",
     "test:migration-v148-partner-order-money": "node tests/run-electron-node-test.cjs tests/migration-v148-partner-order-money.test.ts",
     "test:migration-v145-v147-partner-hub": "node tests/run-electron-node-test.cjs tests/migration-v145-v147-partner-hub.test.ts",

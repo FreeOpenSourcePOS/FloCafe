@@ -2,6 +2,7 @@ import { getDatabase } from '../../db';
 import { adapterFor } from './adapters';
 import { readPartnerCredentials } from './credentials';
 import { getConnection } from './connections';
+import { pushMenuNow, pushStoreOpenNow } from './menu-push';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -31,7 +32,9 @@ export type QueuedPush =
       event: string;
       /** The exact JSON body; signed afresh on every attempt. */
       body: string;
-    };
+    }
+  | { kind: 'menu'; provider: string; key: string }
+  | { kind: 'store'; provider: string; key: string; open: boolean };
 
 export const backoffMs = (attempts: number) =>
   Math.min(BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1), MAX_DELAY_MS);
@@ -46,7 +49,11 @@ export function enqueuePartnerPush(db: Db, push: QueuedPush, error: unknown): vo
       ? { gatewayOrderId: push.gatewayOrderId, status: push.status }
       : push.kind === 'webhook'
         ? { event: push.event, body: push.body }
-        : { items: push.items },
+        : push.kind === 'availability'
+          ? { items: push.items }
+          : push.kind === 'store'
+            ? { open: push.open }
+            : {},
   );
   const text = message(error, 'Partner push failed');
   db.prepare(
@@ -79,6 +86,10 @@ async function deliver(row: Record<string, any>): Promise<void> {
   } else if (row.kind === 'webhook') {
     if (!adapter?.pushWebhook) throw new Error('Partner no longer supports webhooks');
     await adapter.pushWebhook(payload.event, payload.body);
+  } else if (row.kind === 'menu') {
+    await pushMenuNow(getDatabase(), row.provider);
+  } else if (row.kind === 'store') {
+    await pushStoreOpenNow(getDatabase(), row.provider, payload.open === true);
   } else {
     if (!adapter?.pushAvailability) throw new Error('Partner no longer supports availability sync');
     await adapter.pushAvailability(readPartnerCredentials(row.provider) ?? {}, payload.items);

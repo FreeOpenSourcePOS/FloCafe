@@ -5,6 +5,7 @@ import type {
   PartnerDispatchRequest,
   PartnerInboundOrder,
   PartnerJobUpdate,
+  PartnerMenuSnapshot,
 } from './types';
 
 /** Deterministic simulated partner: no network, so tests and tutorials run offline. */
@@ -18,6 +19,17 @@ let orderCounter = 0;
 const pushed: { externalOrderId: string; status: string }[] = [];
 
 const stocked: { external_id: string; in_stock: boolean }[] = [];
+
+const menuPushes: PartnerMenuSnapshot[] = [];
+const storeStates: boolean[] = [];
+
+export function mockMenuPushes() {
+  return menuPushes.slice();
+}
+
+export function mockStoreStates() {
+  return storeStates.slice();
+}
 
 export function mockStockPushes() {
   return stocked.slice();
@@ -112,6 +124,25 @@ export const mockAdapter: PartnerAdapter = {
   },
   async pushAvailability(_credentials, items) {
     stocked.push(...items);
+  },
+  async pushMenu(_credentials, snapshot) {
+    menuPushes.push(snapshot);
+    return {
+      items: snapshot.items.map((item) => ({
+        product_id: item.product_id,
+        variant_id: item.variant_id,
+        external_id: `mock-item-${item.product_id}${item.variant_id ? `-${item.variant_id}` : ''}`,
+      })),
+      modifiers: snapshot.modifier_groups.flatMap((group) =>
+        group.modifiers.map((m) => ({
+          addon_id: m.addon_id,
+          external_id: `mock-mod-${m.addon_id}`,
+        })),
+      ),
+    };
+  },
+  async pushStoreOpen(_credentials, open) {
+    storeStates.push(open);
   },
   async cancel(externalId) {
     return {

@@ -4866,7 +4866,11 @@
     "richCopied": "An kwafa",
     "richTable": "Tebur",
     "richUnverified": "Ba a tabbatar ba",
-    "richUnverifiedHint": "Ba a samu wannan adadin a cikin bayanan da mataimaki ya karanta don wannan amsa ba. Duba shi kafin ka dogara da shi."
+    "richUnverifiedHint": "Ba a samu wannan adadin a cikin bayanan da mataimaki ya karanta don wannan amsa ba. Duba shi kafin ka dogara da shi.",
+    "toolsTitle": "Kayan aikin AI",
+    "toolsHint": "Kayan aikin suna ba mataimaki damar duba bayanan shagonka da shirya canje-canje don ka duba. Babu abin da zai canza ba tare da amincewarka ba.",
+    "toolsEnable": "Ba mataimaki damar amfani da kayan aiki",
+    "toolsReadHeading": "Bayanan da mataimaki zai iya dubawa"
   },
   "tour": {
     "startTour": "Fara rangadin",

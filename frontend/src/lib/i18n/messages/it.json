@@ -4866,7 +4866,11 @@
     "richCopied": "Copiato",
     "richTable": "Tabella",
     "richUnverified": "Non verificato",
-    "richUnverifiedHint": "Questa cifra non è stata trovata nei dati letti dall'assistente per questa risposta. Controllala prima di farci affidamento."
+    "richUnverifiedHint": "Questa cifra non è stata trovata nei dati letti dall'assistente per questa risposta. Controllala prima di farci affidamento.",
+    "toolsTitle": "Strumenti IA",
+    "toolsHint": "Gli strumenti permettono all'assistente di consultare i dati del tuo negozio e preparare modifiche da rivedere. Nulla cambia senza la tua approvazione.",
+    "toolsEnable": "Consenti all'assistente di usare gli strumenti",
+    "toolsReadHeading": "Dati che l'assistente può consultare"
   },
   "tour": {
     "startTour": "Avvia il tour",

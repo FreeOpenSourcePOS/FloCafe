@@ -4866,7 +4866,11 @@
     "richCopied": "Tersalin",
     "richTable": "Tabel",
     "richUnverified": "Belum diverifikasi",
-    "richUnverifiedHint": "Angka ini tidak ditemukan dalam data yang dibaca asisten untuk balasan ini. Periksa sebelum mengandalkannya."
+    "richUnverifiedHint": "Angka ini tidak ditemukan dalam data yang dibaca asisten untuk balasan ini. Periksa sebelum mengandalkannya.",
+    "toolsTitle": "Alat AI",
+    "toolsHint": "Alat memungkinkan asisten melihat data toko Anda dan menyiapkan perubahan untuk Anda tinjau. Tidak ada yang berubah tanpa persetujuan Anda.",
+    "toolsEnable": "Izinkan asisten menggunakan alat",
+    "toolsReadHeading": "Data yang dapat dilihat asisten"
   },
   "tour": {
     "startTour": "Mulai tur",

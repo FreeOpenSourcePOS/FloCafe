@@ -4866,7 +4866,11 @@
     "richCopied": "已複製",
     "richTable": "表格",
     "richUnverified": "未驗證",
-    "richUnverifiedHint": "在助理為這則回覆讀取的資料中找不到這個數字。採用前請先確認。"
+    "richUnverifiedHint": "在助理為這則回覆讀取的資料中找不到這個數字。採用前請先確認。",
+    "toolsTitle": "AI 工具",
+    "toolsHint": "工具可讓助理查看您店家的資料，並草擬變更供您審閱。未經您核准，不會變更任何內容。",
+    "toolsEnable": "允許助理使用工具",
+    "toolsReadHeading": "助理可查看的資料"
   },
   "tour": {
     "startTour": "開始導覽",

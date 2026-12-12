@@ -4866,7 +4866,11 @@
     "richCopied": "Wis disalin",
     "richTable": "Tabel",
     "richUnverified": "Durung diverifikasi",
-    "richUnverifiedHint": "Angka iki ora ditemokake ing data sing diwaca asisten kanggo wangsulan iki. Priksa sadurunge diandelake."
+    "richUnverifiedHint": "Angka iki ora ditemokake ing data sing diwaca asisten kanggo wangsulan iki. Priksa sadurunge diandelake.",
+    "toolsTitle": "Piranti AI",
+    "toolsHint": "Piranti ngidini asisten ndeleng data toko sampeyan lan nyiapake owah-owahan kanggo sampeyan priksa. Ora ana sing owah tanpa persetujuan sampeyan.",
+    "toolsEnable": "Ijinake asisten nggunakake piranti",
+    "toolsReadHeading": "Data sing bisa dideleng asisten"
   },
   "tour": {
     "startTour": "Miwiti tur",

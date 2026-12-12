@@ -4866,7 +4866,11 @@
     "richCopied": "Copied",
     "richTable": "Table",
     "richUnverified": "Unverified",
-    "richUnverifiedHint": "This figure was not found in the data the assistant read for this reply. Check it before relying on it."
+    "richUnverifiedHint": "This figure was not found in the data the assistant read for this reply. Check it before relying on it.",
+    "toolsTitle": "AI tools",
+    "toolsHint": "Tools let the assistant look up your store data and draft changes for you to review. Nothing is changed without your approval.",
+    "toolsEnable": "Let the assistant use tools",
+    "toolsReadHeading": "Data the assistant can look up"
   },
   "tour": {
     "startTour": "Start tour",

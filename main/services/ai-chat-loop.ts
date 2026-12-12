@@ -24,6 +24,13 @@ export type AiChatUsageAccumulator = {
   totalUsage: { inputTokens: number; outputTokens: number; costMicros: number };
 };
 
+/** Optional progress callbacks; the streaming route turns them into server-sent events. */
+export type AiChatLoopEvents = {
+  onDelta?: (text: string) => void;
+  onToolStart?: (call: { id: string; name: string }) => void;
+  onToolResult?: (result: { id: string; name: string; ok: boolean; error?: string }) => void;
+};
+
 export type AiChatLoopInput = {
   actorId: string;
   provider: AiProvider;
@@ -40,6 +47,7 @@ export type AiChatLoopInput = {
   usageState: AiChatUsageAccumulator;
   checkMonthlyOverage: (costMicros: number) => Promise<boolean>;
   reserveNextRoundMonthly: (costMicros: number) => Promise<boolean>;
+  events?: AiChatLoopEvents;
 };
 
 export type AiChatLoopResult = {
@@ -92,6 +100,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     usageState,
     checkMonthlyOverage,
     reserveNextRoundMonthly,
+    events,
   } = input;
 
   let permittedTools = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
@@ -158,6 +167,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
         toolChoice,
         model,
         signal,
+        ...(events?.onDelta ? { onDelta: events.onDelta } : {}),
       });
     } catch (err) {
       if (
@@ -248,6 +258,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
       const safeToolName = safeToolNames[idx];
       totalToolCallsExecuted += 1;
       const oversizedArgs = Buffer.byteLength(call.arguments, 'utf8') > AI_TOOL_MAX_CALL_ARGS_BYTES;
+      events?.onToolStart?.({ id: call.id, name: safeToolName });
       const execResult = oversizedArgs
         ? {
             ok: false as const,
@@ -260,6 +271,12 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
             call.arguments,
           );
       toolsUsed.push({ name: execResult.toolName, ok: execResult.ok });
+      events?.onToolResult?.({
+        id: call.id,
+        name: execResult.toolName,
+        ok: execResult.ok,
+        ...(execResult.ok ? {} : { error: String(execResult.error).slice(0, 300) }),
+      });
       if (execResult.ok) {
         executedToolNames.add(execResult.toolName);
       }
@@ -294,6 +311,8 @@ export function persistAiChatTurn(input: {
   lastModel: string;
   stagedProposals: readonly PreparedAiProposal[];
   historyLimit: number;
+  /** A retry replaces the last user/assistant pair instead of adding a second one. */
+  replaceMessageIds?: readonly [string, string];
 }): { conversationId: string; assistantMessageId: string } {
   if (!hasPermission(input.actorId, 'ai.use')) {
     throw new AiError(403, 'Insufficient permissions');
@@ -319,6 +338,14 @@ export function persistAiChatTurn(input: {
         conversationId,
         input.actorId,
       );
+    }
+    if (input.replaceMessageIds) {
+      const removed = db
+        .prepare('DELETE FROM ai_messages WHERE conversation_id = ? AND id IN (?, ?)')
+        .run(conversationId, ...input.replaceMessageIds);
+      if (removed.changes !== 2) {
+        throw new AiError(409, 'The conversation changed; retry from its latest reply');
+      }
     }
     db.prepare(
       'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',

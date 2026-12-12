@@ -1745,3 +1745,35 @@ Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the sign
 | `DELETE` | `/history` | Delete all of the caller's conversations |
 
 `contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Deleting conversations also removes the caller's pending proposals, which carry no conversation link. Applied proposals and batches stay, so applied changes remain undoable.
+
+## AI chat streaming
+
+Router: `main/routes/ai-stream.ts`. `POST /api/ai/chat/stream` needs `ai.use`, shares the admission,
+consent, permission, budget, persistence and proposal rules of `POST /api/ai/chat`, and answers
+`text/event-stream`. Read it with `fetch` and a stream reader; aborting the request cancels the
+upstream call, records the usage generated so far, and saves nothing for that turn.
+
+Body: `message` (up to 20,000 characters), optional `conversationId`, `attachments`, and `model`
+(owners only), or `retryOf`: the id of the latest assistant message of one of the caller's
+conversations. A retry re-runs that conversation's last user message and replaces the user and assistant
+pair rather than adding a second one; `message` is ignored. Only the latest reply can be retried (`409`
+otherwise, `404` for an unknown reply). `previewOnly` is not supported here. Each user may have two
+streams open at once (`429` `rate_limited` beyond that).
+
+Each event is `event: <name>` and `data: <JSON>`:
+
+| Event                               | Payload                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `delta`                             | `{ text }`, a fragment of the reply                                                         |
+| `tool.start`                        | `{ id, name }`                                                                              |
+| `tool.result`                       | `{ id, name, ok, error? }`; tool output is not sent to the client                           |
+| `usage`                             | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                       |
+| `error`                             | `{ code, message, retryable, status }`; discard the text streamed so far, no `done` follows |
+| `done`                              | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                |
+| `confirmation.required`, `fallback` | Reserved; not sent yet                                                                      |
+
+An error before the first event is a normal HTTP error with the JSON body
+`{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
+`model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
+`context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
+`forbidden`, `cancelled`, `invalid_request` or `internal`.

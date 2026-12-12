@@ -68,6 +68,11 @@ Opening **Settings > AI assistant** turns an existing single-provider setup into
 provider, keeping its consent choice and moving its key into the vault. Demo mode and installs with no
 saved provider use the single-provider settings. Transcription always does.
 
+`POST /api/ai/chat/stream` ([API reference](../reference/api.md#ai-chat-streaming)) runs the same turn
+service (`main/services/ai/chat-turn.ts`) as `POST /api/ai/chat` and adds server-sent events. The
+OpenAI-compatible provider streams with `stream: true` under the same URL rules, size cap, timeout,
+offline abort and no-redirect behaviour; a provider that ignores streaming still works.
+
 ## Semantic tool-calling boundary
 
 `main/services/ai-tools.ts` provides a closed catalogue of strictly typed, parameterized semantic

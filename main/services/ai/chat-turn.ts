@@ -1,0 +1,407 @@
+import { randomUUID } from 'node:crypto';
+import type { Request, Response } from 'express';
+import type { AiProviderKind } from '../../../shared/ai';
+import { getDatabase } from '../../db';
+import { isDemoMode } from '../../demo/runtime';
+import { getHttpRequestSignal } from '../../shutdown';
+import { sanitizeAttachments } from '../ai-attachments';
+import {
+  createDemoMenuProposal,
+  persistAiChatTurn,
+  recordAiUsage,
+  runAiChatToolLoop,
+  type AiChatLoopEvents,
+  type AiChatUsageAccumulator,
+} from '../ai-chat-loop';
+import { AiError } from '../ai-error';
+import type { AiProviderAttachment } from '../ai-provider';
+import type { PreparedAiProposal } from '../ai-proposals';
+import { hasPermission } from '../authorization';
+import {
+  assertConsentGranted,
+  assertNetworkAllowed,
+  budgetState,
+  currentMonthSpendMicros,
+  DEFAULT_AI_SETTINGS,
+  isConfigurableProvider,
+  releaseBudgetReservation,
+  reserveMonthlyBudget,
+  resolveEffectiveProviderKind,
+  resolveProviderForRequest,
+  setting,
+  usesSavedProviders,
+  withBudgetLock,
+} from './chat-support';
+import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
+
+const MAX_HISTORY_TURNS = 20;
+
+export type ParsedChatRequest = {
+  prompt: string;
+  attachments: AiProviderAttachment[];
+  previewOnly: boolean;
+  requestedModel: string | null;
+  requestedConversationId: string | null;
+  sentPreview: {
+    provider: string;
+    model: string;
+    message: string;
+    attachments: { name: string; mimeType: string; bytes: number }[];
+  };
+  /** Set for a retry: the user message and the reply it replaces. */
+  retry: { assistantMessageId: string; userMessageId: string } | null;
+};
+
+function parseConversationId(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw !== 'string') throw new AiError(400, 'Invalid conversationId');
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 128) throw new AiError(400, 'Invalid conversationId');
+  return trimmed;
+}
+
+/** Find the reply being retried and the user message before it; only the latest pair qualifies. */
+function resolveRetry(actorId: string, retryOf: unknown, conversationId: string | null) {
+  if (typeof retryOf !== 'string' || !retryOf.trim() || retryOf.length > 128) {
+    throw new AiError(400, 'Invalid retryOf');
+  }
+  const db = getDatabase();
+  const reply = db
+    .prepare(
+      `SELECT m.id, m.conversation_id FROM ai_messages m
+       JOIN ai_conversations c ON c.id = m.conversation_id
+       WHERE m.id = ? AND m.role = 'assistant' AND c.user_id = ?`,
+    )
+    .get(retryOf.trim(), actorId) as { id: string; conversation_id: string } | undefined;
+  if (!reply) throw new AiError(404, 'That reply was not found');
+  if (conversationId && conversationId !== reply.conversation_id) {
+    throw new AiError(400, 'retryOf belongs to a different conversation');
+  }
+  const [latest, previous] = db
+    .prepare(
+      'SELECT id, role, content FROM ai_messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 2',
+    )
+    .all(reply.conversation_id) as { id: string; role: string; content: string }[];
+  if (latest?.id !== reply.id || previous?.role !== 'user') {
+    throw new AiError(409, 'Only the latest reply can be retried');
+  }
+  return {
+    conversationId: reply.conversation_id,
+    prompt: previous.content,
+    retry: { assistantMessageId: reply.id, userMessageId: previous.id },
+  };
+}
+
+export function parseChatRequest(
+  body: unknown,
+  actorId: string,
+  options: { allowPreview: boolean; allowRetry: boolean },
+): ParsedChatRequest {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new AiError(400, 'Invalid chat payload');
+  }
+  const input = body as Record<string, unknown>;
+  const canManage = hasPermission(actorId, 'ai.manage');
+  const retrying = options.allowRetry && input.retryOf !== undefined && input.retryOf !== null;
+  let requestedConversationId = parseConversationId(input.conversationId);
+  let prompt = '';
+  let retry: ParsedChatRequest['retry'] = null;
+  if (retrying) {
+    const found = resolveRetry(actorId, input.retryOf, requestedConversationId);
+    prompt = found.prompt;
+    retry = found.retry;
+    requestedConversationId = found.conversationId;
+  } else {
+    if (typeof input.message !== 'string') {
+      throw new AiError(400, 'Enter a message of at most 20,000 characters');
+    }
+    prompt = input.message.trim();
+  }
+  if (!prompt || prompt.length > 20_000) {
+    throw new AiError(400, 'Enter a message of at most 20,000 characters');
+  }
+  const attachments = sanitizeAttachments(input.attachments ?? []);
+  const previewOnly = options.allowPreview && input.previewOnly === true;
+
+  const configuredProvider = resolveEffectiveProviderKind();
+  const previewProvider: AiProviderKind =
+    previewOnly && canManage && isConfigurableProvider(input.provider)
+      ? isDemoMode()
+        ? 'mock'
+        : input.provider
+      : configuredProvider;
+  const requestedModel =
+    canManage && typeof input.model === 'string' && input.model.trim()
+      ? input.model.trim().slice(0, 120)
+      : null;
+  const defaultModel =
+    previewProvider === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
+  const model = requestedModel || setting('ai_chat_model', defaultModel).slice(0, 120);
+  let previewTarget = { provider: previewProvider as string, model };
+  if (previewOnly && usesSavedProviders()) {
+    const target = resolveAiChatTarget();
+    previewTarget = { provider: target.config.name, model: requestedModel || target.model };
+  }
+  if (requestedConversationId && !retry && !previewOnly) {
+    const existing = getDatabase()
+      .prepare('SELECT user_id FROM ai_conversations WHERE id = ?')
+      .get(requestedConversationId) as { user_id: string } | undefined;
+    if (existing && existing.user_id !== actorId) {
+      throw new AiError(403, 'Conversation belongs to another user');
+    }
+  }
+  return {
+    prompt,
+    attachments,
+    previewOnly,
+    requestedModel,
+    requestedConversationId,
+    retry,
+    sentPreview: {
+      ...previewTarget,
+      message: prompt,
+      attachments: attachments.map((item) => ({
+        name: item.name,
+        mimeType: item.mimeType,
+        bytes: item.data.length,
+      })),
+    },
+  };
+}
+
+/** Aborts when the client goes away or the app shuts down; call `dispose` when the reply is done. */
+export function watchRequestAbort(
+  req: Request,
+  res: Response,
+): { signal: AbortSignal; dispose: () => void } {
+  const clientAbort = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) clientAbort.abort();
+  };
+  res.on('close', onClose);
+  const signals: AbortSignal[] = [clientAbort.signal];
+  const shutdownSignal = getHttpRequestSignal(req);
+  if (shutdownSignal) signals.push(shutdownSignal);
+  return { signal: AbortSignal.any(signals), dispose: () => res.off('close', onClose) };
+}
+
+export type AiChatTurnResult = {
+  conversationId: string;
+  assistantMessageId: string;
+  message: string;
+  model: string;
+  usage: AiChatUsageAccumulator['totalUsage'];
+  sentPreview: ParsedChatRequest['sentPreview'];
+  proposalId?: string;
+  proposalIds?: string[];
+  toolsUsed?: { name: string; ok: boolean }[];
+};
+
+/**
+ * One chat turn: admission, consent, permissions, budget reservation, the tool loop, usage,
+ * persistence and proposals. Both the JSON and the streaming route run exactly this.
+ */
+export async function runAiChatTurn(input: {
+  actorId: string;
+  parsed: ParsedChatRequest;
+  signal: AbortSignal;
+  events?: AiChatLoopEvents;
+}): Promise<AiChatTurnResult> {
+  const { actorId, parsed, signal: combinedSignal, events } = input;
+  const { prompt, attachments, requestedModel, requestedConversationId, sentPreview, retry } =
+    parsed;
+
+  // Hold the lock ONLY for synchronous admission + budget reservation, never across network I/O.
+  const admission = await withBudgetLock('__store_budget__', () => {
+    if (combinedSignal.aborted) {
+      throw new AiError(499, 'The AI request was cancelled');
+    }
+    if (!hasPermission(actorId, 'ai.use')) {
+      throw new AiError(403, 'Insufficient permissions');
+    }
+    const target = usesSavedProviders() ? resolveAiChatTarget() : null;
+    const liveProviderKind = target ? target.transport : resolveEffectiveProviderKind();
+    assertNetworkAllowed(liveProviderKind);
+    if (target) assertAiProviderConsent(target.config);
+    else assertConsentGranted();
+    const liveProvider = target
+      ? createAiChatProvider(target)
+      : resolveProviderForRequest(liveProviderKind);
+    const liveRequestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
+    const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
+    const liveDefaultModel =
+      liveProviderKind === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
+    const liveModel =
+      requestedModel || target?.model || setting('ai_chat_model', liveDefaultModel).slice(0, 120);
+    const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
+    return {
+      providerKind: liveProviderKind,
+      providerLabel: target ? target.config.name : liveProviderKind,
+      provider: liveProvider,
+      model: liveModel,
+      requestCap: liveRequestCap,
+      monthlyCap: liveMonthlyCap,
+      reserved,
+    };
+  });
+
+  const usageState: AiChatUsageAccumulator = {
+    anyRoundCompleted: false,
+    lastModel: admission.model,
+    totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
+  };
+  let currentReservation = admission.reserved;
+  let loopResult = {
+    finalText: '',
+    exceededRequestCap: false,
+    exceededMonthlyCap: false,
+    hitRoundLimit: false,
+    toolsUsed: [] as { name: string; ok: boolean }[],
+  };
+  const stagedProposals: PreparedAiProposal[] = [];
+  const runId = randomUUID();
+
+  try {
+    let priorMessages: { role: string; content: string }[] = [];
+    if (requestedConversationId) {
+      priorMessages = (
+        getDatabase()
+          .prepare(
+            'SELECT role, content FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id WHERE m.conversation_id = ? AND c.user_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?',
+          )
+          .all(requestedConversationId, actorId, MAX_HISTORY_TURNS + (retry ? 2 : 0)) as {
+          role: string;
+          content: string;
+        }[]
+      ).reverse();
+      // The pair being retried is not history for its own re-run.
+      if (retry) priorMessages = priorMessages.slice(0, -2);
+    }
+
+    loopResult = await runAiChatToolLoop({
+      actorId,
+      provider: admission.provider,
+      providerKind: admission.providerKind,
+      model: admission.model,
+      prompt,
+      priorMessages,
+      attachments,
+      signal: combinedSignal,
+      requestCap: admission.requestCap,
+      monthlyCap: admission.monthlyCap,
+      runId,
+      stagedProposals,
+      usageState,
+      events,
+      checkMonthlyOverage: (costMicros) =>
+        withBudgetLock('__store_budget__', () => {
+          const liveSpent = currentMonthSpendMicros();
+          const otherReserved = Math.max(
+            0,
+            budgetState.inFlightReservedMicros - currentReservation,
+          );
+          if (liveSpent + otherReserved + costMicros > admission.monthlyCap) {
+            return true;
+          }
+          if (costMicros > currentReservation) {
+            const delta = costMicros - currentReservation;
+            budgetState.inFlightReservedMicros += delta;
+            currentReservation += delta;
+          }
+          return false;
+        }),
+      reserveNextRoundMonthly: (costMicros) =>
+        withBudgetLock('__store_budget__', () => {
+          if (costMicros < currentReservation) return true;
+          const liveSpent = currentMonthSpendMicros();
+          const remainingStore =
+            admission.monthlyCap - liveSpent - budgetState.inFlightReservedMicros;
+          if (remainingStore <= 0) return false;
+          const remainingRequestAllowance =
+            admission.requestCap > 0
+              ? Math.max(0, admission.requestCap - costMicros)
+              : remainingStore;
+          const extraReserve = Math.min(remainingStore, remainingRequestAllowance);
+          if (extraReserve <= 0) return false;
+          budgetState.inFlightReservedMicros += extraReserve;
+          currentReservation += extraReserve;
+          return true;
+        }),
+    });
+  } finally {
+    await withBudgetLock('__store_budget__', () => {
+      try {
+        // Persist completed provider spend across all rounds before releasing the reservation.
+        if (usageState.anyRoundCompleted) {
+          recordAiUsage(
+            actorId,
+            admission.providerKind,
+            usageState.lastModel,
+            usageState.totalUsage,
+          );
+        }
+      } finally {
+        releaseBudgetReservation(currentReservation);
+      }
+    });
+  }
+
+  let { finalText } = loopResult;
+  const { exceededRequestCap, exceededMonthlyCap, hitRoundLimit, toolsUsed } = loopResult;
+  const { lastModel, totalUsage } = usageState;
+
+  if (combinedSignal.aborted) {
+    throw new AiError(499, 'The AI request was cancelled');
+  }
+  if (exceededRequestCap) {
+    throw new AiError(400, 'The AI response exceeded the per-request budget and was not retained');
+  }
+  if (exceededMonthlyCap) {
+    throw new AiError(400, 'The monthly AI budget has been reached');
+  }
+
+  const proposalIds = stagedProposals.map((staged) => staged.id);
+  if (!finalText.trim()) {
+    if (proposalIds.length > 0) {
+      finalText = 'I prepared a change proposal for your review.';
+    } else if (hitRoundLimit) {
+      finalText =
+        'Reached the maximum number of tool steps for this request. Please refine your question and try again.';
+    }
+  }
+
+  const { conversationId, assistantMessageId } = persistAiChatTurn({
+    actorId,
+    requestedConversationId,
+    prompt,
+    finalText,
+    lastModel,
+    stagedProposals,
+    historyLimit: Number(setting('ai_history_limit', '30')) || 30,
+    ...(retry
+      ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
+      : {}),
+  });
+
+  let proposalId: string | null =
+    proposalIds.length > 0 ? proposalIds[proposalIds.length - 1] : null;
+  if (!proposalId && isDemoMode() && prompt.toLowerCase().includes('menu')) {
+    try {
+      proposalId = createDemoMenuProposal(actorId);
+    } catch {
+      proposalId = null;
+    }
+  }
+
+  return {
+    conversationId,
+    assistantMessageId,
+    message: finalText,
+    model: lastModel,
+    usage: totalUsage,
+    sentPreview: { ...sentPreview, provider: admission.providerLabel, model: admission.model },
+    ...(proposalId ? { proposalId } : {}),
+    ...(proposalIds.length > 0 ? { proposalIds } : {}),
+    ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
+  };
+}

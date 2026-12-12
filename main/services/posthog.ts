@@ -42,6 +42,9 @@ import {
   type PostHogIdentity,
   type ProductAnalyticsLevel,
 } from './posthog-identity';
+import { BETA_CHANNEL_SETTING_KEY, parseStoredBetaChannelEnabled } from '../update-channel';
+import { readUpdateMeasurement } from '../update-state';
+import { clearUpdateWait, updateCheckIsAutomatic, waitForUpdateCheck } from './posthog-ping-wait';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 import { scrubPrinterErrorText } from '../../shared/printer-error-text';
 import {
@@ -277,6 +280,30 @@ export function readPersonProperties(): Record<string, string | boolean> | undef
   };
 }
 
+/** The state the updater last reached, and the channel this install is configured to follow. */
+function readUpdateProperties(): Record<string, string | boolean> {
+  const measured = readUpdateMeasurement();
+  // Same default as the updater: a beta build follows beta until the user stores a choice.
+  const channel = parseStoredBetaChannelEnabled(
+    getSettingValue(BETA_CHANNEL_SETTING_KEY),
+    /-beta\b/.test(appVersion()),
+  )
+    ? 'beta'
+    : 'stable';
+  // Before the first check answers there is nothing to report, so the keys are absent, not guessed.
+  const pending = measured.status === 'not-checked-yet';
+  return {
+    ...(pending
+      ? {}
+      : {
+          update_status: measured.status,
+          update_available: ['available', 'downloading', 'ready-to-install'].includes(measured.status),
+        }),
+    update_channel: channel,
+    ...(measured.reason ? { update_reason: measured.reason } : {}),
+  };
+}
+
 function count(sql: string): number | undefined {
   try {
     const row = getDatabase().prepare(sql).get() as { n?: number } | undefined;
@@ -321,7 +348,7 @@ export function readDailyUsageSummary(): Record<string, number | boolean | strin
   for (const [key, value] of Object.entries(counts)) {
     if (value !== undefined) summary[key] = value;
   }
-  return { ...summary, ...readStoreProperties() };
+  return { ...summary, ...readStoreProperties(), ...readUpdateProperties() };
 }
 
 // Capture v1 requires a JSON `{ results: {} }` body on 2xx responses; empty 204 fails the batch.
@@ -551,11 +578,26 @@ export function checkPostHogMilestones(): void {
  * The 24h usage summary, at most once a day and independent of the collector. Best effort:
  * a ping the SDK cannot deliver is not resent.
  */
-export function maybeSendPostHogDailyPing(nowMs: number = Date.now()): void {
+/**
+ * `waitedForUpdate` is set by the one deferred attempt, so a check that never answers costs one
+ * minute and cannot hold the ping back for good. No ping is lost: nothing is stored until it sends.
+ */
+export function maybeSendPostHogDailyPing(
+  nowMs: number = Date.now(),
+  waitedForUpdate = false,
+): void {
   try {
     if (!usageEnabled() || !activeClient()) return;
     const last = dbTimeMs(getSettingValue(DAILY_PING_SETTING));
     if (Number.isFinite(last) && nowMs - last < DAILY_PING_MIN_GAP_MS) return;
+    if (
+      !waitedForUpdate &&
+      updateCheckIsAutomatic() &&
+      readUpdateMeasurement().status === 'not-checked-yet'
+    ) {
+      waitForUpdateCheck(() => maybeSendPostHogDailyPing(Date.now(), true));
+      return;
+    }
     capturePostHogUsage('daily_ping', readDailyUsageSummary());
     upsertSettings({ [DAILY_PING_SETTING]: now() });
   } catch {
@@ -574,6 +616,7 @@ export function startPostHog(): void {
 }
 
 export async function stopPostHog(options?: { flush?: boolean }): Promise<void> {
+  clearUpdateWait();
   invalidatePostHogConsentCache();
   const current = client;
   const currentAbort = clientAbort;

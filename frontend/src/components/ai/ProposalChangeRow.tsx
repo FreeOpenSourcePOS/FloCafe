@@ -11,6 +11,7 @@ const KIND_KEYS = {
   product: 'proposalKindProduct',
   category: 'proposalKindCategory',
   customer: 'proposalKindCustomer',
+  charge: 'proposalKindCharge',
 } as const;
 
 const FIELD_KEYS = {
@@ -24,6 +25,9 @@ const FIELD_KEYS = {
   email: 'proposalFieldEmail',
   address: 'proposalFieldAddress',
   notes: 'proposalFieldNotes',
+  value: 'proposalFieldValue',
+  order_types: 'proposalFieldOrderTypes',
+  is_active: 'proposalFieldStatus',
 } as const;
 
 /** Order of the fields shown for a new record. */
@@ -38,6 +42,8 @@ const RECORD_FIELDS = [
   'email',
   'address',
   'notes',
+  'value',
+  'order_types',
 ] as const;
 
 type FieldKey = keyof typeof FIELD_KEYS;
@@ -52,6 +58,15 @@ export function kindLabel(t: AiTranslate, change: AiProposalChange): string | nu
     : null;
 }
 
+function chargeValue(
+  type: unknown,
+  value: unknown,
+  formatCurrency: (amount: number) => string,
+): string {
+  if (typeof value !== 'number') return '—';
+  return type === 'percentage' ? `${value}%` : formatCurrency(value);
+}
+
 function useValueFormatter(change: AiProposalChange) {
   const t = useTranslations('ai');
   const formatCurrency = useFormatCurrency();
@@ -62,7 +77,12 @@ function useValueFormatter(change: AiProposalChange) {
         ? t('proposalUnavailable')
         : t('proposalAvailable');
     }
+    if (field === 'is_active') {
+      return Number(value) === 0 || value === false ? t('proposalOff') : t('proposalOn');
+    }
     if (field === 'price' && typeof value === 'number') return formatCurrency(value);
+    if (field === 'order_types' && typeof value === 'string')
+      return value.replaceAll('_', ' ').replaceAll(',', ', ');
     if ((field === 'category_id' || field === 'parent_id') && typeof value === 'string') {
       return change.labels?.[value] ?? value;
     }
@@ -74,6 +94,7 @@ function useValueFormatter(change: AiProposalChange) {
 export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
   const t = useTranslations('ai');
   const show = useValueFormatter(change);
+  const formatCurrency = useFormatCurrency();
   const kind = kindLabel(t, change);
 
   if (change.operation === 'create') {
@@ -94,7 +115,11 @@ export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
           ).map((field) => (
             <div key={field} className="contents">
               <dt>{fieldLabel(t, field)}</dt>
-              <dd className="text-foreground">{show(field, record[field])}</dd>
+              <dd className="text-foreground">
+                {field === 'value' && change.entityType === 'charge'
+                  ? chargeValue(record.type, record.value, formatCurrency)
+                  : show(field, record[field])}
+              </dd>
             </div>
           ))}
         </dl>

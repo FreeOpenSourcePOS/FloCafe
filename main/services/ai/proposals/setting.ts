@@ -15,7 +15,9 @@ const UPSERT_SQL =
 
 export const settingAdapter: ProposalAdapter = {
   entityType: 'setting',
-  allowsTarget: (tool, field) => tool === 'settings.text.propose' && SETTING_FIELDS.has(field),
+  allowsTarget: (tool, field) =>
+    (tool === 'settings.text.propose' && SETTING_FIELDS.has(field)) ||
+    (tool === 'setup.propose' && field === 'receipt_footer'),
   isKnownField: (field) => SETTING_FIELDS.has(field),
   requiredPermissions: () => ['settings.manage'],
   normalizeEdit(item, field) {

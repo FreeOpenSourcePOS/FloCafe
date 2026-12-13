@@ -44,6 +44,7 @@ const TOOL_LABEL_KEYS = {
   partners_costs: 'toolPartnersCosts',
   marketing_draft: 'toolMarketingDraft',
   setup_checklist: 'toolSetupChecklist',
+  setup_propose: 'toolSetupPropose',
   catalog_product_create: 'toolCatalogProductCreate',
   catalog_product_update: 'toolCatalogProductUpdate',
   catalog_category_create: 'toolCatalogCategoryCreate',

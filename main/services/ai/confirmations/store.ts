@@ -63,6 +63,9 @@ export function getConfirmationRow(id: string): ConfirmationRow | undefined {
     | undefined;
 }
 
+/** Confirmations this process is executing right now; the sweep must not fail them. */
+const inFlight = new Set<string>();
+
 /** Marks stale pending rows expired and abandoned executions failed; run before every read. */
 export function sweepConfirmations(userId?: string): void {
   const stamp = now();
@@ -75,13 +78,15 @@ export function sweepConfirmations(userId?: string): void {
     )
     .run(stamp, stamp, ...args);
   const staleBefore = stampAt(Date.now() - AI_CONFIRMATION_EXECUTION_STALE_MS);
+  const running = [...inFlight];
+  const skipRunning = running.length ? ` AND id NOT IN (${running.map(() => '?').join(',')})` : '';
   db()
     .prepare(
       `UPDATE ai_confirmations SET status = 'failed', error_code = 'interrupted',
          error_message = 'The action did not finish; check the record before trying again'
-       WHERE status = 'executing' AND decided_at <= ?${scope}`,
+       WHERE status = 'executing' AND decided_at <= ?${scope}${skipRunning}`,
     )
-    .run(staleBefore, ...args);
+    .run(staleBefore, ...args, ...running);
 }
 
 export function insertConfirmation(input: {
@@ -122,14 +127,15 @@ export function insertConfirmation(input: {
 /** Atomically takes a pending, unexpired confirmation for execution; false when already taken. */
 export function claimConfirmation(id: string, userId: string): boolean {
   const stamp = now();
-  return (
+  const claimed =
     db()
       .prepare(
         `UPDATE ai_confirmations SET status = 'executing', decided_at = ?
          WHERE id = ? AND user_id = ? AND status = 'pending' AND expires_at > ?`,
       )
-      .run(stamp, id, userId, stamp).changes === 1
-  );
+      .run(stamp, id, userId, stamp).changes === 1;
+  if (claimed) inFlight.add(id);
+  return claimed;
 }
 
 export function finishConfirmation(
@@ -138,19 +144,23 @@ export function finishConfirmation(
     | { ok: true; result: AiConfirmationResult }
     | { ok: false; code: string; message: string },
 ): void {
-  if (outcome.ok) {
+  try {
+    if (outcome.ok) {
+      db()
+        .prepare(
+          "UPDATE ai_confirmations SET status = 'executed', result_json = ? WHERE id = ? AND status = 'executing'",
+        )
+        .run(JSON.stringify(outcome.result), id);
+      return;
+    }
     db()
       .prepare(
-        "UPDATE ai_confirmations SET status = 'executed', result_json = ? WHERE id = ? AND status = 'executing'",
+        "UPDATE ai_confirmations SET status = 'failed', error_code = ?, error_message = ? WHERE id = ? AND status = 'executing'",
       )
-      .run(JSON.stringify(outcome.result), id);
-    return;
+      .run(outcome.code.slice(0, 64), outcome.message.slice(0, 300), id);
+  } finally {
+    inFlight.delete(id);
   }
-  db()
-    .prepare(
-      "UPDATE ai_confirmations SET status = 'failed', error_code = ?, error_message = ? WHERE id = ? AND status = 'executing'",
-    )
-    .run(outcome.code.slice(0, 64), outcome.message.slice(0, 300), id);
 }
 
 /** Ends a pending confirmation without running it. */

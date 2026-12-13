@@ -595,6 +595,42 @@ async function main(): Promise<void> {
     'no stored confirmation names the customer',
   );
 
+  // A slow action still running in this process is not swept to failed, and keeps its outcome.
+  const slow = await prepare('mgr-c', 'inventory.adjust', adjust);
+  assertOrThrow(store.claimConfirmation(slow.id, 'mgr-c'), 'slow action claimed');
+  db.prepare("UPDATE ai_confirmations SET decided_at = '2000-01-01 00:00:00' WHERE id = ?").run(
+    slow.id,
+  );
+  store.sweepConfirmations('mgr-c');
+  assertEqualOrThrow(rowOf(slow.id).status, 'executing', 'running action survives the sweep');
+  store.finishConfirmation(slow.id, { ok: true, result: { done: true } });
+  assertEqualOrThrow(rowOf(slow.id).status, 'executed', 'slow action keeps its real outcome');
+  // An abandoned execution (no longer running here) is still swept.
+  const lost = await prepare('mgr-c', 'inventory.adjust', adjust);
+  store.claimConfirmation(lost.id, 'mgr-c');
+  store.finishConfirmation(lost.id, { ok: true, result: {} });
+  db.prepare(
+    "UPDATE ai_confirmations SET status = 'executing', decided_at = '2000-01-01 00:00:00' WHERE id = ?",
+  ).run(lost.id);
+  store.sweepConfirmations('mgr-c');
+  assertEqualOrThrow(rowOf(lost.id).status, 'failed', 'abandoned execution is swept');
+
+  // Erasing a customer mid-run keeps the running action's outcome but clears personal data.
+  const running = await prepare('mgr-c', 'orders.create', {
+    ...orderArgs,
+    items: [{ product_id: 'prod-b', quantity: 1 }],
+  });
+  assertOrThrow(store.claimConfirmation(running.id, 'mgr-c'), 'order action claimed');
+  eraseCustomerFromConfirmations(db, 'cust-1');
+  const mid = rowOf(running.id);
+  assertEqualOrThrow(mid.status, 'executing', 'erasure leaves an executing action running');
+  assertOrThrow(
+    !mid.preview_json.includes('Priya') && !mid.args_json.includes('cust-1') && !mid.customer_id,
+    'executing action loses personal data',
+  );
+  store.finishConfirmation(running.id, { ok: true, result: { order_number: 7 } });
+  assertEqualOrThrow(rowOf(running.id).status, 'executed', 'outcome stored after erasure');
+
   // The chat loop emits confirmation.required and keeps the preview from the model.
   const { runAiChatToolLoop } = require('../main/services/ai-chat-loop');
   const loopRun = 'loop-run';

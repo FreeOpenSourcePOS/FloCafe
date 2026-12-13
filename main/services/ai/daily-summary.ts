@@ -37,6 +37,8 @@ export type DailySummaryState = {
   body: string | null;
   deliveredFor: string | null;
   attempts: number;
+  /** Set durably just before a send and cleared once its outcome is known; left behind by a crash. */
+  sendingAt: string | null;
 };
 
 export const DEFAULT_DAILY_SUMMARY_CONFIG: DailySummaryConfig = {
@@ -52,6 +54,7 @@ const EMPTY_STATE: DailySummaryState = {
   body: null,
   deliveredFor: null,
   attempts: 0,
+  sendingAt: null,
 };
 
 const MAX_DELIVERY_ATTEMPTS = 3;
@@ -88,6 +91,7 @@ export function getDailySummaryState(): DailySummaryState {
     body: text(raw.body),
     deliveredFor: text(raw.deliveredFor),
     attempts: Number.isInteger(raw.attempts) ? Number(raw.attempts) : 0,
+    sendingAt: text(raw.sendingAt),
   };
 }
 
@@ -230,6 +234,7 @@ export type DailySummaryTickResult =
   | 'maintenance'
   | 'generated'
   | 'idle'
+  | 'busy'
   | 'delivered'
   | 'offline_mode'
   | 'quiet_hours'
@@ -259,7 +264,7 @@ async function defaultSend(req: { phoneE164: string; body: string }) {
  * separate opt-in that skips offline mode and quiet hours, sends at most once per business day
  * and gives up after a few failed attempts. Never throws.
  */
-export async function runDailySummaryTick(
+async function tick(
   instant: Date = new Date(),
   deps: { send?: Send; isQuiet?: QuietCheck } = {},
 ): Promise<DailySummaryTickResult> {
@@ -287,6 +292,7 @@ export async function runDailySummaryTick(
         generatedAt: now(),
         body: generated.body,
         attempts: 0,
+        sendingAt: null,
       };
       saveState(state);
       result = 'generated';
@@ -299,23 +305,53 @@ export async function runDailySummaryTick(
       state.deliveredFor !== state.generatedFor &&
       Date.now() - Date.parse(state.generatedAt ?? '') < PENDING_DELIVERY_WINDOW_MS;
     if (!pending || !state.body) return result;
-    if (state.attempts >= MAX_DELIVERY_ATTEMPTS) return 'gave_up';
+    // A send that started but never recorded its outcome may have gone out: never send it twice.
+    if (state.sendingAt || state.attempts >= MAX_DELIVERY_ATTEMPTS) return 'gave_up';
     if (isOfflineMode()) return 'offline_mode';
     if (await (deps.isQuiet ?? defaultQuietCheck)(instant)) return 'quiet_hours';
     const phone = parsePhoneE164(config.recipientPhone, getSettingValue('country') || '');
     if (!phone) return 'gave_up';
-    const sent = await (deps.send ?? defaultSend)({ phoneE164: phone.e164, body: state.body });
+    // The attempt is recorded before sending, so neither a crash nor an overlap can resend.
+    const body = state.body;
+    state = { ...state, attempts: state.attempts + 1, sendingAt: now() };
+    saveState(state);
+    let sent: { ok: boolean; reason?: string };
+    try {
+      sent = await (deps.send ?? defaultSend)({ phoneE164: phone.e164, body });
+    } catch (error) {
+      saveState({ ...state, sendingAt: null });
+      throw error;
+    }
     if (sent.ok) {
-      saveState({ ...state, deliveredFor: state.generatedFor });
+      saveState({ ...state, deliveredFor: state.generatedFor, sendingAt: null });
       return 'delivered';
     }
     // A closed connection is the usual reason; do not count it against the attempts.
-    if (sent.reason !== 'not_connected' && sent.reason !== 'feature_off') {
-      saveState({ ...state, attempts: state.attempts + 1 });
-    }
+    const uncounted = sent.reason === 'not_connected' || sent.reason === 'feature_off';
+    saveState({
+      ...state,
+      attempts: uncounted ? state.attempts - 1 : state.attempts,
+      sendingAt: null,
+    });
     return 'send_failed';
   } catch {
     return 'error';
+  }
+}
+
+let tickInFlight = false;
+
+/** Overlapping passes are skipped: a slow send must not let the next tick send again. */
+export async function runDailySummaryTick(
+  instant: Date = new Date(),
+  deps: { send?: Send; isQuiet?: QuietCheck } = {},
+): Promise<DailySummaryTickResult> {
+  if (tickInFlight) return 'busy';
+  tickInFlight = true;
+  try {
+    return await tick(instant, deps);
+  } finally {
+    tickInFlight = false;
   }
 }
 

@@ -212,6 +212,54 @@ async function main(): Promise<void> {
   });
   assertEqualOrThrow(failed, 'error', 'errors are swallowed');
 
+  // Overlapping ticks never send twice, and the attempt is stored before the send starts.
+  upsertSettings({ ai_daily_summary_state: '' });
+  let slowSends = 0;
+  let seenBeforeSend: unknown = null;
+  let release: () => void = () => {};
+  const slow = async () => {
+    slowSends += 1;
+    seenBeforeSend = summary.getDailySummaryState().sendingAt;
+    await new Promise<void>((resolve) => (release = resolve));
+    return { ok: true };
+  };
+  const slowTick = summary.runDailySummaryTick(new Date(), { send: slow, isQuiet: () => false });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assertEqualOrThrow(
+    await summary.runDailySummaryTick(new Date(), { send: slow, isQuiet: () => false }),
+    'busy',
+    'an overlapping tick is skipped',
+  );
+  release();
+  assertEqualOrThrow(await slowTick, 'delivered', 'the slow send finishes');
+  assertEqualOrThrow(slowSends, 1, 'one send for overlapping ticks');
+  assertOrThrow(seenBeforeSend, 'the attempt is recorded before the send');
+  assertEqualOrThrow(summary.getDailySummaryState().sendingAt, null, 'marker cleared on success');
+
+  // A crash after the send leaves the marker: the next tick does not resend.
+  upsertSettings({ ai_daily_summary_state: '' });
+  await summary.runDailySummaryTick(new Date(), {
+    send: async () => ({ ok: false, reason: 'not_connected' }),
+    isQuiet: () => false,
+  });
+  const crashed = summary.getDailySummaryState();
+  upsertSettings({
+    ai_daily_summary_state: JSON.stringify({ ...crashed, sendingAt: new Date().toISOString() }),
+  });
+  let afterCrash = 0;
+  assertEqualOrThrow(
+    await summary.runDailySummaryTick(new Date(), {
+      send: async () => {
+        afterCrash += 1;
+        return { ok: true };
+      },
+      isQuiet: () => false,
+    }),
+    'gave_up',
+    'an unresolved send is not repeated',
+  );
+  assertEqualOrThrow(afterCrash, 0, 'no resend after a crash');
+
   console.log('ai-daily-summary tests passed');
 }
 

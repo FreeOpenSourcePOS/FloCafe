@@ -488,6 +488,8 @@ today's text without storing or sending it.
   its own: offline mode and the store's WhatsApp quiet hours hold the send, a summary is sent at most
   once per business day, a held summary is still sent within 24 hours of generation, and three failed
   attempts end the retries. A WhatsApp connection that is closed is not counted as a failure.
+  Passes never overlap, and the attempt is stored before each send; a send whose outcome was never
+  recorded (the app stopped mid-send) is not repeated.
   Delivery failures are silent; the POS never waits on the scheduler.
 
 ### Prepared actions

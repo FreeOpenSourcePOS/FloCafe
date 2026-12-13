@@ -499,7 +499,7 @@
     "notNow": "Niet nu",
     "dontAsk": "Niet meer vragen",
     "whatIsSent": "Wat er wordt verstuurd",
-    "whatIsSentBody": "Een rapport bevat de fout, de FloCafe-versie en het besturingssysteem. Bij een printerfout komt het bericht van de printer erbij, zonder namen en adressen. Rapporten bevatten geen klantnamen, bestellingen, bedragen en betalingen. Je kunt ze altijd uitzetten in {place}."
+    "whatIsSentBody": "Een rapport bevat de fout, de FloCafe-versie en het besturingssysteem. Bij een printerfout komt het bericht van de printer erbij, zonder namen en adressen. Rapporten bevatten geen klantnamen, bestellingen, bedragen en betalingen. Je kunt ze altijd uitzetten in {place}. Het bevat ook een installatie-ID. Het bevat ook het scherm waar je was en een installatie-ID."
   },
   "expenses": {
     "addTitle": "Onkost toevoegen",

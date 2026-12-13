@@ -99,6 +99,7 @@ export const POSTHOG_USAGE_PROPERTY_KEYS = [
   'restores_24h',
   'expenses_written_24h',
   'inventory_adjustments_24h',
+  'analytics_level',
 ] as const;
 
 /** Store configuration kept on the person. None of it identifies a customer or an order. */
@@ -236,8 +237,9 @@ const IDENTIFIER = /^[A-Za-z_$<][\w$.<>]{0,99}$/;
 const CHUNK_ID = /^[\w-]{1,100}$/;
 const OPAQUE_REF = /^[0-9a-f]{16}$/;
 const OPAQUE_REF_KEYS = new Set(['store_ref', 'staff_ref', 'install_ref']);
-/** The only distinct ids FloCafe creates: account, device, and per-launch. */
-const FLO_DISTINCT_ID = /^(?:acct_[0-9a-f]{16}|inst_[0-9a-f]{16}|anon_[0-9a-f-]{36})$/;
+/** The only distinct ids FloCafe creates: account, device, and the per-install diagnostics id. */
+const FLO_DISTINCT_ID =
+  /^(?:acct_[0-9a-f]{16}|inst_[0-9a-f]{16}|anon_[0-9a-f]{16}|anon_[0-9a-f-]{36})$/;
 const ACCOUNT_DISTINCT_ID = /^acct_/;
 const EMAIL = /[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+/g;
 
@@ -727,13 +729,18 @@ function scrubOperationFailure(event: ScrubbableEvent): ScrubbableEvent | null {
   return { ...withoutPersonOperators(event), properties };
 }
 
-/** With telemetry off nothing may link an exception or a failure to the device or the store. */
+/**
+ * With telemetry off nothing may link an exception or a failure to the device or the store, and no
+ * session key may join it to a usage event sent later in the same app run.
+ */
 function withoutLinkedRefs(
   scrubbed: ScrubbableEvent | null,
   telemetryEnabled: boolean,
 ): ScrubbableEvent | null {
   if (scrubbed && !telemetryEnabled) {
-    for (const key of ['install_ref', 'store_ref', 'staff_ref']) delete scrubbed.properties?.[key];
+    for (const key of ['install_ref', 'store_ref', 'staff_ref', '$session_id', '$window_id']) {
+      delete scrubbed.properties?.[key];
+    }
   }
   return scrubbed;
 }

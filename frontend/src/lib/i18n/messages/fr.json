@@ -499,7 +499,7 @@
     "notNow": "Pas maintenant",
     "dontAsk": "Ne plus demander",
     "whatIsSent": "Ce qui est envoyé",
-    "whatIsSentBody": "Un rapport contient l'erreur, la version de FloCafe et le système d'exploitation. Une erreur d'imprimante ajoute le message de l'imprimante, sans les noms ni les adresses. Les rapports ne contiennent pas les noms des clients, les commandes, les montants ni les paiements. Vous pouvez les désactiver à tout moment dans {place}."
+    "whatIsSentBody": "Un rapport contient l'erreur, la version de FloCafe et le système d'exploitation. Une erreur d'imprimante ajoute le message de l'imprimante, sans les noms ni les adresses. Les rapports ne contiennent pas les noms des clients, les commandes, les montants ni les paiements. Vous pouvez les désactiver à tout moment dans {place}. Il contient aussi un identifiant d'installation. Il contient aussi l'écran où vous étiez et un identifiant d'installation."
   },
   "expenses": {
     "addTitle": "Ajouter une dépense",

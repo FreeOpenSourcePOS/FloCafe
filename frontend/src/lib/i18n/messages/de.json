@@ -499,7 +499,7 @@
     "notNow": "Jetzt nicht",
     "dontAsk": "Nicht mehr fragen",
     "whatIsSent": "Was gesendet wird",
-    "whatIsSentBody": "Ein Bericht enthält den Fehler, die FloCafe-Version und das Betriebssystem. Bei einem Druckerfehler kommt die Meldung des Druckers dazu, ohne Namen und Adressen. Berichte enthalten keine Kundennamen, Bestellungen, Beträge und Zahlungen. Du kannst sie jederzeit unter {place} ausschalten."
+    "whatIsSentBody": "Ein Bericht enthält den Fehler, die FloCafe-Version und das Betriebssystem. Bei einem Druckerfehler kommt die Meldung des Druckers dazu, ohne Namen und Adressen. Berichte enthalten keine Kundennamen, Bestellungen, Beträge und Zahlungen. Du kannst sie jederzeit unter {place} ausschalten. Er enthält außerdem eine Installations-ID. Er enthält außerdem den Bildschirm, auf dem du warst, und eine Installations-ID."
   },
   "expenses": {
     "addTitle": "Ausgabe hinzufügen",

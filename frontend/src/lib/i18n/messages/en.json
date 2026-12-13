@@ -499,7 +499,7 @@
     "notNow": "Not now",
     "dontAsk": "Don't ask again",
     "whatIsSent": "What is sent",
-    "whatIsSentBody": "A report has the error, the FloCafe version and the operating system. A printer error adds the printer's message with names and addresses removed. Reports leave out customer names, orders, amounts and payments. You can turn them off at any time in {place}."
+    "whatIsSentBody": "A report has the error, the FloCafe version and the operating system. A printer error adds the printer's message with names and addresses removed. Reports leave out customer names, orders, amounts and payments. You can turn them off at any time in {place}. It also carries the screen you were on and an installation ID."
   },
   "expenses": {
     "addTitle": "Add expense",

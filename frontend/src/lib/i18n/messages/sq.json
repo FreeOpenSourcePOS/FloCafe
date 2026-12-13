@@ -499,7 +499,7 @@
     "notNow": "Jo tani",
     "dontAsk": "Mos pyet më",
     "whatIsSent": "Çfarë dërgohet",
-    "whatIsSentBody": "Një raport përmban gabimin, versionin e FloCafe dhe sistemin operativ. Një gabim printeri shton mesazhin e printerit, pa emrat dhe adresat. Raportet nuk përmbajnë emra klientësh, porosi, shuma dhe pagesa. Mund t'i çaktivizosh kur të duash te {place}."
+    "whatIsSentBody": "Një raport përmban gabimin, versionin e FloCafe dhe sistemin operativ. Një gabim printeri shton mesazhin e printerit, pa emrat dhe adresat. Raportet nuk përmbajnë emra klientësh, porosi, shuma dhe pagesa. Mund t'i çaktivizosh kur të duash te {place}. Përfshin gjithashtu një ID instalimi. Përfshin gjithashtu ekranin ku ishit dhe një ID instalimi."
   },
   "expenses": {
     "addTitle": "Shto shpenzim",

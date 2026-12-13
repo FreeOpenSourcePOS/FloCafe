@@ -65,7 +65,12 @@ async function main(): Promise<void> {
     )
     .run(owner.userId, stamp(120));
   const sessionId = Number(session.lastInsertRowid);
-  const today = stamp(0).slice(0, 10);
+  const { businessDateForInstant } = require('../shared/business-date');
+  const today = businessDateForInstant({
+    instant: new Date(),
+    timezone: 'Asia/Kolkata', // test setup pins the store timezone
+    startTime: '00:00',
+  });
   for (const [type, cents, minutes] of [
     ['pay_in', 1000, 90],
     ['pay_out', 300, 80],

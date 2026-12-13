@@ -745,7 +745,8 @@ async function main(): Promise<void> {
   );
 
   // Invoice export: the person confirms, the panel then fetches the existing export.
-  const paidAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const paidInstant = new Date();
+  const paidAt = paidInstant.toISOString().replace('T', ' ').slice(0, 19);
   db.prepare(
     "INSERT INTO orders (id, order_number, type, status, subtotal, total, created_at, updated_at) VALUES (9001, 'ORD-9001', 'takeaway', 'completed', 10, 10, ?, ?)",
   ).run(paidAt, paidAt);
@@ -753,7 +754,13 @@ async function main(): Promise<void> {
     `INSERT INTO bills (id, bill_number, order_id, subtotal, total, paid_amount, balance, payment_status, payment_details, paid_at, created_at, updated_at)
      VALUES (9001, 'INV-9001', 9001, 10, 10, 10, 0, 'paid', '[{"method":"cash","amount":10}]', ?, ?, ?)`,
   ).run(paidAt, paidAt, paidAt);
-  const today = paidAt.slice(0, 10);
+  // Test setup pins the store timezone to Asia/Kolkata; the business date is not the UTC date.
+  const { businessDateForInstant } = require('../shared/business-date');
+  const today = businessDateForInstant({
+    instant: paidInstant,
+    timezone: 'Asia/Kolkata',
+    startTime: '00:00',
+  });
   const invoiceArgs = { start_date: today };
   const badRange = await prepare(owner.userId, 'invoices.export', {
     start_date: '2020-01-01',

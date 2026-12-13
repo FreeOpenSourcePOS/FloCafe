@@ -66,3 +66,24 @@ export interface PartnerQueueStatus {
   attempts: number;
   last_error: string | null;
 }
+
+export interface MappingSuggestion {
+  provider: string;
+  external_id: string;
+  candidates: { product_id: string; name: string; variant_id: string | null }[];
+}
+
+/** Two providers can reuse one external id, so a suggestion is keyed by both. */
+export const suggestionKey = (provider: string, externalId: string) =>
+  `${provider}\u0000${externalId}`;
+
+/** The top candidate for each unmatched item, keyed by provider and external id. */
+export function topSuggestions(
+  list: readonly MappingSuggestion[],
+): Record<string, MappingSuggestion['candidates'][number]> {
+  return Object.fromEntries(
+    list
+      .filter((s) => s.candidates.length > 0)
+      .map((s) => [suggestionKey(s.provider, s.external_id), s.candidates[0]]),
+  );
+}

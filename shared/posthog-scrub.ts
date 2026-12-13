@@ -45,6 +45,7 @@ export const POSTHOG_USAGE_EVENTS = [
   'first_product_created',
   'first_receipt_printed',
   'first_day_closed',
+  'product_analytics_opted_in',
   'api_slow_request',
   'diagnostics_prompt_shown',
   'diagnostics_prompt_accepted',
@@ -56,6 +57,8 @@ export type PostHogUsageEvent = (typeof POSTHOG_USAGE_EVENTS)[number];
 export const POSTHOG_USAGE_PROPERTY_KEYS = [
   'feature',
   'action',
+  'from',
+  'via',
   'check_count',
   'setup_profile',
   'service_model',

@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Aidez-nous à décider quoi construire ensuite",
     "intro": "FloCafe est développé par une petite équipe. Savoir quels écrans vous utilisez et où surviennent les erreurs nous dit quoi corriger en premier et où concentrer nos efforts.",
+    "reaskNote": "Nous vous l'avons déjà demandé. Vous pouvez changer votre choix à tout moment dans Paramètres → Confidentialité.",
     "alreadyOn": "Déjà activé",
     "usageTitle": "Utilisation anonyme",
     "usageBody": "Les fonctions que vous utilisez, le nombre de commandes par jour, votre pays et la version de l'app, avec un identifiant d'installation aléatoire. Jamais votre e-mail.",

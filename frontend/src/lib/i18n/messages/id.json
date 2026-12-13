@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Bantu kami memutuskan apa yang dibuat berikutnya",
     "intro": "FloCafe dibuat oleh tim kecil. Mengetahui layar mana yang Anda gunakan dan di mana error terjadi memberi tahu kami apa yang harus diperbaiki dulu dan ke mana usaha kami diarahkan.",
+    "reaskNote": "Kami sudah menanyakan ini sebelumnya. Anda dapat mengubah pilihan kapan saja di Setelan → Privasi.",
     "alreadyOn": "Sudah aktif",
     "usageTitle": "Penggunaan anonim",
     "usageBody": "Fitur yang Anda gunakan, jumlah pesanan harian, negara dan versi aplikasi Anda, dengan ID instalasi acak. Tidak pernah email Anda.",

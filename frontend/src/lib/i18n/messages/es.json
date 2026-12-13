@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Ayúdanos a decidir qué construir después",
     "intro": "FloCafe lo hace un equipo pequeño. Saber qué pantallas usas y dónde ocurren errores nos dice qué arreglar primero y dónde poner nuestro esfuerzo.",
+    "reaskNote": "Ya te lo preguntamos antes. Puedes cambiar tu elección cuando quieras en Ajustes → Privacidad.",
     "alreadyOn": "Ya activado",
     "usageTitle": "Uso anónimo",
     "usageBody": "Qué funciones usas, cantidad de pedidos por día, tu país y versión de la app, con un ID de instalación aleatorio. Nunca tu correo.",

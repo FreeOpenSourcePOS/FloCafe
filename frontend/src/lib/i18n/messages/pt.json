@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Ajude-nos a decidir o que construir a seguir",
     "intro": "O FloCafe é feito por uma equipe pequena. Saber quais telas você usa e onde acontecem erros nos diz o que corrigir primeiro e onde colocar nosso esforço.",
+    "reaskNote": "Já perguntamos isso antes. Você pode mudar sua escolha quando quiser em Configurações → Privacidade.",
     "alreadyOn": "Já ativado",
     "usageTitle": "Uso anônimo",
     "usageBody": "Quais recursos você usa, contagem diária de pedidos, seu país e a versão do app, com um ID de instalação aleatório. Nunca seu e-mail.",

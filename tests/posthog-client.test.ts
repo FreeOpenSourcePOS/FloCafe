@@ -179,11 +179,11 @@ const {
   postHogApiFailureMiddleware,
   readDailyUsageSummary,
   readPostHogBootstrap,
-  readProductAnalyticsChoice,
   readSuperProperties,
   stopPostHog,
   syncPostHogIdentity,
 } = require('../main/services/posthog');
+const { readProductAnalyticsChoice } = require('../main/services/product-analytics-choice');
 const { buildCspHeader } = require('../main/csp');
 const {
   resolveBuildPostHogSettings,
@@ -1229,6 +1229,8 @@ async function main() {
     {
       level: 'anonymous',
       choice_pending: true,
+      reask: false,
+      asked_before: false,
       email: 'owner@example.com',
       diagnostics_enabled: true,
     },
@@ -1281,6 +1283,8 @@ async function main() {
   getDatabase().prepare("UPDATE orders SET type = 'online' WHERE order_number = 'M-1'").run();
   const dailyPings = () => latest().events.filter((event) => event.event === 'daily_ping');
   const pingsBefore = dailyPings().length;
+  // The launch ping waits for the startup update check, so give the store a status first.
+  require('../main/update-state').recordUpdateStatusForMeasurement({ status: 'ready-to-install' });
   maybeSendPostHogDailyPing();
   maybeSendPostHogDailyPing();
   assert.equal(dailyPings().length, pingsBefore + 1, 'one ping a day, without the collector');

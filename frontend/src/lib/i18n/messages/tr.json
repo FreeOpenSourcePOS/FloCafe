@@ -499,7 +499,7 @@
     "notNow": "Şimdi değil",
     "dontAsk": "Bir daha sorma",
     "whatIsSent": "Neler gönderilir",
-    "whatIsSentBody": "Bir raporda hata, FloCafe sürümü ve işletim sistemi bulunur. Yazıcı hatasında, adlar ve adresler çıkarılmış yazıcı mesajı da eklenir. Raporlarda müşteri adları, siparişler, tutarlar ve ödemeler yer almaz. Bunları istediğiniz zaman {place} bölümünden kapatabilirsiniz."
+    "whatIsSentBody": "Bir raporda hata, FloCafe sürümü ve işletim sistemi bulunur. Yazıcı hatasında, adlar ve adresler çıkarılmış yazıcı mesajı da eklenir. Raporlarda müşteri adları, siparişler, tutarlar ve ödemeler yer almaz. Bunları istediğiniz zaman {place} bölümünden kapatabilirsiniz. Ayrıca bir kurulum kimliği içerir. Ayrıca bulunduğunuz ekranı ve bir kurulum kimliğini içerir."
   },
   "expenses": {
     "addTitle": "Gider ekle",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Mevcut veriler",
     "csvGroupsCreated": "Oluşturulan gruplar:",
     "csvImporting": "İçe aktarılıyor…",
+    "menuImportCountryRequired": "Menüyü içe aktarmadan önce Genel ayarlardan mağazanın ülkesini belirleyin.",
+    "menuImportUnexpectedError": "Tarafımızdan bir sorun oluştu, bu yüzden menü içe aktarılamadı. Tekrar deneyin. Sorun devam ederse FloCafe destek ekibiyle iletişime geçin.",
     "csvMissingFields": "Bazı satırlarda eksik alanlar vardı — varsayılanlarla içe aktarıldı",
     "csvModalTitle": "CSV İçe / Dışa Aktarma — {type}",
     "csvMenuTitle": "Menüyü içe aktar",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Sırada ne yapacağımıza karar vermemize yardım edin",
     "intro": "FloCafe küçük bir ekip tarafından geliştiriliyor. Hangi ekranları kullandığınızı ve hataların nerede oluştuğunu bilmek, önce neyi düzelteceğimizi ve emeğimizi nereye vereceğimizi gösterir.",
+    "reaskNote": "Bunu daha önce sormuştuk. Seçiminizi Ayarlar → Gizlilik bölümünden istediğiniz zaman değiştirebilirsiniz.",
     "alreadyOn": "Zaten açık",
     "usageTitle": "Anonim kullanım",
     "usageBody": "Kullandığınız özellikler, günlük sipariş sayıları, ülkeniz ve uygulama sürümü, rastgele bir kurulum kimliğiyle. Asla e-postanız değil.",

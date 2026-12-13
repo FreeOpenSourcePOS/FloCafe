@@ -499,7 +499,7 @@
     "notNow": "Sio sasa",
     "dontAsk": "Usiulize tena",
     "whatIsSent": "Kinachotumwa",
-    "whatIsSentBody": "Ripoti ina hitilafu, toleo la FloCafe na mfumo wa uendeshaji. Hitilafu ya printa huongeza ujumbe wa printa, bila majina na anwani. Ripoti hazina majina ya wateja, oda, viwango na malipo. Unaweza kuzizima wakati wowote katika {place}."
+    "whatIsSentBody": "Ripoti ina hitilafu, toleo la FloCafe na mfumo wa uendeshaji. Hitilafu ya printa huongeza ujumbe wa printa, bila majina na anwani. Ripoti hazina majina ya wateja, oda, viwango na malipo. Unaweza kuzizima wakati wowote katika {place}. Pia ina kitambulisho cha usakinishaji. Pia ina skrini uliyokuwa nayo na kitambulisho cha usakinishaji."
   },
   "expenses": {
     "addTitle": "Ongeza gharama",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Data ya sasa",
     "csvGroupsCreated": "Vikundi vilivyoundwa:",
     "csvImporting": "Inaingiza…",
+    "menuImportCountryRequired": "Weka nchi ya duka katika Mipangilio ya jumla kabla ya kuingiza menyu.",
+    "menuImportUnexpectedError": "Kulitokea tatizo upande wetu, kwa hiyo menyu haikuingizwa. Jaribu tena. Ikiendelea kutokea, wasiliana na msaada wa FloCafe.",
     "csvMissingFields": "Baadhi ya mistari ilikosa sehemu — imeingizwa kwa chaguomsingi",
     "csvModalTitle": "Ingiza / Hamisha CSV — {type}",
     "csvMenuTitle": "Ingiza menyu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Tusaidie kuamua cha kujenga kinachofuata",
     "intro": "FloCafe imejengwa na timu ndogo. Kujua ni skrini zipi unazotumia na wapi hitilafu zinatokea kunatuambia nini cha kurekebisha kwanza na wapi pa kuweka juhudi zetu.",
+    "reaskNote": "Tulikuuliza hili awali. Unaweza kubadilisha chaguo lako wakati wowote kwenye Mipangilio → Faragha.",
     "alreadyOn": "Tayari imewashwa",
     "usageTitle": "Matumizi yasiyojulikana",
     "usageBody": "Ni vipengele vipi unavyotumia, idadi ya oda za kila siku, nchi yako na toleo la programu, pamoja na kitambulisho cha usakinishaji cha nasibu. Kamwe si barua pepe yako.",

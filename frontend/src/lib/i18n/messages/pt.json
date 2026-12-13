@@ -499,7 +499,7 @@
     "notNow": "Agora não",
     "dontAsk": "Não perguntar novamente",
     "whatIsSent": "O que é enviado",
-    "whatIsSentBody": "Um relatório inclui o erro, a versão do FloCafe e o sistema operativo. Um erro de impressora acrescenta a mensagem da impressora, sem nomes nem endereços. Os relatórios não incluem nomes de clientes, pedidos, valores nem pagamentos. Pode desativá-los a qualquer momento em {place}."
+    "whatIsSentBody": "Um relatório inclui o erro, a versão do FloCafe e o sistema operativo. Um erro de impressora acrescenta a mensagem da impressora, sem nomes nem endereços. Os relatórios não incluem nomes de clientes, pedidos, valores nem pagamentos. Pode desativá-los a qualquer momento em {place}. Também inclui um ID de instalação. Também inclui a tela em que você estava e um ID de instalação."
   },
   "expenses": {
     "addTitle": "Adicionar despesa",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Dados atuais",
     "csvGroupsCreated": "Grupos criados:",
     "csvImporting": "Importando…",
+    "menuImportCountryRequired": "Defina o país da loja nas configurações gerais antes de importar o cardápio.",
+    "menuImportUnexpectedError": "Algo deu errado do nosso lado, então o cardápio não foi importado. Tente novamente. Se continuar acontecendo, entre em contato com o suporte da FloCafe.",
     "csvMissingFields": "Algumas linhas tinham campos ausentes — importadas com padrões",
     "csvModalTitle": "Importar / Exportar CSV — {type}",
     "csvMenuTitle": "Importar menu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Ajude-nos a decidir o que construir a seguir",
     "intro": "O FloCafe é feito por uma equipe pequena. Saber quais telas você usa e onde acontecem erros nos diz o que corrigir primeiro e onde colocar nosso esforço.",
+    "reaskNote": "Já perguntamos isso antes. Você pode mudar sua escolha quando quiser em Configurações → Privacidade.",
     "alreadyOn": "Já ativado",
     "usageTitle": "Uso anônimo",
     "usageBody": "Quais recursos você usa, contagem diária de pedidos, seu país e a versão do app, com um ID de instalação aleatório. Nunca seu e-mail.",

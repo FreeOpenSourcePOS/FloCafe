@@ -1,6 +1,6 @@
 'use client';
 
-/** Asks the owner once whether usage data may be linked to the account email. */
+/** Asks the owner whether usage data may be linked to the account email, once and again after 30 days. */
 
 import { useEffect, useState } from 'react';
 import { BarChart3, Bug, Check } from 'lucide-react';
@@ -16,12 +16,17 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
+import { cn } from '@/lib/utils';
 
 export type ProductAnalyticsLevel = 'full' | 'anonymous' | 'off';
 
 export interface ProductAnalyticsChoice {
   level: ProductAnalyticsLevel;
   choice_pending: boolean;
+  /** The 30-day question for a store that chose off, which uses other wording. */
+  reask: boolean;
+  /** A level or an answer date is stored, so the owner has seen the question before. */
+  asked_before: boolean;
   email: string | null;
   diagnostics_enabled: boolean;
 }
@@ -51,8 +56,12 @@ export default function ProductAnalyticsDialog() {
     };
   }, []);
 
-  const close = () => {
+  const close = (dismissed = true) => {
     dismissedThisLaunch = true;
+    // A refusal is kept: a dismissed re-ask restarts the 30 days, so it is not asked on every launch.
+    if (dismissed && !saving && choice?.reask) {
+      void api.put('/settings/product-analytics', { level: 'off' }).catch(() => {});
+    }
     setOpen(false);
   };
 
@@ -74,8 +83,11 @@ export default function ProductAnalyticsDialog() {
   const answer = async (level: ProductAnalyticsLevel) => {
     setSaving(true);
     try {
-      await api.put('/settings/product-analytics', { level });
-      close();
+      await api.put('/settings/product-analytics', {
+        level,
+        ...(choice?.reask ? { via: 'reask' } : {}),
+      });
+      close(false);
     } catch {
       toast.error(t('saveFailed'));
     } finally {
@@ -100,6 +112,11 @@ export default function ProductAnalyticsDialog() {
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('intro')}</DialogDescription>
+          {choice.reask && choice.asked_before && (
+            <p className="text-xs text-muted-foreground" data-testid="product-analytics-reask-note">
+              {t('reaskNote')}
+            </p>
+          )}
         </DialogHeader>
 
         <div className="space-y-3 text-sm">
@@ -108,9 +125,11 @@ export default function ProductAnalyticsDialog() {
             <div>
               <p className="flex items-center gap-1.5 font-medium text-foreground">
                 {t('usageTitle')}
-                <span className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground">
-                  <Check size={12} /> {t('alreadyOn')}
-                </span>
+                {!choice.reask && (
+                  <span className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground">
+                    <Check size={12} /> {t('alreadyOn')}
+                  </span>
+                )}
               </p>
               <p className="mt-0.5 text-muted-foreground">{t('usageBody')}</p>
             </div>
@@ -143,7 +162,8 @@ export default function ProductAnalyticsDialog() {
           </div>
         </div>
 
-        <DialogFooter className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {/* The re-ask stacks its buttons: the anonymous label is a full sentence in some languages. */}
+        <DialogFooter className={cn('grid grid-cols-1 gap-2', !choice.reask && 'sm:grid-cols-2')}>
           <Button
             variant="outline"
             onClick={() => void answer('full')}
@@ -154,12 +174,23 @@ export default function ProductAnalyticsDialog() {
           </Button>
           <Button
             variant="outline"
+            className="h-auto min-h-9 whitespace-normal"
             onClick={() => void answer('anonymous')}
             disabled={saving}
             data-testid="product-analytics-anonymous"
           >
-            {t('keepAnonymous')}
+            {choice.reask ? t('levelAnonymous') : t('keepAnonymous')}
           </Button>
+          {choice.reask && (
+            <Button
+              variant="ghost"
+              onClick={() => void answer('off')}
+              disabled={saving}
+              data-testid="product-analytics-off"
+            >
+              {t('dontShare')}
+            </Button>
+          )}
         </DialogFooter>
         <p className="text-center text-xs text-muted-foreground">{t('changeLater')}</p>
       </DialogContent>

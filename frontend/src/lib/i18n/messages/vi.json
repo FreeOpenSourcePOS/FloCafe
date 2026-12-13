@@ -499,7 +499,7 @@
     "notNow": "Để sau",
     "dontAsk": "Không hỏi lại",
     "whatIsSent": "Nội dung được gửi",
-    "whatIsSentBody": "Một báo cáo gồm lỗi, phiên bản FloCafe và hệ điều hành. Lỗi máy in thêm thông báo của máy in, đã bỏ tên và địa chỉ. Báo cáo không gồm tên khách hàng, đơn hàng, số tiền và thanh toán. Bạn có thể tắt bất cứ lúc nào trong {place}."
+    "whatIsSentBody": "Một báo cáo gồm lỗi, phiên bản FloCafe và hệ điều hành. Lỗi máy in thêm thông báo của máy in, đã bỏ tên và địa chỉ. Báo cáo không gồm tên khách hàng, đơn hàng, số tiền và thanh toán. Bạn có thể tắt bất cứ lúc nào trong {place}. Nó cũng có một ID cài đặt. Nó cũng có màn hình bạn đang ở và một ID cài đặt."
   },
   "expenses": {
     "addTitle": "Thêm chi phí",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Dữ liệu hiện tại",
     "csvGroupsCreated": "Đã tạo nhóm:",
     "csvImporting": "Đang nhập…",
+    "menuImportCountryRequired": "Đặt quốc gia của cửa hàng trong Cài đặt chung trước khi nhập thực đơn.",
+    "menuImportUnexpectedError": "Đã xảy ra lỗi phía chúng tôi nên thực đơn chưa được nhập. Hãy thử lại. Nếu lỗi tiếp tục, hãy liên hệ bộ phận hỗ trợ FloCafe.",
     "csvMissingFields": "Một số dòng thiếu trường - đã nhập với giá trị mặc định",
     "csvModalTitle": "Nhập / xuất CSV - {type}",
     "csvMenuTitle": "Nhập thực đơn",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Giúp chúng tôi quyết định nên làm gì tiếp theo",
     "intro": "FloCafe được xây dựng bởi một nhóm nhỏ. Biết bạn dùng màn hình nào và lỗi xảy ra ở đâu giúp chúng tôi biết nên sửa gì trước và dồn công sức vào đâu.",
+    "reaskNote": "Chúng tôi đã hỏi điều này trước đây. Bạn có thể thay đổi lựa chọn bất cứ lúc nào trong Cài đặt → Quyền riêng tư.",
     "alreadyOn": "Đã bật",
     "usageTitle": "Sử dụng ẩn danh",
     "usageBody": "Các tính năng bạn dùng, số đơn hàng mỗi ngày, quốc gia và phiên bản ứng dụng của bạn, kèm một ID cài đặt ngẫu nhiên. Không bao giờ có email của bạn.",

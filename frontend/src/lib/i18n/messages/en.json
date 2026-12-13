@@ -499,7 +499,7 @@
     "notNow": "Not now",
     "dontAsk": "Don't ask again",
     "whatIsSent": "What is sent",
-    "whatIsSentBody": "A report has the error, the FloCafe version and the operating system. A printer error adds the printer's message with names and addresses removed. Reports leave out customer names, orders, amounts and payments. You can turn them off at any time in {place}."
+    "whatIsSentBody": "A report has the error, the FloCafe version and the operating system. A printer error adds the printer's message with names and addresses removed. Reports leave out customer names, orders, amounts and payments. You can turn them off at any time in {place}. It also carries the screen you were on and an installation ID."
   },
   "expenses": {
     "addTitle": "Add expense",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Current data",
     "csvGroupsCreated": "Groups created:",
     "csvImporting": "Importing…",
+    "menuImportCountryRequired": "Set the store country in General settings before importing the menu.",
+    "menuImportUnexpectedError": "Something went wrong on our side, so the menu was not imported. Try again. If it keeps happening, contact FloCafe support.",
     "csvMissingFields": "Some rows had missing fields — imported with defaults",
     "csvModalTitle": "CSV Import / Export — {type}",
     "csvMenuTitle": "Import menu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Help us decide what to build next",
     "intro": "FloCafe is built by a small team. Knowing which screens you use and where errors happen tells us what to fix first and where to put our effort.",
+    "reaskNote": "We asked you this before. You can change your choice anytime in Settings → Privacy.",
     "alreadyOn": "Already on",
     "usageTitle": "Anonymous usage",
     "usageBody": "Which features you use, daily order counts, your country and app version, with a random install ID. Never your email.",

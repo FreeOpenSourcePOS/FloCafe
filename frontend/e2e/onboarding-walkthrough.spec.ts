@@ -17,7 +17,11 @@ interface MockSessionOptions {
   }>;
   orders?: Array<Record<string, unknown>>;
   showDiagnosticsPrompt?: boolean;
+  /** The 30-day question for a store that chose off. */
+  reaskProductAnalytics?: boolean;
 }
+
+const productAnalyticsAnswers: Array<Record<string, unknown>> = [];
 
 const DEFAULT_VIRTUAL_PRINTS = [
   {
@@ -85,6 +89,7 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
     virtualPrints = DEFAULT_VIRTUAL_PRINTS,
     orders = [],
     showDiagnosticsPrompt = false,
+    reaskProductAnalytics = false,
   } = options;
 
   await page.addInitScript(
@@ -351,12 +356,17 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
     }
 
     if (path === '/api/settings/product-analytics') {
+      if (method === 'PUT') {
+        productAnalyticsAnswers.push(route.request().postDataJSON() as Record<string, unknown>);
+      }
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          level: 'anonymous',
-          choice_pending: false,
+          level: reaskProductAnalytics ? 'off' : 'anonymous',
+          choice_pending: reaskProductAnalytics,
+          reask: reaskProductAnalytics,
+          asked_before: true,
           email: null,
           diagnostics_enabled: false,
         }),
@@ -1047,4 +1057,31 @@ test('DiagnosticsPromptCard keeps non-POS guide collapsed by default but allows 
 
   await page.getByTestId('settings-show-onboarding-btn').click();
   await expect(card).toBeVisible();
+});
+
+test('the 30-day question says what it is and a refusal is kept', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  productAnalyticsAnswers.length = 0;
+  await startMockedSession(page, { role: 'owner', demo: false, reaskProductAnalytics: true });
+  await page.goto(`${BASE}/settings`);
+
+  const dialog = page.getByTestId('product-analytics-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('product-analytics-off')).toBeVisible();
+  await expect(page.getByTestId('product-analytics-reask-note')).toBeVisible();
+  // Nothing is being sent at `off`, so the badge from the first-time question must be gone.
+  await expect(dialog.getByText('Already on')).toHaveCount(0);
+
+  // A dismiss keeps `off` and restarts the 30 days instead of asking on every launch.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(productAnalyticsAnswers.at(-1)).toMatchObject({ level: 'off' });
+
+  // Saying no keeps `off` as well.
+  productAnalyticsAnswers.length = 0;
+  await page.reload();
+  await expect(page.getByTestId('product-analytics-dialog')).toBeVisible();
+  await page.getByTestId('product-analytics-off').click();
+  await expect(page.getByTestId('product-analytics-dialog')).toHaveCount(0);
+  expect(productAnalyticsAnswers.at(-1)).toMatchObject({ level: 'off' });
 });

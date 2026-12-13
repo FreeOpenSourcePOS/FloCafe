@@ -499,7 +499,7 @@
     "notNow": "Ahora no",
     "dontAsk": "No volver a preguntar",
     "whatIsSent": "Qué se envía",
-    "whatIsSentBody": "Un informe incluye el error, la versión de FloCafe y el sistema operativo. Un error de impresora agrega el mensaje de la impresora, sin nombres ni direcciones. Los informes no incluyen nombres de clientes, pedidos, montos ni pagos. Puedes desactivarlos cuando quieras en {place}."
+    "whatIsSentBody": "Un informe incluye el error, la versión de FloCafe y el sistema operativo. Un error de impresora agrega el mensaje de la impresora, sin nombres ni direcciones. Los informes no incluyen nombres de clientes, pedidos, montos ni pagos. Puedes desactivarlos cuando quieras en {place}. También incluye un ID de instalación. También incluye la pantalla en la que estabas y un ID de instalación."
   },
   "expenses": {
     "addTitle": "Añadir gasto",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Datos actuales",
     "csvGroupsCreated": "Grupos creados:",
     "csvImporting": "Importando…",
+    "menuImportCountryRequired": "Configura el país de la tienda en la configuración general antes de importar el menú.",
+    "menuImportUnexpectedError": "Algo salió mal de nuestro lado y el menú no se importó. Inténtalo de nuevo. Si sigue ocurriendo, contacta con el soporte de FloCafe.",
     "csvMissingFields": "Algunas filas tenían campos vacíos — se importaron con valores por defecto",
     "csvModalTitle": "Importar/Exportar CSV — {type}",
     "csvMenuTitle": "Importar menú",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Ayúdanos a decidir qué construir después",
     "intro": "FloCafe lo hace un equipo pequeño. Saber qué pantallas usas y dónde ocurren errores nos dice qué arreglar primero y dónde poner nuestro esfuerzo.",
+    "reaskNote": "Ya te lo preguntamos antes. Puedes cambiar tu elección cuando quieras en Ajustes → Privacidad.",
     "alreadyOn": "Ya activado",
     "usageTitle": "Uso anónimo",
     "usageBody": "Qué funciones usas, cantidad de pedidos por día, tu país y versión de la app, con un ID de instalación aleatorio. Nunca tu correo.",

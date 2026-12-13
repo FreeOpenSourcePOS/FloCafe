@@ -499,7 +499,7 @@
     "notNow": "Nanti saja",
     "dontAsk": "Jangan tanya lagi",
     "whatIsSent": "Yang dikirim",
-    "whatIsSentBody": "Satu laporan berisi galat, versi FloCafe, dan sistem operasi. Galat printer menambahkan pesan printer, dengan nama dan alamat dihapus. Laporan tidak memuat nama pelanggan, pesanan, jumlah, dan pembayaran. Anda dapat mematikannya kapan saja di {place}."
+    "whatIsSentBody": "Satu laporan berisi galat, versi FloCafe, dan sistem operasi. Galat printer menambahkan pesan printer, dengan nama dan alamat dihapus. Laporan tidak memuat nama pelanggan, pesanan, jumlah, dan pembayaran. Anda dapat mematikannya kapan saja di {place}. Ini juga memuat ID instalasi. Ini juga memuat layar tempat Anda berada dan ID instalasi."
   },
   "expenses": {
     "addTitle": "Tambah pengeluaran",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Data saat ini",
     "csvGroupsCreated": "Grup dibuat:",
     "csvImporting": "Mengimpor…",
+    "menuImportCountryRequired": "Atur negara toko di Pengaturan umum sebelum mengimpor menu.",
+    "menuImportUnexpectedError": "Terjadi masalah di pihak kami, sehingga menu tidak diimpor. Coba lagi. Jika terus terjadi, hubungi dukungan FloCafe.",
     "csvMissingFields": "Beberapa baris memiliki kolom yang hilang — diimpor dengan nilai bawaan",
     "csvModalTitle": "Impor / Ekspor CSV — {type}",
     "csvMenuTitle": "Impor menu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Bantu kami memutuskan apa yang dibuat berikutnya",
     "intro": "FloCafe dibuat oleh tim kecil. Mengetahui layar mana yang Anda gunakan dan di mana error terjadi memberi tahu kami apa yang harus diperbaiki dulu dan ke mana usaha kami diarahkan.",
+    "reaskNote": "Kami sudah menanyakan ini sebelumnya. Anda dapat mengubah pilihan kapan saja di Setelan → Privasi.",
     "alreadyOn": "Sudah aktif",
     "usageTitle": "Penggunaan anonim",
     "usageBody": "Fitur yang Anda gunakan, jumlah pesanan harian, negara dan versi aplikasi Anda, dengan ID instalasi acak. Tidak pernah email Anda.",

@@ -42,6 +42,10 @@ export const POSTHOG_USAGE_EVENTS = [
   'setup_completed',
   'first_order_created',
   'first_bill_paid',
+  'first_product_created',
+  'first_receipt_printed',
+  'first_day_closed',
+  'product_analytics_opted_in',
   'api_slow_request',
   'diagnostics_prompt_shown',
   'diagnostics_prompt_accepted',
@@ -53,6 +57,8 @@ export type PostHogUsageEvent = (typeof POSTHOG_USAGE_EVENTS)[number];
 export const POSTHOG_USAGE_PROPERTY_KEYS = [
   'feature',
   'action',
+  'from',
+  'via',
   'check_count',
   'setup_profile',
   'service_model',
@@ -86,6 +92,43 @@ export const POSTHOG_USAGE_PROPERTY_KEYS = [
   'slowest_query_ms',
   'slowest_query',
   'occurrences',
+  'update_status',
+  'update_available',
+  'update_channel',
+  'update_reason',
+  'bill_prints_24h',
+  'print_logs_24h',
+  'kds_orders_moved_24h',
+  'server_app_orders_24h',
+  'exports_24h',
+  'whatsapp_sent_24h',
+  'backups_ok_24h',
+  'restores_24h',
+  'expenses_written_24h',
+  'inventory_adjustments_24h',
+  'analytics_level',
+  'ai_configured',
+  'ai_provider_kind',
+  'ai_messages_24h',
+  'ai_conversations_count',
+  'ai_image_messages_24h',
+  'ai_file_messages_24h',
+  'connect_pairings_count',
+  'connect_pairings_24h',
+  'ai_proposals_applied_24h',
+  'ai_proposals_rejected_24h',
+  'gateway_enabled',
+  'qr_codes_count',
+  'channel_orders_24h',
+  'online_payments_ok_24h',
+  'online_payments_failed_24h',
+  'partner_connections_count',
+  'partner_orders_24h',
+  'partner_push_failed_24h',
+  'connect_enabled',
+  'menu_imports_24h',
+  'delivery_jobs_24h',
+  'webhook_endpoints_count',
 ] as const;
 
 /** Store configuration kept on the person. None of it identifies a customer or an order. */
@@ -223,8 +266,9 @@ const IDENTIFIER = /^[A-Za-z_$<][\w$.<>]{0,99}$/;
 const CHUNK_ID = /^[\w-]{1,100}$/;
 const OPAQUE_REF = /^[0-9a-f]{16}$/;
 const OPAQUE_REF_KEYS = new Set(['store_ref', 'staff_ref', 'install_ref']);
-/** The only distinct ids FloCafe creates: account, device, and per-launch. */
-const FLO_DISTINCT_ID = /^(?:acct_[0-9a-f]{16}|inst_[0-9a-f]{16}|anon_[0-9a-f-]{36})$/;
+/** The only distinct ids FloCafe creates: account, device, and the per-install diagnostics id. */
+const FLO_DISTINCT_ID =
+  /^(?:acct_[0-9a-f]{16}|inst_[0-9a-f]{16}|anon_[0-9a-f]{16}|anon_[0-9a-f-]{36})$/;
 const ACCOUNT_DISTINCT_ID = /^acct_/;
 const EMAIL = /[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+/g;
 
@@ -621,8 +665,16 @@ function scrubException(
   const first = list[0];
   if (typeof first?.type === 'string') properties.$exception_type = first.type;
   if (typeof first?.value === 'string') properties.$exception_message = first.value;
-  // The screen, as a route pattern: no query, no ids. Next.js reports the full URL.
-  setScreen(properties, scrubPathname(source.$pathname ?? source.$current_url));
+  // The screen, as a route pattern: no query, no ids. Next.js reports the full URL. Each source is
+  // tried in turn, so one malformed value does not hide a usable one.
+  const pathname =
+    scrubPathname(source.screen) ??
+    scrubPathname(source.$pathname) ??
+    scrubPathname(source.$current_url);
+  setScreen(properties, pathname);
+  // A local API 5xx has no renderer URL, so the route it failed on is the screen.
+  const screen = pathname ?? (capturePoint === 'api-5xx' ? scrubPathname(source.http_route) : null);
+  if (screen) properties.screen = screen;
   if (
     typeof source.$exception_level === 'string' &&
     /^[a-z]{1,10}$/.test(source.$exception_level)
@@ -706,13 +758,18 @@ function scrubOperationFailure(event: ScrubbableEvent): ScrubbableEvent | null {
   return { ...withoutPersonOperators(event), properties };
 }
 
-/** With telemetry off nothing may link an exception or a failure to the device or the store. */
+/**
+ * With telemetry off nothing may link an exception or a failure to the device or the store, and no
+ * session key may join it to a usage event sent later in the same app run.
+ */
 function withoutLinkedRefs(
   scrubbed: ScrubbableEvent | null,
   telemetryEnabled: boolean,
 ): ScrubbableEvent | null {
   if (scrubbed && !telemetryEnabled) {
-    for (const key of ['install_ref', 'store_ref', 'staff_ref']) delete scrubbed.properties?.[key];
+    for (const key of ['install_ref', 'store_ref', 'staff_ref', '$session_id', '$window_id']) {
+      delete scrubbed.properties?.[key];
+    }
   }
   return scrubbed;
 }

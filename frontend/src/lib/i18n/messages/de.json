@@ -499,7 +499,7 @@
     "notNow": "Jetzt nicht",
     "dontAsk": "Nicht mehr fragen",
     "whatIsSent": "Was gesendet wird",
-    "whatIsSentBody": "Ein Bericht enthält den Fehler, die FloCafe-Version und das Betriebssystem. Bei einem Druckerfehler kommt die Meldung des Druckers dazu, ohne Namen und Adressen. Berichte enthalten keine Kundennamen, Bestellungen, Beträge und Zahlungen. Du kannst sie jederzeit unter {place} ausschalten."
+    "whatIsSentBody": "Ein Bericht enthält den Fehler, die FloCafe-Version und das Betriebssystem. Bei einem Druckerfehler kommt die Meldung des Druckers dazu, ohne Namen und Adressen. Berichte enthalten keine Kundennamen, Bestellungen, Beträge und Zahlungen. Du kannst sie jederzeit unter {place} ausschalten. Er enthält außerdem eine Installations-ID. Er enthält außerdem den Bildschirm, auf dem du warst, und eine Installations-ID."
   },
   "expenses": {
     "addTitle": "Ausgabe hinzufügen",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Aktuelle Daten",
     "csvGroupsCreated": "Erstellte Gruppen:",
     "csvImporting": "Wird importiert…",
+    "menuImportCountryRequired": "Lege das Land des Geschäfts in den allgemeinen Einstellungen fest, bevor du die Speisekarte importierst.",
+    "menuImportUnexpectedError": "Auf unserer Seite ist ein Fehler aufgetreten, daher wurde die Speisekarte nicht importiert. Versuche es erneut. Wenn das weiterhin passiert, wende dich an den FloCafe-Support.",
     "csvMissingFields": "Einige Zeilen hatten fehlende Felder – mit Standardwerten importiert",
     "csvModalTitle": "CSV importieren / exportieren – {type}",
     "csvMenuTitle": "Speisekarte importieren",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Hilf uns zu entscheiden, was wir als Nächstes bauen",
     "intro": "FloCafe wird von einem kleinen Team entwickelt. Zu wissen, welche Bildschirme du nutzt und wo Fehler auftreten, zeigt uns, was wir zuerst beheben und worauf wir uns konzentrieren sollten.",
+    "reaskNote": "Wir haben dich schon einmal gefragt. Du kannst deine Wahl jederzeit unter Einstellungen → Datenschutz ändern.",
     "alreadyOn": "Bereits aktiv",
     "usageTitle": "Anonyme Nutzung",
     "usageBody": "Welche Funktionen du nutzt, tägliche Bestellzahlen, dein Land und die App-Version, mit einer zufälligen Installations-ID. Nie deine E-Mail.",

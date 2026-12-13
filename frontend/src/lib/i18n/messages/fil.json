@@ -499,7 +499,7 @@
     "notNow": "Mamaya na",
     "dontAsk": "Huwag nang itanong",
     "whatIsSent": "Ano ang ipinapadala",
-    "whatIsSentBody": "May laman ang isang ulat na ang error, ang bersyon ng FloCafe at ang operating system. Kapag error sa printer, idinadagdag ang mensahe ng printer na tinanggal ang mga pangalan at address. Hindi kasama sa mga ulat ang mga pangalan ng customer, order, halaga at bayad. Maaari mong i-off ang mga ito anumang oras sa {place}."
+    "whatIsSentBody": "May laman ang isang ulat na ang error, ang bersyon ng FloCafe at ang operating system. Kapag error sa printer, idinadagdag ang mensahe ng printer na tinanggal ang mga pangalan at address. Hindi kasama sa mga ulat ang mga pangalan ng customer, order, halaga at bayad. Maaari mong i-off ang mga ito anumang oras sa {place}. May kasama rin itong installation ID. May kasama rin itong screen na kinaroroonan mo at installation ID."
   },
   "expenses": {
     "addTitle": "Magdagdag ng gastos",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Kasalukuyang data",
     "csvGroupsCreated": "Mga nagawang grupo:",
     "csvImporting": "Nag-iimport…",
+    "menuImportCountryRequired": "Itakda ang bansa ng tindahan sa General settings bago mag-import ng menu.",
+    "menuImportUnexpectedError": "May nagkaproblema sa panig namin, kaya hindi na-import ang menu. Subukan ulit. Kung patuloy itong mangyari, makipag-ugnayan sa FloCafe support.",
     "csvMissingFields": "May mga row na may nawawalang field — na-import gamit ang mga default",
     "csvModalTitle": "CSV Mag-import / I-export — {type}",
     "csvMenuTitle": "Mag-import ng menu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Tulungan kaming magpasya kung ano ang susunod naming gagawin",
     "intro": "Ang FloCafe ay ginagawa ng isang maliit na team. Ang pag-alam kung aling mga screen ang ginagamit mo at kung saan nangyayari ang mga error ay nagsasabi sa amin kung ano ang uunahing ayusin at saan ilalagay ang aming pagsisikap.",
+    "reaskNote": "Naitanong na namin ito dati. Mababago mo ang pinili mo anumang oras sa Settings → Privacy.",
     "alreadyOn": "Naka-on na",
     "usageTitle": "Anonymous na paggamit",
     "usageBody": "Mga feature na ginagamit mo, bilang ng order bawat araw, ang bansa mo at bersyon ng app, gamit ang random na install ID. Hindi kailanman ang email mo.",

@@ -499,7 +499,7 @@
     "notNow": "나중에",
     "dontAsk": "다시 묻지 않기",
     "whatIsSent": "전송되는 내용",
-    "whatIsSentBody": "보고서에는 오류, FloCafe 버전, 운영 체제가 들어 있습니다. 프린터 오류인 경우 이름과 주소를 지운 프린터 메시지가 더해집니다. 보고서에는 고객 이름, 주문, 금액, 결제가 들어 있지 않습니다. {place}에서 언제든 끌 수 있습니다."
+    "whatIsSentBody": "보고서에는 오류, FloCafe 버전, 운영 체제가 들어 있습니다. 프린터 오류인 경우 이름과 주소를 지운 프린터 메시지가 더해집니다. 보고서에는 고객 이름, 주문, 금액, 결제가 들어 있지 않습니다. {place}에서 언제든 끌 수 있습니다. 설치 ID도 포함됩니다. 있던 화면과 설치 ID도 포함됩니다."
   },
   "expenses": {
     "addTitle": "경비 추가",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "현재 데이터",
     "csvGroupsCreated": "생성된 그룹:",
     "csvImporting": "가져오는 중…",
+    "menuImportCountryRequired": "메뉴를 가져오기 전에 일반 설정에서 매장 국가를 설정하세요.",
+    "menuImportUnexpectedError": "저희 쪽에서 문제가 발생해 메뉴를 가져오지 못했습니다. 다시 시도하세요. 계속 발생하면 FloCafe 지원팀에 문의하세요.",
     "csvMissingFields": "일부 행에 필드가 없어 기본값으로 가져왔습니다",
     "csvModalTitle": "CSV 가져오기 / 내보내기 — {type}",
     "csvMenuTitle": "메뉴 가져오기",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "다음에 무엇을 만들지 함께 정해 주세요",
     "intro": "FloCafe는 작은 팀이 만듭니다. 어떤 화면을 쓰고 어디서 오류가 나는지 알면 무엇을 먼저 고치고 어디에 힘을 쏟아야 할지 알 수 있습니다.",
+    "reaskNote": "이전에 여쭤본 적이 있습니다. 설정 → 개인정보 보호에서 언제든지 선택을 바꿀 수 있습니다.",
     "alreadyOn": "이미 켜짐",
     "usageTitle": "익명 사용 데이터",
     "usageBody": "사용하는 기능, 일일 주문 수, 국가와 앱 버전을 무작위 설치 ID와 함께 보냅니다. 이메일은 절대 보내지 않습니다.",

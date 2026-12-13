@@ -499,7 +499,7 @@
     "notNow": "Mengko wae",
     "dontAsk": "Aja takon maneh",
     "whatIsSent": "Sing dikirim",
-    "whatIsSentBody": "Siji laporan ngemot kesalahan, versi FloCafe lan sistem operasi. Kesalahan printer nambahake pesen printer, tanpa jeneng lan alamat. Laporan ora ngemot jeneng pelanggan, pesenan, cacahe dhuwit lan pambayaran. Panjenengan bisa mateni kapan wae ing {place}."
+    "whatIsSentBody": "Siji laporan ngemot kesalahan, versi FloCafe lan sistem operasi. Kesalahan printer nambahake pesen printer, tanpa jeneng lan alamat. Laporan ora ngemot jeneng pelanggan, pesenan, cacahe dhuwit lan pambayaran. Panjenengan bisa mateni kapan wae ing {place}. Iki uga ngemot ID instalasi. Iki uga ngemot layar sing sampeyan lakoni lan ID instalasi."
   },
   "expenses": {
     "addTitle": "Tambah pangeluaran",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Data saiki",
     "csvGroupsCreated": "Grup digawe:",
     "csvImporting": "Ngimpor…",
+    "menuImportCountryRequired": "Atur negara toko ing Setelan umum sadurunge ngimpor menu.",
+    "menuImportUnexpectedError": "Ana masalah saka sisih kita, mula menu ora kaimpor. Coba maneh. Yen terus kedadeyan, hubungi dhukungan FloCafe.",
     "csvMissingFields": "Sawetara larik duwe kolom sing ilang — diimpor kanthi biji gawan",
     "csvModalTitle": "Impor / Ekspor CSV — {type}",
     "csvMenuTitle": "Impor menu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Bantu kita nemtokake apa sing digawe sabanjure",
     "intro": "FloCafe digawe dening tim cilik. Ngerteni layar ngendi sing Panjenengan gunakake lan ing ngendi error kedadeyan menehi ngerti kita apa sing kudu didandani dhisik lan menyang ngendi usaha kita diarahake.",
+    "reaskNote": "Kita wis tau takon iki. Sampeyan bisa ngganti pilihan kapan wae ing Setelan → Privasi.",
     "alreadyOn": "Wis aktif",
     "usageTitle": "Panggunan anonim",
     "usageBody": "Fitur sing Panjenengan gunakake, cacahe pesenan saben dina, negara lan versi aplikasi Panjenengan, kanthi ID pamasangan acak. Ora tau email Panjenengan.",

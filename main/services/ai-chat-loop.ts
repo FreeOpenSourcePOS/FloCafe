@@ -347,6 +347,8 @@ export function persistAiChatTurn(input: {
   historyLimit: number;
   /** The validated rich-answer spec stored with the assistant message. */
   uiSpec?: AiUiSpec | null;
+  /** Tokens and provider-reported cost for this reply; cost 0 is stored as unknown. */
+  usage?: { inputTokens: number; outputTokens: number; costMicros: number };
   /** A retry replaces the last user/assistant pair instead of adding a second one. */
   replaceMessageIds?: readonly [string, string];
 }): { conversationId: string; assistantMessageId: string } {
@@ -387,7 +389,7 @@ export function persistAiChatTurn(input: {
       'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
     ).run(randomUUID(), conversationId, 'user', input.prompt, null, ts);
     db.prepare(
-      'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at,ui_spec) VALUES (?,?,?,?,?,?,?)',
+      'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at,ui_spec,input_tokens,output_tokens,cost_micros) VALUES (?,?,?,?,?,?,?,?,?,?)',
     ).run(
       assistantMessageId,
       conversationId,
@@ -396,6 +398,9 @@ export function persistAiChatTurn(input: {
       input.lastModel,
       ts,
       input.uiSpec ? JSON.stringify(input.uiSpec) : null,
+      input.usage ? input.usage.inputTokens : null,
+      input.usage ? input.usage.outputTokens : null,
+      input.usage && input.usage.costMicros > 0 ? input.usage.costMicros : null,
     );
     for (const staged of input.stagedProposals) {
       insertPreparedProposal(db, staged, ts);

@@ -430,3 +430,20 @@ export function migration150To154(getDb: () => Database.Database): Entry[] {
     { version: 154, name: 'add_ai_confirmations', up: () => aiConfirmations(getDb()) },
   ];
 }
+
+/** Migration 155: per-reply token and provider-reported cost on assistant messages (NULL = unknown). */
+export function aiMessageUsage(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_messages)').all() as { name: string }[]).map((c) => c.name),
+  );
+  for (const name of ['input_tokens', 'output_tokens', 'cost_micros']) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ai_messages ADD COLUMN ${name} INTEGER`);
+  }
+}
+
+export function migration150To155(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To154(getDb),
+    { version: 155, name: 'add_ai_message_usage', up: () => aiMessageUsage(getDb()) },
+  ];
+}

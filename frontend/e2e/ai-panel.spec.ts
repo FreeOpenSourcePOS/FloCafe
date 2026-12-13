@@ -98,6 +98,8 @@ test.describe('Copilot panel', () => {
     await expect(reply).toContainText('<script>window.__xss = 1</script>');
     expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined();
     await expect(reply).toContainText('12 tokens in, 34 tokens out');
+    // No provider-reported cost means no price is shown.
+    await expect(reply.getByTestId('ai-message-cost')).toHaveCount(0);
     await reply.getByText('What was sent to Back office').click();
 
     expect(bodies[0].message).toBe('Sales today');
@@ -215,6 +217,12 @@ test.describe('Copilot panel', () => {
       action: 'Start a new conversation',
     },
     { code: 'offline', status: 503, text: /Offline mode/ },
+    {
+      code: 'request_budget_exceeded',
+      status: 400,
+      text: /per-request AI budget/,
+      action: 'Open AI settings',
+    },
     { code: 'rate_limited', status: 429, text: /rate limit/, retryable: true },
     {
       code: 'budget_exceeded',
@@ -324,6 +332,62 @@ test.describe('Copilot panel', () => {
     await dialog.getByRole('button', { name: 'New conversation' }).click();
     await expect(dialog.getByText('Question in c1')).toHaveCount(0);
     await expect(dialog.getByTestId('ai-starter-chips')).toBeVisible();
+  });
+
+  test('conversation search filters by title and explains an empty result', async ({ page }) => {
+    await page.route('**/api/ai/history', (route) =>
+      route.fulfill({
+        json: {
+          conversations: [
+            { id: 'c1', title: 'Weekend rush', context_kind: 'general', updated_at: '2026-01-02' },
+            { id: 'c2', title: 'Menu gaps', context_kind: 'general', updated_at: '2026-01-01' },
+          ],
+        },
+      }),
+    );
+    const dialog = await openPanel(page);
+    await dialog.getByRole('button', { name: 'Conversations' }).click();
+    const items = dialog.getByTestId('ai-conversation-item');
+    await expect(items).toHaveCount(2);
+    const search = dialog.getByTestId('ai-conversation-search');
+    await search.fill('  MENU ');
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toContainText('Menu gaps');
+    await search.fill('zzz');
+    await expect(dialog.getByTestId('ai-conversation-no-match')).toContainText(
+      'No conversations match your search.',
+    );
+    await search.fill('');
+    await expect(items).toHaveCount(2);
+  });
+
+  test('a reply shows tokens and an estimated cost only when the provider reported one', async ({
+    page,
+  }) => {
+    await page.route('**/api/ai/chat/stream', (route) =>
+      fulfillSse(
+        route,
+        sse([
+          ['delta', { text: 'Done.' }],
+          ['usage', { inputTokens: 120, outputTokens: 30, costMicros: 4200, model: 'm' }],
+          ['done', { conversationId: 'conv-1', assistantMessageId: 'a1', message: 'Done.' }],
+        ]),
+      ),
+    );
+    const dialog = await openPanel(page);
+    await ask(dialog, 'Cost?');
+    await expect(dialog.getByTestId('ai-message-cost')).toHaveText(/Estimated cost \$0\.0042/);
+    await expect(dialog.getByTestId('ai-assistant-message')).toContainText('120 tokens in');
+  });
+
+  test('Offline mode is explained before anything is sent', async ({ page }) => {
+    await page.route('**/api/ai/status', (route) =>
+      route.fulfill({
+        json: { demo: false, offline: true, provider: 'openrouter', capabilities: {} },
+      }),
+    );
+    const dialog = await openPanel(page);
+    await expect(dialog.getByTestId('ai-offline-notice')).toContainText('Offline mode');
   });
 
   test('panel stays inside its width and closes with Escape', async ({ page }) => {

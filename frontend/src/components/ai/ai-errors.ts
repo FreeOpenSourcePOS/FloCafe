@@ -7,6 +7,7 @@ export type AiErrorKey =
   | 'errUnreachable'
   | 'errContextLimit'
   | 'errBudget'
+  | 'errRequestBudget'
   | 'errConsent'
   | 'errOffline'
   | 'errForbidden'
@@ -33,6 +34,7 @@ const PRESENTATIONS: Record<string, AiErrorPresentation> = {
   provider_unreachable: { messageKey: 'errUnreachable', action: 'none' },
   context_limit: { messageKey: 'errContextLimit', action: 'newConversation' },
   budget_exceeded: { messageKey: 'errBudget', action: 'settings' },
+  request_budget_exceeded: { messageKey: 'errRequestBudget', action: 'settings' },
   insufficient_credits: { messageKey: 'errBudget', action: 'settings' },
   consent_required: { messageKey: 'errConsent', action: 'settings' },
   offline: { messageKey: 'errOffline', action: 'none' },

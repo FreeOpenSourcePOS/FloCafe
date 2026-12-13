@@ -14,6 +14,7 @@ import {
   createClientConversationId,
   encodeFile,
   isCanceledError,
+  usageFromHistory,
   type AiConversationSummary,
   type AiPanelMessage,
 } from './panel-helpers';
@@ -38,11 +39,20 @@ function loadMessages(data: unknown): AiPanelMessage[] {
   const raw = (data as { messages?: unknown } | null)?.messages;
   if (!Array.isArray(raw)) return [];
   return raw.map(
-    (m: { id?: unknown; role: 'user' | 'assistant'; content: string; ui?: AiUiSpec }) => ({
+    (m: {
+      id?: unknown;
+      role: 'user' | 'assistant';
+      content: string;
+      ui?: AiUiSpec;
+      usage?: unknown;
+    }) => ({
       id: typeof m.id === 'string' && m.id ? m.id : undefined,
       role: m.role,
       content: m.content,
       ...(m.role === 'assistant' && m.ui && typeof m.ui.root === 'string' ? { ui: m.ui } : {}),
+      ...(m.role === 'assistant' && usageFromHistory(m.usage)
+        ? { usage: usageFromHistory(m.usage) }
+        : {}),
     }),
   );
 }
@@ -169,7 +179,11 @@ export function useAiChat({ onTurnDone, onConfirmation, failedText, saveFailedTe
           case 'usage':
             patchBot((m) => ({
               ...m,
-              usage: { inputTokens: event.inputTokens, outputTokens: event.outputTokens },
+              usage: {
+                inputTokens: event.inputTokens,
+                outputTokens: event.outputTokens,
+                costMicros: event.costMicros,
+              },
             }));
             break;
           case 'done': {

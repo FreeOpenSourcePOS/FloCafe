@@ -482,6 +482,7 @@ async function runAiChatTurnInner(input: {
     stagedProposals,
     historyLimit: Number(setting('ai_history_limit', '30')) || 30,
     uiSpec: ui,
+    ...(usageState.anyRoundCompleted ? { usage: totalUsage } : {}),
     ...(retry
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
       : {}),

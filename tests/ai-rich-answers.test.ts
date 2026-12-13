@@ -364,6 +364,58 @@ async function main(): Promise<void> {
     'tampered spec not rendered',
   );
 
+  // Per-reply usage: stored on the assistant message, cost 0 stays unknown, history exposes it.
+  assertOrThrow(
+    ['input_tokens', 'output_tokens', 'cost_micros'].every((c) => cols('ai_messages').includes(c)),
+    'ai_messages usage columns exist',
+  );
+  require('../main/db-extra-migrations').aiMessageUsage(db);
+  assertOrThrow(
+    require('../main/db').MIGRATIONS.some((m: any) => m.version === 155),
+    'migration 155 registered',
+  );
+  const { persistAiChatTurn } = require('../main/services/ai-chat-loop');
+  const base = {
+    actorId: owner.userId,
+    prompt: 'cost check',
+    finalText: 'ok',
+    lastModel: 'm',
+    stagedProposals: [],
+    historyLimit: 30,
+  };
+  const priced = persistAiChatTurn({
+    ...base,
+    requestedConversationId: null,
+    usage: { inputTokens: 120, outputTokens: 30, costMicros: 4200 },
+  });
+  const local = persistAiChatTurn({
+    ...base,
+    requestedConversationId: null,
+    usage: { inputTokens: 50, outputTokens: 10, costMicros: 0 },
+  });
+  const read = async (r: { conversationId: string; assistantMessageId: string }) =>
+    (await request(app).get(`/api/ai/history/${r.conversationId}`)).body.messages.find(
+      (m: any) => m.id === r.assistantMessageId,
+    );
+  assertEqualOrThrow(
+    JSON.stringify((await read(priced)).usage),
+    JSON.stringify({ inputTokens: 120, outputTokens: 30, costMicros: 4200 }),
+    'history returns tokens and cost',
+  );
+  assertEqualOrThrow(
+    JSON.stringify((await read(local)).usage),
+    JSON.stringify({ inputTokens: 50, outputTokens: 10, costMicros: 0 }),
+    'unknown cost is returned as 0, never invented',
+  );
+  assertEqualOrThrow(
+    db.prepare('SELECT cost_micros c FROM ai_messages WHERE id = ?').get(local.assistantMessageId)
+      .c,
+    null,
+    'unknown cost stored as NULL',
+  );
+  const noUsage = persistAiChatTurn({ ...base, requestedConversationId: null });
+  assertEqualOrThrow((await read(noUsage)).usage, undefined, 'no usage when none was recorded');
+
   // A typed figure is flagged on the usage row and the element.
   script.push(answer(`Total.${fenced(one('text', { text: 'Sales 4,321.00' }))}`));
   const flagged = parseSse((await stream({ message: 'Typed figure' })).body).at(-1)!.data;

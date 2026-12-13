@@ -29,6 +29,7 @@ import { AiConversationList } from './AiConversationList';
 import { AiMessageBubble } from './AiMessageBubble';
 import { apiErrorMessage, isImeComposing } from './panel-helpers';
 import { useAiChat } from './useAiChat';
+import { useAiOffline } from './useAiOffline';
 import { useAiProposals } from './useAiProposals';
 import { useAiConfirmations } from './useAiConfirmations';
 import { AiConfirmationCards } from './AiConfirmationCards';
@@ -77,6 +78,7 @@ export default function AiAssistantPanel() {
     },
     [refreshProposals, upsertConfirmations],
   );
+  const offline = useAiOffline(open && allowed);
   const chat = useAiChat({
     failedText: t('failed'),
     saveFailedText: tCommon('saveFailed'),
@@ -268,6 +270,16 @@ export default function AiAssistantPanel() {
               </Button>
             </div>
           </header>
+
+          {offline && (
+            <p
+              role="status"
+              data-testid="ai-offline-notice"
+              className="border-b border-border bg-muted px-4 py-2 text-xs text-muted-foreground"
+            >
+              {t('errOffline')}
+            </p>
+          )}
 
           <div
             ref={scrollRef}

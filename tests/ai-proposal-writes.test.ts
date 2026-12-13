@@ -822,6 +822,49 @@ async function main(): Promise<void> {
   proposals.undoBatch(owner.userId, oldBatch);
   assertEqualOrThrow(productRow('prod-a').description, null, 'an old batch undoes');
 
+  // Erasing a customer also erases their details from stored proposals and batches.
+  const { performRemoval } = require('../main/services/removal');
+  const createdProposal = proposals.createProposal(owner.userId, {
+    changes: [
+      create('customers.create', 'customer', {
+        name: 'Erase Me',
+        phone: '+919833344455',
+        email: 'erase.me@example.test',
+        address: '7 Erase Road',
+      }),
+    ],
+  });
+  const createdBatch = proposals.applyProposal(owner.userId, createdProposal);
+  const erasedId = db.prepare('SELECT id FROM customers WHERE name = ?').get('Erase Me').id;
+  const staged = stageOne(owner.userId, 'customers.update', {
+    changes: [{ customer_id: erasedId, field: 'address', value: 'Another Lane 4' }],
+  });
+  performRemoval('customer', erasedId, { action: 'delete' }, owner.userId, {
+    skipConfirmation: true,
+  });
+  const stored = JSON.stringify([
+    db.prepare('SELECT changes_json FROM ai_proposals').all(),
+    db.prepare('SELECT applied_json, inverse_json FROM ai_batches').all(),
+  ]);
+  for (const secret of [
+    '+919833344455',
+    'erase.me@example.test',
+    '7 Erase Road',
+    'Erase Me',
+    'Another Lane 4',
+  ]) {
+    assertOrThrow(!stored.includes(secret), `erasure removes ${secret} from proposals`);
+  }
+  assertOrThrow(
+    !pending(owner.userId).some((p: any) => p.id === staged),
+    'an erased customer has no pending proposal left',
+  );
+  assertEqualOrThrow(
+    statusOf(() => proposals.undoBatch(owner.userId, createdBatch)),
+    400,
+    'a fully erased batch can no longer be undone',
+  );
+
   // ai_proposals and ai_batches are never exported and are erased from backups.
   const extra = require('../main/db-extra-migrations');
   assertOrThrow(

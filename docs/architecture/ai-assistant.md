@@ -438,8 +438,9 @@ customer changes name only the customer id, the field and whether a value is set
 repeat no contact data (a duplicate phone is reported without naming the customer), the audit row
 and the echoed `source.params` keep only counts, ids and field names (`argsSummary`), and the
 reviewing person alone sees the values in the proposal card. `ai_proposals` and `ai_batches` are in
-`AI_ERASE_TABLES`, so export and import skip them and backups erase them. When listed, a change may
-carry display-only `labels` (category id to current name), which is never stored.
+`AI_ERASE_TABLES`, so export and import skip them and backups erase them. Deleting or anonymizing a
+customer also removes that customer's changes from stored proposals and batches. When listed, a
+change may carry display-only `labels` (category id to current name), which is never stored.
 
 Generated text is verified against the stored authoritative record (product name, description,
 `dietary_tags`, and `tags`, or the stored setting value, normalizing underscore, hyphen, and space

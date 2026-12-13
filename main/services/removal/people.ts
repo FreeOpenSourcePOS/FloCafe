@@ -1,5 +1,6 @@
 /** Customers (delete or anonymize) and staff (delete or archive). */
 import { anonymizeCustomerProfileData } from '../customer-profile';
+import { eraseCustomerFromProposals } from '../ai/proposals/erase';
 import type Database from 'better-sqlite3';
 import {
   ANONYMIZED_CUSTOMER_NAME,
@@ -133,6 +134,7 @@ registerRemovalAdapter('customer', {
   },
   apply: ({ db }, id, action) => {
     const customer = customerRow(db, id)!;
+    eraseCustomerFromProposals(db, id);
     if (action === 'delete') {
       db.prepare('DELETE FROM customers WHERE id = ?').run(id);
       return { snapshot: { had_phone: Boolean(customer.phone) } };

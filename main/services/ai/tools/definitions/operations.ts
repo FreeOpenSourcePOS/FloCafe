@@ -1,7 +1,9 @@
 import {
+  AI_INVENTORY_PROPOSE_MAX,
   AI_ORDER_MAX_LINES,
   AI_ORDER_STATUS_TARGETS,
 } from '../../../../../shared/ai-confirmations';
+import { inventoryPropose } from '../../confirmations/inventory-propose';
 import { invoicesExport } from '../../confirmations/invoices';
 import {
   inventoryAdjust,
@@ -9,6 +11,7 @@ import {
   ordersSetStatus,
   receiptsPrint,
 } from '../../confirmations/operations';
+import { SUPPLY_UNITS } from '../../../units';
 import { prepareConfirmation } from '../../confirmations/service';
 import type { AiTool, JsonSchema, ToolContext } from '../types';
 
@@ -74,6 +77,94 @@ export const OPERATION_TOOLS: readonly AiTool[] = [
         },
         quantity: { type: 'number', minimum: 0, description: 'Quantity as the user stated it.' },
         reason: { type: 'string', description: 'Short reason, as the user stated it.' },
+      },
+    },
+  }),
+  confirmedTool({
+    id: 'inventory.propose',
+    family: 'inventory.propose',
+    permissions: ['ai.use', 'catalog.import-export'],
+    contexts: ['general', 'inventory', 'products'],
+    confirm: inventoryPropose,
+    description: `Prepare new supplies and recipes (what each menu product uses) for review. Look up existing products and supplies first (catalog.search, supplies.list): products are matched by exact name, existing supplies and recipes are never changed, and stock is never set. Quantities are the assistant's suggestions unless the user gave them: set quantity_source to "suggested" for any figure you estimated, and omit the quantity (leave it unknown) when you cannot reasonably estimate it. Never invent costs, prices or stock counts. The person sees the suggestions marked as such and the real import preview, and nothing is saved until they press Confirm. ${PENDING_NOTE}`,
+    argsSummary: (args) => ({
+      supplies: Array.isArray(args.supplies) ? args.supplies.length : 0,
+      recipes: Array.isArray(args.recipes) ? args.recipes.length : 0,
+    }),
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        supplies: {
+          type: 'array',
+          maxItems: AI_INVENTORY_PROPOSE_MAX,
+          description:
+            'New supplies to create on their own; a supply used by a recipe is created with it.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['name', 'base_unit'],
+            properties: {
+              name: { type: 'string' },
+              base_unit: { type: 'string', enum: [...SUPPLY_UNITS] },
+              low_stock_threshold: {
+                type: 'number',
+                minimum: 0,
+                description:
+                  'Optional reorder level in base_unit; shown as a suggestion. Omit if unknown.',
+              },
+            },
+          },
+        },
+        recipes: {
+          type: 'array',
+          maxItems: AI_INVENTORY_PROPOSE_MAX,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['product', 'lines'],
+            properties: {
+              product: { type: 'string', description: 'Exact name of an existing menu product.' },
+              category: {
+                type: 'string',
+                description: 'Category name, only to tell apart products with the same name.',
+              },
+              yield: {
+                type: 'number',
+                minimum: 0,
+                description: 'Portions the lines make; defaults to 1.',
+              },
+              lines: {
+                type: 'array',
+                minItems: 1,
+                maxItems: AI_INVENTORY_PROPOSE_MAX,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['supply', 'unit'],
+                  properties: {
+                    supply: {
+                      type: 'string',
+                      description: 'Existing supply name, or a new one to create.',
+                    },
+                    unit: { type: 'string', enum: [...SUPPLY_UNITS] },
+                    quantity: {
+                      type: 'number',
+                      minimum: 0,
+                      description: 'Amount per yield. Omit when unknown.',
+                    },
+                    quantity_source: {
+                      type: 'string',
+                      enum: ['user', 'suggested'],
+                      description:
+                        'user: the user stated the quantity. suggested: you estimated it.',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     },
   }),

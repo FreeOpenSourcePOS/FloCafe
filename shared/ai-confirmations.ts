@@ -2,6 +2,7 @@
 
 export const AI_CONFIRMED_TOOL_IDS = [
   'inventory.adjust',
+  'inventory.propose',
   'orders.create',
   'orders.set_status',
   'receipts.print',
@@ -16,6 +17,8 @@ export const AI_CONFIRMATION_TTL_MS = 10 * 60 * 1000;
 export const AI_CONFIRMATION_EXECUTION_STALE_MS = 2 * 60 * 1000;
 /** Order lines in one `orders.create` confirmation. */
 export const AI_ORDER_MAX_LINES = 25;
+/** Supplies, recipes and lines per recipe in one `inventory.propose` confirmation. */
+export const AI_INVENTORY_PROPOSE_MAX = 25;
 
 export const AI_CONFIRMATION_STATUSES = [
   'pending',
@@ -77,6 +80,32 @@ export type AiConfirmationPreview =
       delta: number;
       unit: string | null;
       reason: string;
+    }
+  | {
+      kind: 'inventory.propose';
+      /** New supplies created on their own; stock is never set, so each starts at zero. */
+      supplies: {
+        name: string;
+        baseUnit: string;
+        /** Null is left blank. A number is always the assistant's suggestion. */
+        lowStockThreshold: number | null;
+      }[];
+      recipes: {
+        product: string;
+        yield: number;
+        lines: {
+          supply: string;
+          unit: string;
+          /** Null: unknown, left blank, and the line is not imported. */
+          quantity: number | null;
+          /** The quantity is the assistant's suggestion, not a figure the user gave. */
+          suggested: boolean;
+          /** The supply does not exist yet and is created with the recipe. */
+          newSupply: boolean;
+        }[];
+      }[];
+      /** Names that already have a recipe or supply and are left untouched. */
+      skippedExisting: string[];
     }
   | {
       kind: 'orders.create';

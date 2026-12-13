@@ -160,7 +160,7 @@ proposal is listed, applied and undone. Customer proposals are listed only to so
 those permissions.
 
 Confirmed AI operations never widen a role either. `inventory.adjust` needs `inventory.manage` (and
-`supplies.manage` for a supply), `orders.create` needs `orders.create`, `orders.set_status` needs
+`supplies.manage` for a supply), `inventory.propose` needs `catalog.import-export`, `orders.create` needs `orders.create`, `orders.set_status` needs
 `orders.status.update`, `receipts.print` needs `printing.execute` and `invoices.export` needs
 `reports.daily-sales.export`, always on top of `ai.use`. They
 are checked when the assistant prepares the action and again when the person confirms it, and the

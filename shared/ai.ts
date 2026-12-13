@@ -88,6 +88,7 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'customers_create',
   'customers_update',
   'inventory_adjust',
+  'inventory_propose',
   'orders_create',
   'orders_set_status',
   'receipts_print',

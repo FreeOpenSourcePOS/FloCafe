@@ -1810,7 +1810,7 @@ An error before the first event is a normal HTTP error with the JSON body
 
 Router: `main/routes/ai-confirmations.ts`, under `/api/ai`. Every route needs `ai.use`, is scoped to
 the signed-in user (another user's confirmation answers `404`) and is limited to 30 requests per
-minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `orders.create`,
+minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `inventory.propose`, `orders.create`,
 `orders.set_status`, `receipts.print` or `invoices.export`. A card of `actions.prepare` (tier 3) is prepare-only. Cards
 are created by the assistant, never by a client.
 

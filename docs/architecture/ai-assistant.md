@@ -232,6 +232,7 @@ that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` a
 | `customers_create` (`customers.create`) | propose, chat only | `ai.use`, `customers.create` | Stages up to 25 new customers (`name`, optional `phone`, `email`, `address`, `notes`). No loyalty points, balances or credit |
 | `customers_update` (`customers.update`) | propose, chat only | `ai.use`, `customers.edit`, `customers.view` | Stages edits to customer `name`, `phone`, `email`, `address` or `notes` |
 | `inventory_adjust` (`inventory.adjust`) | confirm, chat only | `ai.use`, `inventory.manage` (`supplies.manage` for a supply) | One product, variant or supply: set, increase or decrease stock with a required reason |
+| `inventory_propose` (`inventory.propose`) | confirm, chat only | `ai.use`, `catalog.import-export` | Up to 25 new supplies and 25 recipes (up to 25 lines each) for existing products, matched by exact name. Existing supplies and recipes are never changed and stock is never set. A line without a quantity is shown blank and not imported; a quantity the model estimated is marked suggested on the card. Confirming runs the supplies and recipes CSV import routes (`/api/inventory-csv/import/*`), so the same validation, review token and undoable batch apply |
 | `orders_create` (`orders.create`) | confirm, chat only | `ai.use`, `orders.create` | A dine-in or takeaway order from product ids, optional variant ids and quantities; no money field exists |
 | `orders_set_status` (`orders.set_status`) | confirm, chat only | `ai.use`, `orders.status.update` | `preparing`, `ready`, `served` or `completed`; cancel and void are not accepted |
 | `receipts_print` (`receipts.print`) | confirm, chat only | `ai.use`, `printing.execute` | Prints an order's receipt on the default receipt printer |
@@ -367,7 +368,7 @@ instant, and `businessDate` is the store's business day.
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
   gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
-  the six chat-only catalogue and customer write tools, the five confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
+  the six chat-only catalogue and customer write tools, the six confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
 - **Rate limits:** each person may call each tool a limited number of times over a sliding minute:

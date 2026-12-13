@@ -76,7 +76,17 @@ available for non-streaming callers.
 - **Conversations.** The list view loads `GET /api/ai/history`, opens one with
   `GET /api/ai/history/:id`, renames with `PATCH` and deletes with `DELETE` (after a confirm
   step). **Clear history** removes all of them. Deleting conversations also drops the caller's
-  pending proposals, so the panel refreshes them.
+  pending proposals, so the panel refreshes them. A search box above the list filters the loaded
+  conversations by title (case-insensitive, client side).
+- **Per-reply usage.** Each saved assistant message stores `input_tokens`, `output_tokens` and
+  `cost_micros` (migration 155; NULL means unknown). `GET /api/ai/history/:id` returns them as
+  `usage`. The panel shows tokens, and "Estimated cost" only when the provider reported a cost above
+  zero (millionths of USD). Local and unpriced models show tokens only; the panel never computes a
+  price itself.
+- **Explained states.** Offline mode shows a notice when the panel opens (`GET /api/ai/status`
+  `offline`). Stream errors map to a message and next step in `ai-errors.ts`: consent missing,
+  monthly budget or credits used up, and the per-request cap (`request_budget_exceeded`, whose reply
+  is not kept) each have their own text.
 - **Sent preview.** Each reply keeps the `sentPreview` from `done` (provider, model, message,
   attachment names and the page context) in a collapsed disclosure, with the turn's token counts.
 - **Topic and page context.** See the next section.

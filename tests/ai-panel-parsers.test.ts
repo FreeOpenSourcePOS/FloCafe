@@ -12,6 +12,11 @@ import {
   type MdInline,
 } from '../frontend/src/lib/ai-markdown';
 import { aiErrorPresentation } from '../frontend/src/components/ai/ai-errors';
+import {
+  costUsdFromMicros,
+  filterConversationsByTitle,
+  usageFromHistory,
+} from '../frontend/src/components/ai/panel-helpers';
 
 function frames(chunks: string[]): SseFrame[] {
   const out: SseFrame[] = [];
@@ -193,5 +198,39 @@ assert.equal(aiErrorPresentation('offline').action, 'none');
 assert.equal(aiErrorPresentation('invalid_request').useServerMessage, true);
 assert.equal(aiErrorPresentation('something_new').useServerMessage, true);
 assert.equal(aiErrorPresentation('cancelled').messageKey, null);
+
+// The per-request cap has its own explanation, separate from the monthly budget.
+assert.equal(aiErrorPresentation('request_budget_exceeded').messageKey, 'errRequestBudget');
+assert.notEqual(
+  aiErrorPresentation('request_budget_exceeded').messageKey,
+  aiErrorPresentation('budget_exceeded').messageKey,
+);
+
+// Conversation search matches titles only, ignoring case and padding.
+const convos = [
+  { id: 'a', title: 'Weekly Stock check' },
+  { id: 'b', title: 'Birthday messages' },
+  { id: 'c', title: '' },
+];
+assert.deepEqual(
+  filterConversationsByTitle(convos, '  stock ').map((c) => c.id),
+  ['a'],
+);
+assert.equal(filterConversationsByTitle(convos, '').length, 3);
+assert.equal(filterConversationsByTitle(convos, 'zzz').length, 0);
+
+// Cost is shown only when the provider reported one; unknown stays unknown.
+assert.equal(costUsdFromMicros(0), null);
+assert.equal(costUsdFromMicros(undefined), null);
+assert.equal(costUsdFromMicros(-5), null);
+assert.equal(costUsdFromMicros(Number.NaN), null);
+assert.equal(costUsdFromMicros(4200), 0.0042);
+assert.equal(usageFromHistory(undefined), undefined);
+assert.equal(usageFromHistory({ inputTokens: 0, outputTokens: 0, costMicros: 9 }), undefined);
+assert.deepEqual(usageFromHistory({ inputTokens: 5, outputTokens: 2 }), {
+  inputTokens: 5,
+  outputTokens: 2,
+  costMicros: 0,
+});
 
 console.log('ai panel parser tests passed');

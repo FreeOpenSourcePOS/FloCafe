@@ -1795,10 +1795,40 @@ Each event is `event: <name>` and `data: <JSON>`:
 | `usage`                             | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                       |
 | `error`                             | `{ code, message, retryable, status }`; discard the text streamed so far, no `done` follows |
 | `done`                              | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                |
-| `confirmation.required`, `fallback` | Reserved; not sent yet                                                                      |
+| `confirmation.required`             | A confirmation card (see [AI confirmations](#ai-confirmations)); the model sees only that one is pending |
+| `fallback`                          | Reserved; not sent yet                                                                      |
+
+`done` also carries `confirmations`, the cards prepared in the turn.
 
 An error before the first event is a normal HTTP error with the JSON body
 `{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
 `model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
 `context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
 `forbidden`, `cancelled`, `invalid_request` or `internal`.
+
+## AI confirmations
+
+Router: `main/routes/ai-confirmations.ts`, under `/api/ai`. Every route needs `ai.use`, is scoped to
+the signed-in user (another user's confirmation answers `404`) and is limited to 30 requests per
+minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `orders.create`,
+`orders.set_status` or `receipts.print`. It is created by the assistant, never by a client.
+
+| Route                                             | Purpose                                                                                 |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /confirmations?conversationId=&pending=true` | Up to 50 of the caller's cards, newest first, only those bound to a stored conversation |
+| `POST /confirmations/:id/confirm`                 | Rechecks and runs the operation once; answers `{ confirmation }`                        |
+| `POST /confirmations/:id/cancel`                  | Cancels a pending card; answers `{ confirmation }`                                      |
+
+A card is `{ id, toolId, status, conversationId, messageId, createdAt, expiresAt, decidedAt, preview,
+available, result, error }`. `status` is `pending`, `executing`, `executed`, `failed`, `cancelled` or
+`expired`. `preview` is built by the server (`kind` plus real names, quantities, prices, tax and
+totals in major currency units) and holds no phone, e-mail, address or payment data. `available` is
+false while the owner has the tool off or the caller lost a permission it needs.
+
+`confirm` answers `409` with a `code` when the card was already used (`executed`, `failed`,
+`cancelled`, `expired`), when the data changed since the preview (`stale`), when the owner turned the
+tool off (`disabled`), when its conversation is gone (`conversation_gone`) or when its arguments no
+longer match (`invalid`); `403` `forbidden` when a permission was removed. When the underlying route
+refuses (for example an order that needs a manager PIN to complete), the call answers `200` with a
+`failed` card whose `error` holds the route's code and message, and the card cannot be confirmed
+again. Execution is attributed to the confirming user with audit source `ai`.

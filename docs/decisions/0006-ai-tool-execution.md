@@ -23,8 +23,7 @@ and audit.
   repository has no schema library and the subset is a few dozen lines, so no dependency is added.
   Unknown fields are rejected at every level.
 - A conversation kind only removes tools from the offer; it never grants one.
-- Tiers: 0 read, 1 proposal. Tier 2 (confirmed operations) arrives with single-use confirmations.
-  Tier 3 (refunds, voids, cancellations, discounts, price overrides, deletions, cash) is
+- Tiers: 0 read, 1 proposal, 2 confirmed operation. Tier 3 (refunds, voids, cancellations, discounts, price overrides, deletions, cash) is
   prepare-only: the AI may pre-fill a card that opens the normal UI flow, where a person enters the
   Staff Approval PIN. The executor has no path that runs a tier 3 action.
 - A tool can be `chatOnly`: it is offered to the chat loop but never listed, granted or run for local
@@ -37,6 +36,17 @@ and audit.
   refuses with `409` when the record changed or is referenced. A proposal touches at most 25
   records; larger changes need a confirmed tier 2 path. Money, tax, cost, stock, discount and
   loyalty fields are never proposable, and there is no delete tool.
+- A tier 2 tool only prepares: it stores a single-use `ai_confirmations` row holding a server-built
+  preview, bound to actor, conversation, tool, argument hash and a ten-minute expiry. Confirming
+  rechecks the owner, expiry, state, live permissions, the owner's tool switch and that the data still
+  matches the preview, takes the claim in one conditional update, and runs the existing route handler
+  for that user with audit source `ai`. Handlers are reused through `invokeRoute` because the order,
+  status and stock logic lives inline in route handlers that are at their line ceilings; a copy
+  would drift, and extracting them would rewrite handlers of several hundred lines. A refusal, including a missing approval PIN, is
+  recorded as a failed confirmation and never retried. Confirmed operations are chat only, offered
+  only in the conversation kinds that fit them, never run by local MCP, and the model only learns that
+  a confirmation is pending. The tier 2 tools are `inventory.adjust`, `orders.create`,
+  `orders.set_status` and `receipts.print`; cancellation and voids are tier 3.
 - Customer contact data is shown to the person reviewing a proposal and never to the model: results,
   errors and audit rows carry ids, field names and counts only.
 - The owner can turn every tool off and can turn read tools and the chat-only write tools off one
@@ -49,4 +59,6 @@ and audit.
   with it.
 - Synchronous SQLite work cannot be interrupted, so the time cap on that path discards a late
   result rather than stopping the work.
-- Per-tool rate limits and the confirmation table are separate, later changes.
+- Per-tool rate limits are a separate, later change.
+- A route handler that changes its request or response shape must keep the tier 2 operations working;
+  `tests/ai-confirmations.test.ts` runs each through the real handler.

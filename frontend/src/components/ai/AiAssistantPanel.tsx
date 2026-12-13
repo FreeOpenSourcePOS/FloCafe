@@ -30,6 +30,8 @@ import { AiMessageBubble } from './AiMessageBubble';
 import { apiErrorMessage, isImeComposing } from './panel-helpers';
 import { useAiChat } from './useAiChat';
 import { useAiProposals } from './useAiProposals';
+import { useAiConfirmations } from './useAiConfirmations';
+import { AiConfirmationCards } from './AiConfirmationCards';
 
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
@@ -57,19 +59,29 @@ export default function AiAssistantPanel() {
 
   const proposalState = useAiProposals();
   const { refresh: refreshProposals } = proposalState;
+  const confirmationState = useAiConfirmations();
+  const { upsert: upsertConfirmations, refresh: refreshConfirmations } = confirmationState;
 
   const refreshListRef = useRef<() => Promise<unknown>>(async () => []);
   const onTurnDone = useCallback(
-    ({ hasProposals }: { hasProposals: boolean }) => {
+    ({
+      hasProposals,
+      confirmations,
+    }: {
+      hasProposals: boolean;
+      confirmations: Parameters<typeof upsertConfirmations>[0];
+    }) => {
       if (hasProposals) void refreshProposals();
+      upsertConfirmations(confirmations);
       void refreshListRef.current();
     },
-    [refreshProposals],
+    [refreshProposals, upsertConfirmations],
   );
   const chat = useAiChat({
     failedText: t('failed'),
     saveFailedText: tCommon('saveFailed'),
     onTurnDone,
+    onConfirmation: (view) => upsertConfirmations([view]),
   });
   const { refreshConversations } = chat;
   useEffect(() => {
@@ -145,6 +157,11 @@ export default function AiAssistantPanel() {
     void refreshProposals();
     void hydrate();
   }, [open, allowed, refreshProposals, hydrate]);
+
+  // Cards of the open conversation come back from the server, so pending ones survive a reload.
+  useEffect(() => {
+    if (open && allowed) void refreshConfirmations(chat.conversationId);
+  }, [open, allowed, chat.conversationId, refreshConfirmations]);
 
   // Keep the newest text in view while the reader has not scrolled up.
   useEffect(() => {
@@ -286,7 +303,8 @@ export default function AiAssistantPanel() {
               <>
                 {empty &&
                   proposalState.proposals.length === 0 &&
-                  proposalState.batches.length === 0 && (
+                  proposalState.batches.length === 0 &&
+                  confirmationState.items.length === 0 && (
                     <div className="space-y-3">
                       <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
                       <RouteStarterChips
@@ -318,6 +336,14 @@ export default function AiAssistantPanel() {
                   onApplyProposal={proposalState.apply}
                   onDiscardProposal={proposalState.discard}
                   onUndoBatch={proposalState.undo}
+                />
+
+                <AiConfirmationCards
+                  items={confirmationState.items}
+                  busyId={confirmationState.busyId}
+                  replying={chat.busy}
+                  onConfirm={(id) => void confirmationState.confirm(id)}
+                  onCancel={(id) => void confirmationState.cancel(id)}
                 />
               </>
             )}

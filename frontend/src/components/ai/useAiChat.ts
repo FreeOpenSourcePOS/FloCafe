@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import type { AiConfirmationView } from '@shared/ai-confirmations';
 import type { AiUiSpec } from '@shared/ai-ui';
 import api from '@/lib/api';
 import { streamAiChat, type AiStreamBody, type AiStreamContext } from '@/lib/ai-stream-client';
@@ -26,7 +27,9 @@ type RunRequest = {
 
 type Options = {
   /** Called when a turn finished and may have created proposals or changed the conversation list. */
-  onTurnDone: (info: { hasProposals: boolean }) => void;
+  onTurnDone: (info: { hasProposals: boolean; confirmations: AiConfirmationView[] }) => void;
+  /** An action was prepared mid-turn; its card is shown but cannot be confirmed until the reply ends. */
+  onConfirmation: (view: AiConfirmationView) => void;
   failedText: string;
   saveFailedText: string;
 };
@@ -44,7 +47,7 @@ function loadMessages(data: unknown): AiPanelMessage[] {
   );
 }
 
-export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
+export function useAiChat({ onTurnDone, onConfirmation, failedText, saveFailedText }: Options) {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiPanelMessage[]>([]);
   const [conversations, setConversations] = useState<AiConversationSummary[]>([]);
@@ -160,6 +163,9 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
           case 'ui':
             patchBot((m) => ({ ...m, ui: applyUiPatch(m.ui, event.patch) }));
             break;
+          case 'confirmation.required':
+            onConfirmation(event.confirmation);
+            break;
           case 'usage':
             patchBot((m) => ({
               ...m,
@@ -180,7 +186,10 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
               sentPreview: done.sentPreview,
               resend: undefined,
             }));
-            onTurnDone({ hasProposals: Boolean(done.proposalId || done.proposalIds?.length) });
+            onTurnDone({
+              hasProposals: Boolean(done.proposalId || done.proposalIds?.length),
+              confirmations: done.confirmations ?? [],
+            });
             break;
           }
           case 'error':
@@ -229,7 +238,7 @@ export function useAiChat({ onTurnDone, failedText, saveFailedText }: Options) {
       }
       return ok;
     },
-    [failedText, onTurnDone],
+    [failedText, onTurnDone, onConfirmation],
   );
 
   const send = useCallback(

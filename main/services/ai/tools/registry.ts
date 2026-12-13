@@ -12,6 +12,7 @@ import { READ_GUIDANCE_TOOLS } from './definitions/read-guidance';
 import { READ_INSIGHT_TOOLS } from './definitions/read-insights';
 import { READ_CATALOG_TOOLS } from './definitions/read-catalog';
 import { READ_CUSTOMER_TOOLS } from './definitions/read-customers';
+import { READ_DAILY_SUMMARY_TOOLS } from './definitions/read-daily-summary';
 import { READ_SALES_TOOLS } from './definitions/read-sales';
 import { SETTINGS_TOOLS } from './definitions/settings';
 import { SETUP_TOOLS } from './definitions/setup';
@@ -34,6 +35,7 @@ const TOOLS: readonly AiTool[] = [
   ...SETUP_TOOLS,
   ...READ_CATALOG_TOOLS,
   ...READ_SALES_TOOLS,
+  ...READ_DAILY_SUMMARY_TOOLS,
   ...READ_CUSTOMER_TOOLS,
   ...READ_BUSINESS_TOOLS,
   ...READ_INSIGHT_TOOLS,

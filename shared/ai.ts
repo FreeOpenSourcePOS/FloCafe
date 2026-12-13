@@ -45,6 +45,7 @@ export type AiToolId = (typeof AI_TOOL_IDS)[number];
 export const AI_SEMANTIC_TOOL_NAMES = [
   'reports_sales_summary',
   'reports_menu_performance',
+  'reports_daily_summary',
   'shifts_summary',
   'catalog_inspect',
   'inventory_status',

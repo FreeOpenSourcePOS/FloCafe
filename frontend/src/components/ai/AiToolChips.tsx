@@ -8,6 +8,7 @@ import type { AiToolChip } from './panel-helpers';
 const TOOL_LABEL_KEYS = {
   reports_sales_summary: 'toolReportsSalesSummary',
   reports_menu_performance: 'toolReportsMenuPerformance',
+  reports_daily_summary: 'toolReportsDailySummary',
   shifts_summary: 'toolShiftsSummary',
   catalog_inspect: 'toolCatalogInspect',
   inventory_status: 'toolInventoryStatus',

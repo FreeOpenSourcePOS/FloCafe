@@ -258,6 +258,7 @@ returns bounded rows with a `truncated` flag. Dates are store business dates, ra
 | `inventory_history`                                                                                         | `inventory.view`                                                           | general, inventory                                           |
 | `supplies_list`                                                                                             | `supplies.manage`                                                          | general, inventory                                           |
 | `sales_records`, `sales_compare_periods`, `sales_trend`, `sales_busiest_periods`                            | `reports.view`                                                             | general, sales                                               |
+| `reports_daily_summary`                                                                                     | `reports.view`                                                             | general, sales                                               |
 | `sales_transaction_get`                                                                                     | `reports.view`, `bills.read`                                               | general, sales                                               |
 | `bills_get`, `payments_get`                                                                                 | `bills.read` (refunds in `payments_get` also need `refunds.view`)          | general, sales                                               |
 | `orders_list`, `orders_get`                                                                                 | `orders.read`, never filtered by who created the order                     | general, sales, customers                                    |
@@ -451,6 +452,32 @@ The panel renders `AiConfirmationCards` from `GET /api/ai/confirmations?conversa
 cards survive a reload. A card shows the server preview in the store's currency and number format,
 disables Confirm while the reply is still streaming or when the tool or a permission is no longer
 available, and shows the result, failure, `expired` and `cancelled` states.
+
+### Daily summary
+
+`reports_daily_summary` is a chat only read tool: one store business day (default today) with orders,
+paid bills, net collected, refunds, tax, discounts, average ticket, payment methods, the top five
+items and the change against the previous day. `main/services/ai/daily-summary.ts` computes every
+figure from `buildDailySalesExportDataset()`, so the model only words them, and the result carries
+no customer, staff or payment-reference data.
+
+The same module can generate the summary on a schedule without any model call. Both switches live
+in the `ai_daily_summary_config` setting and default to off; only `ai.manage` (owner) can change
+them through `GET` and `PUT /api/ai/daily-summary`, and `POST /api/ai/daily-summary/preview` shows
+today's text without storing or sending it.
+
+- **Schedule.** `startDailySummaryScheduler()` starts after the servers listen, waits a minute for
+  its first pass and then checks every five minutes. A pass generates the summary for the current
+  business day once the store-local time reaches the configured time, measured from the business day
+  start, and stores the text and its business date in `ai_daily_summary_state`. Passes never throw
+  and are skipped during database maintenance.
+- **Delivery.** A separate switch plus an owner-entered number sends the stored text through
+  `whatsapp.sendMessage` with the existing `daily_sales_report` kind and the same formatter as the
+  daily sales report. Report kinds bypass the customer automation checks, so the scheduler applies
+  its own: offline mode and the store's WhatsApp quiet hours hold the send, a summary is sent at most
+  once per business day, a held summary is still sent within 24 hours of generation, and three failed
+  attempts end the retries. A WhatsApp connection that is closed is not counted as a failure.
+  Delivery failures are silent; the POS never waits on the scheduler.
 
 ### Prepared actions
 
@@ -667,6 +694,7 @@ npm run test:ai-assistant
 npm run test:ai-page-context
 npm run test:ai-rich-answers
 npm run test:ai-semantic-tools
+npm run test:ai-daily-summary
 npm run test:ai-tool-registry
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp

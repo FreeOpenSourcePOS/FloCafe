@@ -183,7 +183,7 @@ function lineFor(label: string, value: unknown): string {
 function resolveDetails(ctx: ToolCtx, page: AiPageContext): string[] {
   const lines: string[] = [];
   const run = (tool: string, args: Record<string, unknown>) => {
-    const result = executeReadOnlyAiTool(ctx, tool, args);
+    const result = executeReadOnlyAiTool({ ...ctx, audit: false }, tool, args);
     return result.ok ? result.data : null;
   };
   if (page.dateRange && (page.kind === 'sales' || page.route.startsWith('/dashboard'))) {

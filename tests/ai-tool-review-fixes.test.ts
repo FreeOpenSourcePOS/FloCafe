@@ -118,6 +118,20 @@ async function main(): Promise<void> {
     'contact details are still flagged without customers.view',
   );
 
+  // 4. Page-context lookups are neither audited nor rate limited.
+  const before = toolCalls();
+  pageContext.buildPageContextText(
+    { userId: owner.userId, modelId: 'page-context', runId: 'page-run' },
+    {
+      kind: 'sales',
+      entity: null,
+      route: '/reports/sales',
+      filters: {},
+      dateRange: { start: '2026-01-01', end: '2026-01-07' },
+    },
+  );
+  assertEqualOrThrow(toolCalls(), before, 'page-context lookups write no audit rows');
+
   closeDatabase();
   console.log('ai-tool-review-fixes: all assertions passed');
 }

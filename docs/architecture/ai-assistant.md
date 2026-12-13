@@ -147,7 +147,8 @@ On the server, `main/services/ai/page-context.ts` validates the descriptor stric
 fields, ids outside `[A-Za-z0-9_-]{1,64}`, unknown filters, invalid or longer-than-90-day ranges
 and unknown kinds all return 400 before any provider call. The kind selects a fixed system-prompt
 addendum. When a page context is present the server resolves details itself through
-`executeReadOnlyAiTool`, so the caller's permissions apply: `reports_sales_summary` for a date
+`executeReadOnlyAiTool` with `audit: false`, so the caller's permissions apply but the lookups are
+neither written to `ai_tool_calls` nor counted against the rate limits: `reports_sales_summary` for a date
 range, the `inventory_status` summary for the inventory list and `catalog_inspect` for a product.
 Customer and order entities contribute their id only. Results are reduced to scalar aggregates,
 redacted with `redactForAudit`, capped at 2,000 characters and added as a second system message
@@ -302,7 +303,8 @@ person made first makes the card stale.
 Only placeholders from the WhatsApp automation set that carry no contact or order data are allowed
 (`{customer_name}`, `{store_name}`, loyalty and store fields), so the same text drops into the
 WhatsApp templates and the birthday rule. The result flags unknown placeholders, e-mail addresses,
-phone-like numbers, any customer's name, and dietary, allergen, nutrition, origin or health claims
+phone-like numbers (8 or more digits that are not a date), a customer's full name as a whole word
+of 4 or more characters (checked only for callers with `customers.view`), and dietary, allergen, nutrition, origin or health claims
 that `containsUnsupportedClaim` cannot find in the records of the products named in `product_ids`,
 the same check proposals use. A draft with contact details or a customer name is returned without
 its text and without its figures, so no personal data goes back to the provider. Figures in a good
@@ -384,6 +386,8 @@ instant, and `businessDate` is the store's business day.
 
 - **Caps:** each tool has a wall-clock cap (default 10 s) and a result size cap (default 32 KB).
   An oversized result sets `truncated: true`; the model-facing payload is cut at the same cap.
+  The payload sent to the model also carries `truncated`, `asOf` and `businessDate`, so a capped
+  list is never read as complete.
   Tools backed by synchronous SQLite cannot be pre-empted, so the synchronous path discards a
   result that arrives after the cap and returns `timeout`.
 - **Conversation kind:** `contexts` on a tool narrows which tools a `general`, `inventory`,

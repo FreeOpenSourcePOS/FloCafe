@@ -1088,7 +1088,7 @@ function writeProductVariants(
   }
 }
 
-function validateCategoryId(
+export function validateCategoryId(
   db: ReturnType<typeof getDatabase>,
   categoryId: unknown,
   retainedCategoryId?: string | null,

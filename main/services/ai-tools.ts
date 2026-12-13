@@ -162,15 +162,18 @@ export function executeReadOnlyAiTool(
 export function getPermittedAiToolDefinitions(
   userId: string,
   contextKind?: AiContextKind,
+  options: { includeSuperseded?: boolean } = {},
 ): AiToolDefinition[] {
-  return permittedTools(userId, contextKind).map((tool) => ({
-    type: 'function' as const,
-    function: {
-      name: nameOf(tool),
-      description: tool.description,
-      parameters: tool.inputSchema as Record<string, unknown>,
-    },
-  }));
+  return permittedTools(userId, contextKind)
+    .filter((tool) => options.includeSuperseded || !tool.superseded)
+    .map((tool) => ({
+      type: 'function' as const,
+      function: {
+        name: nameOf(tool),
+        description: tool.description,
+        parameters: tool.inputSchema as Record<string, unknown>,
+      },
+    }));
 }
 
 export function executeAiTool(

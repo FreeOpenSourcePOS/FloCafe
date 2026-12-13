@@ -386,7 +386,12 @@ async function main() {
     ),
   );
 
-  assertEqualOrThrow(ownerToolNames.length, 9, 'owner receives all 9 curated semantic tools');
+  // catalog_describe and catalog_propose stay callable but are offered as catalog_product_update.
+  assertEqualOrThrow(
+    ownerToolNames.length,
+    7,
+    'owner receives the 7 offered curated semantic tools',
+  );
   assertOrThrow(
     ownerToolNames.every((name: string) => /^[a-zA-Z0-9_-]{1,64}$/.test(name)),
     'all OpenAI tool names match ^[a-zA-Z0-9_-]{1,64}$',
@@ -399,7 +404,7 @@ async function main() {
     !managerToolNames.includes('shifts_summary'),
     'manager without cash.day-close does NOT receive shifts_summary in tool schema',
   );
-  assertEqualOrThrow(managerToolNames.length, 8, 'manager receives the 8 permitted semantic tools');
+  assertEqualOrThrow(managerToolNames.length, 6, 'manager receives the 6 permitted semantic tools');
   assertEqualOrThrow(
     cashierToolNames.length,
     0,
@@ -2143,8 +2148,8 @@ async function main() {
     assertEqualOrThrow(capturedBodies.length, 3, 'E2E flow completed in 3 provider round-trips');
     assertEqualOrThrow(
       capturedBodies[0].tools.filter((t: any) => CURATED.has(t.function.name)).length,
-      9,
-      'owner chat sends all 9 permitted tool definitions to LLM',
+      7,
+      'owner chat sends the 7 offered curated tool definitions to LLM',
     );
     // Verify nonce framing on tool result sent in round 2
     const round2ToolMsg = capturedBodies[1].messages.find((m: any) => m.role === 'tool');
@@ -2329,7 +2334,7 @@ async function main() {
     assertEqualOrThrow(
       capturedBodies[AI_TOOL_MAX_ROUNDS - 1].tools.filter((t: any) => CURATED.has(t.function.name))
         .length,
-      9,
+      7,
       'final round retains tools when prior tool history exists',
     );
     assertEqualOrThrow(
@@ -2369,7 +2374,7 @@ async function main() {
     );
     assertEqualOrThrow(
       capturedBodies[1].tools.filter((t: any) => CURATED.has(t.function.name)).length,
-      9,
+      7,
       'post-cap summary round retains tools when prior tool history exists',
     );
     assertEqualOrThrow(

@@ -233,7 +233,7 @@ type CategoryWriteOptions = {
 /** Validates and inserts one category; shared by the categories route and AI proposals. */
 export function createCategoryRecord(
   db: ReturnType<typeof getDatabase>,
-  body: Record<string, any>,
+  body: Record<string, unknown>,
   options: CategoryWriteOptions = {},
 ): string {
   const { name, description, parent_id, sort_order, is_active, color, icon, addon_group_ids } =
@@ -308,7 +308,7 @@ export function createCategoryRecord(
 export function updateCategoryRecord(
   db: ReturnType<typeof getDatabase>,
   categoryId: string,
-  body: Record<string, any>,
+  body: Record<string, unknown>,
   options: CategoryWriteOptions = {},
 ): void {
   const { name, description, parent_id, sort_order, is_active, color, icon, addon_group_ids } =

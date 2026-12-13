@@ -217,7 +217,7 @@ async function main(): Promise<void> {
   const text = seen[2].messages.filter((m: any) => m.role === 'system')[1].content;
   assertOrThrow(/customer_id: c-9/.test(text), 'id is shared');
   assertOrThrow(!/phone|email|address/i.test(text.replace(/customers/g, '')), 'no contact data');
-  assertOrThrow(/never propose changes to customer records/.test(text), 'kind addendum applied');
+  assertOrThrow(/never touch loyalty points, balances or credit/.test(text), 'kind addendum applied');
 
   // The stored kind wins over the page's for an existing conversation.
   const followUp = await stream({

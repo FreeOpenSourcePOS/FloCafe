@@ -286,8 +286,13 @@ async function main(): Promise<void> {
   const read = await request(app).get('/api/ai/tool-settings');
   assertEqualOrThrow(read.status, 200, 'owner reads switches');
   assertOrThrow(
-    read.body.tools.every((t: any) => t.tier === 0) && read.body.tools.length >= 6,
-    'only read tools are switchable',
+    read.body.tools.every(
+      (t: any) =>
+        t.tier === 0 || /^(catalog\.(product|category)\.|customers\.)(create|update)$/.test(t.id),
+    ) &&
+      read.body.tools.length >= 6 &&
+      read.body.tools.some((t: any) => t.id === 'customers.create'),
+    'only read tools and the new chat-only write tools are switchable',
   );
   const put = await request(app)
     .put('/api/ai/tool-settings')

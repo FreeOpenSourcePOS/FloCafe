@@ -66,7 +66,7 @@ export function findCustomerByCanonicalOrLegacyPhone(
   db: Db,
   finalPhone: string,
   originalPhone: string,
-): any {
+): { id: string; is_active: number } | null {
   const canonicalDigits = stripPhoneDigits(finalPhone);
   const legacyDigits = stripPhoneDigits(originalPhone);
   const candidates = Array.from(new Set([canonicalDigits, legacyDigits].filter(Boolean)));
@@ -80,7 +80,7 @@ export function findCustomerByCanonicalOrLegacyPhone(
     ORDER BY is_active DESC, created_at ASC, id ASC
     LIMIT 1
   `)
-    .get(...candidates);
+    .get(...candidates) as { id: string; is_active: number } | null;
 }
 
 const optionalText = (value: unknown): string | null => (value ? String(value).trim() : null);
@@ -91,7 +91,7 @@ const optionalText = (value: unknown): string | null => (value ? String(value).t
  */
 export function createCustomerRecord(
   db: Db,
-  body: Record<string, any>,
+  body: Record<string, unknown>,
   options: CustomerWriteOptions & { reactivateInactive: boolean },
 ): { id: string; reactivated: boolean } {
   const { phone, name, email, address, notes, country_code } = body;
@@ -191,12 +191,14 @@ export function createCustomerRecord(
 export function updateCustomerRecord(
   db: Db,
   customerId: string,
-  body: Record<string, any>,
+  body: Record<string, unknown>,
   options: CustomerWriteOptions = {},
 ): Record<string, unknown> {
   const { phone, name, email, address, notes, country_code } = body;
 
-  const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customerId) as any;
+  const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customerId) as
+    | Record<string, string | null>
+    | undefined;
   if (!customer) throw new CustomerInputError(404, 'Customer not found');
   if (customer.anonymized_at) {
     throw new CustomerInputError(409, 'This customer was anonymized and can no longer be edited');
@@ -250,9 +252,9 @@ export function updateCustomerRecord(
   if (address !== undefined) {
     try {
       validateCustomerAddress(db, finalAddress);
-    } catch (err: any) {
+    } catch (err: unknown) {
       captureCustomerValidation('fc.backend.customer.update.validation', 'address_invalid');
-      throw new CustomerInputError(400, err.message);
+      throw new CustomerInputError(400, err instanceof Error ? err.message : 'Invalid address');
     }
   }
 

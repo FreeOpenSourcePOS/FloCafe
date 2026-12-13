@@ -1,4 +1,5 @@
 import type { PermissionId } from '../../shared/permissions';
+import type { AiConfirmedToolId } from '../../shared/ai-confirmations';
 import { AI_TOOL_RESULT_MAX_BYTES, type AiSemanticToolName, type AiToolId } from '../../shared/ai';
 import type { AiToolDefinition } from './ai-provider';
 import { hasPermission } from './authorization';
@@ -37,7 +38,7 @@ function permittedTools(userId: string, contextKind?: AiContextKind): AiTool[] {
 
 export function listPermittedAiTools(userId: string): {
   name: AiSemanticToolName;
-  toolId: AiToolId | 'read';
+  toolId: AiToolId | AiConfirmedToolId | 'read';
   mode: 'read' | 'propose';
   permissions: readonly PermissionId[];
 }[] {
@@ -108,6 +109,7 @@ function toLegacyResult(result: ToolResult): AiToolExecutionResult {
       toolName: toolName as AiSemanticToolName,
       data: result.data,
       ...(result.proposalId ? { proposalId: result.proposalId } : {}),
+      ...(result.confirmationId ? { confirmationId: result.confirmationId } : {}),
     };
   }
   return { ok: false, toolName, error: result.error.message };

@@ -540,4 +540,127 @@ test.describe('Copilot panel', () => {
     await expect(dialog.getByTestId('ai-batch-undo-card')).toHaveCount(0);
     expect(calls).toEqual(['proposals/p1/apply', 'batches/b1/undo']);
   });
+
+  test('a prepared stock change shows the server preview and confirms or cancels', async ({
+    page,
+  }) => {
+    // The demo provider cannot call tier 2 tools, so the stream and confirmation routes are mocked
+    // to drive the card: preview, waiting while the reply streams, confirm, cancel and reload.
+    const card = (status: string, extra: Record<string, unknown> = {}) => ({
+      id: 'cf1',
+      toolId: 'inventory.adjust',
+      status,
+      conversationId: 'conv-1',
+      messageId: 'a1',
+      createdAt: '2026-01-02 10:00:00',
+      expiresAt: '2099-01-02 10:10:00',
+      decidedAt: null,
+      available: status === 'pending',
+      preview: {
+        kind: 'inventory.adjust',
+        itemType: 'product',
+        itemName: 'Masala Chai',
+        variantName: null,
+        mode: 'increase',
+        before: 20,
+        after: 25,
+        delta: 5,
+        unit: null,
+        reason: 'Delivery',
+      },
+      result: null,
+      error: null,
+      ...extra,
+    });
+    let state = 'pending';
+    const posts: string[] = [];
+    await page.route('**/api/ai/chat/stream', (route) =>
+      fulfillSse(
+        route,
+        sse([
+          ['confirmation.required', card('pending', { conversationId: null })],
+          ['delta', { text: 'I prepared a stock change.' }],
+          [
+            'done',
+            {
+              conversationId: 'conv-1',
+              assistantMessageId: 'a1',
+              message: 'I prepared a stock change.',
+              model: 'm',
+              confirmations: [card('pending')],
+            },
+          ],
+        ]),
+      ),
+    );
+    await page.route(/\/api\/ai\/confirmations/, (route) => {
+      const url = route.request().url();
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: { confirmations: state === 'none' ? [] : [card(state)] } });
+      }
+      posts.push(url.split('/api/ai/')[1]);
+      state = url.endsWith('/confirm') ? 'executed' : 'cancelled';
+      return route.fulfill({
+        json: {
+          confirmation: card(
+            state,
+            state === 'executed' ? { result: { stockAfter: 25, unit: null } } : {},
+          ),
+        },
+      });
+    });
+    await page.route('**/api/ai/history', (route) =>
+      route.fulfill({
+        json: {
+          conversations: [
+            { id: 'conv-1', title: 'Stock', context_kind: 'general', updated_at: '2026-01-02' },
+          ],
+        },
+      }),
+    );
+    await page.route('**/api/ai/history/*', (route) =>
+      route.fulfill({
+        json: {
+          messages: [
+            { id: 'u1', role: 'user', content: 'Add five Masala Chai to stock' },
+            { id: 'a1', role: 'assistant', content: 'I prepared a stock change.' },
+          ],
+        },
+      }),
+    );
+    const dialog = await openPanel(page);
+    await ask(dialog, 'Add five Masala Chai to stock');
+    const cardEl = dialog.getByTestId('ai-confirmation-card');
+    await expect(cardEl).toContainText('Adjust stock of Masala Chai');
+    await expect(cardEl).toContainText('Stock goes from 20 to 25');
+    await expect(cardEl).toContainText('Delivery');
+    await expect(cardEl.getByRole('button', { name: 'Confirm' })).toBeEnabled();
+
+    await cardEl.getByRole('button', { name: 'Confirm' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(cardEl).toHaveAttribute('data-status', 'executed');
+    await expect(cardEl).toContainText('Stock is now 25.');
+    await expect(cardEl.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
+
+    state = 'pending';
+    await page.reload();
+    const reopened = page.getByRole('dialog', { name: 'AI assistant' });
+    await expect(async () => {
+      if (!(await reopened.isVisible())) {
+        await page.evaluate(() => window.dispatchEvent(new Event('flo:open-ai-assistant')));
+      }
+      await expect(reopened).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    // A pending card comes back from the server after a reload.
+    await expect(reopened.getByTestId('ai-confirmation-card')).toHaveAttribute(
+      'data-status',
+      'pending',
+    );
+    await reopened.getByTestId('ai-confirmation-cancel').click();
+    await expect(reopened.getByTestId('ai-confirmation-card')).toHaveAttribute(
+      'data-status',
+      'cancelled',
+    );
+    expect(posts).toEqual(['confirmations/cf1/confirm', 'confirmations/cf1/cancel']);
+  });
 });

@@ -42,6 +42,9 @@ import {
   validateAiUiSpec,
   type AiUiToolResult,
 } from './ui-spec';
+import type { AiConfirmationView } from '../../../shared/ai-confirmations';
+import { bindRunToConversation } from './confirmations/store';
+import { confirmationHistoryNote, confirmationViews } from './confirmations/service';
 import { acquireTurnSlot } from './tools/turn-limit';
 import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
 import {
@@ -227,6 +230,8 @@ export type AiChatTurnResult = {
   toolsUsed?: { name: string; ok: boolean }[];
   /** The validated rich-answer spec, when the model produced a valid one. */
   ui?: AiUiSpec;
+  /** Confirmation cards prepared this turn; the person confirms or cancels them in the panel. */
+  confirmations?: AiConfirmationView[];
 };
 
 /**
@@ -297,6 +302,7 @@ async function runAiChatTurnInner(input: {
     hitRoundLimit: false,
     toolsUsed: [] as { name: string; ok: boolean }[],
     toolResults: [] as AiUiToolResult[],
+    confirmationIds: [] as string[],
   };
   let usageId: string | null = null;
   const stagedProposals: PreparedAiProposal[] = [];
@@ -337,8 +343,11 @@ async function runAiChatTurnInner(input: {
       ? buildPageContextText({ userId: actorId, modelId: 'page-context', runId }, pageContext)
       : null;
     const contextMessage = buildContextSystemMessage(contextKind, pageText);
-    if (contextMessage)
-      priorMessages = [{ role: 'system', content: contextMessage }, ...priorMessages];
+    const historyNote = requestedConversationId
+      ? confirmationHistoryNote(actorId, requestedConversationId)
+      : null;
+    const systemNote = [contextMessage, historyNote].filter(Boolean).join('\n');
+    if (systemNote) priorMessages = [{ role: 'system', content: systemNote }, ...priorMessages];
 
     // Counted only here: a preview, a refused request or a retry is not a new message sent.
     if (!retry) countAiAttachments(attachments);
@@ -451,9 +460,12 @@ async function runAiChatTurnInner(input: {
     }
   }
 
+  const confirmationIds = loopResult.confirmationIds;
   const proposalIds = stagedProposals.map((staged) => staged.id);
   if (!finalText.trim()) {
-    if (proposalIds.length > 0) {
+    if (confirmationIds.length > 0) {
+      finalText = 'I prepared an action for you to confirm.';
+    } else if (proposalIds.length > 0) {
       finalText = 'I prepared a change proposal for your review.';
     } else if (hitRoundLimit) {
       finalText =
@@ -474,6 +486,9 @@ async function runAiChatTurnInner(input: {
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
       : {}),
   });
+
+  bindRunToConversation(runId, conversationId, assistantMessageId, retry?.assistantMessageId);
+  const confirmations = confirmationViews(actorId, confirmationIds);
 
   if (uiStatus && usageId) {
     getDatabase().prepare('UPDATE ai_usage SET ui_status = ? WHERE id = ?').run(uiStatus, usageId);
@@ -518,6 +533,7 @@ async function runAiChatTurnInner(input: {
     ...(proposalIds.length > 0 ? { proposalIds } : {}),
     ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
     ...(ui ? { ui } : {}),
+    ...(confirmations.length > 0 ? { confirmations } : {}),
   };
 }
 

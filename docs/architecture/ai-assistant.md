@@ -197,10 +197,11 @@ The backing logic stays in `ai-tools-reports.ts`, `ai-tools-catalog.ts`, `ai-too
 `ai-tools-audit.ts`.
 
 Each `AiTool` declares a dotted `id`, a model-facing `description`, an `inputSchema`, a `tier`
-(0 read, 1 proposal), the `permissions` it needs, optional `contexts`, and `run`. The model and MCP
-clients see the provider-safe name, the id with `.` replaced by `_`. Tiers 2 (confirmed operation)
-and 3 (financial or destructive) have no executor path: financial and destructive actions are never
-run by the AI.
+(0 read, 1 proposal, 2 confirmed operation), the `permissions` it needs, optional `contexts`, and
+`run`. The model and MCP clients see the provider-safe name, the id with `.` replaced by `_`. Tier 3
+(financial or destructive) has no executor path: financial and destructive actions are never run by
+the AI. A tier 2 tool also declares `confirm` (`prepare` and `execute`); see
+[Confirmed operations](#confirmed-operations).
 
 | Tool name (id) | Mode | Required permissions | Scope |
 | --- | --- | --- | --- |
@@ -219,6 +220,10 @@ run by the AI.
 | `catalog_category_update` (`catalog.category.update`) | propose, chat only | `ai.use`, `catalog.manage` | Stages edits to category `name`, `description` or `is_available`; it cannot move or delete a category |
 | `customers_create` (`customers.create`) | propose, chat only | `ai.use`, `customers.create` | Stages up to 25 new customers (`name`, optional `phone`, `email`, `address`, `notes`). No loyalty points, balances or credit |
 | `customers_update` (`customers.update`) | propose, chat only | `ai.use`, `customers.edit`, `customers.view` | Stages edits to customer `name`, `phone`, `email`, `address` or `notes` |
+| `inventory_adjust` (`inventory.adjust`) | confirm, chat only | `ai.use`, `inventory.manage` (`supplies.manage` for a supply) | One product, variant or supply: set, increase or decrease stock with a required reason |
+| `orders_create` (`orders.create`) | confirm, chat only | `ai.use`, `orders.create` | A dine-in or takeaway order from product ids, optional variant ids and quantities; no money field exists |
+| `orders_set_status` (`orders.set_status`) | confirm, chat only | `ai.use`, `orders.status.update` | `preparing`, `ready`, `served` or `completed`; cancel and void are not accepted |
+| `receipts_print` (`receipts.print`) | confirm, chat only | `ai.use`, `printing.execute` | Prints an order's receipt on the default receipt printer |
 
 `catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
 not offered to the model: `catalog_product_update` does the same job. The six write tools above are
@@ -317,7 +322,7 @@ instant, and `businessDate` is the store's business day.
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
   gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
-  the six chat-only catalogue and customer write tools (`switchable`). Other proposal tools follow the
+  the six chat-only catalogue and customer write tools and the four confirmed operations (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
 - **Audit:** every call, including refused and invalid ones, appends a row to `ai_tool_calls`
@@ -327,6 +332,51 @@ instant, and `businessDate` is the store's business day.
   context pass `audit: false`. A failed audit write never fails the call. `ai_tool_calls` is in
   `AI_ERASE_TABLES`, so it is skipped by export and import and erased from backups, pre-restore
   copies and database replacement together with the other AI tables.
+
+### Confirmed operations
+
+A tier 2 tool never changes anything when the model calls it. `run` calls `prepareConfirmation`,
+which checks the user's live permissions, builds a preview from real data and stores one
+`ai_confirmations` row (migration 154) bound to the actor, tool, argument hash (SHA-256 of the
+canonical arguments), the preview hash and an expiry ten minutes ahead. The model receives only
+`{ status: 'awaiting_confirmation', confirmationId }`; the preview, customer names and figures reach
+the person alone. The chat loop emits `confirmation.required` with the card, `done` repeats the cards
+of the turn, and the confirmations are bound to the saved conversation and reply once it is stored.
+A retry cancels the pending cards of the reply it replaces, and the same call twice in one turn reuses
+one card. Later turns tell the model only which tools were confirmed, cancelled, failed or expired.
+
+`POST /api/ai/confirmations/:id/confirm` checks, in order: the confirmation belongs to the caller
+(`404` otherwise) and is still `pending` (`409` with `executed`, `failed`, `cancelled` or `expired`
+as `code`); the stored arguments still hash to the stored value; `ai.use`, the tool's permissions and
+any extra permission the call needs (`supplies.manage` for a supply) are held now (`403`); the owner
+has not turned the tool off (`409` `disabled`, and the card is cancelled); the conversation still
+exists; and a fresh preview built from current data equals the stored one (`409` `stale`; the card
+expires and a new one is needed). A single `UPDATE ... WHERE status = 'pending'` then takes the claim,
+so two concurrent confirms execute once. The operation runs, the row ends `executed` or `failed`
+(with the refusal), and an `ai_tool_calls` row carries the confirmation id. A failed run is never
+replayed, an `executing` row left behind by a crash is shown as `failed` after two minutes, and a
+removed or anonymized customer is erased from stored confirmations (arguments and preview cleared,
+pending cards cancelled). Previews hold no phone, e-mail, address or payment data. Cards also close
+when the owner turns the tool or all tools off, through `PUT /api/ai/tool-settings`.
+
+Execution goes through the real route handler, not a copy: `callStaffRoute` runs the final handler
+of `POST /api/products/:id/stock`, `POST /api/supplies/:id/movements`, `POST /api/orders`,
+`PATCH /api/orders/:id/status` and `POST /api/printers/print-bill` through `invokeRoute` for the
+confirming user, inside a change context whose audit source is `ai`. The handler therefore applies
+its own role rules (kitchen stage rules for chefs and stations), shift and cash gates, scheduled
+order locks, stock checks and idempotency; no order ownership check is added. A route that needs an
+approval PIN refuses because none is sent, and the card reports the refusal: the PIN is only ever
+typed on the normal screen. `orders.create` sends the route no prices: `quoteOrder` prices the same
+lines with the menu price, the tax engine and the configured charges for the preview, the route
+prices the order again when it runs, and the result reports whether the real total matched the
+preview. A removed or inactive product, a table already in use or a stock refusal fails the action.
+`orders.create` sends the confirmation id as the order `Idempotency-Key`. There is no invoice
+export tool: the existing export is a browser download with no place for the assistant to deliver it.
+
+The panel renders `AiConfirmationCards` from `GET /api/ai/confirmations?conversationId=`, so pending
+cards survive a reload. A card shows the server preview in the store's currency and number format,
+disables Confirm while the reply is still streaming or when the tool or a permission is no longer
+available, and shows the result, failure, `expired` and `cancelled` states.
 
 ## Provider boundary
 

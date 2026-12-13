@@ -113,6 +113,7 @@ router.post('/chat/stream', requirePermission('ai.use'), limiter, async (req, re
         onToolStart: (call) => send('tool.start', call),
         onToolResult: (outcome) => send('tool.result', outcome),
         onUi: (patch) => send('ui', patch),
+        onConfirmation: (view) => send('confirmation.required', view),
       },
     });
     send('usage', { ...result.usage, model: result.model });

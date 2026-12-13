@@ -1,5 +1,10 @@
 import type { PermissionId } from '../../../../shared/permissions';
 import type { AiToolId } from '../../../../shared/ai';
+import type {
+  AiConfirmationPreview,
+  AiConfirmationResult,
+  AiConfirmedToolId,
+} from '../../../../shared/ai-confirmations';
 import type { AiToolExecutionContext } from '../../ai-tools-shared';
 import type { AiContextKind } from '../page-context';
 
@@ -18,8 +23,22 @@ export type JsonSchema = {
   maxItems?: number;
 };
 
-/** 0 read, 1 proposal. Tiers 2 and 3 are not executable through the registry yet. */
-export type AiToolTier = 0 | 1;
+/** 0 read, 1 proposal, 2 confirmed operation. Tier 3 (financial) is never executable. */
+export type AiToolTier = 0 | 1 | 2;
+
+/** What a tier 2 tool does once the person confirms; the model only ever prepares it. */
+export interface ConfirmedOperation<A = Record<string, unknown>> {
+  /** Extra permissions this call needs beyond the tool's own, checked again at confirmation. */
+  extraPermissions?(args: A): readonly PermissionId[];
+  /** Builds the preview from live data; throws `AiError` for a request that cannot run. */
+  prepare(args: A): { preview: AiConfirmationPreview; customerId?: string | null };
+  /** Runs the real route or service logic for the confirming user. */
+  execute(
+    ctx: { userId: string; confirmationId: string },
+    args: A,
+    preview: AiConfirmationPreview,
+  ): Promise<AiConfirmationResult>;
+}
 
 export type ToolContext = AiToolExecutionContext & {
   /** The conversation kind; narrows which tools are available, never widens permissions. */
@@ -31,6 +50,7 @@ export type ToolContext = AiToolExecutionContext & {
 export type ToolRunOutput<R = Record<string, unknown>> = {
   data: R;
   proposalId?: string;
+  confirmationId?: string;
   asOf?: string;
   businessDate?: string;
   /** The tool capped its own rows; the result is a partial view. */
@@ -52,13 +72,15 @@ export interface AiTool<A = Record<string, unknown>, R = Record<string, unknown>
   /** Conversation kinds that expose the tool; omitted means every kind. */
   contexts?: readonly AiContextKind[];
   /** The `AI_TOOL_IDS` family the tool belongs to, or `read` for plain data lookups. */
-  family: AiToolId | 'read';
+  family: AiToolId | AiConfirmedToolId | 'read';
   /** Chat only: never offered or run for local MCP clients, so existing tokens cannot read more. */
   chatOnly?: boolean;
   /** The owner can turn this tool off on its own (read tools always can). */
   switchable?: boolean;
   /** Still runs by name (stored proposals, tests) but is not offered to the model: a newer tool does the job. */
   superseded?: boolean;
+  /** Tier 2 only: the prepare and execute halves; `run` creates the confirmation. */
+  confirm?: ConfirmedOperation<any>;
   /** Replaces the arguments in audit rows and echoed result parameters when they hold personal data. */
   argsSummary?: (args: Record<string, unknown>) => Record<string, unknown>;
   /** Per-tool wall-clock cap and result size cap. */
@@ -88,6 +110,7 @@ export type ToolResult<R = Record<string, unknown>> =
       };
       truncated?: boolean;
       proposalId?: string;
+      confirmationId?: string;
     }
   | {
       ok: false;

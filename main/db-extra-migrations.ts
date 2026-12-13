@@ -272,6 +272,7 @@ export const AI_ERASE_TABLES = [
   'ai_conversations',
   'ai_usage',
   'ai_tool_calls',
+  'ai_confirmations',
 ];
 
 /** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
@@ -389,5 +390,43 @@ export function migration150To153(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To152(getDb),
     { version: 153, name: 'add_ai_tool_calls', up: () => aiToolCalls(getDb()) },
+  ];
+}
+
+/** Migration 154: single-use confirmations for AI tier 2 operations (preview, binding, outcome). */
+export function aiConfirmations(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_confirmations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      conversation_id TEXT,
+      message_id TEXT,
+      run_id TEXT,
+      tool_id TEXT NOT NULL,
+      args_json TEXT NOT NULL,
+      args_hash TEXT NOT NULL,
+      preview_json TEXT NOT NULL,
+      state_hash TEXT NOT NULL,
+      customer_id TEXT,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','executing','executed','failed','cancelled','expired')),
+      result_json TEXT,
+      error_code TEXT,
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_confirmations_user_status
+      ON ai_confirmations(user_id, status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ai_confirmations_conversation
+      ON ai_confirmations(conversation_id);
+  `);
+}
+
+export function migration150To154(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To153(getDb),
+    { version: 154, name: 'add_ai_confirmations', up: () => aiConfirmations(getDb()) },
   ];
 }

@@ -44,7 +44,7 @@ import {
 } from '@/lib/printer/warnings';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useHeldOrdersStore } from '@/store/held-orders';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCartStore } from '@/store/cart';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { useTranslations, useLocale, type AppConfig } from 'use-intl';
@@ -85,7 +85,6 @@ import {
 import { OrderCard } from '@/components/orders/OrderCard';
 import { BillRetentionDialog } from '@/components/orders/BillRetentionDialog';
 import { OrdersMasterList } from '@/components/orders/OrdersMasterList';
-import { OrdersTableQuerySync } from '@/components/orders/OrdersQuerySync';
 import { OrderDetailPanel } from '@/components/orders/OrderDetailPanel';
 import CorrectPaymentMethodModal from '@/components/orders/CorrectPaymentMethodModal';
 import EditOrderItemModal from '@/components/orders/EditOrderItemModal';
@@ -189,6 +188,25 @@ interface DiscountModal {
   type: DiscountType;
   value: number;
   reason: string;
+}
+
+function OrdersTableQuerySync({
+  onFiltersChange,
+}: {
+  onFiltersChange: React.Dispatch<React.SetStateAction<Filters>>;
+}) {
+  const params = useSearchParams();
+  const tableParam = params?.get('table')?.trim() || '';
+  const searchParam = params?.get('search')?.trim() || '';
+  useEffect(() => {
+    onFiltersChange((prev) => {
+      const type = tableParam && prev.type !== 'dine_in' ? '' : prev.type;
+      const search = searchParam || prev.search;
+      if (prev.table === tableParam && prev.type === type && prev.search === search) return prev;
+      return { ...prev, table: tableParam, type, search };
+    });
+  }, [tableParam, searchParam, onFiltersChange]);
+  return null;
 }
 
 export default function OrdersPage() {

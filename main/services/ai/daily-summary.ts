@@ -48,15 +48,6 @@ export const DEFAULT_DAILY_SUMMARY_CONFIG: DailySummaryConfig = {
   recipientPhone: '',
 };
 
-const EMPTY_STATE: DailySummaryState = {
-  generatedFor: null,
-  generatedAt: null,
-  body: null,
-  deliveredFor: null,
-  attempts: 0,
-  sendingAt: null,
-};
-
 const MAX_DELIVERY_ATTEMPTS = 3;
 const PENDING_DELIVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;

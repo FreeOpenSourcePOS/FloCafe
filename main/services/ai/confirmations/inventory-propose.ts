@@ -187,7 +187,7 @@ export const inventoryPropose: ConfirmedOperation<Args> = {
     };
     const supplies = csv.supplies ? await run('/import/supplies', { csv: csv.supplies }) : null;
     const suppliesCreated = Number(supplies?.created ?? 0);
-    let recipes: Record<string, any> | null = null;
+    let recipes: Awaited<ReturnType<typeof run>> | null = null;
     try {
       recipes = csv.recipes
         ? await run('/import/recipes', {

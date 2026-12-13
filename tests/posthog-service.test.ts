@@ -334,6 +334,23 @@ async function main() {
       'a milestone is sent once per install',
     );
 
+    // A profile setup never writes is free text and must not leave the machine.
+    setSetting('setup_profile', 'my secret store name');
+    const freeTextRun = allCapturedEvents().length;
+    db.prepare("DELETE FROM settings WHERE key = 'posthog_milestones_sent'").run();
+    clearCapturedEvents();
+    checkPostHogMilestones();
+    const freeTextMilestone = allCapturedEvents().filter(
+      (e) => e.event === 'first_product_created',
+    );
+    assert.equal(freeTextMilestone.length, 1, `the milestone still fires: ${freeTextRun}`);
+    assert.equal(
+      'setup_profile' in (freeTextMilestone[0].properties ?? {}),
+      false,
+      'a profile that is not a known one is left out',
+    );
+    setSetting('setup_profile', 'express');
+
     // A receipt printed after the first check is a live milestone, not a backfilled one.
     db.prepare(`INSERT INTO orders (order_number, created_at) VALUES ('o-mile', ?)`).run(ago(1));
     const orderId = (db.prepare(`SELECT id FROM orders WHERE order_number = 'o-mile'`).get() as any)
@@ -406,6 +423,30 @@ async function main() {
       `a print with no row on an old store is backfilled: ${JSON.stringify(upgradedPrint[0].properties)}`,
     );
     db.prepare('DELETE FROM orders WHERE id = ?').run(oldOrder.lastInsertRowid);
+
+    // A row and a print since boot: the earlier one is the milestone time, so a store with an old
+    // row is not reported as a fresh print.
+    setSetting(
+      'posthog_milestones_sent',
+      (getSettingValue('posthog_milestones_sent') ?? '')
+        .split(',')
+        .filter((event) => event && event !== 'first_receipt_printed')
+        .join(','),
+    );
+    db.prepare(`INSERT INTO print_logs (bill_id, user_id, printed_at) VALUES (?, 'u-mile', ?)`).run(
+      billId,
+      ago(72),
+    );
+    clearCapturedEvents();
+    checkPostHogMilestones();
+    const both = allCapturedEvents().filter((e) => e.event === 'first_receipt_printed');
+    assert.equal(both.length, 1, 'the receipt milestone is one event');
+    assert.equal(
+      both[0].properties?.backfilled,
+      true,
+      'the older of the row and the boot print decides, so this one is backfilled',
+    );
+    db.prepare('DELETE FROM print_logs').run();
 
     // A per-staff session closure is not the day close.
     const closure = db.prepare(

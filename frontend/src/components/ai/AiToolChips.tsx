@@ -51,6 +51,7 @@ const TOOL_LABEL_KEYS = {
   customers_create: 'toolCustomersCreate',
   customers_update: 'toolCustomersUpdate',
   inventory_adjust: 'toolInventoryAdjust',
+  inventory_propose: 'toolInventoryPropose',
   orders_create: 'toolOrdersCreate',
   orders_set_status: 'toolOrdersSetStatus',
   receipts_print: 'toolReceiptsPrint',

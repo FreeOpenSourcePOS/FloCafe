@@ -14,6 +14,7 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import { InventoryProposalBody } from './AiInventoryProposal';
 import { downloadInvoiceExport, invoiceExportRange } from './invoice-download';
 
 type Props = {
@@ -139,6 +140,8 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
         </>
       );
     }
+    case 'inventory.propose':
+      return <InventoryProposalBody preview={preview} />;
     case 'orders.create':
       return (
         <>
@@ -237,6 +240,11 @@ function resultText(
       return t('resultInvoices');
     case 'inventory.adjust':
       return t('resultStock', { qty: number(Number(result.stockAfter)) });
+    case 'inventory.propose':
+      return t('resultPropose', {
+        recipes: number(Number(result.recipesSaved)),
+        supplies: number(Number(result.suppliesCreated)),
+      });
     case 'orders.create':
       return t('resultOrder', { order: String(result.orderNumber ?? '') });
     case 'orders.set_status':

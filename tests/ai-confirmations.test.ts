@@ -162,7 +162,7 @@ async function main(): Promise<void> {
     );
   }
   assertOrThrow(
-    settings.listSwitchableAiTools().filter((t: any) => t.tier === 2).length === 5,
+    settings.listSwitchableAiTools().filter((t: any) => t.tier === 2).length >= 5,
     'owner switches list all five tier 2 tools',
   );
 

@@ -20,7 +20,7 @@ const PENDING_NOTE =
 const idsOnly = (keys: readonly string[]) => (args: Record<string, unknown>) =>
   Object.fromEntries(keys.filter((key) => args[key] !== undefined).map((key) => [key, args[key]]));
 
-function confirmedTool(
+export function confirmedTool(
   base: Omit<AiTool, 'tier' | 'chatOnly' | 'switchable' | 'run' | 'contexts'> & {
     contexts?: AiTool['contexts'];
   },

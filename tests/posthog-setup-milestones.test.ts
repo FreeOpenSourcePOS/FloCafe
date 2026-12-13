@@ -1,0 +1,197 @@
+/**
+ * The setup funnel on a fresh install: setup records when the install started, so the first hourly
+ * check an hour later does not tag setup's own facts as backfilled. An install that has no stamp,
+ * as an upgraded store, still backfills old facts.
+ *
+ * Usage: npm run test:telemetry
+ */
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+const Module = require('module');
+const originalLoad = Module._load;
+const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-setup-milestones-'));
+process.env.FLO_E2E_DB_PATH = path.join(testDir, 'flo.db');
+
+interface CapturedEvent {
+  event?: string;
+  properties?: Record<string, unknown>;
+}
+
+const clients: Array<{ events: CapturedEvent[] }> = [];
+
+Module._load = function (request: string, parent: unknown, isMain: boolean) {
+  if (request === 'electron') {
+    return { app: { isPackaged: false, getPath: () => testDir, getVersion: () => 'test' } };
+  }
+  if (request === 'posthog-node') {
+    return {
+      PostHog: class {
+        events: CapturedEvent[] = [];
+        constructor() {
+          clients.push(this);
+        }
+        capture(payload: CapturedEvent) {
+          this.events.push(payload);
+        }
+        captureException() {}
+        alias() {}
+        async shutdown() {}
+      },
+    };
+  }
+  return originalLoad.apply(this, arguments as any);
+};
+
+Object.defineProperty(process, 'type', { value: 'browser', configurable: true });
+
+const express = require('express');
+const request = require('supertest');
+const {
+  initDatabase,
+  getDatabase,
+  closeDatabase,
+  getSettingValue,
+  upsertSettings,
+  now,
+} = require('../main/db');
+const { authRoutes } = require('../main/routes/auth');
+const { capturePostHogUsage, checkPostHogMilestones } = require('../main/services/posthog');
+
+const HOUR_MS = 60 * 60_000;
+const RealDate = Date;
+let shiftMs = 0;
+
+/** The first check runs later than setup; only the clock has to say so. */
+(globalThis as any).Date = class extends RealDate {
+  constructor(...args: any[]) {
+    super(...((args.length ? args : [RealDate.now() + shiftMs]) as [any]));
+  }
+  static now() {
+    return RealDate.now() + shiftMs;
+  }
+};
+
+function setSetting(key: string, value: string): void {
+  getDatabase()
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    )
+    .run(key, value, now());
+}
+
+function milestoneEvents(event: string): CapturedEvent[] {
+  return clients.flatMap((c) => c.events).filter((item) => item.event === event);
+}
+
+function clearEvents(): void {
+  for (const client of clients) client.events.length = 0;
+}
+
+async function runSetup(): Promise<number> {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/auth', authRoutes);
+  const response = await request(app).post('/api/auth/setup/initialize').send({
+    name: 'Owner',
+    email: 'owner@setup-milestones.test',
+    password: 'TestPass123',
+    business_type: 'restaurant',
+    business_name: 'Milestone Cafe',
+    setup_profile: 'demo',
+    service_model: 'qsr',
+    terms_accepted: true,
+    country: 'AR',
+    currency: 'ARS',
+    timezone: 'America/Argentina/Buenos_Aires',
+    owner_approval_pin: '2468',
+    owner_approval_pin_confirmation: '2468',
+  });
+  return response.status;
+}
+
+async function main() {
+  process.env.NODE_ENV = 'development';
+  process.env.FLO_POSTHOG_DEV = '1';
+  process.env.FLO_POSTHOG_DEV_TOKEN = 'phc_dev_test';
+  delete process.env.CI;
+
+  initDatabase();
+  setSetting('telemetry_enabled', 'true');
+  setSetting('product_analytics_level', 'anonymous');
+
+  console.log('Testing the setup milestones on a fresh install...');
+  try {
+    // With usage off, setup writes no stamp: the clock starts only when the event can be sent.
+    upsertSettings({ telemetry_enabled: 'false' });
+    capturePostHogUsage('setup_completed', {});
+    if (getSettingValue('posthog_milestones_since')) {
+      throw new Error('setup with usage off writes no milestone stamp');
+    }
+    upsertSettings({ telemetry_enabled: 'true' });
+
+    const status = await runSetup();
+    if (status !== 200) throw new Error(`setup failed with status ${status}`);
+    if (!getSettingValue('posthog_milestones_since')) {
+      throw new Error('setup records when this install started');
+    }
+
+    // A product that setup leaves behind. It shares the stamp's second, so it is not older than it.
+    getDatabase()
+      .prepare(
+        `INSERT INTO products (id, name, price, created_at) VALUES ('p-setup', 'Coffee', 100, ?)`,
+      )
+      .run(now());
+    // The stamp is the owner row setup wrote, not the moment the event was captured.
+    const ownerRow = getDatabase()
+      .prepare('SELECT created_at AS at FROM users ORDER BY rowid ASC LIMIT 1')
+      .get() as { at: string };
+    if (getSettingValue('posthog_milestones_since') !== ownerRow.at) {
+      throw new Error('the milestone stamp is the owner row time');
+    }
+    shiftMs = HOUR_MS;
+    clearEvents();
+    checkPostHogMilestones();
+    shiftMs = 0;
+    const live = milestoneEvents('first_product_created');
+    if (live.length !== 1) throw new Error('the first product is one milestone');
+    if ('backfilled' in (live[0].properties ?? {})) {
+      throw new Error('a fact from setup is not backfilled when the first check runs later');
+    }
+
+    // An install with no stamp, as an upgraded store: old facts stay backfilled.
+    getDatabase()
+      .prepare(
+        "DELETE FROM settings WHERE key IN ('posthog_milestones_since', 'posthog_milestones_sent')",
+      )
+      .run();
+    getDatabase().prepare('DELETE FROM products').run();
+    const old = new Date(Date.now() - 48 * HOUR_MS).toISOString().replace('T', ' ').slice(0, 19);
+    getDatabase()
+      .prepare(`INSERT INTO products (id, name, price, created_at) VALUES ('p-old', 'Tea', 100, ?)`)
+      .run(old);
+    clearEvents();
+    checkPostHogMilestones();
+    const backfilled = milestoneEvents('first_product_created');
+    if (backfilled.length !== 1) throw new Error('an install with no stamp still reports the fact');
+    if (backfilled[0].properties?.backfilled !== true) {
+      throw new Error('an install with no stamp backfills a fact from before the first check');
+    }
+
+    console.log('  ✓ setup with usage off writes no stamp');
+    console.log('  ✓ setup records when the install started');
+    console.log('  ✓ a fact from setup is not backfilled');
+    console.log('  ✓ an install with no stamp still backfills old facts');
+    console.log('✅ Setup milestone checks passed');
+  } finally {
+    closeDatabase();
+    fs.rmSync(testDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

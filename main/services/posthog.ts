@@ -47,6 +47,7 @@ import { readUpdateMeasurement } from '../update-state';
 import { clearUpdateWait, updateCheckIsAutomatic, waitForUpdateCheck } from './posthog-ping-wait';
 import { getLocalBackupDir, listLocalBackups, parseLocalBackupTime } from './local-backup';
 import { readUsageCounters } from './usage-counters';
+import { earlierMilestoneTime } from './milestone-time';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 import { scrubPrinterErrorText } from '../../shared/printer-error-text';
 import {
@@ -299,7 +300,9 @@ function readUpdateProperties(): Record<string, string | boolean> {
       ? {}
       : {
           update_status: measured.status,
-          update_available: ['available', 'downloading', 'ready-to-install'].includes(measured.status),
+          update_available: ['available', 'downloading', 'ready-to-install'].includes(
+            measured.status,
+          ),
         }),
     update_channel: channel,
     ...(measured.reason ? { update_reason: measured.reason } : {}),
@@ -552,6 +555,8 @@ export function capturePostHogUsage(
     if (!usageEnabled()) return;
     const current = activeClient();
     if (!current) return;
+    // Setup is when this install starts, so the first check must not backfill setup's own facts.
+    if (event === 'setup_completed') startMilestoneClock();
     const who = identity();
     current.capture({
       distinctId: who.distinctId,
@@ -565,12 +570,32 @@ export function capturePostHogUsage(
 
 const MILESTONES_SETTING = 'posthog_milestones_sent';
 const MILESTONES_SINCE_SETTING = 'posthog_milestones_since';
+
+/**
+ * Setup finished, so the milestone clock starts here; a later check keeps this stamp. It starts at
+ * the owner's row, which setup writes before it seeds, so the seeded facts share the stamp's second.
+ */
+function startMilestoneClock(): void {
+  if (getSettingValue(MILESTONES_SINCE_SETTING)) return;
+  const firstStaff = (
+    getDatabase().prepare('SELECT created_at AS at FROM users ORDER BY rowid ASC LIMIT 1').get() as
+      | { at?: string }
+      | undefined
+  )?.at;
+  upsertSettings({ [MILESTONES_SINCE_SETTING]: firstStaff ?? now() });
+}
 const DAILY_PING_SETTING = 'posthog_last_daily_ping_at';
 const DAILY_PING_MIN_GAP_MS = 24 * 60 * 60_000;
 
-const MILESTONES: Array<{ event: 'first_order_created' | 'first_bill_paid'; sql: string }> = [
+const MILESTONES: Array<{ event: PostHogUsageEvent; sql: string }> = [
   { event: 'first_order_created', sql: 'SELECT MIN(created_at) AS at FROM orders' },
   { event: 'first_bill_paid', sql: 'SELECT MIN(paid_at) AS at FROM bills' },
+  { event: 'first_product_created', sql: 'SELECT MIN(created_at) AS at FROM products' },
+  { event: 'first_receipt_printed', sql: 'SELECT MIN(printed_at) AS at FROM print_logs' },
+  {
+    event: 'first_day_closed',
+    sql: "SELECT MIN(created_at) AS at FROM cash_closures WHERE scope = 'day'",
+  },
 ];
 
 function dbTimeMs(value: string | null | undefined): number {
@@ -585,8 +610,9 @@ function hoursBetween(from: string | undefined, to: string): number | undefined 
 }
 
 /**
- * First order and first payment, once per installation, read from the database. Milestones older
- * than this check (upgraded stores) are tagged `backfilled` to keep them out of live funnels.
+ * The first order, payment, product, receipt, and day close, once per installation, read from the
+ * database. Milestones older than this check (upgraded stores) are tagged `backfilled` to keep
+ * them out of live funnels.
  */
 export function checkPostHogMilestones(): void {
   try {
@@ -603,12 +629,22 @@ export function checkPostHogMilestones(): void {
         | { at?: string }
         | undefined
     )?.at;
+    // Only the profiles setup writes; any other stored text is left out, never sent.
+    const storedProfile = getSettingValue('setup_profile');
+    const setupProfile = ['empty', 'express', 'demo'].includes(storedProfile ?? '')
+      ? storedProfile
+      : null;
     for (const milestone of MILESTONES) {
       if (sent.has(milestone.event)) continue;
-      const at = (db.prepare(milestone.sql).get() as { at?: string | null } | undefined)?.at;
+      const rowAt = (db.prepare(milestone.sql).get() as { at?: string | null } | undefined)?.at;
+      // A receipt milestone takes the earlier of its row and a print since boot.
+      const bootPrint = milestone.event === 'first_receipt_printed' ? printedSinceBoot : undefined;
+      const at = earlierMilestoneTime(rowAt, bootPrint);
       if (!at) continue;
       const hours = hoursBetween(setupAt, at);
       capturePostHogUsage(milestone.event, {
+        // Seeded installs create products during setup, so the profile separates them from live ones.
+        ...(setupProfile ? { setup_profile: setupProfile } : {}),
         ...(hours === undefined ? {} : { hours_since_setup: hours }),
         ...(dbTimeMs(at) < dbTimeMs(since) ? { backfilled: true } : {}),
       });
@@ -621,12 +657,12 @@ export function checkPostHogMilestones(): void {
 }
 
 /**
- * The 24h usage summary, at most once a day and independent of the collector. Best effort:
- * a ping the SDK cannot deliver is not resent.
- */
-/**
  * `waitedForUpdate` is set by the one deferred attempt, so a check that never answers costs one
  * minute and cannot hold the ping back for good. No ping is lost: nothing is stored until it sends.
+ */
+/**
+ * The 24h usage summary, at most once a day and independent of the collector. Best effort:
+ * a ping the SDK cannot deliver is not resent.
  */
 export function maybeSendPostHogDailyPing(
   nowMs: number = Date.now(),

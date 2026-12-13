@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "కస్టమర్ {subject} ను తొలగించు",
     "preparedOpen": "{screen} తెరువు",
     "preparedRequested": "అభ్యర్థించినది",
-    "preparedCurrent": "ప్రస్తుత ధర"
+    "preparedCurrent": "ప్రస్తుత ధర",
+    "toolShiftsCashStatus": "తెరిచిన షిఫ్టులు, ఆశించిన నగదు చూడండి",
+    "toolReportsAnomalies": "అసాధారణ వాయిడ్లు, రీఫండ్లు, డిస్కౌంట్లను వెతకండి",
+    "toolDriveThroughSpeed": "డ్రైవ్-త్రూ సేవ వేగం చూడండి",
+    "toolPartnersCosts": "డెలివరీ భాగస్వాముల ఖర్చులు చూడండి"
   },
   "tour": {
     "startTour": "టూర్ ప్రారంభించండి",

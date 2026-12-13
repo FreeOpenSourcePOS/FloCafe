@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "顧客 {subject} を削除",
     "preparedOpen": "{screen}を開く",
     "preparedRequested": "リクエスト",
-    "preparedCurrent": "現在の価格"
+    "preparedCurrent": "現在の価格",
+    "toolShiftsCashStatus": "開いているシフトと予想現金を確認",
+    "toolReportsAnomalies": "異常な取消・返金・割引を探す",
+    "toolDriveThroughSpeed": "ドライブスルーの提供速度を確認",
+    "toolPartnersCosts": "配達パートナーの費用を確認"
   },
   "tour": {
     "startTour": "ツアーを開始",

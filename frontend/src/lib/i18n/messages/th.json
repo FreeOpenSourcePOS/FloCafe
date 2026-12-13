@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "ลบลูกค้า {subject}",
     "preparedOpen": "เปิด {screen}",
     "preparedRequested": "ที่ขอ",
-    "preparedCurrent": "ราคาปัจจุบัน"
+    "preparedCurrent": "ราคาปัจจุบัน",
+    "toolShiftsCashStatus": "ตรวจกะที่เปิดอยู่และเงินสดที่คาดไว้",
+    "toolReportsAnomalies": "ค้นหารายการโมฆะ คืนเงิน และส่วนลดที่ผิดปกติ",
+    "toolDriveThroughSpeed": "ตรวจความเร็วในการให้บริการไดรฟ์ทรู",
+    "toolPartnersCosts": "ตรวจค่าใช้จ่ายของพาร์ตเนอร์จัดส่ง"
   },
   "tour": {
     "startTour": "เริ่มทัวร์",

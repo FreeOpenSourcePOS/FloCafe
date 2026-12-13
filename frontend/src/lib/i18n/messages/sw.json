@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Futa mteja {subject}",
     "preparedOpen": "Fungua {screen}",
     "preparedRequested": "Iliyoombwa",
-    "preparedCurrent": "Bei ya sasa"
+    "preparedCurrent": "Bei ya sasa",
+    "toolShiftsCashStatus": "Angalia zamu zilizo wazi na pesa taslimu zinazotarajiwa",
+    "toolReportsAnomalies": "Tafuta ubatilishaji, marejesho na punguzo zisizo za kawaida",
+    "toolDriveThroughSpeed": "Angalia kasi ya huduma ya drive-through",
+    "toolPartnersCosts": "Angalia gharama za washirika wa uwasilishaji"
   },
   "tour": {
     "startTour": "Anza ziara",

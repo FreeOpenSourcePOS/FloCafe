@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "کسٹمر {subject} حذف کریں",
     "preparedOpen": "{screen} کھولیں",
     "preparedRequested": "مطلوبہ",
-    "preparedCurrent": "موجودہ قیمت"
+    "preparedCurrent": "موجودہ قیمت",
+    "toolShiftsCashStatus": "کھلی شفٹس اور متوقع نقدی دیکھیں",
+    "toolReportsAnomalies": "غیر معمولی کالعدم، واپسیاں اور رعایتیں تلاش کریں",
+    "toolDriveThroughSpeed": "ڈرائیو تھرو کی سروس کی رفتار دیکھیں",
+    "toolPartnersCosts": "ڈیلیوری پارٹنرز کے اخراجات دیکھیں"
   },
   "tour": {
     "startTour": "ٹور شروع کریں",

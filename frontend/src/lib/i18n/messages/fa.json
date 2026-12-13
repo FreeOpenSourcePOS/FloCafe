@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "حذف مشتری {subject}",
     "preparedOpen": "باز کردن {screen}",
     "preparedRequested": "درخواستی",
-    "preparedCurrent": "قیمت فعلی"
+    "preparedCurrent": "قیمت فعلی",
+    "toolShiftsCashStatus": "بررسی شیفت های باز و وجه نقد مورد انتظار",
+    "toolReportsAnomalies": "یافتن ابطال ها، بازپرداخت ها و تخفیف های غیرمعمول",
+    "toolDriveThroughSpeed": "بررسی سرعت سرویس دهی درایو ثرو",
+    "toolPartnersCosts": "بررسی هزینه های شریک های تحویل"
   },
   "tour": {
     "startTour": "شروع تور",

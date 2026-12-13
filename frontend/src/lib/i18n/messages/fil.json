@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Burahin ang customer na {subject}",
     "preparedOpen": "Buksan ang {screen}",
     "preparedRequested": "Hiniling",
-    "preparedCurrent": "Kasalukuyang presyo"
+    "preparedCurrent": "Kasalukuyang presyo",
+    "toolShiftsCashStatus": "Tingnan ang mga bukas na shift at inaasahang cash",
+    "toolReportsAnomalies": "Hanapin ang kakaibang void, refund, at diskwento",
+    "toolDriveThroughSpeed": "Tingnan ang bilis ng serbisyo sa drive-through",
+    "toolPartnersCosts": "Tingnan ang gastos ng mga delivery partner"
   },
   "tour": {
     "startTour": "Simulan ang tour",

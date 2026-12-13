@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "{subject} müşterisini sil",
     "preparedOpen": "{screen} ekranını aç",
     "preparedRequested": "İstenen",
-    "preparedCurrent": "Güncel fiyat"
+    "preparedCurrent": "Güncel fiyat",
+    "toolShiftsCashStatus": "Açık vardiyaları ve beklenen nakdi kontrol et",
+    "toolReportsAnomalies": "Alışılmadık iptal, iade ve indirimleri ara",
+    "toolDriveThroughSpeed": "Drive-through servis hızını kontrol et",
+    "toolPartnersCosts": "Teslimat ortağı maliyetlerini kontrol et"
   },
   "tour": {
     "startTour": "Turu başlat",

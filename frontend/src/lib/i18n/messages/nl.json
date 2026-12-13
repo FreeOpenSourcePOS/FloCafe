@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Klant {subject} verwijderen",
     "preparedOpen": "{screen} openen",
     "preparedRequested": "Gevraagd",
-    "preparedCurrent": "Huidige prijs"
+    "preparedCurrent": "Huidige prijs",
+    "toolShiftsCashStatus": "Open diensten en verwacht contant geld bekijken",
+    "toolReportsAnomalies": "Ongebruikelijke voids, terugbetalingen en kortingen opsporen",
+    "toolDriveThroughSpeed": "Servicesnelheid van de drive-through bekijken",
+    "toolPartnersCosts": "Kosten van bezorgpartners bekijken"
   },
   "tour": {
     "startTour": "Rondleiding starten",

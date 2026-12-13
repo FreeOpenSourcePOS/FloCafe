@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Busak pelanggan {subject}",
     "preparedOpen": "Bukak {screen}",
     "preparedRequested": "Dijaluk",
-    "preparedCurrent": "Rega saiki"
+    "preparedCurrent": "Rega saiki",
+    "toolShiftsCashStatus": "Priksa shift sing mbukak lan awis sing dikarepake",
+    "toolReportsAnomalies": "Golek void, refund, lan diskon sing ora lumrah",
+    "toolDriveThroughSpeed": "Priksa kacepetan layanan drive-thru",
+    "toolPartnersCosts": "Priksa biaya mitra pangiriman"
   },
   "tour": {
     "startTour": "Miwiti tur",

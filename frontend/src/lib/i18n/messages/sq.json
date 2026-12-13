@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Fshije klientin {subject}",
     "preparedOpen": "Hap {screen}",
     "preparedRequested": "I kërkuar",
-    "preparedCurrent": "Çmimi aktual"
+    "preparedCurrent": "Çmimi aktual",
+    "toolShiftsCashStatus": "Kontrollo turnet e hapura dhe parat e pritura",
+    "toolReportsAnomalies": "Kërko anulime, rimbursime dhe zbritje të pazakonta",
+    "toolDriveThroughSpeed": "Kontrollo shpejtësinë e shërbimit në drive-through",
+    "toolPartnersCosts": "Kontrollo kostot e partnerëve të dërgesës"
   },
   "tour": {
     "startTour": "Nis turin",

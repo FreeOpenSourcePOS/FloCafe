@@ -251,6 +251,24 @@ returns bounded rows with a `truncated` flag. Dates are store business dates, ra
 | `business_info`, `settings_get` | `settings.view` | every kind |
 | `staff_directory` | `staff.view` | every kind |
 | `ops_summary` | `dashboard.view` | general, sales |
+| `shifts_cash_status` | `cash.shifts.view` | general, sales |
+| `reports_anomalies` | `audit.view` | general, sales |
+| `ops_drive_through_speed` | `orders.create` or `orders.status.update`, like `/api/drive-through/stats` | general, sales |
+| `partners_costs` | `reports.view` | general, sales |
+
+The context-aware tools reuse existing code. `shifts_cash_status` lists the open shifts (a cashier
+sees only their own) with `computeSessionAggregates` and `sessionExpectedCash`, the functions behind
+the X report, and breaks the expected cash into opening float, cash sales, pay-ins, pay-outs, safe
+drops and cash refunds; `otherAdjustments` is whatever the listed parts do not explain, normally
+zero. `reports_anomalies` counts voided items, cancellations, discounts, price overrides (from
+`order_audit_log`) and refunds per staff member and per day over at most 90 days, and flags a person
+or day with at least 3 cases and at least twice the average of the others; the result states the
+rule and that a flag is a prompt to look. It returns staff names and roles, never contact data or
+free-text reasons. `ops_drive_through_speed` calls `driveThroughStats`, extracted from the
+drive-through route so both share one query. `partners_costs` calls `channelMoneyBreakdown`, the
+function behind the partner report, and returns only the commission, delivery cost, rider cash and
+payout recorded on orders; it reads no partner API. Tool results explain themselves in
+`howToRead` rather than `note`, because the privacy scrub drops keys that name notes.
 
 Sales summaries and top sellers stay on `reports_sales_summary` and `reports_menu_performance`, and
 low stock stays on `inventory_status`; they are not repeated.

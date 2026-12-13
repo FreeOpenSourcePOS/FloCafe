@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Share abokin ciniki {subject}",
     "preparedOpen": "Buɗe {screen}",
     "preparedRequested": "An nema",
-    "preparedCurrent": "Farashin yanzu"
+    "preparedCurrent": "Farashin yanzu",
+    "toolShiftsCashStatus": "Duba sauyin aiki da ke buɗe da kuɗin da ake tsammani",
+    "toolReportsAnomalies": "Nemi soke-soke, mayar da kuɗi da rangwame marasa tsari",
+    "toolDriveThroughSpeed": "Duba saurin hidimar drive-through",
+    "toolPartnersCosts": "Duba kuɗin abokan hulɗar isar da kaya"
   },
   "tour": {
     "startTour": "Fara rangadin",

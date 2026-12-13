@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Удалить клиента «{subject}»",
     "preparedOpen": "Открыть: {screen}",
     "preparedRequested": "Запрошено",
-    "preparedCurrent": "Текущая цена"
+    "preparedCurrent": "Текущая цена",
+    "toolShiftsCashStatus": "Проверить открытые смены и ожидаемую наличность",
+    "toolReportsAnomalies": "Найти необычные аннулирования, возвраты и скидки",
+    "toolDriveThroughSpeed": "Проверить скорость обслуживания на драйв-ин",
+    "toolPartnersCosts": "Проверить расходы на партнёров по доставке"
   },
   "tour": {
     "startTour": "Начать обзор",

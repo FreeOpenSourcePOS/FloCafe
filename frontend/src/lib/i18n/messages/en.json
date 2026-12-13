@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Delete customer {subject}",
     "preparedOpen": "Open {screen}",
     "preparedRequested": "Requested",
-    "preparedCurrent": "Current price"
+    "preparedCurrent": "Current price",
+    "toolShiftsCashStatus": "Check open shifts and expected cash",
+    "toolReportsAnomalies": "Look for unusual voids, refunds and discounts",
+    "toolDriveThroughSpeed": "Check drive-through speed of service",
+    "toolPartnersCosts": "Check delivery partner costs"
   },
   "tour": {
     "startTour": "Start tour",

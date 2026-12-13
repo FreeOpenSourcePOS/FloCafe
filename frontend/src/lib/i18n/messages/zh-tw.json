@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "刪除客戶 {subject}",
     "preparedOpen": "開啟{screen}",
     "preparedRequested": "請求值",
-    "preparedCurrent": "目前價格"
+    "preparedCurrent": "目前價格",
+    "toolShiftsCashStatus": "查看未結班次與預計現金",
+    "toolReportsAnomalies": "查找異常的作廢、退款和折扣",
+    "toolDriveThroughSpeed": "查看得來速的服務速度",
+    "toolPartnersCosts": "查看外送合作夥伴的費用"
   },
   "tour": {
     "startTour": "開始導覽",

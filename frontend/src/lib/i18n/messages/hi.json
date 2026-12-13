@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "ग्राहक {subject} हटाएँ",
     "preparedOpen": "{screen} खोलें",
     "preparedRequested": "अनुरोधित",
-    "preparedCurrent": "वर्तमान कीमत"
+    "preparedCurrent": "वर्तमान कीमत",
+    "toolShiftsCashStatus": "खुली शिफ्ट और अपेक्षित नकदी जाँचें",
+    "toolReportsAnomalies": "असामान्य वॉइड, रिफंड और छूट खोजें",
+    "toolDriveThroughSpeed": "ड्राइव-थ्रू की सेवा गति जाँचें",
+    "toolPartnersCosts": "डिलीवरी पार्टनर की लागत जाँचें"
   },
   "tour": {
     "startTour": "टूर शुरू करें",

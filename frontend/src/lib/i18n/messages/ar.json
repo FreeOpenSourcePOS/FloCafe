@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "حذف العميل {subject}",
     "preparedOpen": "فتح {screen}",
     "preparedRequested": "المطلوب",
-    "preparedCurrent": "السعر الحالي"
+    "preparedCurrent": "السعر الحالي",
+    "toolShiftsCashStatus": "فحص الورديات المفتوحة والنقد المتوقع",
+    "toolReportsAnomalies": "البحث عن عمليات إبطال واسترداد وخصومات غير معتادة",
+    "toolDriveThroughSpeed": "فحص سرعة الخدمة في الدرايف ثرو",
+    "toolPartnersCosts": "فحص تكاليف شركاء التوصيل"
   },
   "tour": {
     "startTour": "ابدأ الجولة",

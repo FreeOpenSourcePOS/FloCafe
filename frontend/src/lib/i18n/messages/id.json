@@ -4957,7 +4957,11 @@
     "preparedDeleteCustomer": "Hapus pelanggan {subject}",
     "preparedOpen": "Buka {screen}",
     "preparedRequested": "Diminta",
-    "preparedCurrent": "Harga saat ini"
+    "preparedCurrent": "Harga saat ini",
+    "toolShiftsCashStatus": "Cek shift yang terbuka dan kas yang diharapkan",
+    "toolReportsAnomalies": "Cari void, refund, dan diskon yang tidak biasa",
+    "toolDriveThroughSpeed": "Cek kecepatan layanan drive-thru",
+    "toolPartnersCosts": "Cek biaya mitra pengiriman"
   },
   "tour": {
     "startTour": "Mulai tur",

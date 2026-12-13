@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Tulungan kaming magpasya kung ano ang susunod naming gagawin",
     "intro": "Ang FloCafe ay ginagawa ng isang maliit na team. Ang pag-alam kung aling mga screen ang ginagamit mo at kung saan nangyayari ang mga error ay nagsasabi sa amin kung ano ang uunahing ayusin at saan ilalagay ang aming pagsisikap.",
+    "reaskNote": "Naitanong na namin ito dati. Mababago mo ang pinili mo anumang oras sa Settings → Privacy.",
     "alreadyOn": "Naka-on na",
     "usageTitle": "Anonymous na paggamit",
     "usageBody": "Mga feature na ginagamit mo, bilang ng order bawat araw, ang bansa mo at bersyon ng app, gamit ang random na install ID. Hindi kailanman ang email mo.",

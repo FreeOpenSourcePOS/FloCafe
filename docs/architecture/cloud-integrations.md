@@ -256,6 +256,25 @@ configured client that can send), and offers the same two options with the error
 Closing it without an answer asks again on the next launch. Settings → Privacy offers all three
 levels.
 
+A store that chose `off` is asked again 30 days after its answer. `PUT
+/api/settings/product-analytics` writes `product_analytics_answered_at`, and the dialog opens when
+`productAnalyticsReaskDue()` (`main/services/product-analytics-reask.ts`) reports 30 days or more
+since that date; `readProductAnalyticsChoice()` marks the response `reask`, and the dialog then
+shows an extra line saying the question was asked before, only when the response's `asked_before`
+is true (a stored level or an answer date exists, so the owner did see the question), and offers the
+three levels then, not on the first-time question. A store that was already `off` with no stored date is due once, because
+the answer date falls back to the owner row, which setup writes; a store that chose `off` at setup
+is due 30 days after setup, and one that turned telemetry off before the level setting existed has
+no stored level and is still asked. A store that stopped all cloud services
+(`cloud_services_disabled_by_user`) is not asked: that was a deliberate stop, not a sharing answer.
+Closing the re-ask without an answer stores `off` again, so a refusal is kept but the question does
+not return on every launch. The first-time question keeps its own behaviour and still returns on
+the next launch. An off store that answers `full` or `anonymous` sends one
+`product_analytics_opted_in` with `from: 'off'` after the level is saved, and answers of `off` send
+nothing. `via` is `reask` only when the dialog sent it: the dialog puts `via: 'reask'` in the PUT
+body, the server turns anything else into `settings`, so an answer given in Settings → Privacy is
+not counted as the question.
+
 **Identities** (`main/services/posthog-identity.ts`). The collector keeps `telemetry_anon_id`;
 PostHog does not use it.
 

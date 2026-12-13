@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Sırada ne yapacağımıza karar vermemize yardım edin",
     "intro": "FloCafe küçük bir ekip tarafından geliştiriliyor. Hangi ekranları kullandığınızı ve hataların nerede oluştuğunu bilmek, önce neyi düzelteceğimizi ve emeğimizi nereye vereceğimizi gösterir.",
+    "reaskNote": "Bunu daha önce sormuştuk. Seçiminizi Ayarlar → Gizlilik bölümünden istediğiniz zaman değiştirebilirsiniz.",
     "alreadyOn": "Zaten açık",
     "usageTitle": "Anonim kullanım",
     "usageBody": "Kullandığınız özellikler, günlük sipariş sayıları, ülkeniz ve uygulama sürümü, rastgele bir kurulum kimliğiyle. Asla e-postanız değil.",

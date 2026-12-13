@@ -610,7 +610,12 @@ export function maybeSendPostHogDailyPing(
       waitForUpdateCheck(() => maybeSendPostHogDailyPing(Date.now(), true));
       return;
     }
-    capturePostHogUsage('daily_ping', dailyPingProperties(readUsageFeatureCounts()));
+    const counts = readUsageFeatureCounts();
+    capturePostHogUsage('daily_ping', dailyPingProperties(counts));
+    // One event per feature the ping sees for the first time; the same numbers, no second read.
+    reportFeatureFirstUse(counts, capturePostHogUsage, {
+      installOlderThanDay: installOlderThanDay(),
+    });
     upsertSettings({ [DAILY_PING_SETTING]: now() });
   } catch {
     // The daily ping is best-effort.

@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Bantu kita nemtokake apa sing digawe sabanjure",
     "intro": "FloCafe digawe dening tim cilik. Ngerteni layar ngendi sing Panjenengan gunakake lan ing ngendi error kedadeyan menehi ngerti kita apa sing kudu didandani dhisik lan menyang ngendi usaha kita diarahake.",
+    "reaskNote": "Kita wis tau takon iki. Sampeyan bisa ngganti pilihan kapan wae ing Setelan → Privasi.",
     "alreadyOn": "Wis aktif",
     "usageTitle": "Panggunan anonim",
     "usageBody": "Fitur sing Panjenengan gunakake, cacahe pesenan saben dina, negara lan versi aplikasi Panjenengan, kanthi ID pamasangan acak. Ora tau email Panjenengan.",

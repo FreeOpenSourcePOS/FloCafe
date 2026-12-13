@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Help ons bepalen wat we hierna bouwen",
     "intro": "FloCafe wordt gemaakt door een klein team. Weten welke schermen je gebruikt en waar fouten optreden, vertelt ons wat we eerst moeten oplossen en waar we onze moeite in steken.",
+    "reaskNote": "We hebben dit eerder gevraagd. Je kunt je keuze altijd wijzigen via Instellingen → Privacy.",
     "alreadyOn": "Al aan",
     "usageTitle": "Anoniem gebruik",
     "usageBody": "Welke functies je gebruikt, het aantal bestellingen per dag, je land en de app-versie, met een willekeurige installatie-ID. Nooit je e-mailadres.",

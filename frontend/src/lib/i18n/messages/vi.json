@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Giúp chúng tôi quyết định nên làm gì tiếp theo",
     "intro": "FloCafe được xây dựng bởi một nhóm nhỏ. Biết bạn dùng màn hình nào và lỗi xảy ra ở đâu giúp chúng tôi biết nên sửa gì trước và dồn công sức vào đâu.",
+    "reaskNote": "Chúng tôi đã hỏi điều này trước đây. Bạn có thể thay đổi lựa chọn bất cứ lúc nào trong Cài đặt → Quyền riêng tư.",
     "alreadyOn": "Đã bật",
     "usageTitle": "Sử dụng ẩn danh",
     "usageBody": "Các tính năng bạn dùng, số đơn hàng mỗi ngày, quốc gia và phiên bản ứng dụng của bạn, kèm một ID cài đặt ngẫu nhiên. Không bao giờ có email của bạn.",

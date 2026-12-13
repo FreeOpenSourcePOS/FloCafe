@@ -49,7 +49,8 @@ import {
 import { requireMasterPin } from '../middleware/master-pin';
 import { resolveTaxIdFormat, validateTaxRegistrationNumber } from '../services/tax';
 import { sendEvent, telemetry } from '../services/telemetry';
-import { readProductAnalyticsChoice, syncPostHogIdentity } from '../services/posthog';
+import { readProductAnalyticsChoice, saveAnswer } from '../services/product-analytics-choice';
+import { syncPostHogIdentity } from '../services/posthog';
 import {
   OFFLINE_MODE_SETTING,
   isOfflineMode,
@@ -58,10 +59,7 @@ import {
 } from '../services/offline-mode';
 import { getRefundPolicySettings, isRefundManagerWindow } from '../services/refund';
 import * as whatsapp from '../services/whatsapp';
-import {
-  PRODUCT_ANALYTICS_LEVEL_SETTING,
-  parseProductAnalyticsLevel,
-} from '../services/posthog-identity';
+import { parseProductAnalyticsLevel } from '../services/posthog-identity';
 import {
   getCountryByCode,
   getCurrencyFractionDigits,
@@ -860,14 +858,7 @@ router.put(
       if (!level) {
         return res.status(400).json({ error: 'level must be "full", "anonymous" or "off"' });
       }
-      const telemetry = level === 'off' ? 'false' : 'true';
-      auditedSettings('product_analytics', () =>
-        upsertSettings(getDatabase(), {
-          [PRODUCT_ANALYTICS_LEVEL_SETTING]: level,
-          telemetry_enabled: telemetry,
-          anonymous_data_consent: telemetry,
-        }),
-      );
+      auditedSettings('product_analytics', () => saveAnswer(level, req.body));
       syncPostHogIdentity();
       res.json(readProductAnalyticsChoice());
     } catch (error: any) {

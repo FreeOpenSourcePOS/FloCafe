@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Na ndihmoni të vendosim çfarë të ndërtojmë më pas",
     "intro": "FloCafe ndërtohet nga një ekip i vogël. Të dish cilat ekrane përdor dhe ku ndodhin gabimet na tregon çfarë të rregullojmë së pari dhe ku ta vëmë përpjekjen.",
+    "reaskNote": "Ju e kemi pyetur më parë për këtë. Mund ta ndryshoni zgjedhjen tuaj në çdo kohë te Cilësimet → Privatësia.",
     "alreadyOn": "Tashmë aktiv",
     "usageTitle": "Përdorim anonim",
     "usageBody": "Cilat funksione përdor, numri ditor i porosive, vendi yt dhe versioni i aplikacionit, me një ID instalimi të rastësishme. Kurrë email-i yt.",

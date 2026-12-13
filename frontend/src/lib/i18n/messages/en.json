@@ -1843,6 +1843,7 @@
   "productAnalytics": {
     "title": "Help us decide what to build next",
     "intro": "FloCafe is built by a small team. Knowing which screens you use and where errors happen tells us what to fix first and where to put our effort.",
+    "reaskNote": "We asked you this before. You can change your choice anytime in Settings → Privacy.",
     "alreadyOn": "Already on",
     "usageTitle": "Anonymous usage",
     "usageBody": "Which features you use, daily order counts, your country and app version, with a random install ID. Never your email.",

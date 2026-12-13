@@ -179,11 +179,11 @@ const {
   postHogApiFailureMiddleware,
   readDailyUsageSummary,
   readPostHogBootstrap,
-  readProductAnalyticsChoice,
   readSuperProperties,
   stopPostHog,
   syncPostHogIdentity,
 } = require('../main/services/posthog');
+const { readProductAnalyticsChoice } = require('../main/services/product-analytics-choice');
 const { buildCspHeader } = require('../main/csp');
 const {
   resolveBuildPostHogSettings,
@@ -1229,6 +1229,8 @@ async function main() {
     {
       level: 'anonymous',
       choice_pending: true,
+      reask: false,
+      asked_before: false,
       email: 'owner@example.com',
       diagnostics_enabled: true,
     },

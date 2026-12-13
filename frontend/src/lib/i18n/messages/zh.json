@@ -499,7 +499,7 @@
     "notNow": "暂不",
     "dontAsk": "不再询问",
     "whatIsSent": "发送的内容",
-    "whatIsSentBody": "报告包含错误、FloCafe 版本和操作系统。打印机错误还会加上打印机的消息，并去掉名称和地址。报告不含客户姓名、订单、金额和支付。你可以在 {place} 中随时关闭。"
+    "whatIsSentBody": "报告包含错误、FloCafe 版本和操作系统。打印机错误还会加上打印机的消息，并去掉名称和地址。报告不含客户姓名、订单、金额和支付。你可以在 {place} 中随时关闭。 其中还包含安装 ID。 其中还包含你所在的屏幕和安装 ID。"
   },
   "expenses": {
     "addTitle": "添加支出",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "当前数据",
     "csvGroupsCreated": "已创建分组：",
     "csvImporting": "导入中…",
+    "menuImportCountryRequired": "导入菜单前，请先在通用设置中设置店铺所在国家。",
+    "menuImportUnexpectedError": "我们这边出现了问题，因此菜单未能导入。请重试。如果问题持续出现，请联系 FloCafe 支持。",
     "csvMissingFields": "部分行缺少字段——已使用默认值导入",
     "csvModalTitle": "CSV 导入 / 导出 — {type}",
     "csvMenuTitle": "导入菜单",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "帮我们决定下一步做什么",
     "intro": "FloCafe 由一个小团队开发。了解你使用哪些页面、错误出现在哪里，能告诉我们先修什么、把精力放在哪里。",
+    "reaskNote": "我们之前已经询问过。你可以随时在设置 → 隐私中更改选择。",
     "alreadyOn": "已开启",
     "usageTitle": "匿名使用数据",
     "usageBody": "你使用的功能、每日订单数、你的国家和应用版本，附带一个随机安装 ID。绝不包含你的邮箱。",

@@ -499,7 +499,7 @@
     "notNow": "Jo tani",
     "dontAsk": "Mos pyet më",
     "whatIsSent": "Çfarë dërgohet",
-    "whatIsSentBody": "Një raport përmban gabimin, versionin e FloCafe dhe sistemin operativ. Një gabim printeri shton mesazhin e printerit, pa emrat dhe adresat. Raportet nuk përmbajnë emra klientësh, porosi, shuma dhe pagesa. Mund t'i çaktivizosh kur të duash te {place}."
+    "whatIsSentBody": "Një raport përmban gabimin, versionin e FloCafe dhe sistemin operativ. Një gabim printeri shton mesazhin e printerit, pa emrat dhe adresat. Raportet nuk përmbajnë emra klientësh, porosi, shuma dhe pagesa. Mund t'i çaktivizosh kur të duash te {place}. Përfshin gjithashtu një ID instalimi. Përfshin gjithashtu ekranin ku ishit dhe një ID instalimi."
   },
   "expenses": {
     "addTitle": "Shto shpenzim",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Të dhënat aktuale",
     "csvGroupsCreated": "Grupet e krijuara:",
     "csvImporting": "Importimi…",
+    "menuImportCountryRequired": "Vendos vendin e dyqanit te cilësimet e përgjithshme përpara importimit të menusë.",
+    "menuImportUnexpectedError": "Ndodhi një problem nga ana jonë, ndaj menuja nuk u importua. Provo përsëri. Nëse vazhdon, kontakto mbështetjen e FloCafe.",
     "csvMissingFields": "Disa rreshta kishin fusha të zbrazëta - u importuan me vlerat paraprake",
     "csvModalTitle": "Importi/Eksporti CSV - {type}",
     "csvMenuTitle": "Importo menunë",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Na ndihmoni të vendosim çfarë të ndërtojmë më pas",
     "intro": "FloCafe ndërtohet nga një ekip i vogël. Të dish cilat ekrane përdor dhe ku ndodhin gabimet na tregon çfarë të rregullojmë së pari dhe ku ta vëmë përpjekjen.",
+    "reaskNote": "Ju e kemi pyetur më parë për këtë. Mund ta ndryshoni zgjedhjen tuaj në çdo kohë te Cilësimet → Privatësia.",
     "alreadyOn": "Tashmë aktiv",
     "usageTitle": "Përdorim anonim",
     "usageBody": "Cilat funksione përdor, numri ditor i porosive, vendi yt dhe versioni i aplikacionit, me një ID instalimi të rastësishme. Kurrë email-i yt.",

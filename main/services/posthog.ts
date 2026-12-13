@@ -36,12 +36,19 @@ import {
 import {
   markAliased,
   pendingAlias,
-  productAnalyticsChoicePending,
   readProductAnalyticsLevel,
   resolvePostHogIdentity,
   type PostHogIdentity,
   type ProductAnalyticsLevel,
 } from './posthog-identity';
+import { BETA_CHANNEL_SETTING_KEY, parseStoredBetaChannelEnabled } from '../update-channel';
+import { readUpdateMeasurement } from '../update-state';
+import { clearUpdateWait, updateCheckIsAutomatic, waitForUpdateCheck } from './posthog-ping-wait';
+import { earlierMilestoneTime } from './milestone-time';
+import { readUsageFeatureCounts, type UsageFeatureCounts } from './usage-feature-counts';
+import { installStartedAt } from './install-age';
+import { readFirstBillPrintAt } from './usage-counters';
+import { reportFeatureFirstUse } from './usage-first-use';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 import { scrubPrinterErrorText } from '../../shared/printer-error-text';
 import {
@@ -277,51 +284,49 @@ export function readPersonProperties(): Record<string, string | boolean> | undef
   };
 }
 
-function count(sql: string): number | undefined {
-  try {
-    const row = getDatabase().prepare(sql).get() as { n?: number } | undefined;
-    return typeof row?.n === 'number' ? row.n : undefined;
-  } catch {
-    return undefined;
-  }
+/** The state the updater last reached, and the channel this install is configured to follow. */
+function readUpdateProperties(): Record<string, string | boolean> {
+  const measured = readUpdateMeasurement();
+  // Same default as the updater: a beta build follows beta until the user stores a choice.
+  const channel = parseStoredBetaChannelEnabled(
+    getSettingValue(BETA_CHANNEL_SETTING_KEY),
+    /-beta\b/.test(appVersion()),
+  )
+    ? 'beta'
+    : 'stable';
+  // Before the first check answers there is nothing to report, so the keys are absent, not guessed.
+  const pending = measured.status === 'not-checked-yet';
+  return {
+    ...(pending
+      ? {}
+      : {
+          update_status: measured.status,
+          update_available: ['available', 'downloading', 'ready-to-install'].includes(
+            measured.status,
+          ),
+        }),
+    update_channel: channel,
+    ...(measured.reason ? { update_reason: measured.reason } : {}),
+  };
 }
 
-/** Counts only: how much this store used FloCafe in the last 24 hours, and how it is set up. */
-export function readDailyUsageSummary(): Record<string, number | boolean | string> {
-  const day = "datetime('now', '-1 day')";
-  const counts: Record<string, number | undefined> = {
-    orders_24h: count(`SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day}`),
-    orders_dine_in_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'dine_in'`,
-    ),
-    orders_takeaway_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'takeaway'`,
-    ),
-    orders_delivery_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'delivery'`,
-    ),
-    orders_online_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'online'`,
-    ),
-    orders_cancelled_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND status = 'cancelled'`,
-    ),
-    bills_paid_24h: count(`SELECT COUNT(*) AS n FROM bills WHERE paid_at >= ${day}`),
-    staff_with_orders_24h: count(
-      `SELECT COUNT(DISTINCT user_id) AS n FROM orders WHERE created_at >= ${day}`,
-    ),
-    active_staff_count: count('SELECT COUNT(*) AS n FROM users WHERE is_active = 1'),
-    products_count: count('SELECT COUNT(*) AS n FROM products'),
-    tables_count: count('SELECT COUNT(*) AS n FROM tables'),
-    customers_count: count('SELECT COUNT(*) AS n FROM customers'),
-    printers_count: count('SELECT COUNT(*) AS n FROM printers'),
-    kitchen_stations_count: count('SELECT COUNT(*) AS n FROM kitchen_stations'),
+/** Every property the daily ping carries, from the counts and the settings rows. */
+function dailyPingProperties(counts: UsageFeatureCounts): UsageFeatureCounts {
+  return {
+    ...counts,
+    // Which level this store shares at, so a missing store_ref in the same event is readable.
+    analytics_level: readProductAnalyticsLevel(),
+    ...readStoreProperties(),
+    ...readUpdateProperties(),
   };
-  const summary: Record<string, number | boolean | string> = {};
-  for (const [key, value] of Object.entries(counts)) {
-    if (value !== undefined) summary[key] = value;
-  }
-  return { ...summary, ...readStoreProperties() };
+}
+
+/**
+ * The ping's property bag. The ping itself builds it with the same helper, so a test that reads this
+ * drives the shipped path. This is a test seam, not a production entry point.
+ */
+export function readDailyUsageSummary(): UsageFeatureCounts {
+  return dailyPingProperties(readUsageFeatureCounts());
 }
 
 // Capture v1 requires a JSON `{ results: {} }` body on 2xx responses; empty 204 fails the batch.
@@ -397,20 +402,6 @@ function activeClient(): PostHogClient | null {
   return client;
 }
 
-/** The sharing level for Settings and the one-time question, asked only where PostHog can send. */
-export function readProductAnalyticsChoice() {
-  invalidatePostHogConsentCache();
-  return {
-    level: readProductAnalyticsLevel(),
-    choice_pending:
-      productAnalyticsChoicePending() &&
-      !postHogNetworkSuppressed() &&
-      readPostHogConfig() !== null,
-    email: readInstallationEmail() ?? null,
-    diagnostics_enabled: isDiagnosticsTransmissionEnabled(),
-  };
-}
-
 export function readPostHogBootstrap(): PostHogBootstrap | PostHogBootstrapReady {
   invalidatePostHogConsentCache();
   if (postHogNetworkSuppressed()) return { enabled: false };
@@ -479,6 +470,8 @@ export function capturePostHogUsage(
     if (!usageEnabled()) return;
     const current = activeClient();
     if (!current) return;
+    // Setup is when this install starts, so the first check must not backfill setup's own facts.
+    if (event === 'setup_completed') startMilestoneClock();
     const who = identity();
     current.capture({
       distinctId: who.distinctId,
@@ -492,13 +485,34 @@ export function capturePostHogUsage(
 
 const MILESTONES_SETTING = 'posthog_milestones_sent';
 const MILESTONES_SINCE_SETTING = 'posthog_milestones_since';
+
+/**
+ * Setup finished, so the milestone clock starts here; a later check keeps this stamp. It starts at
+ * the owner's row, which setup writes before it seeds, so the seeded facts share the stamp's second.
+ */
+function startMilestoneClock(): void {
+  if (getSettingValue(MILESTONES_SINCE_SETTING)) return;
+  upsertSettings({ [MILESTONES_SINCE_SETTING]: installStartedAt() ?? now() });
+}
 const DAILY_PING_SETTING = 'posthog_last_daily_ping_at';
 const DAILY_PING_MIN_GAP_MS = 24 * 60 * 60_000;
 
-const MILESTONES: Array<{ event: 'first_order_created' | 'first_bill_paid'; sql: string }> = [
+const MILESTONES: Array<{ event: PostHogUsageEvent; sql: string }> = [
   { event: 'first_order_created', sql: 'SELECT MIN(created_at) AS at FROM orders' },
   { event: 'first_bill_paid', sql: 'SELECT MIN(paid_at) AS at FROM bills' },
+  { event: 'first_product_created', sql: 'SELECT MIN(created_at) AS at FROM products' },
+  { event: 'first_receipt_printed', sql: 'SELECT MIN(printed_at) AS at FROM print_logs' },
+  {
+    event: 'first_day_closed',
+    sql: "SELECT MIN(created_at) AS at FROM cash_closures WHERE scope = 'day'",
+  },
 ];
+
+/** A print seen since this process started, in the text form the milestone reads. */
+function firstBillPrintAt(): string | undefined {
+  const at = readFirstBillPrintAt();
+  return at === null ? undefined : new Date(at).toISOString().replace('T', ' ').slice(0, 19);
+}
 
 function dbTimeMs(value: string | null | undefined): number {
   return value ? Date.parse(`${value.replace(' ', 'T')}Z`) : NaN;
@@ -512,8 +526,18 @@ function hoursBetween(from: string | undefined, to: string): number | undefined 
 }
 
 /**
- * First order and first payment, once per installation, read from the database. Milestones older
- * than this check (upgraded stores) are tagged `backfilled` to keep them out of live funnels.
+ * True when this store was already running a day ago, read the same way the milestones read the
+ * install: the earliest staff row. A store this old has used its features before the first ping.
+ */
+function installOlderThanDay(): boolean {
+  const age = Date.now() - dbTimeMs(installStartedAt());
+  return Number.isFinite(age) && age > DAILY_PING_MIN_GAP_MS;
+}
+
+/**
+ * The first order, payment, product, receipt, and day close, once per installation, read from the
+ * database. Milestones older than this check (upgraded stores) are tagged `backfilled` to keep
+ * them out of live funnels.
  */
 export function checkPostHogMilestones(): void {
   try {
@@ -525,19 +549,34 @@ export function checkPostHogMilestones(): void {
       upsertSettings({ [MILESTONES_SINCE_SETTING]: since });
     }
     const sent = new Set((getSettingValue(MILESTONES_SETTING) ?? '').split(',').filter(Boolean));
-    const setupAt = (
-      db.prepare('SELECT created_at AS at FROM users ORDER BY rowid ASC LIMIT 1').get() as
-        | { at?: string }
-        | undefined
-    )?.at;
+    const setupAt = installStartedAt() ?? undefined;
+    // Only the profiles setup writes; any other stored text is left out, never sent.
+    const storedProfile = getSettingValue('setup_profile');
+    const setupProfile = ['empty', 'express', 'demo'].includes(storedProfile ?? '')
+      ? storedProfile
+      : null;
+    // The main print route writes no row, so a print since boot is the receipt milestone's own time.
+    const printedSinceBoot = firstBillPrintAt();
+    const firstOrderSql = MILESTONES.find((m) => m.event === 'first_order_created')?.sql;
+    const firstOrderAt = firstOrderSql
+      ? (db.prepare(firstOrderSql).get() as { at?: string | null } | undefined)?.at
+      : undefined;
     for (const milestone of MILESTONES) {
       if (sent.has(milestone.event)) continue;
-      const at = (db.prepare(milestone.sql).get() as { at?: string | null } | undefined)?.at;
+      const rowAt = (db.prepare(milestone.sql).get() as { at?: string | null } | undefined)?.at;
+      // A receipt milestone takes the earlier of its row and a print since boot.
+      const bootPrint = milestone.event === 'first_receipt_printed' ? printedSinceBoot : undefined;
+      const at = earlierMilestoneTime(rowAt, bootPrint);
       if (!at) continue;
       const hours = hoursBetween(setupAt, at);
+      // A print with no row comes from a store that printed before this release. Its first order,
+      // older than the stamp, tells that apart from a new store's first print.
+      const oldOrders = !rowAt && dbTimeMs(firstOrderAt) < dbTimeMs(since);
       capturePostHogUsage(milestone.event, {
+        // Seeded installs create products during setup, so the profile separates them from live ones.
+        ...(setupProfile ? { setup_profile: setupProfile } : {}),
         ...(hours === undefined ? {} : { hours_since_setup: hours }),
-        ...(dbTimeMs(at) < dbTimeMs(since) ? { backfilled: true } : {}),
+        ...(dbTimeMs(at) < dbTimeMs(since) || oldOrders ? { backfilled: true } : {}),
       });
       sent.add(milestone.event);
       upsertSettings({ [MILESTONES_SETTING]: [...sent].join(',') });
@@ -548,15 +587,35 @@ export function checkPostHogMilestones(): void {
 }
 
 /**
+ * `waitedForUpdate` is set by the one deferred attempt, so a check that never answers costs one
+ * minute and cannot hold the ping back for good. No ping is lost: nothing is stored until it sends.
+ */
+/**
  * The 24h usage summary, at most once a day and independent of the collector. Best effort:
  * a ping the SDK cannot deliver is not resent.
  */
-export function maybeSendPostHogDailyPing(nowMs: number = Date.now()): void {
+export function maybeSendPostHogDailyPing(
+  nowMs: number = Date.now(),
+  waitedForUpdate = false,
+): void {
   try {
     if (!usageEnabled() || !activeClient()) return;
     const last = dbTimeMs(getSettingValue(DAILY_PING_SETTING));
     if (Number.isFinite(last) && nowMs - last < DAILY_PING_MIN_GAP_MS) return;
-    capturePostHogUsage('daily_ping', readDailyUsageSummary());
+    if (
+      !waitedForUpdate &&
+      updateCheckIsAutomatic() &&
+      readUpdateMeasurement().status === 'not-checked-yet'
+    ) {
+      waitForUpdateCheck(() => maybeSendPostHogDailyPing(Date.now(), true));
+      return;
+    }
+    const counts = readUsageFeatureCounts();
+    capturePostHogUsage('daily_ping', dailyPingProperties(counts));
+    // One event per feature the ping sees for the first time; the same numbers, no second read.
+    reportFeatureFirstUse(counts, capturePostHogUsage, {
+      installOlderThanDay: installOlderThanDay(),
+    });
     upsertSettings({ [DAILY_PING_SETTING]: now() });
   } catch {
     // The daily ping is best-effort.
@@ -574,6 +633,7 @@ export function startPostHog(): void {
 }
 
 export async function stopPostHog(options?: { flush?: boolean }): Promise<void> {
+  clearUpdateWait();
   invalidatePostHogConsentCache();
   const current = client;
   const currentAbort = clientAbort;

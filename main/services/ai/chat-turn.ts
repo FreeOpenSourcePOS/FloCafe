@@ -5,6 +5,7 @@ import { getDatabase } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { getHttpRequestSignal } from '../../shutdown';
 import { sanitizeAttachments } from '../ai-attachments';
+import { countAiAttachments } from '../usage-counters';
 import {
   createDemoMenuProposal,
   persistAiChatTurn,
@@ -338,6 +339,8 @@ export async function runAiChatTurn(input: {
     if (contextMessage)
       priorMessages = [{ role: 'system', content: contextMessage }, ...priorMessages];
 
+    // Counted only here: a preview, a refused request or a retry is not a new message sent.
+    if (!retry) countAiAttachments(attachments);
     loopResult = await runAiChatToolLoop({
       actorId,
       provider: admission.provider,

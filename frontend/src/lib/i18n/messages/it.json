@@ -499,7 +499,7 @@
     "notNow": "Non ora",
     "dontAsk": "Non chiedere più",
     "whatIsSent": "Cosa viene inviato",
-    "whatIsSentBody": "Un rapporto contiene l'errore, la versione di FloCafe e il sistema operativo. Un errore di stampante aggiunge il messaggio della stampante, senza nomi e indirizzi. I rapporti non includono nomi dei clienti, ordini, importi e pagamenti. Puoi disattivarli quando vuoi in {place}."
+    "whatIsSentBody": "Un rapporto contiene l'errore, la versione di FloCafe e il sistema operativo. Un errore di stampante aggiunge il messaggio della stampante, senza nomi e indirizzi. I rapporti non includono nomi dei clienti, ordini, importi e pagamenti. Puoi disattivarli quando vuoi in {place}. Include anche un ID di installazione. Include anche la schermata in cui ti trovavi e un ID di installazione."
   },
   "expenses": {
     "addTitle": "Aggiungi spesa",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Dati attuali",
     "csvGroupsCreated": "Gruppi creati:",
     "csvImporting": "Importazione in corso…",
+    "menuImportCountryRequired": "Imposta il paese del negozio nelle impostazioni generali prima di importare il menu.",
+    "menuImportUnexpectedError": "Si è verificato un problema da parte nostra, quindi il menu non è stato importato. Riprova. Se il problema continua, contatta il supporto FloCafe.",
     "csvMissingFields": "Alcune righe avevano campi mancanti: importate con valori predefiniti",
     "csvModalTitle": "Importazione/Esportazione CSV — {type}",
     "csvMenuTitle": "Importa menu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Aiutaci a decidere cosa costruire dopo",
     "intro": "FloCafe è sviluppato da un piccolo team. Sapere quali schermate usi e dove si verificano errori ci dice cosa correggere per primo e dove concentrare il nostro impegno.",
+    "reaskNote": "Te l'abbiamo già chiesto. Puoi cambiare la tua scelta in qualsiasi momento in Impostazioni → Privacy.",
     "alreadyOn": "Già attivo",
     "usageTitle": "Utilizzo anonimo",
     "usageBody": "Quali funzioni usi, il numero di ordini al giorno, il tuo paese e la versione dell'app, con un ID di installazione casuale. Mai la tua email.",

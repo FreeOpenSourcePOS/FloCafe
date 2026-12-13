@@ -44,6 +44,11 @@ delete process.env.JWT_SECRET;
 
 const request = require('supertest');
 const express = require('express');
+const {
+  billPrintCounterMiddleware,
+  exportCounterMiddleware,
+} = require('../main/services/usage-counters');
+const { readDailyUsageSummary } = require('../main/services/posthog');
 const expressRateLimit = require('express-rate-limit');
 const {
   seedOwnerUser,
@@ -113,6 +118,10 @@ function snapshot(directory: string): string {
 
 function appFor() {
   const app = express();
+  // The same order as main/server.ts: the counters sit before the body parser and read the parsed
+  // body when the response finishes.
+  app.use(billPrintCounterMiddleware);
+  app.use(exportCounterMiddleware);
   app.use(express.json({ limit: '2mb' }));
   app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use(requireAuth);
@@ -560,6 +569,21 @@ async function session(seedKind: 'copy' | 'sample') {
   await succeed(
     'print receipt',
     asDemo('post', '/api/printers/print-bill').send({ billId: bill.id }),
+  );
+  // The real route and the real counter: one backend print, and a preview is not one.
+  assertEqualOrThrow(
+    readDailyUsageSummary().bill_prints_24h,
+    1,
+    'the print through the real route is one backend print',
+  );
+  await succeed(
+    'preview receipt',
+    asDemo('post', '/api/printers/print-bill').send({ billId: bill.id, preview: true }),
+  );
+  assertEqualOrThrow(
+    readDailyUsageSummary().bill_prints_24h,
+    0,
+    'a preview through the real route adds nothing',
   );
   await succeed('open drawer', asDemo('post', '/api/printers/kick-drawer').send({}));
   await succeed('test printer', asDemo('post', '/api/printers/demo-printer/test').send({}));

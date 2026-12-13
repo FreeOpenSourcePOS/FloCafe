@@ -499,7 +499,7 @@
     "notNow": "現在不要",
     "dontAsk": "不要再問",
     "whatIsSent": "傳送的內容",
-    "whatIsSentBody": "報告包含錯誤、FloCafe 版本和作業系統。印表機錯誤還會加上印表機的訊息，並去掉名稱和地址。報告不含顧客姓名、訂單、金額和付款。你可以在 {place} 中隨時關閉。"
+    "whatIsSentBody": "報告包含錯誤、FloCafe 版本和作業系統。印表機錯誤還會加上印表機的訊息，並去掉名稱和地址。報告不含顧客姓名、訂單、金額和付款。你可以在 {place} 中隨時關閉。 其中還包含安裝 ID。 其中還包含你所在的畫面和安裝 ID。"
   },
   "expenses": {
     "addTitle": "新增支出",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "目前資料",
     "csvGroupsCreated": "已建立分組：",
     "csvImporting": "匯入中…",
+    "menuImportCountryRequired": "匯入菜單前，請先在一般設定中設定店家所在國家。",
+    "menuImportUnexpectedError": "我們這邊發生問題，因此菜單未能匯入。請再試一次。如果問題持續發生，請聯絡 FloCafe 支援。",
     "csvMissingFields": "部分行缺少欄位——已使用預設值匯入",
     "csvModalTitle": "CSV 匯入 / 匯出 — {type}",
     "csvMenuTitle": "匯入菜單",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "幫我們決定下一步要做什麼",
     "intro": "FloCafe 由一個小團隊開發。了解你使用哪些畫面、錯誤發生在哪裡，能告訴我們先修什麼、把心力放在哪裡。",
+    "reaskNote": "我們之前已經詢問過。你可以隨時在設定 → 隱私中更改選擇。",
     "alreadyOn": "已開啟",
     "usageTitle": "匿名使用資料",
     "usageBody": "你使用的功能、每日訂單數、你的國家和應用程式版本，附帶一個隨機安裝 ID。絕不包含你的電子郵件。",

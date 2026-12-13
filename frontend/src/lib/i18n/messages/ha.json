@@ -499,7 +499,7 @@
     "notNow": "Ba yanzu ba",
     "dontAsk": "Kada a sake tambaya",
     "whatIsSent": "Abin da ake aikawa",
-    "whatIsSentBody": "Rahoto yana ɗauke da kuskuren, sigar FloCafe da tsarin aiki. Kuskuren firinta yana ƙara saƙon firintar, ba tare da sunaye da adireshi ba. Rahotanni ba sa ɗauke da sunayen abokan ciniki, oda, adadi ko biyan kuɗi. Za ka iya kashe su a kowane lokaci a {place}."
+    "whatIsSentBody": "Rahoto yana ɗauke da kuskuren, sigar FloCafe da tsarin aiki. Kuskuren firinta yana ƙara saƙon firintar, ba tare da sunaye da adireshi ba. Rahotanni ba sa ɗauke da sunayen abokan ciniki, oda, adadi ko biyan kuɗi. Za ka iya kashe su a kowane lokaci a {place}. Hakanan yana ɗauke da bayanan shigarwa. Hakanan yana ɗauke da allon da kuka kasance da bayanan shigarwa."
   },
   "expenses": {
     "addTitle": "Ƙara kashe kuɗi",
@@ -1652,6 +1652,8 @@
     "csvCurrentData": "Bayanan yanzu",
     "csvGroupsCreated": "Rukunonin da aka ƙirƙira:",
     "csvImporting": "Ana shigowa da su…",
+    "menuImportCountryRequired": "Saita ƙasar shagon a Saitunan gaba ɗaya kafin shigo da menu.",
+    "menuImportUnexpectedError": "Wani abu ya faru daga ɓangarenmu, don haka ba a shigo da menu ba. Sake gwadawa. Idan hakan ya ci gaba, tuntuɓi tallafin FloCafe.",
     "csvMissingFields": "Wasu layuka sun rasa wasu bayanai — an shigo da su da saitunan farko",
     "csvModalTitle": "Shigo / Fitar da CSV — {type}",
     "csvMenuTitle": "Shigo da menu",
@@ -1841,6 +1843,7 @@
   "productAnalytics": {
     "title": "Taimaka mana mu yanke shawarar abin da za mu gina na gaba",
     "intro": "Ƙaramar tawaga ce ke gina FloCafe. Sanin waɗanne alluna kake amfani da su da inda kurakurai ke faruwa yana gaya mana abin da za mu fara gyarawa da inda za mu sa ƙarfinmu.",
+    "reaskNote": "Mun yi muku wannan tambaya a baya. Kuna iya canza zaɓinku a kowane lokaci a Saituna → Sirri.",
     "alreadyOn": "Yana kunne tuni",
     "usageTitle": "Bayanan amfani ba tare da suna ba",
     "usageBody": "Waɗanne fasaloli kake amfani da su, adadin ododi na kullum, ƙasarka da sigar manhaja, tare da lambar shigarwa ta bazuwar. Ba ma ɗaukar imel ɗinka.",

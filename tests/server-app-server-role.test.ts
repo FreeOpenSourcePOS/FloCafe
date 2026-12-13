@@ -229,6 +229,32 @@ async function main() {
     );
     db.prepare("DELETE FROM user_permission_overrides WHERE user_id = 'server-app-server'").run();
 
+    // A Server App order counts once, and a retry with the same key is not a second order.
+    const { seedCategory, seedProduct } = require('./helpers/test-setup');
+    seedCategory(db, 'sa-menu', 'Menu');
+    seedProduct(db, 'sa-coffee', 'sa-menu', 'Coffee', 100);
+    const orderBody = { type: 'takeaway', items: [{ product_id: 'sa-coffee', quantity: 1 }] };
+    const postOrder = (key: string) =>
+      fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${roleTokens.server}`,
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify(orderBody),
+      });
+    const firstOrder = await postOrder('sa-order-1');
+    assert.equal(firstOrder.status, 201, 'a new Server App order answers 201');
+    const replay = await postOrder('sa-order-1');
+    assert.equal(replay.status, 200, 'a Server App retry with the same key answers 200');
+    const { readDailyUsageSummary } = await import('../main/services/posthog');
+    assert.equal(
+      readDailyUsageSummary().server_app_orders_24h,
+      1,
+      'the new order counted once; the replay counted nothing',
+    );
+
     const missingLogout = await postJson(baseUrl, '/api/auth/logout', {});
     assert.equal(missingLogout.status, 401, 'Server App logout rejects missing token with 401');
     assert.equal(missingLogout.body.error, 'No token provided');

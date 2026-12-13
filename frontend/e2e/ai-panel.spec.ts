@@ -471,4 +471,73 @@ test.describe('Copilot panel', () => {
     await reopened.getByRole('button', { name: 'Open reports' }).click();
     await expect(page).toHaveURL(/\/dashboard/);
   });
+
+  test('a proposed new product shows its fields, applies as one batch and undoes', async ({
+    page,
+  }) => {
+    // The demo provider only edits a description, so the proposal routes are mocked
+    // to drive the create diff, apply and undo UI without provider credentials.
+    const change = {
+      id: 'c1',
+      tool: 'catalog.product.create',
+      entityType: 'product',
+      entityId: '',
+      field: 'record',
+      operation: 'create',
+      before: null,
+      after: null,
+      expectedUpdatedAt: null,
+      record: { name: 'Masala Chai', price: 3.5, description: 'Spiced tea', is_available: true },
+    };
+    let state: 'pending' | 'applied' | 'undone' = 'pending';
+    const calls: string[] = [];
+    await page.route(/\/api\/ai\/(proposals|batches)/, (route) => {
+      const url = route.request().url();
+      if (route.request().method() === 'GET') {
+        return route.fulfill({
+          json: {
+            proposals:
+              state === 'pending'
+                ? [
+                    {
+                      id: 'p1',
+                      modelId: 'm',
+                      status: 'pending',
+                      createdAt: '2026-01-02T00:00:00Z',
+                      changes: [change],
+                    },
+                  ]
+                : [],
+            batches:
+              state === 'applied'
+                ? [
+                    {
+                      id: 'b1',
+                      proposalId: 'p1',
+                      modelId: 'm',
+                      createdAt: '2026-01-02T00:00:00Z',
+                      changes: [{ ...change, entityId: 'new-1' }],
+                    },
+                  ]
+                : [],
+          },
+        });
+      }
+      calls.push(url.split('/api/ai/')[1]);
+      state = url.includes('/apply') ? 'applied' : 'undone';
+      return route.fulfill({ json: { ok: true, batchId: 'b1' } });
+    });
+    const dialog = await openPanel(page);
+    const card = dialog.getByTestId('ai-proposal-card');
+    await expect(card.getByTestId('ai-proposal-create')).toContainText('New');
+    await expect(card).toContainText('Masala Chai');
+    await expect(card).toContainText('Spiced tea');
+    await expect(card).toContainText('3.50');
+
+    await card.getByRole('button').nth(0).click();
+    await expect(dialog.getByTestId('ai-batch-undo-card')).toBeVisible();
+    await dialog.getByTestId('ai-batch-undo-card').getByRole('button', { name: 'Undo' }).click();
+    await expect(dialog.getByTestId('ai-batch-undo-card')).toHaveCount(0);
+    expect(calls).toEqual(['proposals/p1/apply', 'batches/b1/undo']);
+  });
 });

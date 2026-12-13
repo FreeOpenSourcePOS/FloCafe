@@ -63,7 +63,8 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 
 Object.defineProperty(process, 'type', { value: 'browser', configurable: true });
 
-const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
+const { initDatabase, getDatabase, closeDatabase, getSettingValue, now } = require('../main/db');
+const { bumpUsageCounter } = require('../main/services/usage-counters');
 const { telemetry, sendEvent, TELEMETRY_URL } = require('../main/services/telemetry');
 
 function setSetting(key: string, value: string) {

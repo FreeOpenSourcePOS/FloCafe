@@ -16,6 +16,7 @@ import {
   validateAiApiKey,
 } from '../services/ai-credentials';
 import { sanitizeAttachments } from '../services/ai-attachments';
+import { countAiAttachments } from '../services/usage-counters';
 import {
   createAiProvider,
   validateLocalEndpointUrl,
@@ -628,6 +629,8 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
             ).reverse()
           : [];
 
+        // Counted only here: a preview or a refused request is not a message that was sent.
+        countAiAttachments(attachments);
         loopResult = await runAiChatToolLoop({
           actorId,
           provider: admission.provider,

@@ -105,6 +105,19 @@ async function main(): Promise<void> {
     assertEqualOrThrow(r.data.draft, null, `${text} is not echoed`);
   }
 
+  // 3. Without customers.view the tool never reveals whether a name is a customer.
+  const hidden = await draft('mkt', 'Dear Priya Sharma, we miss you');
+  assertOrThrow(hidden.ok, 'the tool still runs without customers.view');
+  assertOrThrow(
+    !hidden.data.issues.some((i: any) => i.code === 'customer_name'),
+    'no customer-name check without customers.view',
+  );
+  const phone = await draft('mkt', 'Call 555-123-4567 today');
+  assertOrThrow(
+    phone.data.issues.some((i: any) => i.code === 'contact_details'),
+    'contact details are still flagged without customers.view',
+  );
+
   closeDatabase();
   console.log('ai-tool-review-fixes: all assertions passed');
 }

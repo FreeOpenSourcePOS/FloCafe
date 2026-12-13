@@ -81,7 +81,7 @@ export default function CustomersPage() {
   useDeclareAiPageContext(customersPageContext);
   const [, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchParams.get('search') ?? '');
   const [sortField, setSortField] = useState('name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [showForm, setShowForm] = useState(false);

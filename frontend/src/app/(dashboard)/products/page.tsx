@@ -1,5 +1,6 @@
 'use client';
 
+import { SearchParamSync } from '@/components/ai/SearchParamSync';
 import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
@@ -1135,6 +1136,7 @@ export default function ProductsPage() {
   const tabQuerySync = (
     <Suspense fallback={null}>
       <ProductsTabQuerySync onTabChange={setActiveTab} />
+      <SearchParamSync onSearch={setSearch} />
     </Suspense>
   );
 

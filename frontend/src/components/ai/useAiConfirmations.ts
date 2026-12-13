@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type { AiConfirmationView } from '@shared/ai-confirmations';
 import api from '@/lib/api';
+import { downloadInvoiceExport, invoiceExportRange } from './invoice-download';
 import { apiErrorMessage } from './panel-helpers';
 
 const KEEP = 8;
@@ -52,7 +53,11 @@ export function useAiConfirmations() {
       setBusyId(id);
       try {
         const { data } = await api.post(`/ai/confirmations/${encodeURIComponent(id)}/${action}`);
-        upsert([data.confirmation as AiConfirmationView]);
+        const view = data.confirmation as AiConfirmationView;
+        upsert([view]);
+        // The confirmed invoice export saves straight away; the card keeps a button if that fails.
+        const range = action === 'confirm' ? invoiceExportRange(view) : null;
+        if (range) downloadInvoiceExport(range).catch(() => undefined);
       } catch (error: unknown) {
         const body = (error as { response?: { data?: ErrorBody } }).response?.data;
         toast.error(

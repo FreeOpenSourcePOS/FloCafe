@@ -16,6 +16,9 @@ export const AI_UI_PAGE_ROUTES: Record<AiUiOpenPage, string> = {
   products: '/products',
   customers: '/customers',
   expenses: '/expenses',
+  settings_tax: '/settings?tab=tax',
+  settings_pos: '/settings?tab=pos',
+  settings_receipts: '/settings?tab=receipts-printers',
 };
 
 export const AI_UI_EMPTY_SPEC: AiUiSpec = { root: '', elements: {} };

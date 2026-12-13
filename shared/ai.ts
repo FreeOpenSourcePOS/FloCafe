@@ -12,6 +12,9 @@ export const AI_TOOL_MAX_CALLS_PER_TURN = 12;
 export const AI_TOOL_MAX_CALL_ARGS_BYTES = 16 * 1024;
 export const AI_TOOL_RESULT_MAX_BYTES = 32 * 1024;
 export const AI_TOOL_MAX_RANGE_DAYS = 90;
+/** Per person and per tool, over a sliding minute, by tool tier (read, proposal, confirmed, prepare-only). */
+export const AI_TOOL_RATE_LIMIT_WINDOW_MS = 60_000;
+export const AI_TOOL_RATE_LIMITS_PER_MINUTE = { 0: 40, 1: 15, 2: 8, 3: 6 } as const;
 export const AI_TOOL_MAX_ROWS = 50;
 
 export const AI_CONFIGURABLE_PROVIDERS = ['openrouter', 'openai-compatible', 'local'] as const;
@@ -72,6 +75,12 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'settings_get',
   'staff_directory',
   'ops_summary',
+  'shifts_cash_status',
+  'reports_anomalies',
+  'ops_drive_through_speed',
+  'partners_costs',
+  'marketing_draft',
+  'setup_checklist',
   'catalog_product_create',
   'catalog_product_update',
   'catalog_category_create',
@@ -82,6 +91,8 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'orders_create',
   'orders_set_status',
   'receipts_print',
+  'invoices_export',
+  'actions_prepare',
 ] as const;
 export type AiSemanticToolName = (typeof AI_SEMANTIC_TOOL_NAMES)[number];
 

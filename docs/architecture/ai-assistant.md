@@ -108,7 +108,8 @@ a type-to-component registry. The wire types and limits live in `shared/ai-ui.ts
   cannot write a bound figure itself. A literal string whose numbers (dates and clock times
   excluded) are not in this turn's tool results marks its element `unverified`, shown as a badge.
   Money is formatted in the renderer through the store's regional settings.
-- **Actions carry no authority.** Only `copy` and `open` (a fixed list of existing pages) exist;
+- **Actions carry no authority.** Only `copy` and `open` (a fixed list of existing pages, including
+  the Settings tabs for tax, POS workflow and receipts and printers) exist;
   anything else is rejected by the server and ignored by the client. Confirmation and approval
   stay outside any spec.
 - **Persistence.** The resolved spec is saved in `ai_messages.ui_spec` (migration 152), returned by
@@ -197,11 +198,11 @@ The backing logic stays in `ai-tools-reports.ts`, `ai-tools-catalog.ts`, `ai-too
 `ai-tools-audit.ts`.
 
 Each `AiTool` declares a dotted `id`, a model-facing `description`, an `inputSchema`, a `tier`
-(0 read, 1 proposal, 2 confirmed operation), the `permissions` it needs, optional `contexts`, and
-`run`. The model and MCP clients see the provider-safe name, the id with `.` replaced by `_`. Tier 3
-(financial or destructive) has no executor path: financial and destructive actions are never run by
-the AI. A tier 2 tool also declares `confirm` (`prepare` and `execute`); see
-[Confirmed operations](#confirmed-operations).
+(0 read, 1 proposal, 2 confirmed operation, 3 prepare-only card), the `permissions` it needs,
+optional `contexts`, and `run`. The model and MCP clients see the provider-safe name, the id with `.`
+replaced by `_`. Tier 3 (financial or destructive) has no executor path: the AI only leaves a card
+that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` and `execute`); see
+[Confirmed operations](#confirmed-operations) and [Prepared actions](#prepared-actions).
 
 | Tool name (id) | Mode | Required permissions | Scope |
 | --- | --- | --- | --- |
@@ -224,6 +225,8 @@ the AI. A tier 2 tool also declares `confirm` (`prepare` and `execute`); see
 | `orders_create` (`orders.create`) | confirm, chat only | `ai.use`, `orders.create` | A dine-in or takeaway order from product ids, optional variant ids and quantities; no money field exists |
 | `orders_set_status` (`orders.set_status`) | confirm, chat only | `ai.use`, `orders.status.update` | `preparing`, `ready`, `served` or `completed`; cancel and void are not accepted |
 | `receipts_print` (`receipts.print`) | confirm, chat only | `ai.use`, `printing.execute` | Prints an order's receipt on the default receipt printer |
+| `invoices_export` (`invoices.export`) | confirm, chat only | `ai.use`, `reports.daily-sales.export` | The compiled daily invoices export for a business-date range of at most 366 days; the panel downloads it after confirmation |
+| `actions_prepare` (`actions.prepare`) | prepare only, chat only | `ai.use` plus the permission of the screen that completes the action | A card for a refund, order or item cancel or void, discount, price change, or deleting a product, category or customer; never executes |
 
 `catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
 not offered to the model: `catalog_product_update` does the same job. The six write tools above are
@@ -250,6 +253,38 @@ returns bounded rows with a `truncated` flag. Dates are store business dates, ra
 | `business_info`, `settings_get` | `settings.view` | every kind |
 | `staff_directory` | `staff.view` | every kind |
 | `ops_summary` | `dashboard.view` | general, sales |
+| `shifts_cash_status` | `cash.shifts.view` | general, sales |
+| `reports_anomalies` | `audit.view` | general, sales |
+| `ops_drive_through_speed` | `orders.create` or `orders.status.update`, like `/api/drive-through/stats` | general, sales |
+| `partners_costs` | `reports.view` | general, sales |
+| `marketing_draft` | `whatsapp.manage` | general, customers, products |
+| `setup_checklist` | `settings.view` | general |
+
+The context-aware tools reuse existing code. `shifts_cash_status` lists the open shifts (a cashier
+sees only their own) with `computeSessionAggregates` and `sessionExpectedCash`, the functions behind
+the X report, and breaks the expected cash into opening float, cash sales, pay-ins, pay-outs, safe
+drops and cash refunds; `otherAdjustments` is whatever the listed parts do not explain, normally
+zero. `reports_anomalies` counts voided items, cancellations, discounts, price overrides (from
+`order_audit_log`) and refunds per staff member and per day over at most 90 days, and flags a person
+or day with at least 3 cases and at least twice the average of the others; the result states the
+rule and that a flag is a prompt to look. It returns staff names and roles, never contact data or
+free-text reasons. `ops_drive_through_speed` calls `driveThroughStats`, extracted from the
+drive-through route so both share one query. `partners_costs` calls `channelMoneyBreakdown`, the
+function behind the partner report, and returns only the commission, delivery cost, rider cash and
+payout recorded on orders; it reads no partner API. Tool results explain themselves in
+`howToRead` rather than `note`, because the privacy scrub drops keys that name notes.
+
+`marketing_draft` is a checker, not a writer: the model writes the message and the tool validates it.
+Only placeholders from the WhatsApp automation set that carry no contact or order data are allowed
+(`{customer_name}`, `{store_name}`, loyalty and store fields), so the same text drops into the
+WhatsApp templates and the birthday rule. The result flags unknown placeholders, e-mail addresses,
+phone-like numbers, any customer's name, and dietary, allergen, nutrition, origin or health claims
+that `containsUnsupportedClaim` cannot find in the records of the products named in `product_ids`,
+the same check proposals use. A draft with contact details or a customer name is returned without
+its text and without its figures, so no personal data goes back to the provider. Figures in a good
+draft are listed for the user to confirm. Nothing is saved or sent. `setup_checklist` reads four
+facts (taxes on, charges configured, receipt footer present, a default printer) and returns each
+step's state, the Settings screen name and an openable page; it returns no footer text.
 
 Sales summaries and top sellers stay on `reports_sales_summary` and `reports_menu_performance`, and
 low stock stays on `inventory_status`; they are not repeated.
@@ -322,9 +357,18 @@ instant, and `businessDate` is the store's business day.
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
   gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
-  the six chat-only catalogue and customer write tools and the four confirmed operations (`switchable`). Other proposal tools follow the
+  the six chat-only catalogue and customer write tools, the five confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
+- **Rate limits:** each person may call each tool a limited number of times over a sliding minute:
+  40 for read tools, 15 for proposal tools, 8 for confirmed operations, 6 for prepare-only cards, and
+  3 for `invoices.export` (`rateLimitPerMinute` on the tool overrides the tier value). The count
+  comes from `ai_tool_calls` rows that ran (`ok`, `error`, `timeout`), so it survives a restart and
+  refusals never extend a lock-out. Past the limit the call fails with `rate_limited` and a message
+  that names the limit and the seconds to wait; the model is told to say it is a rate limit. The
+  refusal is audited with status `denied` and error code `rate_limited`. Server-side context lookups
+  (`audit: false`) are not limited. These limits sit under the per-turn cap of 12 tool calls and the
+  chat rate limiter.
 - **Audit:** every call, including refused and invalid ones, appends a row to `ai_tool_calls`
   (migration 153): actor, tool id, redacted and size-bounded arguments, status (`ok`, `error`,
   `denied`, `invalid`, `disabled`, `timeout`), error code, duration, nullable `confirmation_id`
@@ -370,13 +414,42 @@ typed on the normal screen. `orders.create` sends the route no prices: `quoteOrd
 lines with the menu price, the tax engine and the configured charges for the preview, the route
 prices the order again when it runs, and the result reports whether the real total matched the
 preview. A removed or inactive product, a table already in use or a stock refusal fails the action.
-`orders.create` sends the confirmation id as the order `Idempotency-Key`. There is no invoice
-export tool: the existing export is a browser download with no place for the assistant to deliver it.
+`orders.create` sends the confirmation id as the order `Idempotency-Key`.
+
+`invoices.export` needs `reports.daily-sales.export`, the permission of the Reports screen's daily
+invoices export. Its preview comes from `buildDailyInvoicesExportDataset` for a range of at most
+366 business days (the invoice count and gross sales), and an empty range is refused. Confirming
+records the person's go-ahead and returns the range; the panel then calls the existing
+`GET /api/reports/daily-invoices/export` with the person's own session, which checks the permission
+again, and saves the file through `exportReportAsPdf`. The executed card keeps a download button in
+case the automatic save is blocked. The model never receives the file or any invoice content.
 
 The panel renders `AiConfirmationCards` from `GET /api/ai/confirmations?conversationId=`, so pending
 cards survive a reload. A card shows the server preview in the store's currency and number format,
 disables Confirm while the reply is still streaming or when the tool or a permission is no longer
 available, and shows the result, failure, `expired` and `cancelled` states.
+
+### Prepared actions
+
+`actions.prepare` is the only tier 3 tool. Its `action` is one of `refund`, `cancel_order`,
+`cancel_item`, `void_item`, `discount`, `price_change`, `delete_product`, `delete_category` or
+`delete_customer`. It stores an `ai_confirmations` row like a tier 2 tool, but the row can never be
+claimed: `POST /api/ai/confirmations/:id/confirm` refuses it with `403` `prepare_only` before any
+state changes, and the tool's `execute` always throws. The code has no import of `callStaffRoute`
+or `invokeRoute` for it, so no write endpoint is reachable. Each action needs the permission of the
+screen that completes it (`refunds.initiate`, `orders.status.update`, `orders.item.cancel`,
+`orders.item.void`, `orders.discount.apply`, `catalog.manage`, or the entity's `REMOVAL_PERMISSIONS`),
+checked when the card is prepared and again when it is listed.
+
+The preview (`kind: 'action.prepared'`) holds the server's figures: the order number, the order or
+line total to refund, the product's current price, and the value the user asked for (a discount or
+a new price, shown as requested and never computed). The model receives only
+`{ status: 'prepared_for_the_user' }`. The card's Open button navigates to the existing screen with a
+`search` query parameter (`/orders`, `/products`, `/products?tab=categories`, `/customers`), which
+those screens read into their search box; the person then uses the normal flow and its Staff
+Approval PIN. The assistant never asks for, accepts or sees a PIN, and the argument schema rejects
+unknown fields such as `pin`. Customer-related cards are erased with the customer like other
+confirmations.
 
 ## Provider boundary
 

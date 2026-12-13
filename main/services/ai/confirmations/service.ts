@@ -59,6 +59,7 @@ export function toConfirmationView(row: ConfirmationRow): AiConfirmationView {
     expiresAt: row.expires_at,
     decidedAt: row.decided_at,
     preview: safeJson<AiConfirmationPreview>(row.preview_json),
+    prepareOnly: tool ? tool.tier >= 3 : false,
     available,
     result: safeJson<AiConfirmationResult>(row.result_json),
     error: row.error_code ? { code: row.error_code, message: row.error_message ?? '' } : null,
@@ -108,6 +109,9 @@ export async function confirmConfirmation(userId: string, id: string): Promise<A
     closePending(id, 'cancelled', 'invalid', 'The prepared action is no longer valid');
     return refuse(409, 'invalid', 'The prepared action is no longer valid');
   }
+  // A tier 3 card only opens a screen: it is never claimed or executed from here.
+  if (tool.tier >= 3)
+    return refuse(403, 'prepare_only', 'This can only be completed on its screen');
   if (!hasPermission(userId, 'ai.use') || !holdsAll(userId, neededPermissions(tool, args))) {
     return refuse(403, 'forbidden', 'You no longer have permission for this action');
   }

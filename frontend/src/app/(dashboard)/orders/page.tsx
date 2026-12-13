@@ -44,7 +44,7 @@ import {
 } from '@/lib/printer/warnings';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useHeldOrdersStore } from '@/store/held-orders';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useCartStore } from '@/store/cart';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { useTranslations, useLocale, type AppConfig } from 'use-intl';
@@ -85,6 +85,7 @@ import {
 import { OrderCard } from '@/components/orders/OrderCard';
 import { BillRetentionDialog } from '@/components/orders/BillRetentionDialog';
 import { OrdersMasterList } from '@/components/orders/OrdersMasterList';
+import { OrdersTableQuerySync } from '@/components/orders/OrdersQuerySync';
 import { OrderDetailPanel } from '@/components/orders/OrderDetailPanel';
 import CorrectPaymentMethodModal from '@/components/orders/CorrectPaymentMethodModal';
 import EditOrderItemModal from '@/components/orders/EditOrderItemModal';
@@ -188,25 +189,6 @@ interface DiscountModal {
   type: DiscountType;
   value: number;
   reason: string;
-}
-
-function OrdersTableQuerySync({
-  onFiltersChange,
-}: {
-  onFiltersChange: React.Dispatch<React.SetStateAction<Filters>>;
-}) {
-  const tableParam = useSearchParams()?.get('table')?.trim() || '';
-
-  useEffect(() => {
-    onFiltersChange((prev) => {
-      const nextType =
-        tableParam !== '' && prev.type !== '' && prev.type !== 'dine_in' ? '' : prev.type;
-      if (prev.table === tableParam && prev.type === nextType) return prev;
-      return { ...prev, table: tableParam, type: nextType };
-    });
-  }, [tableParam, onFiltersChange]);
-
-  return null;
 }
 
 export default function OrdersPage() {

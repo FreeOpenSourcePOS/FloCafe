@@ -38,6 +38,12 @@ const TOOL_LABEL_KEYS = {
   settings_get: 'toolSettingsGet',
   staff_directory: 'toolStaffDirectory',
   ops_summary: 'toolOpsSummary',
+  shifts_cash_status: 'toolShiftsCashStatus',
+  reports_anomalies: 'toolReportsAnomalies',
+  ops_drive_through_speed: 'toolDriveThroughSpeed',
+  partners_costs: 'toolPartnersCosts',
+  marketing_draft: 'toolMarketingDraft',
+  setup_checklist: 'toolSetupChecklist',
   catalog_product_create: 'toolCatalogProductCreate',
   catalog_product_update: 'toolCatalogProductUpdate',
   catalog_category_create: 'toolCatalogCategoryCreate',
@@ -48,6 +54,8 @@ const TOOL_LABEL_KEYS = {
   orders_create: 'toolOrdersCreate',
   orders_set_status: 'toolOrdersSetStatus',
   receipts_print: 'toolReceiptsPrint',
+  invoices_export: 'toolInvoicesExport',
+  actions_prepare: 'toolActionsPrepare',
 } as const;
 
 export function toolLabelKey(name: string) {

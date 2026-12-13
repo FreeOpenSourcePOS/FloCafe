@@ -1811,7 +1811,8 @@ An error before the first event is a normal HTTP error with the JSON body
 Router: `main/routes/ai-confirmations.ts`, under `/api/ai`. Every route needs `ai.use`, is scoped to
 the signed-in user (another user's confirmation answers `404`) and is limited to 30 requests per
 minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `orders.create`,
-`orders.set_status` or `receipts.print`. It is created by the assistant, never by a client.
+`orders.set_status`, `receipts.print` or `invoices.export`. A card of `actions.prepare` (tier 3) is prepare-only. Cards
+are created by the assistant, never by a client.
 
 | Route                                             | Purpose                                                                                 |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -1820,7 +1821,7 @@ minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `orde
 | `POST /confirmations/:id/cancel`                  | Cancels a pending card; answers `{ confirmation }`                                      |
 
 A card is `{ id, toolId, status, conversationId, messageId, createdAt, expiresAt, decidedAt, preview,
-available, result, error }`. `status` is `pending`, `executing`, `executed`, `failed`, `cancelled` or
+prepareOnly, available, result, error }`. `status` is `pending`, `executing`, `executed`, `failed`, `cancelled` or
 `expired`. `preview` is built by the server (`kind` plus real names, quantities, prices, tax and
 totals in major currency units) and holds no phone, e-mail, address or payment data. `available` is
 false while the owner has the tool off or the caller lost a permission it needs.
@@ -1828,7 +1829,8 @@ false while the owner has the tool off or the caller lost a permission it needs.
 `confirm` answers `409` with a `code` when the card was already used (`executed`, `failed`,
 `cancelled`, `expired`), when the data changed since the preview (`stale`), when the owner turned the
 tool off (`disabled`), when its conversation is gone (`conversation_gone`) or when its arguments no
-longer match (`invalid`); `403` `forbidden` when a permission was removed. When the underlying route
+longer match (`invalid`); `403` `forbidden` when a permission was removed, and `403` `prepare_only`
+for a tier 3 card, which only opens a screen and is never claimed. When the underlying route
 refuses (for example an order that needs a manager PIN to complete), the call answers `200` with a
 `failed` card whose `error` holds the route's code and message, and the card cannot be confirmed
 again. Execution is attributed to the confirming user with audit source `ai`.

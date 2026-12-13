@@ -6,6 +6,7 @@ import { AiError } from '../../ai-error';
 import { hasToolPermission } from '../../ai-tools-shared';
 import { resolveStoreTimezone } from '../../scheduled-orders';
 import { recordToolCall, redactedArgsJson, type ToolCallStatus } from './audit';
+import { checkToolRateLimit } from './rate-limit';
 import { findAiTool, toolNameForId } from './registry';
 import { validateAgainstSchema } from './schema';
 import { getAiToolSettings, isAiToolAvailable } from './settings';
@@ -110,6 +111,11 @@ function prepare(
       args,
     };
   }
+  const verdict = ctx.userId && ctx.audit !== false ? checkToolRateLimit(ctx.userId, tool) : null;
+  if (verdict?.limited) {
+    const message = `Too many ${tool.id} calls: the limit is ${verdict.limit} a minute per person. Try again in about ${verdict.retryAfterSeconds} seconds, and tell the user it is a rate limit.`;
+    return { failure: fail(tool.id, 'rate_limited', message), toolId: tool.id, args };
+  }
   return { tool, args };
 }
 
@@ -117,6 +123,7 @@ function statusFor(result: ToolResult): ToolCallStatus {
   if (result.ok) return 'ok';
   switch (result.error.code) {
     case 'permission_denied':
+    case 'rate_limited':
       return 'denied';
     case 'invalid_arguments':
     case 'unknown_tool':

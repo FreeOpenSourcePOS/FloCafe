@@ -181,6 +181,24 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
           {preview.notes && <p className="text-muted-foreground">{preview.notes}</p>}
         </>
       );
+    case 'partners.map_item':
+      return (
+        <>
+          <p className="font-medium" dir="auto">
+            {t('confirmMapItem', {
+              item: preview.partnerItem,
+              product: preview.variantName
+                ? `${preview.productName} (${preview.variantName})`
+                : preview.productName,
+            })}
+          </p>
+          <p className="text-muted-foreground">
+            {preview.otherUnmapped > 0
+              ? t('confirmMapRemaining', { count: preview.otherUnmapped })
+              : t('confirmMapReleases')}
+          </p>
+        </>
+      );
     case 'invoices.export':
       return (
         <>
@@ -235,6 +253,8 @@ function resultText(
       return '';
     case 'invoices.export':
       return t('resultInvoices');
+    case 'partners.map_item':
+      return result.orderReleased ? t('resultMapReleased') : t('resultMapped');
     case 'inventory.adjust':
       return t('resultStock', { qty: number(Number(result.stockAfter)) });
     case 'orders.create':

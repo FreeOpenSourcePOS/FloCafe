@@ -615,6 +615,22 @@ async function main(): Promise<void> {
   store.sweepConfirmations('mgr-c');
   assertEqualOrThrow(rowOf(lost.id).status, 'failed', 'abandoned execution is swept');
 
+  // Erasing a customer mid-run keeps the running action's outcome but clears personal data.
+  const running = await prepare('mgr-c', 'orders.create', {
+    ...orderArgs,
+    items: [{ product_id: 'prod-b', quantity: 1 }],
+  });
+  assertOrThrow(store.claimConfirmation(running.id, 'mgr-c'), 'order action claimed');
+  eraseCustomerFromConfirmations(db, 'cust-1');
+  const mid = rowOf(running.id);
+  assertEqualOrThrow(mid.status, 'executing', 'erasure leaves an executing action running');
+  assertOrThrow(
+    !mid.preview_json.includes('Priya') && !mid.args_json.includes('cust-1') && !mid.customer_id,
+    'executing action loses personal data',
+  );
+  store.finishConfirmation(running.id, { ok: true, result: { order_number: 7 } });
+  assertEqualOrThrow(rowOf(running.id).status, 'executed', 'outcome stored after erasure');
+
   // The chat loop emits confirmation.required and keeps the preview from the model.
   const { runAiChatToolLoop } = require('../main/services/ai-chat-loop');
   const loopRun = 'loop-run';

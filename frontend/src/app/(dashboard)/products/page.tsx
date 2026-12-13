@@ -60,6 +60,7 @@ import { ArchivedButton } from '@/components/removal/ArchivedButton';
 import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
 import { ClearCatalogButton } from '@/components/removal/ClearCatalogButton';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import { useDeclareAiPageContext, productsPageContext } from '@/store/ai-page-context';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 type ProductsKey = keyof AppConfig['Messages']['products'];
@@ -176,6 +177,7 @@ export default function ProductsPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  useDeclareAiPageContext(productsPageContext(showForm ? editingProduct?.id : null));
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const { confirm, ConfirmDialog } = useConfirm();
   const [editingAddonGroup, setEditingAddonGroup] = useState<AddonGroup | null>(null);

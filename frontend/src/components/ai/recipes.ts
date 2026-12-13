@@ -9,6 +9,7 @@ import type { ReceiptLanguagePolicy } from '@print/types';
 import { LANGUAGES, getLanguageFromLocale, isLanguage, type Language } from '@/lib/i18n/languages';
 import type { Tenant } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
+import type { AiContextKind } from '@/store/ai-page-context';
 
 export const AI_MESSAGE_MAX_CHARS = 20_000;
 
@@ -33,7 +34,9 @@ export type AiStarterLabelKey =
   | 'starterDraftShiftSummary'
   | 'starterDraftQrCardCopy'
   | 'starterDraftPromoNote'
-  | 'starterDraftWelcomeMessage';
+  | 'starterDraftWelcomeMessage'
+  | 'starterInventoryLow'
+  | 'starterInventoryRestock';
 
 export type ProposalDiscernmentCheckKey =
   | 'discernmentCheckPrices'
@@ -459,6 +462,45 @@ export function getRouteStarterChips(
   }
   if (route === 'default') return [];
   return buildRouteStarters('default', context)
+    .filter((chip) => hasAllPermissions(tenant, chip.requiredPermissions))
+    .slice(0, 3);
+}
+
+const INVENTORY_STARTERS: readonly AiStarterChip[] = [
+  {
+    id: 'inventory:low-stock',
+    labelKey: 'starterInventoryLow',
+    requiredPermissions: ['ai.use', 'inventory.manage'],
+    prompt: '[Context: /inventory] Which tracked items are low or out of stock right now?',
+  },
+  {
+    id: 'inventory:restock',
+    labelKey: 'starterInventoryRestock',
+    requiredPermissions: ['ai.use', 'inventory.manage'],
+    prompt:
+      '[Context: /inventory] Which items should I restock first? Use the stock levels only and say what you could not tell.',
+  },
+];
+
+const KIND_ROUTE: Record<Exclude<AiContextKind, 'inventory'>, AiRouteKey> = {
+  general: 'default',
+  products: 'products',
+  sales: 'dashboard',
+  customers: 'customers',
+};
+
+/** Suggested prompts for a conversation kind, limited to what the user may do. */
+export function getKindStarterChips(
+  kind: AiContextKind,
+  tenant: Tenant | null | undefined,
+  uiLocale?: string | null,
+  billLanguagePolicy?: ReceiptLanguagePolicy | null,
+): AiStarterChip[] {
+  const candidates =
+    kind === 'inventory'
+      ? INVENTORY_STARTERS
+      : buildRouteStarters(KIND_ROUTE[kind], { tenant, uiLocale, billLanguagePolicy });
+  return candidates
     .filter((chip) => hasAllPermissions(tenant, chip.requiredPermissions))
     .slice(0, 3);
 }

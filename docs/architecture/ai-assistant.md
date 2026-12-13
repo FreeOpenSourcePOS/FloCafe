@@ -45,6 +45,145 @@ unpermitted slash commands are sent unexpanded. Pressing `Escape` dismisses an o
 before closing the panel, `Shift+Tab` preserves backward focus movement, and keyboard shortcuts
 ignore active IME composition.
 
+### Copilot panel
+
+The panel sends turns to `POST /api/ai/chat/stream` through `streamAiChat`
+(`frontend/src/lib/ai-stream-client.ts`), a `fetch` call to `window.location.origin` with the
+stored bearer token and an `AbortController`. `frontend/src/lib/ai-sse.ts` parses the event stream
+and decodes each event; transport failures and a stream that ends without `done` or `error`
+become a client `network` error, and a 401 becomes `unauthorized`. `POST /api/ai/chat` stays
+available for non-streaming callers.
+
+- **Streaming and Stop.** Text is appended as it arrives, batched per animation frame. Stop aborts
+  the request: the partial text stays visible, marked as not saved, with **Try again**. Closing the
+  panel or switching conversation also aborts the turn in flight.
+- **Retry and Try again.** **Retry** on the latest saved reply sends `retryOf`; the server replaces
+  the old pair. After an `error` event or a stop nothing was saved, so **Try again** resends the
+  original message.
+- **Errors.** `components/ai/ai-errors.ts` maps each error code to a translated message and its next
+  step: settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
+  `budget_exceeded`, `insufficient_credits` and `consent_required`; a new conversation for
+  `context_limit`; **Try again** when the event is `retryable`. Validation and unknown codes show
+  the server's message.
+- **Tool chips** show each `tool.start` and `tool.result` as running, done or failed, labelled with
+  a translated plain name (unknown tools read "Store lookup"); tool output is never sent to the
+  browser.
+- **Markdown.** `frontend/src/lib/ai-markdown.ts` parses a fixed subset (paragraphs, headings,
+  lists, quotes, fenced code, rules, tables, bold, italic, inline code and links) into an AST that
+  React renders as elements. HTML stays literal text, and links keep only `http` and `https`
+  targets.
+- **Conversations.** The list view loads `GET /api/ai/history`, opens one with
+  `GET /api/ai/history/:id`, renames with `PATCH` and deletes with `DELETE` (after a confirm
+  step). **Clear history** removes all of them. Deleting conversations also drops the caller's
+  pending proposals, so the panel refreshes them.
+- **Sent preview.** Each reply keeps the `sentPreview` from `done` (provider, model, message,
+  attachment names and the page context) in a collapsed disclosure, with the turn's token counts.
+- **Topic and page context.** See the next section.
+
+### Rich answers
+
+A reply can carry a rich layout beside its markdown: a flat spec `{ root, elements }` whose
+elements name a catalogue component, typed props, optional `children` and optional `actions`. The
+renderer is in-house (`frontend/src/components/ai/rich/`), with the same shape as a catalogue plus
+a type-to-component registry. The wire types and limits live in `shared/ai-ui.ts`.
+
+- **Catalogue.** `stack` (layout, the only type with children), `text`, `heading`, `stat`, `table`,
+  `barChart`, `lineChart`, `keyValue`, `badge`, `list`, `empty` and `error`. Charts are SVG; every
+  point is focusable and read out below the plot, and the plot stays a left-to-right island in RTL.
+- **Transport.** The model appends one fenced `flo-ui` JSON block after its markdown (the system
+  prompt asks for it only when tools are offered, so providers without tool support answer
+  plainly). `main/services/ai/ui-spec.ts` strips the block from the saved text, validates the spec
+  and emits it as `ui` events carrying JSON-patch lines (`replace /root`, then `add /elements/<id>`
+  parents first) before `done`; `done.ui` carries the final spec. The renderer renders a partly
+  delivered spec without errors and hides the block while text streams.
+- **Validation.** Unknown component types, props, element fields and actions are rejected, as are
+  forged figures, cycles, shared elements, over-deep or oversized specs. Only structure is
+  repaired: elements unreachable from `root` are dropped. A spec that fails validation is
+  discarded and the plain markdown answer stands; the turn's `ai_usage.ui_status` records
+  `valid`, `unverified` or `invalid`.
+- **Figures are bound.** A figure is `{ "$tool": <tool name or call id>, "path": "a.b", "format":
+  "money" | "number" | "percent" | "text" }`, or a table/chart `source` over a list in a successful
+  tool result of the same turn. The server resolves it to `{ kind, value, bound: true }`; the model
+  cannot write a bound figure itself. A literal string whose numbers (dates and clock times
+  excluded) are not in this turn's tool results marks its element `unverified`, shown as a badge.
+  Money is formatted in the renderer through the store's regional settings.
+- **Actions carry no authority.** Only `copy` and `open` (a fixed list of existing pages) exist;
+  anything else is rejected by the server and ignored by the client. Confirmation and approval
+  stay outside any spec.
+- **Persistence.** The resolved spec is saved in `ai_messages.ui_spec` (migration 152), returned by
+  `GET /api/ai/history/:id` as `ui` after re-validation (a stored spec that no longer validates is
+  dropped), erased with the conversation, and excluded from export and backup with the rest of
+  `ai_messages`.
+- **Demo mode.** The mock provider answers prompts containing "chart", "table" or "rich" with a
+  sample spec bound to built-in sample figures.
+
+### Page context and conversation kinds
+
+Screens declare what they show through `useDeclareAiPageContext`
+(`frontend/src/store/ai-page-context.ts`): route, kind, an entity type and id, a few filters and a
+date range. Declaring screens are the inventory list (search and stock filter), the products page
+(the product being edited), the dashboard (period and date range), the orders page (the selected
+order) and the customers page. A descriptor names things and never carries record data.
+
+The panel sends `contextKind` (the topic in the selector) with every turn and `pageContext` unless
+the user cleared **Share what I'm viewing with this message**. A new conversation takes the page's
+kind; an opened one keeps its stored kind. Changing the selector on a saved conversation calls
+`PATCH /api/ai/history/:id`, and a turn persists a changed kind itself. The kind also picks the
+suggested prompts (`getKindStarterChips`).
+
+On the server, `main/services/ai/page-context.ts` validates the descriptor strictly: unknown
+fields, ids outside `[A-Za-z0-9_-]{1,64}`, unknown filters, invalid or longer-than-90-day ranges
+and unknown kinds all return 400 before any provider call. The kind selects a fixed system-prompt
+addendum. When a page context is present the server resolves details itself through
+`executeReadOnlyAiTool`, so the caller's permissions apply: `reports_sales_summary` for a date
+range, the `inventory_status` summary for the inventory list and `catalog_inspect` for a product.
+Customer and order entities contribute their id only. Results are reduced to scalar aggregates,
+redacted with `redactForAudit`, capped at 2,000 characters and added as a second system message
+inside an `untrusted_page_context` wrapper. The kind and the exact context text return in
+`sentPreview.context`. A kind other than `general`, or a page context, is stored on the
+conversation as `context_kind`.
+
+## Saved providers and capability assignments
+
+`main/services/ai/` holds a registry of provider configurations (`ai_providers`) and one assignment
+per capability (`chat`, `reasoning`, `vision`, `image_generation`, `embedding`). API keys and custom
+headers live in the encrypted `ai-provider-vault.enc`, bound to the provider kind and web address they
+were entered for, so changing either drops them. `Authorization`, `Host` and `Content-Length` cannot be
+set as custom headers. `resolveAiCapability` never borrows another capability's model: an unassigned,
+disabled or keyless capability fails with `capability_unavailable`. These tables are erased from
+backups and skipped by export and import.
+
+Model lists are fetched only when an owner asks, through the outbound URL rules, and cached in
+`ai_provider_models`. Capability support (`supported`, `unsupported`, `unverified`) comes from provider
+metadata, never from a model's name; assigning a model that is not `supported` needs an explicit
+acknowledgement. `GET /api/ai/providers/:id/models` returns the cached list with the time it was
+saved, so the picker works offline. Demo mode and mock providers serve a small sample catalogue in
+the same shape.
+
+The chat model picker (`AiModelPicker.tsx`, filters in `ai-model-catalogue.ts`) searches and filters
+that cached list by free, minimum context, image input, tool support and vendor, and sorts by name,
+price or context. Its cost hint is an approximation for a short chat message, from the listed
+prices. A saved model missing from a non-empty list is flagged with a suggested replacement, and a
+model that does not support tools shows a warning. Typing a model id stays available as a fallback.
+Adding an OpenRouter, OpenAI or Gemini provider checks the key and loads models in the same step.
+
+`POST /api/ai/providers/:id/test` (owner only) sends one fixed short message, with no store data
+and no tools, to the chosen provider and model. It needs that provider's consent and refuses in
+Offline mode; demo mode answers from the mock provider.
+
+Once a provider is saved, `POST /api/ai/chat` uses the `chat` assignment and ignores the older
+single-provider settings, which then refuse edits to provider, address, model and key. Each provider
+needs its own owner consent, cleared when its type or address changes; an unassigned or unconsented
+provider sends nothing. OpenAI and Gemini are reached through their OpenAI-compatible endpoints.
+Opening **Settings > AI assistant** turns an existing single-provider setup into the first saved
+provider, keeping its consent choice and moving its key into the vault. Demo mode and installs with no
+saved provider use the single-provider settings. Transcription always does.
+
+`POST /api/ai/chat/stream` ([API reference](../reference/api.md#ai-chat-streaming)) runs the same turn
+service (`main/services/ai/chat-turn.ts`) as `POST /api/ai/chat` and adds server-sent events. The
+OpenAI-compatible provider streams with `stream: true` under the same URL rules, size cap, timeout,
+offline abort and no-redirect behaviour; a provider that ignores streaming still works.
+
 ## Semantic tool-calling boundary
 
 `main/services/ai-tools.ts` provides a closed catalogue of strictly typed, parameterized semantic
@@ -250,6 +389,8 @@ advertised) at `POST http://127.0.0.1:<port>/mcp` that wraps the read-only subse
 
 ```sh
 npm run test:ai-assistant
+npm run test:ai-page-context
+npm run test:ai-rich-answers
 npm run test:ai-semantic-tools
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp

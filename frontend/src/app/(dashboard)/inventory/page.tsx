@@ -24,6 +24,7 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { tenantCan } from '@/lib/permissions';
+import { useDeclareAiPageContext, inventoryPageContext } from '@/store/ai-page-context';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
 
@@ -129,6 +130,7 @@ export default function InventoryPage() {
   const [recipeSearch, setRecipeSearch] = useState('');
   const [movementSearch, setMovementSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  useDeclareAiPageContext(inventoryPageContext(search, lowStockOnly));
   const [includeInactive, setIncludeInactive] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -206,7 +208,6 @@ export default function InventoryPage() {
     return () => controller.abort();
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, refreshKey, canManage]);
-
   const loadMovements = useCallback(
     async (cursor?: number | null) => {
       if (movementResolvedSequence.current !== movementRequestSequence.current) return;
@@ -257,7 +258,6 @@ export default function InventoryPage() {
     return () => controller.abort();
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, canManage, refreshKey, movementSearch]);
-
   const openAddSupply = () => {
     setEditingSupply(null);
     setSupplyForm({

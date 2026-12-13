@@ -1716,3 +1716,69 @@ The `custom_api` partner connects the owner's own system. `POST /api/partners/cu
 | `POST` | `/partners/custom-api/deliveries/:id/updates`            | `event_id`, `status` (`assigned`, `picked_up`, `delivered`, `cancelled`, `failed`), optional `rider_name`, `rider_phone`, `rider_vehicle`, `tracking_url`, `eta_minutes`, `proof_code`, `failure_reason` | `200` `{ applied, delivery }`. An `event_id` is applied once, a job never moves backwards and a finished job ignores later events (`applied: false`); an unknown job is `404`. |
 
 Both routes answer `409` `not_enabled` until the matching capability (`inboundOrders`, `tracking`) is on.
+
+## AI providers
+
+All routes are under `/api/ai` and need `ai.manage`. Responses never contain keys or header values.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/providers` | Saved providers and capability assignments |
+| `POST` | `/providers` | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`, `consent`) |
+| `PUT` | `/providers/:id` | Edit a provider |
+| `DELETE` | `/providers/:id` | Remove; add `?confirm=true` when it is assigned |
+| `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |
+| `GET` | `/providers/:id/models` | Cached model list and `updatedAt` |
+| `POST` | `/providers/:id/test` | Send one fixed short message to `model`; needs consent, refuses offline |
+| `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
+| `DELETE` | `/assignments/:capability` | Clear an assignment |
+
+## AI conversations
+
+Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the signed-in user; another user's conversation answers `404`. Mutations are limited to 60 per minute.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/history` | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at` |
+| `GET` | `/history/:id` | One conversation with its messages |
+| `PATCH` | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order |
+| `DELETE` | `/history/:id` | Delete one conversation and its messages |
+| `DELETE` | `/history` | Delete all of the caller's conversations |
+
+`contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Proposals carry no conversation link: deleting one conversation leaves them, and clearing all history removes the pending ones. Applied proposals and batches stay, so applied changes remain undoable.
+
+## AI chat streaming
+
+Router: `main/routes/ai-stream.ts`. `POST /api/ai/chat/stream` needs `ai.use`, shares the admission,
+consent, permission, budget, persistence and proposal rules of `POST /api/ai/chat`, and answers
+`text/event-stream`. Read it with `fetch` and a stream reader; aborting the request cancels the
+upstream call, records the usage generated so far, and saves nothing for that turn.
+
+Body: `message` (up to 20,000 characters), optional `conversationId`, `attachments`, and `model`
+(owners only), or `retryOf`: the id of the latest assistant message of one of the caller's
+conversations. A retry re-runs that conversation's last user message and replaces the user and assistant
+pair rather than adding a second one; `message` is ignored. Only the latest reply can be retried (`409`
+otherwise, `404` for an unknown reply). Both forms accept `contextKind` (`general`, `inventory`,
+`sales`, `customers` or `products`) and `pageContext`, a descriptor of `route`, `kind`, `entity`
+(`type` and `id`), `filters` and `dateRange` (at most 90 days); any other field, id or value returns
+`400`. The server resolves details through read tools the caller may use and returns what it added
+as `sentPreview.context`. `previewOnly` is not supported here. Each user may have two
+streams open at once (`429` `rate_limited` beyond that).
+
+Each event is `event: <name>` and `data: <JSON>`:
+
+| Event                               | Payload                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `delta`                             | `{ text }`, a fragment of the reply                                                         |
+| `tool.start`                        | `{ id, name }`                                                                              |
+| `tool.result`                       | `{ id, name, ok, error? }`; tool output is not sent to the client                           |
+| `usage`                             | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                       |
+| `error`                             | `{ code, message, retryable, status }`; discard the text streamed so far, no `done` follows |
+| `done`                              | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                |
+| `confirmation.required`, `fallback` | Reserved; not sent yet                                                                      |
+
+An error before the first event is a normal HTTP error with the JSON body
+`{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
+`model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
+`context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
+`forbidden`, `cancelled`, `invalid_request` or `internal`.

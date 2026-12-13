@@ -288,3 +288,68 @@ export function containsUnsupportedClaim(text: string, recordedFacts: readonly s
     return false;
   });
 }
+
+export const AI_REGISTRY_PROVIDER_KINDS = [
+  'openrouter',
+  'openai',
+  'openai-compatible',
+  'gemini',
+  'local',
+  'mock',
+] as const;
+export type AiRegistryProviderKind = (typeof AI_REGISTRY_PROVIDER_KINDS)[number];
+
+export const AI_CAPABILITIES = [
+  'chat',
+  'reasoning',
+  'vision',
+  'image_generation',
+  'embedding',
+] as const;
+export type AiCapability = (typeof AI_CAPABILITIES)[number];
+
+export type AiProviderStatus = 'unconfigured' | 'connected' | 'failed';
+export type AiModelRef = { providerId: string; model: string };
+export type AiUnavailableReason = 'unassigned' | 'disabled' | 'provider_missing' | 'no_key';
+
+export type AiProviderSummary = {
+  id: string;
+  name: string;
+  kind: AiRegistryProviderKind;
+  baseUrl: string;
+  organizationId: string | null;
+  projectId: string | null;
+  customModelId: string | null;
+  status: AiProviderStatus;
+  isDefault: boolean;
+  /** The owner agreed to send store data to this provider at its current address. */
+  consented: boolean;
+  lastTestAt: string | null;
+  lastTestResult: string | null;
+  hasKey: boolean;
+  keyLastFour: string | null;
+  headerNames: string[];
+};
+
+export type AiAssignment = {
+  capability: AiCapability;
+  providerId: string;
+  model: string;
+  fallbacks: AiModelRef[];
+  enabled: boolean;
+};
+
+export type AiSupport = 'supported' | 'unsupported' | 'unverified';
+export type AiModelInfo = {
+  id: string;
+  name: string;
+  description: string | null;
+  contextLength: number | null;
+  /** USD per million tokens. */
+  inputPrice: number | null;
+  outputPrice: number | null;
+  capabilities: Record<AiCapability, AiSupport>;
+  tools: AiSupport;
+  structuredOutput: AiSupport;
+  evidence: 'metadata' | 'none';
+};

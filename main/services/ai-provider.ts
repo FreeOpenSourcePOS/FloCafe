@@ -13,8 +13,9 @@ import {
 } from '../security/outbound-url';
 import { getOfflineModeAbortSignal, isOfflineMode } from './offline-mode';
 import { isDemoMode } from '../demo/runtime';
-import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
+import { ProviderHttpError, sanitizeProviderTransportError } from './ai-provider-errors';
+import { requestSse } from './ai-provider-stream';
 import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
 const OPENROUTER_ORIGIN = new URL(OPENROUTER_BASE_URL).origin;
@@ -68,6 +69,8 @@ export interface AiProvider {
     model: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    /** When set, the reply is streamed and each text fragment is passed here as it arrives. */
+    onDelta?: (text: string) => void;
   }): Promise<AiChatResult>;
   transcribe(input: { audio: Buffer; model: string; language?: string }): Promise<string>;
   listModels(): Promise<string[]>;
@@ -89,12 +92,21 @@ export class MockAiProvider implements AiProvider {
     toolChoice?: 'auto' | 'none';
     model: string;
     signal?: AbortSignal;
+    onDelta?: (text: string) => void;
   }): Promise<AiChatResult> {
     const prompt = input.messages.at(-1)?.content || '';
+    const text = prompt.toLowerCase().includes('menu')
+      ? 'I prepared a sample menu proposal for review.'
+      : 'Demo assistant response. No data left this device.';
+    if (input.onDelta) {
+      for (const part of text.match(/\S+\s*/g) ?? [text]) {
+        if (input.signal?.aborted) throw new AiError(499, 'The AI request was cancelled');
+        input.onDelta(part);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
     return {
-      text: prompt.toLowerCase().includes('menu')
-        ? 'I prepared a sample menu proposal for review.'
-        : 'Demo assistant response. No data left this device.',
+      text,
       model: 'flo-demo',
       usage: { inputTokens: prompt.length, outputTokens: 12, costMicros: 0 },
     };
@@ -319,16 +331,6 @@ export function validateRemoteProviderUrl(raw: string, allowLocalDev: boolean): 
   return url;
 }
 
-function sanitizeProviderTransportError(err: unknown): string {
-  if (!(err instanceof Error) || !err.message) return 'AI provider request failed';
-  const cleaned = sanitizeLogTail(err.message)
-    .replace(/\bhttps?:\/\/\S+/gi, '<url>')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200);
-  return cleaned || 'AI provider request failed';
-}
-
 function extractMessageText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
@@ -342,15 +344,6 @@ function extractMessageText(content: unknown): string {
     }
   }
   return parts.join('\n');
-}
-
-class ProviderHttpError extends AiError {
-  constructor(
-    public readonly upstreamStatus: number,
-    public readonly upstreamBody: string,
-  ) {
-    super(502, `AI provider returned ${upstreamStatus}`);
-  }
 }
 
 function looksLikeUnsupportedToolsError(err: unknown): boolean {
@@ -388,15 +381,17 @@ function parseProviderToolCalls(message: Record<string, unknown> | null): AiTool
   return parsed;
 }
 
-async function requestJson(
+export async function requestJson(
   url: URL,
   body: unknown,
   headers: Record<string, string>,
   signal: AbortSignal,
   lookup: net.LookupFunction,
   resolveAbortError: () => AiError | null,
+  maxBytes: number = AI_RESPONSE_MAX_BYTES,
 ): Promise<Record<string, unknown>> {
-  const data = Buffer.from(JSON.stringify(body));
+  // An undefined body is a GET.
+  const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
     let settled = false;
     let ended = false;
@@ -422,12 +417,14 @@ async function requestJson(
     const request = (url.protocol === 'https:' ? https : http).request(
       url,
       {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'Content-Type': 'application/json',
-          'Content-Length': String(data.length),
-        },
+        method: data ? 'POST' : 'GET',
+        headers: data
+          ? {
+              ...headers,
+              'Content-Type': 'application/json',
+              'Content-Length': String(data.length),
+            }
+          : headers,
         signal,
         agent: false,
         lookup,
@@ -458,7 +455,7 @@ async function requestJson(
         });
         response.on('data', (chunk: Buffer) => {
           received += chunk.length;
-          if (received > AI_RESPONSE_MAX_BYTES) {
+          if (received > maxBytes) {
             finishReject(new AiError(502, 'AI response exceeded the size limit'));
             response.destroy();
             request.destroy();
@@ -508,7 +505,7 @@ async function requestJson(
       onAbort();
       return;
     }
-    request.end(data);
+    request.end(data ?? undefined);
   });
 }
 
@@ -517,6 +514,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     private kind: AiProviderKind,
     private baseUrl: string,
     private apiKey: string,
+    private extraHeaders: Record<string, string> = {},
   ) {}
   private endpoint(endpointPath: string): { url: URL; lookup: net.LookupFunction } {
     const local = this.kind === 'local';
@@ -550,6 +548,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     model: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    onDelta?: (text: string) => void;
   }): Promise<AiChatResult> {
     if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable in Offline mode');
     const apiKey = this.apiKey.trim();
@@ -563,7 +562,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const timeoutMs =
       typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs) && input.timeoutMs > 0
         ? input.timeoutMs
-        : 60_000;
+        : input.onDelta
+          ? 120_000
+          : 60_000;
     const offlineSignal = getOfflineModeAbortSignal();
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signals: AbortSignal[] = [offlineSignal, timeoutSignal];
@@ -596,16 +597,27 @@ export class OpenAiCompatibleProvider implements AiProvider {
     if (this.kind === 'openrouter') {
       payload.usage = { include: true };
     }
-    const headers: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+    if (input.onDelta) {
+      payload.stream = true;
+      if (this.kind !== 'openrouter') payload.stream_options = { include_usage: true };
+    }
+    const headers: Record<string, string> = {
+      ...this.extraHeaders,
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+    };
+    const send = (body: Record<string, unknown>) =>
+      input.onDelta
+        ? this.streamCompletion(url, body, headers, signal, lookup, resolveAbortError, input)
+        : requestJson(url, body, headers, signal, lookup, resolveAbortError);
     let json: Record<string, unknown>;
     try {
-      json = await requestJson(url, payload, headers, signal, lookup, resolveAbortError);
+      json = await send(payload);
     } catch (err) {
       if (hasTools && !hasToolHistory && !signal.aborted && looksLikeUnsupportedToolsError(err)) {
         const fallbackPayload = { ...payload };
         delete fallbackPayload.tools;
         delete fallbackPayload.tool_choice;
-        json = await requestJson(url, fallbackPayload, headers, signal, lookup, resolveAbortError);
+        json = await send(fallbackPayload);
       } else {
         throw err;
       }
@@ -647,6 +659,102 @@ export class OpenAiCompatibleProvider implements AiProvider {
       ...(finishReason ? { finishReason } : {}),
     };
   }
+  /** Stream a completion and fold the chunks into the same JSON shape a non-streamed reply has. */
+  private async streamCompletion(
+    url: URL,
+    body: Record<string, unknown>,
+    headers: Record<string, string>,
+    signal: AbortSignal,
+    lookup: net.LookupFunction,
+    resolveAbortError: () => AiError | null,
+    input: { model: string; onDelta?: (text: string) => void },
+  ): Promise<Record<string, unknown>> {
+    let content = '';
+    let model = '';
+    let finishReason: string | null = null;
+    let usage: unknown = null;
+    let whole: Record<string, unknown> | null = null;
+    const calls = new Map<number, { id: string; name: string; arguments: string }>();
+    const onChunk = (chunk: Record<string, unknown>, isWhole: boolean) => {
+      if (isWhole) {
+        whole = chunk;
+        const message = (chunk.choices as { message?: { content?: unknown } }[] | undefined)?.[0]
+          ?.message;
+        const text = extractMessageText(message?.content);
+        if (text) input.onDelta?.(text);
+        return;
+      }
+      if (chunk.error && typeof chunk.error === 'object') {
+        throw new AiError(502, 'AI provider reported an error while streaming');
+      }
+      if (typeof chunk.model === 'string' && chunk.model) model = chunk.model;
+      if (chunk.usage && typeof chunk.usage === 'object') usage = chunk.usage;
+      const choice = Array.isArray(chunk.choices)
+        ? (chunk.choices[0] as Record<string, unknown> | undefined)
+        : undefined;
+      if (!choice) return;
+      if (typeof choice.finish_reason === 'string') finishReason = choice.finish_reason;
+      const delta =
+        choice.delta && typeof choice.delta === 'object'
+          ? (choice.delta as Record<string, unknown>)
+          : null;
+      if (!delta) return;
+      const text = extractMessageText(delta.content);
+      if (text) {
+        content += text;
+        input.onDelta?.(text);
+      }
+      if (Array.isArray(delta.tool_calls)) {
+        for (const raw of delta.tool_calls as Record<string, unknown>[]) {
+          if (!raw || typeof raw !== 'object') continue;
+          const index = typeof raw.index === 'number' ? raw.index : calls.size;
+          const entry = calls.get(index) ?? { id: '', name: '', arguments: '' };
+          if (typeof raw.id === 'string' && raw.id) entry.id = raw.id;
+          const fn = raw.function as Record<string, unknown> | undefined;
+          if (typeof fn?.name === 'string') entry.name += fn.name;
+          if (typeof fn?.arguments === 'string') {
+            entry.arguments += fn.arguments;
+            if (entry.arguments.length > AI_RESPONSE_MAX_BYTES) {
+              throw new AiError(502, 'AI response exceeded the size limit');
+            }
+          }
+          calls.set(index, entry);
+        }
+      }
+    };
+    try {
+      await requestSse(url, body, headers, signal, lookup, resolveAbortError, onChunk);
+    } catch (err) {
+      if (err instanceof AiError && !err.usage && content) {
+        // Bill what was already generated: a rough estimate when the provider never sent usage.
+        throw new AiError(err.statusCode, err.message, {
+          model: model || input.model,
+          inputTokens: 0,
+          outputTokens: Math.ceil(content.length / 4),
+          costMicros: 0,
+        });
+      }
+      throw err;
+    }
+    if (whole) return whole;
+    const toolCalls = [...calls.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, call]) => ({
+        id: call.id,
+        type: 'function',
+        function: { name: call.name, arguments: call.arguments || '{}' },
+      }));
+    return {
+      model: model || input.model,
+      usage,
+      choices: [
+        {
+          finish_reason: finishReason,
+          message: { content, ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}) },
+        },
+      ],
+    };
+  }
   async transcribe(): Promise<string> {
     throw new AiError(400, 'Transcription is not available for this provider');
   }
@@ -669,9 +777,15 @@ export function createAiProvider(settings: {
   provider: AiProviderKind;
   baseUrl?: string;
   apiKey?: string;
+  headers?: Record<string, string>;
 }): AiProvider {
   if (isDemoMode() || settings.provider === 'mock') return new MockAiProvider();
   const baseUrl =
     settings.provider === 'openrouter' ? `${OPENROUTER_BASE_URL}/` : settings.baseUrl || '';
-  return new OpenAiCompatibleProvider(settings.provider, baseUrl, settings.apiKey || '');
+  return new OpenAiCompatibleProvider(
+    settings.provider,
+    baseUrl,
+    settings.apiKey || '',
+    settings.headers,
+  );
 }

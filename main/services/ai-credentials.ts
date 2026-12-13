@@ -227,8 +227,22 @@ export function removeAiCredentialOrThrow(): void {
   }
 }
 
-/** Post-commit database replacement cleanup; fails closed on error so stale keys are never reused. */
+/** Post-commit database replacement cleanup; also drops the per-provider vault. */
 export function tryClearAiCredential(): boolean {
+  if (isDemoMode()) return true;
+  let vaultCleared = true;
+  try {
+    const target = safeCredentialPath();
+    if (target)
+      fs.rmSync(path.join(path.dirname(target), 'ai-provider-vault.enc'), { force: true });
+  } catch {
+    vaultCleared = false;
+  }
+  return tryClearLegacyAiCredential() && vaultCleared;
+}
+
+/** Fails closed on error so stale keys are never reused. */
+function tryClearLegacyAiCredential(): boolean {
   if (isDemoMode()) return true;
   const target = safeCredentialPath();
   if (!target) {
@@ -255,15 +269,15 @@ export function reconcileAiCredentialWithDatabase(activeCredentialId: string | n
   const target = safeCredentialPath();
   if (!target || !fs.existsSync(target)) return true;
   if (activeCredentialId === '') {
-    return tryClearAiCredential();
+    return tryClearLegacyAiCredential();
   }
   const stored = readAiCredential();
   if (stored?.credentialId && stored.credentialId !== activeCredentialId) {
-    return tryClearAiCredential();
+    return tryClearLegacyAiCredential();
   }
   return true;
 }
 
 export function clearAiCredential(): void {
-  tryClearAiCredential();
+  tryClearLegacyAiCredential();
 }

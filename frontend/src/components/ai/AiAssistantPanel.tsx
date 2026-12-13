@@ -1,48 +1,35 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Mic, Paperclip, Send, Square, Trash2, X } from 'lucide-react';
+import { MessagesSquare, Trash2, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
-import {
-  AI_ATTACHMENT_MAX_BYTES,
-  AI_ATTACHMENT_MAX_FILES,
-  AI_ATTACHMENT_MAX_TOTAL_BYTES,
-  AI_VOICE_MAX_SECONDS,
-} from '@shared/ai';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
+import { useAiPageContextStore, type AiContextKind } from '@/store/ai-page-context';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 import {
-  AI_MESSAGE_MAX_CHARS,
   applyStarterChipToDraft,
-  expandSlashCommandInput,
-  formatRecipeUserPrompt,
   getKnownPromptPrefixes,
   getPermittedRecipes,
+  getKindStarterChips,
   getRouteStarterChips,
-  matchSlashRecipes,
-  type AiRecipe,
   type AiStarterChip,
 } from './recipes';
-import { SlashRecipePopover } from './SlashRecipePopover';
+import { AiContextBar } from './AiContextBar';
 import { RouteStarterChips } from './RouteStarterChips';
 import { AiProposalSection } from './AiProposalSection';
-import {
-  apiErrorMessage,
-  createClientConversationId,
-  encodeFile,
-  isCanceledError,
-  isImeComposing,
-  type AiPanelMessage,
-  type PendingProposal,
-  type UndoableBatch,
-} from './panel-helpers';
+import { AiComposer } from './AiComposer';
+import { AiConversationList } from './AiConversationList';
+import { AiMessageBubble } from './AiMessageBubble';
+import { apiErrorMessage, isImeComposing } from './panel-helpers';
+import { useAiChat } from './useAiChat';
+import { useAiProposals } from './useAiProposals';
 
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
@@ -50,204 +37,66 @@ export default function AiAssistantPanel() {
   const tTour = useTranslations('tour');
   const pathname = usePathname();
   const tCommon = useTranslations('common');
-  const tSettings = useTranslations('settings');
 
   const tenant = useAuthStore((state) => state.currentTenant);
   const billLanguagePolicy = usePosSettingsStore((state) => state.billLanguagePolicy);
   const allowed = tenantCan(tenant, 'ai.use');
 
   const [open, setOpen] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
-  const [messages, setMessages] = useState<AiPanelMessage[]>([]);
-  const [files, setFiles] = useState<File[]>([]);
-  const [fileWarning, setFileWarning] = useState<string | null>(null);
-  const [lengthWarning, setLengthWarning] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [showList, setShowList] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [proposalBusy, setProposalBusy] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState('');
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [recording, setRecording] = useState(false);
-  const [audioInputSupported, setAudioInputSupported] = useState(false);
-  const [proposals, setProposals] = useState<PendingProposal[]>([]);
-  const [batches, setBatches] = useState<UndoableBatch[]>([]);
-  const [selectedByProposal, setSelectedByProposal] = useState<Record<string, string[]>>({});
-  const [slashDismissed, setSlashDismissed] = useState(false);
-  const [activeSlashIndex, setActiveSlashIndex] = useState(0);
+  const [composerKey, setComposerKey] = useState(0);
+  const [kindChoice, setKindChoice] = useState<AiContextKind | null>(null);
+  const [includeContext, setIncludeContext] = useState(true);
+  const pageContext = useAiPageContextStore((state) => state.descriptor);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const stickRef = useRef(true);
+  const dismissSlashRef = useRef<(() => boolean) | null>(null);
 
-  const baseId = useId();
-  const slashListboxId = `${baseId}-slash-listbox`;
-  const slashOptionPrefix = `${baseId}-slash-option`;
+  const proposalState = useAiProposals();
+  const { refresh: refreshProposals } = proposalState;
+
+  const refreshListRef = useRef<() => Promise<unknown>>(async () => []);
+  const onTurnDone = useCallback(
+    ({ hasProposals }: { hasProposals: boolean }) => {
+      if (hasProposals) void refreshProposals();
+      void refreshListRef.current();
+    },
+    [refreshProposals],
+  );
+  const chat = useAiChat({
+    failedText: t('failed'),
+    saveFailedText: tCommon('saveFailed'),
+    onTurnDone,
+  });
+  const { refreshConversations } = chat;
+  useEffect(() => {
+    refreshListRef.current = refreshConversations;
+  }, [refreshConversations]);
+  const { invalidate, hydrate, markUnhydrated } = chat;
 
   const promptContext = useMemo(
     () => ({ tenant, uiLocale: locale, billLanguagePolicy }),
     [tenant, locale, billLanguagePolicy],
   );
   const permittedRecipes = useMemo(() => getPermittedRecipes(tenant), [tenant]);
+  const storedKind = chat.conversations.find((c) => c.id === chat.conversationId)?.contextKind;
+  const kind: AiContextKind = kindChoice ?? storedKind ?? pageContext?.kind ?? 'general';
+  // The screen's own suggestions are more specific; a topic's apply only when it differs from it.
+  const useTopicChips =
+    kind === 'inventory' || (pageContext ? kind !== pageContext.kind : kindChoice !== null);
   const starterChips = useMemo(
-    () => getRouteStarterChips(pathname, tenant, locale, billLanguagePolicy),
-    [pathname, tenant, locale, billLanguagePolicy],
+    () =>
+      useTopicChips
+        ? getKindStarterChips(kind, tenant, locale, billLanguagePolicy)
+        : getRouteStarterChips(pathname, tenant, locale, billLanguagePolicy),
+    [useTopicChips, kind, pathname, tenant, locale, billLanguagePolicy],
   );
   const knownPromptPrefixes = useMemo(() => getKnownPromptPrefixes(promptContext), [promptContext]);
-  const matchedRecipes = useMemo(
-    () =>
-      matchSlashRecipes(
-        permittedRecipes,
-        message,
-        (recipe) => `${t(recipe.titleKey)} ${t(recipe.descriptionKey)}`,
-      ),
-    [permittedRecipes, message, t],
-  );
-  const slashOpen = !slashDismissed && matchedRecipes.length > 0 && !busy && !clearing;
-  const boundedSlashIndex =
-    matchedRecipes.length > 0 ? Math.min(activeSlashIndex, matchedRecipes.length - 1) : 0;
-  const activeSlashRecipe = slashOpen ? matchedRecipes[boundedSlashIndex] : undefined;
 
-  const slashOpenRef = useRef(false);
-  slashOpenRef.current = slashOpen;
-
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const sendAbortRef = useRef<AbortController | null>(null);
-  const requestSeqRef = useRef(0);
-  const pendingMessageIdRef = useRef<number | null>(null);
-  const pendingConversationIdRef = useRef<string | null>(null);
-  const lastServerMessageIdRef = useRef<string | null>(null);
-  const reconcileTimerRef = useRef<number | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const recordTimerRef = useRef<number | null>(null);
-  const recordStartRef = useRef<number>(0);
-  const recordStartingRef = useRef(false);
-  const recordGenRef = useRef(0);
-  const historyHydratedRef = useRef(false);
-
-  const stopRecordingResources = useCallback((cancelTranscription: boolean) => {
-    if (recordTimerRef.current !== null) {
-      window.clearTimeout(recordTimerRef.current);
-      recordTimerRef.current = null;
-    }
-    if (cancelTranscription) {
-      recordGenRef.current += 1;
-    }
-    const activeRecorder = recorderRef.current;
-    recorderRef.current = null;
-    if (activeRecorder && activeRecorder.state === 'recording') {
-      try {
-        activeRecorder.stop();
-      } catch {
-        /* ignore */
-      }
-    }
-    const activeStream = streamRef.current;
-    streamRef.current = null;
-    if (activeStream) {
-      activeStream.getTracks().forEach((track) => track.stop());
-    }
-    recordStartingRef.current = false;
-    setRecording(false);
-  }, []);
-
-  const clearReconcileTimer = useCallback(() => {
-    if (reconcileTimerRef.current !== null) {
-      window.clearTimeout(reconcileTimerRef.current);
-      reconcileTimerRef.current = null;
-    }
-  }, []);
-
-  const reconcileCancelledTurn = useCallback(
-    (targetConversationId: string, cancelSeq: number, lastKnownServerId: string | null) => {
-      const attempt = async (retryRemaining: number) => {
-        try {
-          const detail = await api.get(`/ai/history/${encodeURIComponent(targetConversationId)}`);
-          if (requestSeqRef.current !== cancelSeq) return;
-          const loaded = Array.isArray(detail.data?.messages)
-            ? (
-                detail.data.messages as {
-                  id?: unknown;
-                  role: 'user' | 'assistant';
-                  content: string;
-                }[]
-              ).map((m) => ({
-                id: typeof m.id === 'string' && m.id ? m.id : undefined,
-                role: m.role,
-                content: m.content,
-              }))
-            : [];
-          const latestId = loaded.at(-1)?.id ?? null;
-          if (latestId !== null && latestId !== lastKnownServerId) {
-            historyHydratedRef.current = true;
-            lastServerMessageIdRef.current = latestId;
-            setConversationId(targetConversationId);
-            setMessages(loaded);
-            return;
-          }
-        } catch {
-          // 404 or transient error when the server has not committed the cancelled turn yet.
-        }
-        if (retryRemaining > 0 && requestSeqRef.current === cancelSeq) {
-          clearReconcileTimer();
-          reconcileTimerRef.current = window.setTimeout(() => {
-            reconcileTimerRef.current = null;
-            void attempt(retryRemaining - 1);
-          }, 250);
-        }
-      };
-      void attempt(1);
-    },
-    [clearReconcileTimer],
-  );
-
-  const cancelInFlightSend = useCallback(
-    (reconcileInPlace = false) => {
-      clearReconcileTimer();
-      const cancelSeq = ++requestSeqRef.current;
-      sendAbortRef.current?.abort();
-      sendAbortRef.current = null;
-      const pendingId = pendingMessageIdRef.current;
-      const pendingConversationId = pendingConversationIdRef.current;
-      pendingMessageIdRef.current = null;
-      pendingConversationIdRef.current = null;
-      if (pendingId !== null) {
-        // Allow reopening (or immediate reconciliation) to recover if the server committed before abort.
-        historyHydratedRef.current = false;
-        setMessages((current) => current.filter((item) => item.clientId !== pendingId));
-        if (reconcileInPlace && pendingConversationId) {
-          reconcileCancelledTurn(pendingConversationId, cancelSeq, lastServerMessageIdRef.current);
-        }
-      }
-      setBusy(false);
-    },
-    [clearReconcileTimer, reconcileCancelledTurn],
-  );
-
-  const refreshProposals = useCallback(async () => {
-    try {
-      const { data } = await api.get('/ai/proposals');
-      const nextProposals = Array.isArray(data?.proposals)
-        ? (data.proposals as PendingProposal[])
-        : [];
-      const nextBatches = Array.isArray(data?.batches) ? (data.batches as UndoableBatch[]) : [];
-      setProposals(nextProposals);
-      setBatches(nextBatches);
-      setSelectedByProposal((prev) => {
-        const next: Record<string, string[]> = {};
-        for (const proposal of nextProposals) {
-          const validIds = new Set(proposal.changes.map((c) => c.id));
-          const existing = prev[proposal.id];
-          next[proposal.id] = existing
-            ? existing.filter((id) => validIds.has(id))
-            : proposal.changes.map((c) => c.id);
-        }
-        return next;
-      });
-    } catch {
-      /* ignore background refresh failure */
-    }
-  }, []);
-
-  // Gate global shortcut & opener event on `allowed`.
+  // Open from the global event and shortcut.
   useEffect(() => {
     if (!allowed) return;
     const show = () => setOpen(true);
@@ -256,6 +105,7 @@ export default function AiAssistantPanel() {
       if (isImeComposing(event)) return;
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'a') {
         event.preventDefault();
+        setShowList(false);
         setOpen((value) => !value);
       }
     };
@@ -266,304 +116,54 @@ export default function AiAssistantPanel() {
     };
   }, [allowed]);
 
-  // Escape-to-close + initial focus on textarea when opened.
+  // Escape closes the panel; focus the composer when it opens.
   useEffect(() => {
     if (!open || !allowed) return;
     textareaRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isImeComposing(event)) return;
-      if (event.key === 'Escape') {
-        if (event.defaultPrevented) return;
-        event.preventDefault();
-        if (slashOpenRef.current) {
-          setSlashDismissed(true);
-          return;
-        }
-        setOpen(false);
-      }
+      if (isImeComposing(event) || event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      if (dismissSlashRef.current?.()) return;
+      setOpen(false);
+      setShowList(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, allowed]);
 
-  // Stop recording and abort in-flight request when closed, disallowed, or unmounted.
+  // Closing, losing permission or unmounting aborts the turn in flight.
   useEffect(() => {
     if (!open || !allowed) {
-      stopRecordingResources(true);
-      cancelInFlightSend();
+      invalidate();
     }
-    if (!allowed) {
-      historyHydratedRef.current = false;
-    }
-  }, [open, allowed, stopRecordingResources, cancelInFlightSend]);
-
-  useEffect(() => {
-    return () => {
-      stopRecordingResources(true);
-      cancelInFlightSend();
-    };
-  }, [stopRecordingResources, cancelInFlightSend]);
+    if (!allowed) markUnhydrated();
+  }, [open, allowed, invalidate, markUnhydrated]);
+  useEffect(() => invalidate, [invalidate]);
 
   useEffect(() => {
     if (!open || !allowed) return;
-    let cancelled = false;
+    void refreshProposals();
+    void hydrate();
+  }, [open, allowed, refreshProposals, hydrate]);
 
-    void api
-      .get('/ai/status')
-      .then(({ data }) => {
-        if (!cancelled) {
-          setAudioInputSupported(Boolean(data?.capabilities?.audioInput));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setAudioInputSupported(false);
-      });
-
-    void api
-      .get('/ai/proposals')
-      .then(({ data }) => {
-        if (cancelled) return;
-        const nextProposals = Array.isArray(data?.proposals)
-          ? (data.proposals as PendingProposal[])
-          : [];
-        const nextBatches = Array.isArray(data?.batches) ? (data.batches as UndoableBatch[]) : [];
-        setProposals(nextProposals);
-        setBatches(nextBatches);
-        setSelectedByProposal((prev) => {
-          const next: Record<string, string[]> = {};
-          for (const proposal of nextProposals) {
-            const validIds = new Set(proposal.changes.map((c) => c.id));
-            const existing = prev[proposal.id];
-            next[proposal.id] = existing
-              ? existing.filter((id) => validIds.has(id))
-              : proposal.changes.map((c) => c.id);
-          }
-          return next;
-        });
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, allowed]);
-
+  // Keep the newest text in view while the reader has not scrolled up.
   useEffect(() => {
-    if (!open || !allowed || historyHydratedRef.current) return;
-    let cancelled = false;
-    const hydrationSeq = requestSeqRef.current;
-
-    void api
-      .get('/ai/history')
-      .then(async ({ data }) => {
-        if (cancelled || requestSeqRef.current !== hydrationSeq) return;
-        const latest = Array.isArray(data?.conversations) ? data.conversations[0] : null;
-        if (!latest?.id) {
-          historyHydratedRef.current = true;
-          return;
-        }
-        const detail = await api.get(`/ai/history/${encodeURIComponent(String(latest.id))}`);
-        if (cancelled || requestSeqRef.current !== hydrationSeq) return;
-        historyHydratedRef.current = true;
-        const loaded = Array.isArray(detail.data?.messages)
-          ? (
-              detail.data.messages as {
-                id?: unknown;
-                role: 'user' | 'assistant';
-                content: string;
-              }[]
-            ).map((m) => ({
-              id: typeof m.id === 'string' && m.id ? m.id : undefined,
-              role: m.role,
-              content: m.content,
-            }))
-          : [];
-        if (loaded.length > 0) {
-          lastServerMessageIdRef.current = loaded.at(-1)?.id ?? null;
-          setConversationId(String(latest.id));
-          setMessages(loaded);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, allowed]);
+    const node = scrollRef.current;
+    if (node && stickRef.current) node.scrollTop = node.scrollHeight;
+  }, [chat.messages, showList, open]);
 
   if (!allowed) return null;
-
-  const handleFileSelection = (selected: FileList | null) => {
-    setFileWarning(null);
-    const list = Array.from(selected || []);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    if (list.length === 0) return;
-
-    let warning: string | null = null;
-    const valid: File[] = [];
-    let totalBytes = 0;
-
-    for (const file of list) {
-      if (valid.length >= AI_ATTACHMENT_MAX_FILES) {
-        warning = `At most ${AI_ATTACHMENT_MAX_FILES} attachments are allowed`;
-        break;
-      }
-      if (file.size > AI_ATTACHMENT_MAX_BYTES) {
-        warning = `${file.name} exceeds the 10 MB limit`;
-        continue;
-      }
-      if (totalBytes + file.size > AI_ATTACHMENT_MAX_TOTAL_BYTES) {
-        warning = 'Total attachment size exceeds the 25 MB limit';
-        continue;
-      }
-      totalBytes += file.size;
-      valid.push(file);
-    }
-
-    setFiles(valid);
-    if (warning) setFileWarning(warning);
-  };
-
-  const removeFileAt = (index: number) => {
-    setFileWarning(null);
-    setFiles((current) => current.filter((_, i) => i !== index));
-  };
-
-  const cancelSend = () => {
-    cancelInFlightSend(true);
-  };
-
-  const applyPromptToComposer = (promptText: string) => {
-    setMessage(promptText);
-    setLengthWarning(null);
-    setSlashDismissed(false);
-    setActiveSlashIndex(0);
-    const textarea = textareaRef.current;
-    if (textarea) {
-      textarea.focus();
-      if (typeof textarea.setSelectionRange === 'function') {
-        const len = promptText.length;
-        window.requestAnimationFrame?.(() => {
-          textarea.setSelectionRange(len, len);
-        });
-      }
-    }
-  };
-
-  const handleSelectRecipe = (recipe: AiRecipe) => {
-    applyPromptToComposer(formatRecipeUserPrompt(recipe, undefined, promptContext));
-  };
-
-  const handleSelectStarterChip = (chip: AiStarterChip) => {
-    applyPromptToComposer(applyStarterChipToDraft(chip.prompt, message, knownPromptPrefixes));
-  };
-
-  const send = async () => {
-    const rawMessage = expandSlashCommandInput(message, permittedRecipes, promptContext);
-    const content = (
-      transcript.trim() ? `${transcript.trim()}${rawMessage ? `\n${rawMessage}` : ''}` : rawMessage
-    ).trim();
-    if (!content || busy || clearing) return;
-    if (content.length > AI_MESSAGE_MAX_CHARS) {
-      setLengthWarning(t('messageTooLong', { count: content.length, max: AI_MESSAGE_MAX_CHARS }));
-      return;
-    }
-    setLengthWarning(null);
-    clearReconcileTimer();
-    historyHydratedRef.current = true;
-    recordGenRef.current += 1;
-    const seq = ++requestSeqRef.current;
-    const controller = new AbortController();
-    const targetConversationId = conversationId || createClientConversationId();
-    sendAbortRef.current = controller;
-    pendingMessageIdRef.current = seq;
-    pendingConversationIdRef.current = targetConversationId;
-    setBusy(true);
-    setVoiceError(null);
-    setMessages((current) => [...current, { clientId: seq, role: 'user', content }]);
-    try {
-      const attachments = await Promise.all(files.map(encodeFile));
-      const { data } = await api.post(
-        '/ai/chat',
-        {
-          message: content,
-          attachments,
-          conversationId: targetConversationId,
-        },
-        { signal: controller.signal },
-      );
-      if (seq !== requestSeqRef.current) return;
-      if (pendingMessageIdRef.current === seq) {
-        pendingMessageIdRef.current = null;
-        pendingConversationIdRef.current = null;
-      }
-      if (typeof data?.conversationId === 'string' && data.conversationId) {
-        setConversationId(data.conversationId);
-      }
-      const reply =
-        typeof data?.message === 'string' && data.message.trim() ? data.message : t('failed');
-      const assistantMessageId =
-        typeof data?.assistantMessageId === 'string' && data.assistantMessageId
-          ? data.assistantMessageId
-          : undefined;
-      if (assistantMessageId) {
-        lastServerMessageIdRef.current = assistantMessageId;
-      }
-      setMessages((current) => [
-        ...current,
-        { id: assistantMessageId, role: 'assistant', content: reply },
-      ]);
-      setMessage('');
-      setTranscript('');
-      setFiles([]);
-      setFileWarning(null);
-      setLengthWarning(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      if (data?.proposalId) {
-        await refreshProposals();
-      }
-    } catch (error: unknown) {
-      if (seq !== requestSeqRef.current || isCanceledError(error)) return;
-      if (pendingMessageIdRef.current === seq) {
-        pendingMessageIdRef.current = null;
-        pendingConversationIdRef.current = null;
-      }
-      setMessages((current) => [
-        ...current,
-        { role: 'assistant', content: apiErrorMessage(error) || t('failed') },
-      ]);
-    } finally {
-      if (sendAbortRef.current === controller) {
-        sendAbortRef.current = null;
-      }
-      if (seq === requestSeqRef.current) {
-        pendingMessageIdRef.current = null;
-        pendingConversationIdRef.current = null;
-        setBusy(false);
-      }
-    }
-  };
 
   const handleClearHistory = async () => {
     if (clearing) return;
     setClearing(true);
-    historyHydratedRef.current = true;
-    // Cancel and invalidate any in-flight chat or transcription request.
-    stopRecordingResources(true);
-    cancelInFlightSend();
+    chat.reset();
+    setKindChoice(null);
     try {
       await api.delete('/ai/history');
-      lastServerMessageIdRef.current = null;
-      setConversationId(null);
-      setMessages([]);
       setMessage('');
-      setTranscript('');
-      setVoiceError(null);
-      setFiles([]);
-      setFileWarning(null);
-      setLengthWarning(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      await refreshProposals();
+      setComposerKey((key) => key + 1);
+      await Promise.all([refreshProposals(), chat.refreshConversations()]);
     } catch (error: unknown) {
       toast.error(apiErrorMessage(error) || tCommon('failedToDelete'));
     } finally {
@@ -571,138 +171,40 @@ export default function AiAssistantPanel() {
     }
   };
 
-  const toggleProposalChange = (proposalId: string, changeId: string) => {
-    setSelectedByProposal((prev) => {
-      const current = prev[proposalId] || [];
-      const next = current.includes(changeId)
-        ? current.filter((id) => id !== changeId)
-        : [...current, changeId];
-      return { ...prev, [proposalId]: next };
-    });
-  };
-
-  const handleApplyProposal = async (proposalId: string) => {
-    const selectedIds = selectedByProposal[proposalId] || [];
-    if (selectedIds.length === 0 || proposalBusy) return;
-    setProposalBusy(proposalId);
-    try {
-      await api.post(`/ai/proposals/${encodeURIComponent(proposalId)}/apply`, { selectedIds });
-      toast.success(tSettings('allSaved'));
-      await refreshProposals();
-    } catch (error: unknown) {
-      toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
-    } finally {
-      setProposalBusy(null);
+  const chooseKind = (next: AiContextKind) => {
+    setKindChoice(next);
+    if (chat.conversationId) {
+      void api.patch(`/ai/history/${encodeURIComponent(chat.conversationId)}`, {
+        contextKind: next,
+      });
     }
   };
 
-  const handleDiscardProposal = async (proposalId: string) => {
-    if (proposalBusy) return;
-    setProposalBusy(proposalId);
-    try {
-      await api.post(`/ai/proposals/${encodeURIComponent(proposalId)}/discard`);
-      await refreshProposals();
-    } catch (error: unknown) {
-      toast.error(apiErrorMessage(error) || tCommon('failedToDelete'));
-    } finally {
-      setProposalBusy(null);
-    }
+  const streamContext = () => ({
+    contextKind: kind,
+    ...(pageContext && includeContext ? { pageContext } : {}),
+  });
+
+  const startNew = () => {
+    setKindChoice(null);
+    chat.reset();
+    setShowList(false);
+    textareaRef.current?.focus();
   };
 
-  const handleUndoBatch = async (batchId: string) => {
-    if (proposalBusy) return;
-    setProposalBusy(batchId);
-    try {
-      await api.post(`/ai/batches/${encodeURIComponent(batchId)}/undo`);
-      toast.success(tSettings('allSaved'));
-      await refreshProposals();
-    } catch (error: unknown) {
-      toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
-    } finally {
-      setProposalBusy(null);
-    }
+  const handleSelectStarterChip = (chip: AiStarterChip) => {
+    setMessage(applyStarterChipToDraft(chip.prompt, message, knownPromptPrefixes));
+    textareaRef.current?.focus();
   };
 
-  const record = async () => {
-    if (!audioInputSupported) return;
-    setVoiceError(null);
-    if (recorderRef.current?.state === 'recording') {
-      recorderRef.current.stop();
-      return;
-    }
-    if (recordStartingRef.current) return;
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === 'undefined'
-    ) {
-      setVoiceError(t('transcriptionUnavailable'));
-      return;
-    }
-
-    recordStartingRef.current = true;
-    const gen = ++recordGenRef.current;
-    let stream: MediaStream | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      if (recordGenRef.current !== gen) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      const chunks: Blob[] = [];
-      const next = new MediaRecorder(stream);
-      streamRef.current = stream;
-      recorderRef.current = next;
-      recordStartRef.current = Date.now();
-      next.ondataavailable = (event) => {
-        if (event.data.size > 0) chunks.push(event.data);
-      };
-      next.onstop = async () => {
-        if (recordTimerRef.current !== null) {
-          window.clearTimeout(recordTimerRef.current);
-          recordTimerRef.current = null;
-        }
-        stream?.getTracks().forEach((track) => track.stop());
-        if (streamRef.current === stream) streamRef.current = null;
-        if (recorderRef.current === next) recorderRef.current = null;
-        setRecording(false);
-        if (recordGenRef.current !== gen) return;
-        const elapsedSeconds = Math.max(
-          1,
-          Math.min(AI_VOICE_MAX_SECONDS, Math.round((Date.now() - recordStartRef.current) / 1000)),
-        );
-        try {
-          const blob = new Blob(chunks, { type: next.mimeType || 'audio/webm' });
-          const encoded = await encodeFile(new File([blob], 'voice.webm', { type: blob.type }));
-          if (recordGenRef.current !== gen) return;
-          const { data } = await api.post('/ai/transcribe', {
-            audioBase64: encoded.dataBase64,
-            durationSeconds: elapsedSeconds,
-          });
-          if (recordGenRef.current === gen && typeof data?.transcript === 'string') {
-            setTranscript(data.transcript);
-          }
-        } catch (error: unknown) {
-          if (recordGenRef.current === gen) {
-            setVoiceError(apiErrorMessage(error) || t('transcriptionUnavailable'));
-          }
-        }
-      };
-      next.start();
-      setRecording(true);
-      recordTimerRef.current = window.setTimeout(() => {
-        if (next.state === 'recording') next.stop();
-      }, AI_VOICE_MAX_SECONDS * 1000);
-    } catch (error: unknown) {
-      stream?.getTracks().forEach((track) => track.stop());
-      setRecording(false);
-      if (recordGenRef.current === gen) {
-        setVoiceError(error instanceof Error ? error.message : t('transcriptionUnavailable'));
-      }
-    } finally {
-      recordStartingRef.current = false;
-    }
+  const toggleList = () => {
+    const next = !showList;
+    setShowList(next);
+    if (next) void chat.refreshConversations();
   };
+
+  const lastIndex = chat.messages.length - 1;
+  const empty = chat.messages.length === 0;
 
   return (
     <>
@@ -713,255 +215,141 @@ export default function AiAssistantPanel() {
           aria-label={t('assistantTitle')}
           className="fixed inset-y-0 end-0 z-50 flex w-full max-w-md flex-col border-s border-border bg-card shadow-2xl"
         >
-          <header className="flex items-center justify-between border-b border-border p-4">
+          <header className="flex items-center justify-between gap-1 border-b border-border p-4">
             <h2 className="font-semibold">{t('assistantTitle')}</h2>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => startTour(tourForRoute(pathname)?.id ?? FULL_TOUR_ID)}
-              aria-label={tTour('showMeHow')}
-            >
-              {tTour('showMeHow')}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setOpen(false)}
-              aria-label={t('close')}
-            >
-              <X />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant={showList ? 'secondary' : 'ghost'}
+                size="icon"
+                aria-pressed={showList}
+                aria-label={t('conversations')}
+                title={t('conversations')}
+                onClick={toggleList}
+              >
+                <MessagesSquare size={16} />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => startTour(tourForRoute(pathname)?.id ?? FULL_TOUR_ID)}
+                aria-label={tTour('showMeHow')}
+              >
+                {tTour('showMeHow')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  setOpen(false);
+                  setShowList(false);
+                }}
+                aria-label={t('close')}
+              >
+                <X />
+              </Button>
+            </div>
           </header>
 
-          <div className="flex-1 space-y-3 overflow-auto p-4" aria-live="polite">
-            {messages.length === 0 && proposals.length === 0 && batches.length === 0 && (
-              <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
-                <RouteStarterChips
-                  chips={starterChips}
-                  disabled={busy || clearing}
-                  onSelect={handleSelectStarterChip}
+          <div
+            ref={scrollRef}
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+            className="flex-1 space-y-3 overflow-auto p-4"
+            aria-live={chat.busy ? 'off' : 'polite'}
+            aria-busy={chat.busy}
+          >
+            {showList ? (
+              <AiConversationList
+                conversations={chat.conversations}
+                activeId={chat.conversationId}
+                disabled={clearing}
+                onNew={startNew}
+                onOpen={(id) =>
+                  void chat.openConversation(id).then((ok) => {
+                    if (!ok) return;
+                    setKindChoice(null);
+                    setShowList(false);
+                  })
+                }
+                onRename={chat.renameConversation}
+                onDelete={async (id) => {
+                  const ok = await chat.deleteConversation(id);
+                  if (ok) void refreshProposals();
+                  return ok;
+                }}
+              />
+            ) : (
+              <>
+                {empty &&
+                  proposalState.proposals.length === 0 &&
+                  proposalState.batches.length === 0 && (
+                    <div className="space-y-3">
+                      <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
+                      <RouteStarterChips
+                        chips={starterChips}
+                        disabled={chat.busy || clearing}
+                        onSelect={handleSelectStarterChip}
+                      />
+                    </div>
+                  )}
+
+                {chat.messages.map((item, index) => (
+                  <AiMessageBubble
+                    key={item.clientId ?? item.id ?? index}
+                    message={item}
+                    canRetry={index === lastIndex}
+                    busy={chat.busy}
+                    onRetry={(id) => void chat.retry(id, streamContext())}
+                    onTryAgain={chat.tryAgain}
+                    onNewConversation={startNew}
+                  />
+                ))}
+
+                <AiProposalSection
+                  proposals={proposalState.proposals}
+                  batches={proposalState.batches}
+                  selectedByProposal={proposalState.selectedByProposal}
+                  proposalBusy={proposalState.proposalBusy}
+                  onToggleChange={proposalState.toggleChange}
+                  onApplyProposal={proposalState.apply}
+                  onDiscardProposal={proposalState.discard}
+                  onUndoBatch={proposalState.undo}
                 />
-              </div>
+              </>
             )}
-
-            {messages.map((item, index) => (
-              <div
-                key={index}
-                className={`rounded-xl p-3 text-sm whitespace-pre-wrap ${item.role === 'user' ? 'ms-8 bg-brand text-white' : 'me-8 bg-muted'}`}
-              >
-                {item.content}
-              </div>
-            ))}
-
-            <AiProposalSection
-              proposals={proposals}
-              batches={batches}
-              selectedByProposal={selectedByProposal}
-              proposalBusy={proposalBusy}
-              onToggleChange={toggleProposalChange}
-              onApplyProposal={(id) => void handleApplyProposal(id)}
-              onDiscardProposal={(id) => void handleDiscardProposal(id)}
-              onUndoBatch={(id) => void handleUndoBatch(id)}
-            />
           </div>
 
           <div className="space-y-2 border-t border-border p-4">
-            {files.length > 0 && (
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">
-                  {t('attachments', { count: files.length })}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {files.map((file, index) => (
-                    <span
-                      key={`${file.name}-${index}`}
-                      className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs"
-                    >
-                      <span className="truncate max-w-[180px]">{file.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeFileAt(index)}
-                        aria-label={`${tCommon('remove')} ${file.name}`}
-                        className="text-muted-foreground hover:text-foreground"
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {fileWarning && (
-              <p role="alert" className="text-xs text-destructive">
-                {fileWarning}
-              </p>
-            )}
-
-            {voiceError && (
-              <p role="alert" className="text-xs text-destructive">
-                {voiceError}
-              </p>
-            )}
-
-            {lengthWarning && (
-              <p role="alert" data-testid="ai-length-warning" className="text-xs text-destructive">
-                {lengthWarning}
-              </p>
-            )}
-
-            {transcript && (
-              <textarea
-                className="w-full rounded-lg border border-border bg-background p-2 text-sm"
-                value={transcript}
-                onChange={(event) => {
-                  setTranscript(event.target.value);
-                  setLengthWarning(null);
-                }}
-                aria-label={t('transcript')}
-              />
-            )}
-
-            <div className="relative">
-              {slashOpen && (
-                <SlashRecipePopover
-                  listboxId={slashListboxId}
-                  optionIdPrefix={slashOptionPrefix}
-                  recipes={matchedRecipes}
-                  activeIndex={boundedSlashIndex}
-                  onSelect={handleSelectRecipe}
-                  onHover={setActiveSlashIndex}
-                />
-              )}
-              <textarea
-                ref={textareaRef}
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded={slashOpen}
-                aria-controls={slashOpen ? slashListboxId : undefined}
-                aria-activedescendant={
-                  activeSlashRecipe ? `${slashOptionPrefix}-${activeSlashRecipe.id}` : undefined
-                }
-                className="w-full rounded-lg border border-border bg-background p-2 text-sm"
-                value={message}
-                onChange={(event) => {
-                  setMessage(event.target.value);
-                  setLengthWarning(null);
-                  setSlashDismissed(false);
-                  setActiveSlashIndex(0);
-                }}
-                onKeyDown={(event) => {
-                  if (isImeComposing(event)) return;
-                  if (slashOpen) {
-                    if (event.key === 'ArrowDown') {
-                      event.preventDefault();
-                      setActiveSlashIndex((index) => {
-                        const current = Math.min(index, matchedRecipes.length - 1);
-                        return (current + 1) % matchedRecipes.length;
-                      });
-                      return;
-                    }
-                    if (event.key === 'ArrowUp') {
-                      event.preventDefault();
-                      setActiveSlashIndex((index) => {
-                        const current = Math.min(index, matchedRecipes.length - 1);
-                        return (current - 1 + matchedRecipes.length) % matchedRecipes.length;
-                      });
-                      return;
-                    }
-                    if (
-                      event.key === 'Tab' &&
-                      event.shiftKey &&
-                      !event.altKey &&
-                      !event.metaKey &&
-                      !event.ctrlKey
-                    ) {
-                      setSlashDismissed(true);
-                      return;
-                    }
-                    if (
-                      (event.key === 'Tab' &&
-                        !event.shiftKey &&
-                        !event.altKey &&
-                        !event.metaKey &&
-                        !event.ctrlKey) ||
-                      (event.key === 'Enter' &&
-                        !event.shiftKey &&
-                        !event.altKey &&
-                        !event.metaKey &&
-                        !event.ctrlKey)
-                    ) {
-                      const chosen = matchedRecipes[boundedSlashIndex];
-                      if (chosen) {
-                        event.preventDefault();
-                        handleSelectRecipe(chosen);
-                        return;
-                      }
-                    }
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      setSlashDismissed(true);
-                      return;
-                    }
-                  }
-                  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                    event.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder={t('messagePlaceholder')}
-                aria-label={t('messagePlaceholder')}
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label
-                className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-3 hover:bg-accent"
-                title={t('attachments', { count: files.length })}
-              >
-                <Paperclip size={16} aria-hidden="true" />
-                <input
-                  ref={fileInputRef}
-                  className="sr-only"
-                  type="file"
-                  multiple
-                  aria-label={t('attachments', { count: files.length })}
-                  onChange={(event) => handleFileSelection(event.target.files)}
-                />
-              </label>
-
-              {audioInputSupported && (
-                <Button
-                  type="button"
-                  variant={recording ? 'destructive' : 'outline'}
-                  size="icon"
-                  onClick={() => void record()}
-                  aria-label={t('voice')}
-                  aria-pressed={recording}
-                >
-                  {recording ? <Square size={16} /> : <Mic size={16} />}
-                </Button>
-              )}
-
-              {busy ? (
-                <Button type="button" variant="outline" className="ms-auto" onClick={cancelSend}>
-                  {tCommon('cancel')}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  className="ms-auto"
-                  disabled={clearing || (!message.trim() && !transcript.trim())}
-                  onClick={() => void send()}
-                >
-                  <Send size={16} className="me-2" />
-                  {t('send')}
-                </Button>
-              )}
-            </div>
-
+            <AiContextBar
+              kind={kind}
+              onKindChange={chooseKind}
+              hasPageContext={Boolean(pageContext)}
+              includeContext={includeContext}
+              onIncludeChange={setIncludeContext}
+              disabled={chat.busy || clearing}
+            />
+            <AiComposer
+              key={composerKey}
+              message={message}
+              onMessageChange={setMessage}
+              textareaRef={textareaRef}
+              busy={chat.busy}
+              disabled={clearing}
+              permittedRecipes={permittedRecipes}
+              promptContext={promptContext}
+              onSend={(content, files) => {
+                setShowList(false);
+                stickRef.current = true;
+                setKindChoice(kind);
+                return chat.send(content, files, streamContext());
+              }}
+              onStop={chat.stop}
+              dismissSlashRef={dismissSlashRef}
+            />
             <Button
               type="button"
               variant="ghost"

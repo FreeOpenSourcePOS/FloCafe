@@ -260,3 +260,105 @@ export function migration149(getDb: () => Database.Database): Entry[] {
     },
   ];
 }
+
+/** AI tables wiped from backups and skipped by export and import, children first. */
+export const AI_ERASE_TABLES = [
+  'ai_capability_assignments',
+  'ai_provider_models',
+  'ai_providers',
+  'ai_messages',
+  'ai_batches',
+  'ai_proposals',
+  'ai_conversations',
+  'ai_usage',
+];
+
+/** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
+export function aiProviderRegistry(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_providers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      base_url TEXT NOT NULL DEFAULT '',
+      organization_id TEXT,
+      project_id TEXT,
+      custom_model_id TEXT,
+      status TEXT NOT NULL DEFAULT 'unconfigured',
+      is_default INTEGER NOT NULL DEFAULT 0,
+      consent_at TEXT,
+      last_test_at TEXT,
+      last_test_result TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ai_provider_models (
+      provider_id TEXT NOT NULL REFERENCES ai_providers(id) ON DELETE CASCADE,
+      model_id TEXT NOT NULL,
+      metadata_json TEXT NOT NULL DEFAULT '{}',
+      capabilities_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (provider_id, model_id)
+    );
+    CREATE TABLE IF NOT EXISTS ai_capability_assignments (
+      capability TEXT PRIMARY KEY,
+      provider_id TEXT NOT NULL REFERENCES ai_providers(id) ON DELETE CASCADE,
+      model TEXT NOT NULL,
+      fallbacks_json TEXT NOT NULL DEFAULT '[]',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+export function migration150(getDb: () => Database.Database): Entry[] {
+  return [
+    { version: 150, name: 'add_ai_provider_registry', up: () => aiProviderRegistry(getDb()) },
+  ];
+}
+
+const AI_CONVERSATION_COLUMNS: [string, string][] = [
+  ['context_kind', "TEXT NOT NULL DEFAULT 'general'"],
+  ['summary', 'TEXT'],
+  ['summarized_through', 'TEXT'],
+];
+
+/** Migration 151: conversation kind plus summary columns reserved for long-session summarising. */
+export function aiConversationMeta(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_conversations)').all() as { name: string }[]).map(
+      (c) => c.name,
+    ),
+  );
+  for (const [name, type] of AI_CONVERSATION_COLUMNS) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ai_conversations ADD COLUMN ${name} ${type}`);
+  }
+}
+
+export function migration150To151(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150(getDb),
+    { version: 151, name: 'add_ai_conversation_meta', up: () => aiConversationMeta(getDb()) },
+  ];
+}
+
+/** Migration 152: a validated rich-answer spec per assistant message and its status on the usage row. */
+export function aiRichAnswers(db: Database.Database): void {
+  const columns = (table: string) =>
+    new Set(
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name),
+    );
+  if (!columns('ai_messages').has('ui_spec')) {
+    db.exec('ALTER TABLE ai_messages ADD COLUMN ui_spec TEXT');
+  }
+  if (!columns('ai_usage').has('ui_status')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN ui_status TEXT');
+  }
+}
+
+export function migration150To152(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To151(getDb),
+    { version: 152, name: 'add_ai_rich_answers', up: () => aiRichAnswers(getDb()) },
+  ];
+}

@@ -386,6 +386,18 @@ onto another terminal brings its seed, so both terminals share a device id.
   (`http_route`), `http_status`, `duration_ms`, `db_ms`, the statement count (`db_queries`),
   `occurrences`, and the slowest statement (`slowest_query_ms`, `slowest_query`). Every such request
   writes one `console.warn` line, whether or not telemetry is on.
+- First use of a big feature is one `feature_used` per installation. On each ping, every feature
+  whose number has gone from zero to more than zero sends `feature_used` with `feature` and
+  `action: 'first_used'`; the settings row `telemetry_features_first_seen` holds the JSON array of
+  what was already sent, so a feature reports once and never again. The features are
+  `ai_assistant`, `ai_image`, `ai_proposal_applied`, `gateway`, `online_payment`, `partner_hub`,
+  `flo_connect` (the switch), `flo_connect_paired` (a device was approved), and `menu_import`. The
+  first ping ever that records a first use also writes `telemetry_features_first_seen`, even when
+  the store uses nothing yet, so only that ping can carry `backfilled: true`: it does when the
+  install is more than a day old, because those features were used before the ping existed. Every
+  feature first seen after that ping is live and carries no `backfilled`. The numbers cover the
+  last 24 hours, so a feature used on a day the ping skipped reports on its next use: a later date,
+  not a wrong one, and it costs no extra read.
 - The error-report card counts `diagnostics_prompt_shown` each time it appears and
   `diagnostics_prompt_accepted` only after Send reports saves `diagnostics_consent` and
   `diagnostics_transmission_enabled`, under the same usage consent as every other usage event. While

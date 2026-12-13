@@ -194,3 +194,28 @@ export function readUsageFeatureCounts(): UsageFeatureCounts {
   }
   return counts as UsageFeatureCounts;
 }
+
+/**
+ * The feature each activation answer comes from, as a number above zero. A feature whose source
+ * this build does not have is absent, so it never reports a first use that did not happen.
+ */
+const FIRST_USE_COUNTS: Record<string, string[]> = {
+  ai_assistant: ['ai_conversations_count'],
+  ai_image: ['ai_image_messages_24h'],
+  flo_connect_paired: ['connect_pairings_count'],
+  ai_proposal_applied: ['ai_proposals_applied_24h'],
+  gateway: ['qr_codes_count', 'channel_orders_24h'],
+  online_payment: ['online_payments_ok_24h'],
+  partner_hub: ['partner_connections_count', 'partner_orders_24h'],
+  menu_import: ['menu_imports_24h'],
+};
+
+/** The features the given counts show in use. Presence is what counts, not the size of the number. */
+export function featuresInUse(counts: UsageFeatureCounts): string[] {
+  const used: string[] = [];
+  for (const [feature, keys] of Object.entries(FIRST_USE_COUNTS)) {
+    if (keys.some((key) => Number(counts[key]) > 0)) used.push(feature);
+  }
+  if (counts.connect_enabled === true) used.push('flo_connect');
+  return used;
+}

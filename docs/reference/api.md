@@ -1730,8 +1730,8 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 | `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |
 | `GET` | `/providers/:id/models` | Cached model list and `updatedAt` |
 | `POST` | `/providers/:id/test` | Send one fixed short message to `model`; needs consent, refuses offline |
-| `GET` | `/tool-settings` | `{ enabled, disabledReadTools, tools }`: the master switch, the read tool ids turned off, and the read tools that can be switched |
-| `PUT` | `/tool-settings` | Body `enabled` (boolean) and/or `disabledReadTools` (read tool ids); unknown fields or ids are `400`. Only read tools can be switched one by one |
+| `GET` | `/tool-settings` | `{ enabled, disabledReadTools, tools }`: the master switch, the tool ids turned off, and the tools that can be switched (every read tool and the chat-only catalogue and customer write tools; `tier` tells them apart) |
+| `PUT` | `/tool-settings` | Body `enabled` (boolean) and/or `disabledReadTools` (switchable tool ids); unknown fields or ids are `400`. A switched-off tool is not offered and is refused when called |
 | `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
 | `DELETE` | `/assignments/:capability` | Clear an assignment |
 
@@ -1748,6 +1748,24 @@ Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the sign
 | `DELETE` | `/history` | Delete all of the caller's conversations |
 
 `contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Proposals carry no conversation link: deleting one conversation leaves them, and clearing all history removes the pending ones. Applied proposals and batches stay, so applied changes remain undoable.
+
+## AI proposals
+
+Routes under `/api/ai` that need `ai.use`. Proposals and batches belong to the signed-in user.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/proposals` | `{ proposals, batches }`: the caller's pending proposals and undoable batches. Customer changes are listed only while the caller holds the customer permissions. A change may carry display-only `labels` |
+| `POST` | `/proposals` | Body `{ changes }`; answers `201` `{ proposalId }`. Validated exactly like a tool's changes: unknown targets, fields or record keys are `400`, a target the caller may not change is `403`, more than 25 distinct records is `400`, and `operation: 'archive'` is never accepted |
+| `POST` | `/proposals/:id/apply` | Optional body `selectedIds`; applies the selected changes as one atomic audited batch and answers `{ batchId }`. A changed record is `409` |
+| `POST` | `/proposals/:id/discard` | Discards a pending proposal |
+| `POST` | `/batches/:id/undo` | Reverses a batch. A created record that changed or is now referenced answers `409` |
+
+A change is `{ id, tool, entityType, entityId, field, before, after, expectedUpdatedAt }` for an
+edit, or `{ id, tool, entityType, operation: 'create', field: 'record', record }` for a new
+`product` (`name`, `price`, optional `description`, `category_id`, `is_available`), `category`
+(`name`, optional `description`, `parent_id`) or `customer` (`name`, optional `phone`, `email`,
+`address`, `notes`).
 
 ## AI chat streaming
 

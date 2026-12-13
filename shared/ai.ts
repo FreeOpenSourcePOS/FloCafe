@@ -142,6 +142,8 @@ export type AiProposalChange = {
   before: string | number | null;
   after: string | number | null;
   record?: AiProposalRecord;
+  /** Display only, added when listing: category id to its current name. Never stored. */
+  labels?: Record<string, string>;
   expectedUpdatedAt: string | null;
 };
 

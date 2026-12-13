@@ -19,11 +19,12 @@ exposes the AI tab and settings search entry only with `ai.manage`.
   limit, budget, and local MCP server settings, write-only credential changes, and MCP token
   rotation.
 
-Only explicitly bound write tools in `main/services/ai-proposals.ts` (`catalog.describe`,
-`catalog.propose`, `images.propose`, and `settings.text.propose`) have allowed
-`(entityType, field)` targets, and create, apply, and undo operations always enforce both the tool
-permission and the target entity permission (`catalog.manage` for products, `settings.manage` for
-settings). Read-only, draft, and unbound tools (such as `marketing.draft`, `reports.read`, and
+Only explicitly bound write tools have allowed `(entityType, field)` targets, declared by the
+per-entity adapters under `main/services/ai/proposals/` (`product`, `setting`, `category`,
+`customer`). Create, apply, and undo operations always enforce the tool permission and the adapter's
+permissions for the target (`catalog.manage` for products and categories, `settings.manage` for
+settings, `customers.create` for new customers and `customers.edit` plus `customers.view` for
+customer edits). Read-only, draft, and unbound tools (such as `marketing.draft`, `reports.read`, and
 `audit.filter`) have no write targets and cannot create or apply mutations. Unknown tools and the
 deny-listed payment, refund, staff, credential, backup, gateway, deletion, and audit-write families
 have no registry entry and are rejected.
@@ -212,6 +213,17 @@ run by the AI.
 | `catalog_describe` (`catalog.describe`) | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `description` via `prepareProposal()` (committed atomically with the chat turn) |
 | `catalog_propose` (`catalog.propose`) | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `name`, `description`, or `is_available` via `prepareProposal()` (committed atomically with the chat turn) |
 | `settings_text_propose` (`settings.text_propose`) | propose | `ai.use`, `settings.manage` | Stages pending `ai_proposals` for `receipt_footer` or `qr_card_text` via `prepareProposal()` (committed atomically with the chat turn) |
+| `catalog_product_create` (`catalog.product.create`) | propose, chat only | `ai.use`, `catalog.manage` | Stages up to 25 new products (`name`, required `price` the user stated, optional `description`, `category_id`, `is_available`). Never sets tax, cost, stock or discounts; tax stays on the products route default |
+| `catalog_product_update` (`catalog.product.update`) | propose, chat only | `ai.use`, `catalog.manage` | Stages edits to product `name`, `description`, `category_id` or `is_available`. Accepts no price, tax, cost, stock or discount field. Offered in place of `catalog_describe` and `catalog_propose` |
+| `catalog_category_create` (`catalog.category.create`) | propose, chat only | `ai.use`, `catalog.manage` | Stages up to 25 new categories (`name`, optional `description`, `parent_id`) |
+| `catalog_category_update` (`catalog.category.update`) | propose, chat only | `ai.use`, `catalog.manage` | Stages edits to category `name`, `description` or `is_available`; it cannot move or delete a category |
+| `customers_create` (`customers.create`) | propose, chat only | `ai.use`, `customers.create` | Stages up to 25 new customers (`name`, optional `phone`, `email`, `address`, `notes`). No loyalty points, balances or credit |
+| `customers_update` (`customers.update`) | propose, chat only | `ai.use`, `customers.edit`, `customers.view` | Stages edits to customer `name`, `phone`, `email`, `address` or `notes` |
+
+`catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
+not offered to the model: `catalog_product_update` does the same job. The six write tools above are
+`chatOnly`, so no local MCP token can list, grant or run them. `products` and `general`
+conversations offer the catalogue tools, `customers` and `general` the customer tools.
 
 Store lookup tools are tier 0, chat only and share one shape: each requires `ai.use` plus the
 permission of the screen that shows the data, reads through an existing service or report builder
@@ -304,8 +316,9 @@ instant, and `businessDate` is the store's business day.
   every kind. The kind only removes tools; permissions are checked the same way, so no kind can
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
-  gets no tools) and `ai_tools_disabled` lists read tools turned off one by one. Proposal tools
-  follow the master switch only. They are managed in the AI settings tab and through
+  gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
+  the six chat-only catalogue and customer write tools (`switchable`). Other proposal tools follow the
+  master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
 - **Audit:** every call, including refused and invalid ones, appends a row to `ai_tool_calls`
   (migration 153): actor, tool id, redacted and size-bounded arguments, status (`ok`, `error`,
@@ -378,19 +391,55 @@ notifications, and foreign origins.
 
 ## Proposals and history
 
-AI changes are structured proposals limited to 200 unique `(entityType, entityId, field)` entries.
-Allow-listed product fields (`name`, `description`, `is_available` mapped to `products.is_active`,
-`image_url`) and text settings (`receipt_footer` mapped to `bill_footer_message`, `qr_card_text`
-mapped to `table_qr_design.footer`) are strictly validated for type, bounds, and active (non-deleted)
-product rows. The apply path requires an explicit non-empty selection when `selectedIds` is passed, keeps
-unselected changes pending on partial apply (refreshing matching `expectedUpdatedAt` values on
-remaining entries for modified entities), rechecks permissions, expected values, and timestamps, and
-commits selected changes as one batch. Product writes emit `menu.product.updated` (and
-`menu.product.availability_changed` when `is_available` changes). Audit entries carry `source: ai`,
-`entityName`, `operation` (`apply` or `undo`), the batch id, and model id, never the prompt. Undo
-checks both the current value and post-apply timestamp, refreshes matching `expectedUpdatedAt`
+AI changes are structured proposals of at most 200 changes touching at most 25 distinct records
+(`AI_PROPOSAL_MAX_RECORDS`): a longer proposal is rejected with a message asking for smaller ones,
+whether it comes from a tool or from `POST /api/ai/proposals`. Each entity type has an adapter in
+`main/services/ai/proposals/` that validates, reads, writes, reverses and permission-checks its
+changes, and `ai-proposals.ts` only prepares, applies, undoes, discards and lists. Two kinds of
+change exist:
+
+- **Edits** are field-level `(entityType, entityId, field)` changes with `before`, `after` and
+  `expectedUpdatedAt`: product `name`, `description`, `is_available` (mapped to `products.is_active`),
+  `image_url` and `category_id`; category `name`, `description` and `is_available`
+  (`categories.is_active`); customer `name`, `phone`, `email`, `address` and `notes`; and the text
+  settings `receipt_footer` (`bill_footer_message`) and `qr_card_text` (`table_qr_design.footer`).
+  Customer phones are stored in canonical E.164 form so the stored value equals the proposed one.
+- **Creates** are one change per new record (`operation: 'create'`, `field: 'record'`, the whole
+  record in `record`). A create is applied or skipped as one record: partial selection is per
+  record. Applying calls the same function as the products, categories and customers routes
+  (`createProductRecord`, `createCategoryRecord`, `createCustomerRecord`), so validation and defaults
+  are the routes'. A product needs a price the user stated: a missing, negative or non-finite price
+  is rejected by the tool schema and again by the server, and the tax fields stay on the products
+  route default. A customer create never reactivates an inactive customer with the same phone.
+
+Creates and edits accept no price, tax, cost, stock, discount, loyalty, balance or credit field, and
+there is no delete tool. Everything is strictly validated for type, bounds and active rows again at
+apply time, and the renderer's `POST /api/ai/proposals` body goes through the same normalisation as a
+tool's changes; `operation: 'archive'` is rejected there. The apply path requires an explicit
+non-empty selection when `selectedIds` is passed, keeps unselected changes pending on partial apply
+(refreshing matching `expectedUpdatedAt` values on remaining entries for modified entities),
+rechecks permissions, expected values, and timestamps, and commits selected changes as one atomic
+batch whose created record ids are stored with the batch. Product writes emit `menu.product.updated`
+(and `menu.product.availability_changed` when `is_available` changes); creates and edits emit the
+routes' own events. Audit entries carry `source: ai`, `entityName`, `operation` (`apply` or `undo`),
+the batch id, and model id, never the prompt. Undo of an edit checks both the current value and
+post-apply timestamp. Undo of a create archives the record the way the UI delete does (products and
+categories set `deleted_at`, customers set `is_active = 0`, since customers have no delete) and
+answers `409` when the record no longer matches what was created, or is referenced: a product on an
+order item or inventory link, a category with products or subcategories, a customer on an order,
+bill, held order, loyalty entry or WhatsApp message. Undo also refreshes matching `expectedUpdatedAt`
 values on the originating pending proposal when unselected entries remain, and restores prior
 `ai_generated_image` provenance without archiving rejected AI images into `product_image_versions`.
+
+Permissions are checked live at prepare, list, apply and undo. Proposals and batches that contain
+customer changes are listed only to a user who still holds the matching customer permissions. The
+model never receives stored customer phone, e-mail or address, nor the notes: tool results for
+customer changes name only the customer id, the field and whether a value is set, error messages
+repeat no contact data (a duplicate phone is reported without naming the customer), the audit row
+and the echoed `source.params` keep only counts, ids and field names (`argsSummary`), and the
+reviewing person alone sees the values in the proposal card. `ai_proposals` and `ai_batches` are in
+`AI_ERASE_TABLES`, so export and import skip them and backups erase them. When listed, a change may
+carry display-only `labels` (category id to current name), which is never stored.
 
 Generated text is verified against the stored authoritative record (product name, description,
 `dietary_tags`, and `tags`, or the stored setting value, normalizing underscore, hyphen, and space
@@ -403,7 +452,8 @@ contests the claim across the record), or negated/absence claims for `allergen`,
 the stored record (contested across the record by any affirmative mention, retracted absence such as
 `not allergen-free` or `allergen-free: no`, or warning sentence). Manual product image uploads reset
 `ai_generated_image` to `0`. Pending proposal cards containing consequential write tools
-(`catalog.describe`, `catalog.propose`, `menu.import.propose`, `images.propose`,
+(`catalog.describe`, `catalog.propose`, `catalog.product.create`, `catalog.product.update`,
+`catalog.category.create`, `catalog.category.update`, `menu.import.propose`, `images.propose`,
 `inventory.propose`, `setup.propose`, or `settings.text.propose`) render `ProposalDiscernmentCue`
 above the apply and discard controls with field-relevant checks (image accuracy for `images.propose`,
 and prices, availability, tax categories, allergen/dietary claims, and generated copy for catalog

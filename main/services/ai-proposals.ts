@@ -572,6 +572,19 @@ export function listProposalsAndBatches(userId: string): {
       return name ? { ...change, entityName: name } : change;
     });
   };
+  const categoryName = db.prepare('SELECT name FROM categories WHERE id = ?');
+  const withLabels = (changes: AiProposalChange[]): AiProposalChange[] =>
+    changes.map((change) => {
+      const ids = [change.record?.category_id, change.record?.parent_id];
+      if (change.field === 'category_id') ids.push(change.before, change.after);
+      const labels: Record<string, string> = {};
+      for (const id of ids) {
+        if (typeof id !== 'string' || labels[id]) continue;
+        const row = categoryName.get(id) as { name?: string } | undefined;
+        if (row?.name) labels[id] = row.name;
+      }
+      return Object.keys(labels).length > 0 ? { ...change, labels } : change;
+    });
   // Customer data is only listed to someone who can still act on it.
   const visible = <T extends { changes: AiProposalChange[] }>(entry: T): boolean =>
     entry.changes.every((change) => {
@@ -585,7 +598,7 @@ export function listProposalsAndBatches(userId: string): {
         modelId: row.model_id,
         status: row.status,
         createdAt: row.created_at,
-        changes: enrichChanges(row.changes_json),
+        changes: withLabels(enrichChanges(row.changes_json)),
       }))
       .filter(visible),
     batches: batchRows
@@ -594,7 +607,7 @@ export function listProposalsAndBatches(userId: string): {
         proposalId: row.proposal_id,
         modelId: row.model_id,
         createdAt: row.created_at,
-        changes: enrichChanges(row.applied_json),
+        changes: withLabels(enrichChanges(row.applied_json)),
       }))
       .filter(visible),
   };

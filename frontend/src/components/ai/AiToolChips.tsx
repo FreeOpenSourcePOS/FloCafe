@@ -38,6 +38,12 @@ const TOOL_LABEL_KEYS = {
   settings_get: 'toolSettingsGet',
   staff_directory: 'toolStaffDirectory',
   ops_summary: 'toolOpsSummary',
+  catalog_product_create: 'toolCatalogProductCreate',
+  catalog_product_update: 'toolCatalogProductUpdate',
+  catalog_category_create: 'toolCatalogCategoryCreate',
+  catalog_category_update: 'toolCatalogCategoryUpdate',
+  customers_create: 'toolCustomersCreate',
+  customers_update: 'toolCustomersUpdate',
 } as const;
 
 export function toolLabelKey(name: string) {

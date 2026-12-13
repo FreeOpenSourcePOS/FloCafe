@@ -153,6 +153,12 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
+AI proposals never widen what a role can do. The assistant prepares menu product and category
+changes with `catalog.manage`, new customers with `customers.create` and customer edits with
+`customers.edit` and `customers.view`, always on top of `ai.use`, and each is checked again when the
+proposal is listed, applied and undone. Customer proposals are listed only to someone who still holds
+those permissions.
+
 The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
 editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and
 can be overridden per role or per user.

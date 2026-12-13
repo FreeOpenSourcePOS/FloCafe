@@ -4869,7 +4869,8 @@
     "richCopied": "已複製",
     "richTable": "表格",
     "richUnverified": "未驗證",
-    "richUnverifiedHint": "在助理為這則回覆讀取的資料中找不到這個數字。採用前請先確認。"
+    "richUnverifiedHint": "在助理為這則回覆讀取的資料中找不到這個數字。採用前請先確認。",
+    "budgetScope": "預算只統計服務商回報的費用。OpenRouter 會回報；其他服務商通常不回報，因此其用量不受限制。"
   },
   "tour": {
     "startTour": "開始導覽",

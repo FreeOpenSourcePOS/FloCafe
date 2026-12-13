@@ -4869,7 +4869,8 @@
     "richCopied": "Wis disalin",
     "richTable": "Tabel",
     "richUnverified": "Durung diverifikasi",
-    "richUnverifiedHint": "Angka iki ora ditemokake ing data sing diwaca asisten kanggo wangsulan iki. Priksa sadurunge diandelake."
+    "richUnverifiedHint": "Angka iki ora ditemokake ing data sing diwaca asisten kanggo wangsulan iki. Priksa sadurunge diandelake.",
+    "budgetScope": "Anggaran mung ngetung biaya sing dilapurake panyedhiya. OpenRouter nglapurake; panyedhiya liya biasane ora, mula panganggone ora diwatesi."
   },
   "tour": {
     "startTour": "Miwiti tur",

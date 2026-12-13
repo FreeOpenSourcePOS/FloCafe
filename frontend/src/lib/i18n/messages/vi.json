@@ -4869,7 +4869,8 @@
     "richCopied": "Đã sao chép",
     "richTable": "Bảng",
     "richUnverified": "Chưa xác minh",
-    "richUnverifiedHint": "Con số này không có trong dữ liệu mà trợ lý đã đọc cho câu trả lời này. Hãy kiểm tra trước khi dựa vào nó."
+    "richUnverifiedHint": "Con số này không có trong dữ liệu mà trợ lý đã đọc cho câu trả lời này. Hãy kiểm tra trước khi dựa vào nó.",
+    "budgetScope": "Ngân sách chỉ tính chi phí mà nhà cung cấp báo về. OpenRouter có báo; các nhà cung cấp khác thường không, nên việc sử dụng họ không bị giới hạn."
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

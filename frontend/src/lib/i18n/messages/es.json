@@ -4869,7 +4869,8 @@
     "richCopied": "Copiado",
     "richTable": "Tabla",
     "richUnverified": "Sin verificar",
-    "richUnverifiedHint": "Esta cifra no se encontró en los datos que el asistente leyó para esta respuesta. Compruébala antes de fiarte de ella."
+    "richUnverifiedHint": "Esta cifra no se encontró en los datos que el asistente leyó para esta respuesta. Compruébala antes de fiarte de ella.",
+    "budgetScope": "Los presupuestos solo cuentan el coste que informa el proveedor. OpenRouter lo informa; otros proveedores normalmente no, así que su uso no se limita."
   },
   "tour": {
     "startTour": "Iniciar recorrido",

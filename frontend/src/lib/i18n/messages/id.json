@@ -4869,7 +4869,8 @@
     "richCopied": "Tersalin",
     "richTable": "Tabel",
     "richUnverified": "Belum diverifikasi",
-    "richUnverifiedHint": "Angka ini tidak ditemukan dalam data yang dibaca asisten untuk balasan ini. Periksa sebelum mengandalkannya."
+    "richUnverifiedHint": "Angka ini tidak ditemukan dalam data yang dibaca asisten untuk balasan ini. Periksa sebelum mengandalkannya.",
+    "budgetScope": "Anggaran hanya menghitung biaya yang dilaporkan penyedia. OpenRouter melaporkannya; penyedia lain biasanya tidak, jadi pemakaiannya tidak dibatasi."
   },
   "tour": {
     "startTour": "Mulai tur",

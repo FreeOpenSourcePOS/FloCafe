@@ -4869,7 +4869,8 @@
     "richCopied": "Gekopieerd",
     "richTable": "Tabel",
     "richUnverified": "Niet geverifieerd",
-    "richUnverifiedHint": "Dit cijfer is niet gevonden in de gegevens die de assistent voor dit antwoord las. Controleer het voordat u erop vertrouwt."
+    "richUnverifiedHint": "Dit cijfer is niet gevonden in de gegevens die de assistent voor dit antwoord las. Controleer het voordat u erop vertrouwt.",
+    "budgetScope": "Budgetten tellen alleen de kosten die een aanbieder meldt. OpenRouter meldt ze; andere aanbieders meestal niet, dus hun gebruik wordt niet beperkt."
   },
   "tour": {
     "startTour": "Rondleiding starten",

@@ -4869,7 +4869,8 @@
     "richCopied": "An kwafa",
     "richTable": "Tebur",
     "richUnverified": "Ba a tabbatar ba",
-    "richUnverifiedHint": "Ba a samu wannan adadin a cikin bayanan da mataimaki ya karanta don wannan amsa ba. Duba shi kafin ka dogara da shi."
+    "richUnverifiedHint": "Ba a samu wannan adadin a cikin bayanan da mataimaki ya karanta don wannan amsa ba. Duba shi kafin ka dogara da shi.",
+    "budgetScope": "Kasafin kuɗi yana ƙirga kuɗin da mai samarwa ya bayar ne kawai. OpenRouter yana bayarwa; sauran masu samarwa yawanci ba sa bayarwa, don haka ba a iyakance amfaninsu."
   },
   "tour": {
     "startTour": "Fara rangadin",

@@ -4869,7 +4869,8 @@
     "richCopied": "Imenakiliwa",
     "richTable": "Jedwali",
     "richUnverified": "Haijathibitishwa",
-    "richUnverifiedHint": "Nambari hii haikupatikana kwenye data ambayo msaidizi alisoma kwa jibu hili. Iangalie kabla ya kuitegemea."
+    "richUnverifiedHint": "Nambari hii haikupatikana kwenye data ambayo msaidizi alisoma kwa jibu hili. Iangalie kabla ya kuitegemea.",
+    "budgetScope": "Bajeti huhesabu tu gharama ambayo mtoa huduma anaripoti. OpenRouter huiripoti; watoa huduma wengine kwa kawaida hawaripoti, kwa hivyo matumizi yao hayana kikomo."
   },
   "tour": {
     "startTour": "Anza ziara",

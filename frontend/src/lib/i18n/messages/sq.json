@@ -4869,7 +4869,8 @@
     "richCopied": "U kopjua",
     "richTable": "Tabelë",
     "richUnverified": "I paverifikuar",
-    "richUnverifiedHint": "Kjo shifër nuk u gjet te të dhënat që asistenti lexoi për këtë përgjigje. Kontrolloje para se të mbështetesh te ajo."
+    "richUnverifiedHint": "Kjo shifër nuk u gjet te të dhënat që asistenti lexoi për këtë përgjigje. Kontrolloje para se të mbështetesh te ajo.",
+    "budgetScope": "Buxhetet llogarisin vetëm koston që raporton ofruesi. OpenRouter e raporton; ofruesit e tjerë zakonisht jo, ndaj përdorimi i tyre nuk kufizohet."
   },
   "tour": {
     "startTour": "Nis turin",

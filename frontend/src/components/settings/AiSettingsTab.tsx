@@ -187,6 +187,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           {field('ai_monthly_budget_micros', t('monthlyBudget'), { min: 0 })}
           {field('ai_request_budget_micros', t('requestBudget'), { min: 0 })}
         </div>
+        <p className="text-sm text-muted-foreground">{t('budgetScope')}</p>
 
         {field('ai_history_limit', t('historyLimit'), { min: 1, max: 100 })}
 

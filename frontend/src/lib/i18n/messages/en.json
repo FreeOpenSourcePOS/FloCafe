@@ -4869,7 +4869,8 @@
     "richCopied": "Copied",
     "richTable": "Table",
     "richUnverified": "Unverified",
-    "richUnverifiedHint": "This figure was not found in the data the assistant read for this reply. Check it before relying on it."
+    "richUnverifiedHint": "This figure was not found in the data the assistant read for this reply. Check it before relying on it.",
+    "budgetScope": "Budgets count only the cost a provider reports. OpenRouter reports it; other providers usually don't, so their use is not limited."
   },
   "tour": {
     "startTour": "Start tour",

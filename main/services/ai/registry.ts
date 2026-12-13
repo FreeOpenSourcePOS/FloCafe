@@ -15,6 +15,7 @@ import {
   OPENROUTER_BASE_URL,
   readAiCredential,
   removeAiCredentialOrThrow,
+  validateAiApiKey,
 } from '../ai-credentials';
 import { AiError } from '../ai-error';
 import { validateLocalEndpointUrl, validateRemoteProviderUrl } from '../ai-provider';
@@ -198,7 +199,11 @@ export function updateAiProviderConfig(id: string, input: AiProviderInput): AiPr
   if (!current) throw new AiError(404, 'Provider not found');
   const next = merged(current, input);
   // A key entered for one address is never carried to another.
-  if (next.kind !== current.kind || next.base_url !== current.base_url) removeAiSecret(id);
+  if (next.kind !== current.kind || next.base_url !== current.base_url) {
+    // Refuse a bad replacement before the stored key is dropped.
+    if (input.apiKey) validateAiApiKey(String(input.apiKey));
+    removeAiSecret(id);
+  }
   write(next, input);
   return getAiProviderConfig(id)!;
 }
@@ -238,39 +243,41 @@ export function adoptLegacyAiProvider(): AiProviderSummary | null {
     credentialId: getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
   });
   if (kind === 'openrouter' && !credential) return null;
+  const model =
+    getSettingValue('ai_chat_model') || (kind === 'openrouter' ? 'openai/gpt-4.1-mini' : 'default');
   let created: AiProviderSummary;
   try {
-    created = createAiProviderConfig({
-      name: { openrouter: 'OpenRouter', local: 'Local' }[kind as string] ?? 'OpenAI-compatible',
-      kind,
-      baseUrl,
-      isDefault: true,
-      consent: getSettingValue('ai_consent') === 'true',
-      ...(credential ? { apiKey: credential.apiKey } : {}),
+    // One transaction: a crash midway must not leave a provider with nothing assigned to it.
+    created = withTxn(() => {
+      const provider = createAiProviderConfig({
+        name: { openrouter: 'OpenRouter', local: 'Local' }[kind as string] ?? 'OpenAI-compatible',
+        kind,
+        baseUrl,
+        isDefault: true,
+        consent: getSettingValue('ai_consent') === 'true',
+        ...(credential ? { apiKey: credential.apiKey } : {}),
+      });
+      const stamp = now();
+      const db = getDatabase();
+      const assign = db.prepare(
+        `INSERT OR IGNORE INTO ai_capability_assignments (capability, provider_id, model, updated_at)
+         VALUES (?, ?, ?, ?)`,
+      );
+      for (const capability of ['chat', 'reasoning'])
+        assign.run(capability, provider.id, model, stamp);
+      const save = db.prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      );
+      save.run(AI_PROVIDERS_ADOPTED_SETTING_KEY, '1', stamp);
+      if (credential) save.run(AI_CREDENTIAL_ID_SETTING_KEY, '', stamp);
+      return provider;
     });
   } catch (error) {
     // Settings the registry will not accept stay as they are; the owner adds a provider by hand.
     if (error instanceof AiError) return null;
     throw error;
   }
-  const model =
-    getSettingValue('ai_chat_model') || (kind === 'openrouter' ? 'openai/gpt-4.1-mini' : 'default');
-  const stamp = now();
-  withTxn(() => {
-    const db = getDatabase();
-    const assign = db.prepare(
-      `INSERT OR IGNORE INTO ai_capability_assignments (capability, provider_id, model, updated_at)
-       VALUES (?, ?, ?, ?)`,
-    );
-    for (const capability of ['chat', 'reasoning'])
-      assign.run(capability, created.id, model, stamp);
-    const save = db.prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    );
-    save.run(AI_PROVIDERS_ADOPTED_SETTING_KEY, '1', stamp);
-    if (credential) save.run(AI_CREDENTIAL_ID_SETTING_KEY, '', stamp);
-  });
   // The vault now holds the only copy, so removing the provider removes the key.
   if (credential) removeAiCredentialOrThrow();
   return created;

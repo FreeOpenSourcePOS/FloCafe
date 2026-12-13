@@ -4869,7 +4869,8 @@
     "richCopied": "Nakopya",
     "richTable": "Talahanayan",
     "richUnverified": "Hindi napatunayan",
-    "richUnverifiedHint": "Hindi nakita ang bilang na ito sa data na binasa ng assistant para sa sagot na ito. Suriin ito bago umasa."
+    "richUnverifiedHint": "Hindi nakita ang bilang na ito sa data na binasa ng assistant para sa sagot na ito. Suriin ito bago umasa.",
+    "budgetScope": "Binibilang lang ng badyet ang gastos na iniuulat ng provider. Iniuulat ito ng OpenRouter; karaniwang hindi ng ibang provider, kaya walang limitasyon ang paggamit sa kanila."
   },
   "tour": {
     "startTour": "Simulan ang tour",

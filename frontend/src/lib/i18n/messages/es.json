@@ -499,7 +499,7 @@
     "notNow": "Ahora no",
     "dontAsk": "No volver a preguntar",
     "whatIsSent": "Qué se envía",
-    "whatIsSentBody": "Un informe incluye el error, la versión de FloCafe y el sistema operativo. Un error de impresora agrega el mensaje de la impresora, sin nombres ni direcciones. Los informes no incluyen nombres de clientes, pedidos, montos ni pagos. Puedes desactivarlos cuando quieras en {place}."
+    "whatIsSentBody": "Un informe incluye el error, la versión de FloCafe y el sistema operativo. Un error de impresora agrega el mensaje de la impresora, sin nombres ni direcciones. Los informes no incluyen nombres de clientes, pedidos, montos ni pagos. Puedes desactivarlos cuando quieras en {place}. También incluye un ID de instalación. También incluye la pantalla en la que estabas y un ID de instalación."
   },
   "expenses": {
     "addTitle": "Añadir gasto",

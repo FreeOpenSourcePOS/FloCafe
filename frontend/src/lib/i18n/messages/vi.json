@@ -499,7 +499,7 @@
     "notNow": "Để sau",
     "dontAsk": "Không hỏi lại",
     "whatIsSent": "Nội dung được gửi",
-    "whatIsSentBody": "Một báo cáo gồm lỗi, phiên bản FloCafe và hệ điều hành. Lỗi máy in thêm thông báo của máy in, đã bỏ tên và địa chỉ. Báo cáo không gồm tên khách hàng, đơn hàng, số tiền và thanh toán. Bạn có thể tắt bất cứ lúc nào trong {place}."
+    "whatIsSentBody": "Một báo cáo gồm lỗi, phiên bản FloCafe và hệ điều hành. Lỗi máy in thêm thông báo của máy in, đã bỏ tên và địa chỉ. Báo cáo không gồm tên khách hàng, đơn hàng, số tiền và thanh toán. Bạn có thể tắt bất cứ lúc nào trong {place}. Nó cũng có một ID cài đặt. Nó cũng có màn hình bạn đang ở và một ID cài đặt."
   },
   "expenses": {
     "addTitle": "Thêm chi phí",

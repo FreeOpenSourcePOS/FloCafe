@@ -275,6 +275,40 @@ function run() {
   );
   Date.now = realNow;
 
+  // An exception sent at `off` carries no session key, so it cannot be joined to usage events.
+  const offException = scrubPostHogEvent(
+    {
+      event: '$exception',
+      properties: {
+        $exception_list: [{ type: 'Error', value: 'boom' }],
+        $session_id: 's-1',
+        $window_id: 'w-1',
+      },
+    },
+    { telemetryEnabled: false, accountLinked: false, allowExceptions: true },
+  );
+  assertOrThrow(
+    !('$session_id' in (offException?.properties ?? {})) &&
+      !('$window_id' in (offException?.properties ?? {})),
+    'a diagnostics-only exception carries no session key',
+  );
+  const fullException = scrubPostHogEvent(
+    {
+      event: '$exception',
+      properties: {
+        $exception_list: [{ type: 'Error', value: 'boom' }],
+        capture_point: 'renderer-autocapture',
+        $session_id: 's-1',
+        $window_id: 'w-1',
+      },
+    },
+    { telemetryEnabled: true, accountLinked: true, allowExceptions: true },
+  );
+  assertOrThrow(
+    fullException?.properties?.$session_id === 's-1',
+    'the same exception keeps its session key at full',
+  );
+
   bumpUsageCounter('server_app_orders');
   assertEqualOrThrow(
     readDailyUsageSummary().server_app_orders_24h,

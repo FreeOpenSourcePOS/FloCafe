@@ -499,7 +499,7 @@
     "notNow": "Non ora",
     "dontAsk": "Non chiedere più",
     "whatIsSent": "Cosa viene inviato",
-    "whatIsSentBody": "Un rapporto contiene l'errore, la versione di FloCafe e il sistema operativo. Un errore di stampante aggiunge il messaggio della stampante, senza nomi e indirizzi. I rapporti non includono nomi dei clienti, ordini, importi e pagamenti. Puoi disattivarli quando vuoi in {place}."
+    "whatIsSentBody": "Un rapporto contiene l'errore, la versione di FloCafe e il sistema operativo. Un errore di stampante aggiunge il messaggio della stampante, senza nomi e indirizzi. I rapporti non includono nomi dei clienti, ordini, importi e pagamenti. Puoi disattivarli quando vuoi in {place}. Include anche un ID di installazione. Include anche la schermata in cui ti trovavi e un ID di installazione."
   },
   "expenses": {
     "addTitle": "Aggiungi spesa",

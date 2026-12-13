@@ -499,7 +499,7 @@
     "notNow": "Nanti saja",
     "dontAsk": "Jangan tanya lagi",
     "whatIsSent": "Yang dikirim",
-    "whatIsSentBody": "Satu laporan berisi galat, versi FloCafe, dan sistem operasi. Galat printer menambahkan pesan printer, dengan nama dan alamat dihapus. Laporan tidak memuat nama pelanggan, pesanan, jumlah, dan pembayaran. Anda dapat mematikannya kapan saja di {place}."
+    "whatIsSentBody": "Satu laporan berisi galat, versi FloCafe, dan sistem operasi. Galat printer menambahkan pesan printer, dengan nama dan alamat dihapus. Laporan tidak memuat nama pelanggan, pesanan, jumlah, dan pembayaran. Anda dapat mematikannya kapan saja di {place}. Ini juga memuat ID instalasi. Ini juga memuat layar tempat Anda berada dan ID instalasi."
   },
   "expenses": {
     "addTitle": "Tambah pengeluaran",

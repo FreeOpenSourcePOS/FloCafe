@@ -499,7 +499,7 @@
     "notNow": "Şimdi değil",
     "dontAsk": "Bir daha sorma",
     "whatIsSent": "Neler gönderilir",
-    "whatIsSentBody": "Bir raporda hata, FloCafe sürümü ve işletim sistemi bulunur. Yazıcı hatasında, adlar ve adresler çıkarılmış yazıcı mesajı da eklenir. Raporlarda müşteri adları, siparişler, tutarlar ve ödemeler yer almaz. Bunları istediğiniz zaman {place} bölümünden kapatabilirsiniz."
+    "whatIsSentBody": "Bir raporda hata, FloCafe sürümü ve işletim sistemi bulunur. Yazıcı hatasında, adlar ve adresler çıkarılmış yazıcı mesajı da eklenir. Raporlarda müşteri adları, siparişler, tutarlar ve ödemeler yer almaz. Bunları istediğiniz zaman {place} bölümünden kapatabilirsiniz. Ayrıca bir kurulum kimliği içerir. Ayrıca bulunduğunuz ekranı ve bir kurulum kimliğini içerir."
   },
   "expenses": {
     "addTitle": "Gider ekle",

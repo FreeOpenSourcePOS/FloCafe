@@ -30,6 +30,7 @@ import { getSessionBoundaryEpoch } from '@/store/session-events';
 import { tenantCan } from '@/lib/permissions';
 import { usePrinterStore } from '@/hooks/usePrinter';
 import type { CashSession } from '@/hooks/useCashSession';
+import { ShiftQuickAction } from '@/components/dashboard/ShiftQuickAction';
 import { printerService } from '@/lib/printer/PrinterService';
 import api from '@/lib/api';
 import UpdateBadge from './UpdateBadge';
@@ -288,6 +289,22 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   // Shift state
   const isShiftKnown = session !== undefined;
   const isShiftOpen = session?.status === 'open';
+  const canUseShift = tenantCan(currentTenant, 'cash.shifts.view');
+  const shiftBadge = !isShiftKnown ? (
+    <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-border/70">
+      {tNav('serverUnknown')}
+    </span>
+  ) : isShiftOpen ? (
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800">
+      <Lock size={10} />
+      <span>{tDashboard('shiftOpened')}</span>
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-border/70">
+      <LockOpen size={10} />
+      <span>{tDashboard('openShift')}</span>
+    </span>
+  );
   const canKickDrawer = tenantCan(currentTenant, 'cash.movements.manage') && isShiftOpen;
   const { servicesPill, attentionPill } = deriveStatusBarHealthPills(runtimeSummary, status, {
     stale: runtimeStale,
@@ -656,34 +673,37 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
 
           <div className="h-3 w-px bg-border/70" aria-hidden="true" />
 
-          {/* Active Shift State Badge */}
-          <div
-            data-testid="status-bar-shift"
-            className="flex items-center gap-1.5 px-1.5 py-0.5"
-            title={
-              !isShiftKnown
-                ? tNav('serverUnknown')
-                : isShiftOpen
-                  ? tDashboard('shiftOpened')
-                  : tDashboard('openShift')
-            }
-          >
-            {!isShiftKnown ? (
-              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-border/70">
-                {tNav('serverUnknown')}
-              </span>
-            ) : isShiftOpen ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800">
-                <Lock size={10} />
-                <span>{tDashboard('shiftOpened')}</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-border/70">
-                <LockOpen size={10} />
-                <span>{tDashboard('openShift')}</span>
-              </span>
-            )}
-          </div>
+          {/* Active Shift State Badge: a button that opens or closes the shift when permitted */}
+          {canUseShift && isShiftKnown ? (
+            <ShiftQuickAction>
+              {(trigger, shift) => (
+                <button
+                  type="button"
+                  data-testid="status-bar-shift"
+                  onClick={() => void trigger()}
+                  disabled={shift.loading}
+                  className="flex items-center gap-1.5 rounded-full px-1.5 py-0.5 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-wait"
+                  title={isShiftOpen ? tDashboard('closeShiftSession') : tDashboard('openShift')}
+                >
+                  {shiftBadge}
+                </button>
+              )}
+            </ShiftQuickAction>
+          ) : (
+            <div
+              data-testid="status-bar-shift"
+              className="flex items-center gap-1.5 px-1.5 py-0.5"
+              title={
+                !isShiftKnown
+                  ? tNav('serverUnknown')
+                  : isShiftOpen
+                    ? tDashboard('shiftOpened')
+                    : tDashboard('openShift')
+              }
+            >
+              {shiftBadge}
+            </div>
+          )}
 
           {attentionPill && (
             <>

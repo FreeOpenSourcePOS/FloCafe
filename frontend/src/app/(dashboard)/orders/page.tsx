@@ -205,7 +205,7 @@ function OrdersTableQuerySync({
       if (prev.table === tableParam && prev.type === type && prev.search === search) return prev;
       return { ...prev, table: tableParam, type, search };
     });
-  }, [tableParam, searchParam, onFiltersChange]);
+  }, [tableParam, searchParam, params, onFiltersChange]);
   return null;
 }
 

@@ -15,6 +15,7 @@ import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import { InventoryProposalBody } from './AiInventoryProposal';
+import { preparedScreenHref } from '@/lib/prepared-search';
 import { downloadInvoiceExport, invoiceExportRange } from './invoice-download';
 
 type Props = {
@@ -57,10 +58,7 @@ type PreparedPreview = Extract<AiConfirmationPreview, { kind: 'action.prepared' 
 
 /** Where a prepared card sends the person; the screen pre-fills its search from the query. */
 export function preparedHref(preview: PreparedPreview): string {
-  const search = `search=${encodeURIComponent(preview.search)}`;
-  return preview.screen === 'categories'
-    ? `/products?tab=categories&${search}`
-    : `/${preview.screen}?${search}`;
+  return preparedScreenHref(preview.screen, preview.search, Date.now());
 }
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {

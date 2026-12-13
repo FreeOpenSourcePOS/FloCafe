@@ -76,6 +76,35 @@ async function main(): Promise<void> {
   });
   assertOrThrow(!('truncated' in small) && small.ok, 'a complete list carries no truncated flag');
 
+  // 2. Ordinary promo text is not mistaken for contact details or a customer name.
+  const draft = (userId: string, text: string) =>
+    executor.executeTool(ctxFor(userId), 'marketing.draft', { kind: 'promotion', text });
+  for (const text of [
+    'Offer valid till 2026-12-31 at {store_name}',
+    'Buy 10 20 30 and save',
+    'Annual sale this week at {store_name}',
+    'Rajma special every Friday',
+  ]) {
+    const r = await draft(owner.userId, text);
+    assertOrThrow(r.ok, `${text} runs`);
+    assertEqualOrThrow(r.data.status, 'ready', `${text} is accepted`);
+    assertEqualOrThrow(r.data.draft, text, `${text} keeps its text`);
+  }
+  for (const [text, code] of [
+    ['Call us on +91 90000 00001 for a deal', 'contact_details'],
+    ['Call 555-123-4567 today', 'contact_details'],
+    ['Write to a.b@example.test', 'contact_details'],
+    ['Dear Priya Sharma, we miss you', 'customer_name'],
+    ['Thanks, Priya Sharma, see you soon', 'customer_name'],
+  ]) {
+    const r = await draft(owner.userId, text);
+    assertOrThrow(
+      r.data.status === 'needs_changes' && r.data.issues.some((i: any) => i.code === code),
+      `${text} is flagged ${code}`,
+    );
+    assertEqualOrThrow(r.data.draft, null, `${text} is not echoed`);
+  }
+
   closeDatabase();
   console.log('ai-tool-review-fixes: all assertions passed');
 }

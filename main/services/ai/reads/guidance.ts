@@ -7,7 +7,8 @@ import { getDatabase, getSettingValue } from '../../../db';
 import { getChargeDefinitions } from '../../charges';
 import { productFacts } from '../proposals/product';
 import type { ToolArgs } from './common';
-import { safeText } from './privacy';
+import { hasToolPermission, type AiToolExecutionContext } from '../../ai-tools-shared';
+import { containsWholeWord, hasContactDetails } from './privacy';
 
 /** Placeholders a marketing draft may use: the store's own and the ones about a customer's loyalty, never contact or order data. */
 export const MARKETING_PLACEHOLDERS: readonly WhatsAppPlaceholderKey[] = [
@@ -33,7 +34,7 @@ type Issue = { code: string; message: string };
  * contact details or a customer's name is returned as `needs_changes` without the text. Nothing is
  * stored or sent; the person copies the text into the WhatsApp templates or posts it themselves.
  */
-export function marketingDraft(_ctx: unknown, args: ToolArgs) {
+export function marketingDraft(ctx: AiToolExecutionContext, args: ToolArgs) {
   const db = getDatabase();
   const raw = typeof args.text === 'string' ? args.text : '';
   const text = raw
@@ -59,7 +60,7 @@ export function marketingDraft(_ctx: unknown, args: ToolArgs) {
   }
 
   let personal = false;
-  if (safeText(text, MAX_DRAFT * 2) !== text.replace(/\s+/g, ' ').trim()) {
+  if (hasContactDetails(text)) {
     personal = true;
     issues.push({
       code: 'contact_details',
@@ -67,22 +68,21 @@ export function marketingDraft(_ctx: unknown, args: ToolArgs) {
         'The draft contains an e-mail address, a phone number or a long number that looks like one. Use placeholders instead.',
     });
   }
-  const lower = text.toLowerCase();
-  const names = db
-    .prepare(
-      'SELECT name FROM customers WHERE anonymized_at IS NULL AND length(name) >= 3 LIMIT 20000',
-    )
-    .all() as { name: string }[];
-  if (
-    names.some(
-      (row) => lower.includes(row.name.trim().toLowerCase()) && row.name.trim().length >= 3,
-    )
-  ) {
-    personal = true;
-    issues.push({
-      code: 'customer_name',
-      message: 'The draft names a customer. Use {customer_name} instead.',
-    });
+  // Only people who may see customers get told whether a name is one.
+  if (hasToolPermission(ctx, 'customers.view')) {
+    const lower = text.toLowerCase();
+    const names = db
+      .prepare(
+        'SELECT name FROM customers WHERE anonymized_at IS NULL AND length(name) >= 4 LIMIT 20000',
+      )
+      .all() as { name: string }[];
+    if (names.some((row) => containsWholeWord(lower, row.name.trim().toLowerCase()))) {
+      personal = true;
+      issues.push({
+        code: 'customer_name',
+        message: 'The draft names a customer. Use {customer_name} instead.',
+      });
+    }
   }
 
   const ids = Array.isArray(args.product_ids) ? (args.product_ids as unknown[]).slice(0, 10) : [];

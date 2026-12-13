@@ -72,6 +72,31 @@ export function safeText(value: unknown, maxLength = 120): string {
     .slice(0, maxLength);
 }
 
+const DATE_RE = /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\b/g;
+
+/** An e-mail address or a phone-like run of 8+ digits; dates and short number lists are not contact details. */
+export function hasContactDetails(value: string): boolean {
+  EMAIL_RE.lastIndex = 0;
+  if (EMAIL_RE.test(value)) return true;
+  const withoutDates = value.replace(DATE_RE, ' ');
+  return (withoutDates.match(PHONE_RE) ?? []).some((run) => run.replace(/\D/g, '').length >= 8);
+}
+
+/** Whole-word, case-insensitive match, so "Ann" does not flag "Annual". */
+export function containsWholeWord(haystackLower: string, needleLower: string): boolean {
+  if (!needleLower) return false;
+  const isWord = (ch: string | undefined) => !!ch && /[\p{L}\p{N}]/u.test(ch);
+  let from = 0;
+  for (;;) {
+    const at = haystackLower.indexOf(needleLower, from);
+    if (at < 0) return false;
+    if (!isWord(haystackLower[at - 1]) && !isWord(haystackLower[at + needleLower.length])) {
+      return true;
+    }
+    from = at + 1;
+  }
+}
+
 /** Drops sensitive keys at every depth and masks e-mail addresses left in any string. */
 export function scrubOutput<T>(value: T): T {
   if (typeof value === 'string') return value.replace(EMAIL_RE, '[removed]') as T;

@@ -35,6 +35,7 @@ import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
+import { aiDailySummaryRoutes } from './ai-daily-summary';
 import { aiConversationRoutes } from './ai-conversations';
 import { aiStreamRoutes } from './ai-stream';
 import { aiConfirmationRoutes } from './ai-confirmations';
@@ -61,6 +62,7 @@ import { parseStoredUiSpec } from '../services/ai/ui-spec';
 
 const router = Router();
 router.use(aiProviderRoutes);
+router.use(aiDailySummaryRoutes);
 router.use(aiConversationRoutes);
 router.use(aiStreamRoutes);
 router.use(aiConfirmationRoutes);

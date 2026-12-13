@@ -50,6 +50,9 @@ and audit.
   a confirmation is pending. The tier 2 tools are `inventory.adjust`, `orders.create`,
   `orders.set_status`, `receipts.print` and `invoices.export` (whose confirmation releases a download
   the panel fetches from the existing export route); cancellation and voids are tier 3 (`actions.prepare`).
+- The daily summary is a chat only read tool over the daily sales dataset, and its schedule and WhatsApp
+  delivery are separate owner opt-ins, both off by default. Delivery goes to one owner-entered number
+  through the report message kind, never to customers, and does not need a model.
 - Customer contact data is shown to the person reviewing a proposal and never to the model: results,
   errors and audit rows carry ids, field names and counts only.
 - The owner can turn every tool off and can turn read tools and the chat-only write tools off one

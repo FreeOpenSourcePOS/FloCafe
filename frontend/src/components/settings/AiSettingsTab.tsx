@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 import { SettingsTabShell } from './SettingsTabShell';
+import { AiDailySummaryCard } from './AiDailySummaryCard';
 import { AiMcpSettingsCard } from './AiMcpSettingsCard';
 import { AiProvidersCard } from './AiProvidersCard';
 import { AiToolsCard } from './AiToolsCard';
@@ -236,6 +237,8 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           </div>
         )}
       </SettingsSectionCard>
+
+      <AiDailySummaryCard isActive={isActive} />
 
       <AiMcpSettingsCard isActive={isActive} />
     </SettingsTabShell>

@@ -139,6 +139,18 @@ async function main(): Promise<void> {
   proposals.undoBatch(owner.userId, batch);
   assertEqualOrThrow(charges().length, before, 'undo removes the created charge');
 
+  // Two new charges with the same name are refused when staged, not when applied.
+  const twin = run(owner.userId, {
+    new_charges: [
+      { name: 'Twin fee', type: 'fixed', value: 1, order_types: ['dine_in'] },
+      { name: 'Twin fee', type: 'fixed', value: 2, order_types: ['dine_in'] },
+    ],
+  });
+  assertOrThrow(
+    !twin.ok && /both named "Twin fee"/.test(String(twin.error?.message)),
+    `duplicate new charge names are refused at stage time: ${JSON.stringify(twin)}`,
+  );
+
   // Edit an existing charge and keep its tax category.
   upsertSettings({
     custom_charges: JSON.stringify([

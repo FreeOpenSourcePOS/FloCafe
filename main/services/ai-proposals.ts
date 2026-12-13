@@ -187,6 +187,17 @@ function assertUniqueChanges(changes: readonly AiProposalChange[]): void {
       throw new AiError(400, `Duplicate change id: ${change.id}`);
     }
     seenIds.add(change.id);
+    if (change.operation === 'create' && change.entityType === 'charge') {
+      // Charge ids are derived from the name, so two new charges with one name would collide on apply.
+      const createKey = `${change.entityType}:${String(change.record?.id ?? '')}`;
+      if (seenTargets.has(createKey)) {
+        throw new AiError(
+          400,
+          `Two new charges are both named "${change.entityName}"; give each a different name`,
+        );
+      }
+      seenTargets.add(createKey);
+    }
     if (change.operation) continue;
     const targetKey = `${change.entityType}:${change.entityId}:${change.field}`;
     if (seenTargets.has(targetKey)) {

@@ -37,6 +37,7 @@ import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
 import { aiConversationRoutes } from './ai-conversations';
 import { aiStreamRoutes } from './ai-stream';
+import { aiConfirmationRoutes } from './ai-confirmations';
 import {
   assertConsentGranted,
   assertNetworkAllowed,
@@ -62,6 +63,7 @@ const router = Router();
 router.use(aiProviderRoutes);
 router.use(aiConversationRoutes);
 router.use(aiStreamRoutes);
+router.use(aiConfirmationRoutes);
 
 const SETTING_KEYS = Object.keys(DEFAULT_AI_SETTINGS) as (keyof typeof DEFAULT_AI_SETTINGS)[];
 

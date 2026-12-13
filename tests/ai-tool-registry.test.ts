@@ -288,7 +288,9 @@ async function main(): Promise<void> {
   assertOrThrow(
     read.body.tools.every(
       (t: any) =>
-        t.tier === 0 || /^(catalog\.(product|category)\.|customers\.)(create|update)$/.test(t.id),
+        t.tier === 0 ||
+        /^(catalog\.(product|category)\.|customers\.)(create|update)$/.test(t.id) ||
+        t.tier === 2,
     ) &&
       read.body.tools.length >= 6 &&
       read.body.tools.some((t: any) => t.id === 'customers.create'),

@@ -37,6 +37,7 @@ export type AiToolExecutionResult =
       toolName: AiSemanticToolName;
       data: Record<string, unknown>;
       proposalId?: string;
+      confirmationId?: string;
     }
   | {
       ok: false;

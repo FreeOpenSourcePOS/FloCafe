@@ -3,6 +3,7 @@ import { AUDIT_TOOLS } from './definitions/audit';
 import { CATALOG_TOOLS } from './definitions/catalog';
 import { CATALOG_WRITE_TOOLS } from './definitions/catalog-writes';
 import { CUSTOMER_WRITE_TOOLS } from './definitions/customer-writes';
+import { OPERATION_TOOLS } from './definitions/operations';
 import { INVENTORY_TOOLS } from './definitions/inventory';
 import { REPORT_TOOLS } from './definitions/reports';
 import { READ_BUSINESS_TOOLS } from './definitions/read-business';
@@ -21,6 +22,7 @@ const TOOLS: readonly AiTool[] = [
   ...CATALOG_TOOLS,
   ...CATALOG_WRITE_TOOLS,
   ...CUSTOMER_WRITE_TOOLS,
+  ...OPERATION_TOOLS,
   ...INVENTORY_TOOLS,
   ...AUDIT_TOOLS,
   ...SETTINGS_TOOLS,

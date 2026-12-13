@@ -1,6 +1,7 @@
 /** Customers (delete or anonymize) and staff (delete or archive). */
 import { anonymizeCustomerProfileData } from '../customer-profile';
 import { eraseCustomerFromProposals } from '../ai/proposals/erase';
+import { eraseCustomerFromConfirmations } from '../ai/confirmations/erase';
 import type Database from 'better-sqlite3';
 import {
   ANONYMIZED_CUSTOMER_NAME,
@@ -135,6 +136,7 @@ registerRemovalAdapter('customer', {
   apply: ({ db }, id, action) => {
     const customer = customerRow(db, id)!;
     eraseCustomerFromProposals(db, id);
+    eraseCustomerFromConfirmations(db, id);
     if (action === 'delete') {
       db.prepare('DELETE FROM customers WHERE id = ?').run(id);
       return { snapshot: { had_phone: Boolean(customer.phone) } };
@@ -229,6 +231,7 @@ export const STAFF_ACTIVITY_COLUMNS: readonly (readonly [table: string, column: 
   ['ai_batches', 'user_id'],
   ['ai_usage', 'user_id'],
   ['ai_tool_calls', 'user_id'],
+  ['ai_confirmations', 'user_id'],
 ];
 
 type StaffRow = { id: string; name: string; role: string; is_active: number };

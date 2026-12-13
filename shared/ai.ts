@@ -78,6 +78,10 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'catalog_category_update',
   'customers_create',
   'customers_update',
+  'inventory_adjust',
+  'orders_create',
+  'orders_set_status',
+  'receipts_print',
 ] as const;
 export type AiSemanticToolName = (typeof AI_SEMANTIC_TOOL_NAMES)[number];
 

@@ -57,9 +57,12 @@ function prepare(
   ctx: ToolContext,
   toolName: string,
   rawArgs: string | Record<string, unknown>,
+  options: { sync?: boolean } = {},
 ): Prepared {
   const requested = typeof toolName === 'string' ? toolName.trim() : '';
-  const tool = findAiTool(requested);
+  const found = findAiTool(requested);
+  // A confirmed operation is prepared only by the chat loop, never by MCP or server-side lookups.
+  const tool = found && options.sync && found.tier >= 2 ? undefined : found;
   if (!tool) {
     const name = sanitizeToolName(requested, 'unknown');
     return {
@@ -158,6 +161,7 @@ function succeed(tool: AiTool, args: Record<string, unknown>, out: ToolRunOutput
     },
     ...(bytes > cap || out.truncated ? { truncated: true } : {}),
     ...(out.proposalId ? { proposalId: out.proposalId } : {}),
+    ...(out.confirmationId ? { confirmationId: out.confirmationId } : {}),
   };
 }
 
@@ -192,6 +196,7 @@ function finish(
       ...(result.ok ? {} : { errorCode: result.error.code }),
       durationMs: Date.now() - startedAt,
       modelId: ctx.modelId,
+      confirmationId: result.ok ? (result.confirmationId ?? null) : null,
     });
   }
   return result;
@@ -209,7 +214,7 @@ export function executeToolSync(
   rawArgs: string | Record<string, unknown>,
 ): ToolResult {
   const startedAt = Date.now();
-  const prepared = prepare(ctx, toolName, rawArgs);
+  const prepared = prepare(ctx, toolName, rawArgs, { sync: true });
   if ('failure' in prepared) {
     return finish(ctx, prepared.toolId, prepared.args, prepared.failure, startedAt);
   }

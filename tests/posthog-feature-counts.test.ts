@@ -1,7 +1,7 @@
 /**
- * The big-feature numbers on `daily_ping`: AI assistant, AI proposals, the online ordering gateway,
- * online payments, the partner hub, FloConnect, and menu imports. Every number is a count about use;
- * no key, URL, name, phone, or free text is sent.
+ * The big-feature numbers on `daily_ping`, and the first-use events that ride on them: AI assistant,
+ * AI proposals, the online ordering gateway, online payments, the partner hub, FloConnect, and menu
+ * imports. Every number is a count about use; no key, URL, name, phone, or free text is sent.
  *
  * Usage: npm run test:telemetry
  */
@@ -26,14 +26,15 @@ const express = require('express');
 const request = require('supertest');
 const { aiRoutes } = require('../main/routes/ai');
 const { assertEqualOrThrow, assertOrThrow, initTestDb } = require('./helpers/test-setup');
-const { upsertSettings, closeDatabase } = require('../main/db');
+const { getSettingValue, upsertSettings, closeDatabase } = require('../main/db');
 const { readDailyUsageSummary } = require('../main/services/posthog');
 const {
   bumpUsageCounter,
-  countAiAttachments,
   importCounterMiddleware,
   readUsageCounters,
 } = require('../main/services/usage-counters');
+const { featuresInUse } = require('../main/services/usage-feature-counts');
+const { reportFeatureFirstUse } = require('../main/services/usage-first-use');
 const { scrubPostHogEvent } = require('../shared/posthog-scrub');
 
 const HOUR_MS = 60 * 60_000;
@@ -147,7 +148,7 @@ function seedRows(): void {
 }
 
 async function run() {
-  console.log('Testing the big-feature counts on the daily ping...');
+  console.log('Testing the big-feature counts and first use on the daily ping...');
 
   // An empty database has no order in the window, and every type count is a measured 0.
   initTestDb();
@@ -165,6 +166,7 @@ async function run() {
   }
 
   seedRows();
+  const db = initTestDb();
   readDailyUsageSummary(); // Drain anything a previous step counted.
 
   upsertSettings({
@@ -205,6 +207,102 @@ async function run() {
   assertOrThrow(!('ai_provider_kind' in readDailyUsageSummary()), 'an unknown provider is dropped');
   upsertSettings({ ai_provider: 'local' });
   assertEqualOrThrow(readDailyUsageSummary().ai_provider_kind, 'local', 'a known provider stays');
+
+  // A menu import counts when it answered 2xx, and only on the import path.
+  readUsageCounters();
+  respond('/api/menu-csv/import/products');
+  respond('/api/menu-csv/import/categories');
+  respond('/api/menu-csv/import/products', 500);
+  respond('/api/menu-csv/export/products');
+  respond('/api/menu-csv/import/products', 200, 'GET');
+  assertEqualOrThrow(readDailyUsageSummary().menu_imports_24h, 2, 'two menu imports in 24h');
+
+  // First use: every feature in use reports once, then never again.
+  bumpUsageCounter('menu_imports');
+  const summary = readDailyUsageSummary();
+  const inUse = featuresInUse(summary);
+  for (const feature of [
+    'ai_assistant',
+    'ai_proposal_applied',
+    'gateway',
+    'online_payment',
+    'partner_hub',
+    'flo_connect',
+    'menu_import',
+  ]) {
+    assertOrThrow(inUse.includes(feature), `${feature} is seen in use`);
+  }
+
+  const fresh = { installOlderThanDay: false };
+
+  const sent: Array<Record<string, unknown>> = [];
+  const send = (_event: string, properties: any) => sent.push(properties);
+  reportFeatureFirstUse(summary, send, fresh);
+  assertEqualOrThrow(sent.length, inUse.length, 'the first ping reports every feature in use once');
+  assertOrThrow(
+    sent.every((item) => item.action === 'first_used'),
+    'each first use says what it is',
+  );
+  assertOrThrow(
+    sent.every((item) => !('backfilled' in item)),
+    'a fresh install reports no backfilled first use',
+  );
+  assertEqualOrThrow(
+    getSettingValue('telemetry_features_first_seen'),
+    JSON.stringify(inUse),
+    'the settings row remembers what was reported',
+  );
+
+  const second: any[] = [];
+  reportFeatureFirstUse(
+    readDailyUsageSummary(),
+    (_event, properties) => second.push(properties),
+    fresh,
+  );
+  assertEqualOrThrow(second.length, 0, 'the second ping sends nothing');
+
+  // A feature seen for the first time later sends on its own, and nothing else repeats.
+  db.prepare(
+    `INSERT INTO online_payment_attempts (id, channel_order_id, provider_id, provider_reference, amount_minor, currency, status, expires_at, created_at, updated_at)
+     VALUES ('a9', 'co1', 'stripe', 'ref9', '100', 'ARS', 'succeeded', ?, ?, ?)`,
+  ).run(ago(-1), ago(), ago());
+  upsertSettings({ telemetry_features_first_seen: JSON.stringify(['flo_connect']) });
+  const third: any[] = [];
+  reportFeatureFirstUse(
+    readDailyUsageSummary(),
+    (_event, properties) => third.push(properties),
+    fresh,
+  );
+  assertOrThrow(
+    !third.some((item) => item.feature === 'flo_connect'),
+    'FloConnect does not repeat',
+  );
+  assertOrThrow(
+    third.some((item) => item.feature === 'online_payment'),
+    'a feature seen later still reports',
+  );
+
+  // A store that ran before its first ping reports those features as backfilled, and only once.
+  db.prepare(`DELETE FROM settings WHERE key = 'telemetry_features_first_seen'`).run();
+  const older = { installOlderThanDay: true };
+  const upgraded: Array<Record<string, unknown>> = [];
+  reportFeatureFirstUse(
+    readDailyUsageSummary(),
+    (_event, properties) => upgraded.push(properties),
+    older,
+  );
+  assertOrThrow(upgraded.length > 0, 'an upgraded install reports its first use');
+  assertOrThrow(
+    upgraded.every((item) => item.backfilled === true),
+    'every first use on an upgraded install is backfilled',
+  );
+  const afterUpgrade: any[] = [];
+  reportFeatureFirstUse(
+    readDailyUsageSummary(),
+    (_event, properties) => afterUpgrade.push(properties),
+    older,
+  );
+  assertEqualOrThrow(afterUpgrade.length, 0, 'the ping after a backfilled report sends nothing');
 
   // The chat route counts a photo as an image and any other file as a file, at the moment it
   // accepts the message; an attachment it refuses is not a message at all.
@@ -262,15 +360,6 @@ async function run() {
   pairing.run(ago(48));
   assertEqualOrThrow(readDailyUsageSummary().connect_pairings_count, 2, 'two pairings in total');
   assertEqualOrThrow(readDailyUsageSummary().connect_pairings_24h, 1, 'one pairing in 24h');
-
-  // A menu import counts when it answered 2xx, and only on the import path.
-  readUsageCounters();
-  respond('/api/menu-csv/import/products');
-  respond('/api/menu-csv/import/categories');
-  respond('/api/menu-csv/import/products', 500);
-  respond('/api/menu-csv/export/products');
-  respond('/api/menu-csv/import/products', 200, 'GET');
-  assertEqualOrThrow(readDailyUsageSummary().menu_imports_24h, 2, 'two menu imports in 24h');
 
   // Nothing new on the allowlist lets a key, a URL, or a name through.
   const scrubbed = scrubPostHogEvent(
@@ -339,7 +428,7 @@ async function run() {
     'a provider value with an email in it is dropped',
   );
 
-  console.log('✅ Big-feature count checks passed');
+  console.log('✅ Big-feature count and first-use checks passed');
 }
 
 run()

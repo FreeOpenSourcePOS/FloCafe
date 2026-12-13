@@ -36,7 +36,6 @@ import {
 import {
   markAliased,
   pendingAlias,
-  productAnalyticsChoicePending,
   readProductAnalyticsLevel,
   resolvePostHogIdentity,
   type PostHogIdentity,
@@ -47,7 +46,9 @@ import { readUpdateMeasurement } from '../update-state';
 import { clearUpdateWait, updateCheckIsAutomatic, waitForUpdateCheck } from './posthog-ping-wait';
 import { earlierMilestoneTime } from './milestone-time';
 import { readUsageFeatureCounts, type UsageFeatureCounts } from './usage-feature-counts';
+import { installStartedAt } from './install-age';
 import { readFirstBillPrintAt } from './usage-counters';
+import { reportFeatureFirstUse } from './usage-first-use';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 import { scrubPrinterErrorText } from '../../shared/printer-error-text';
 import {
@@ -401,20 +402,6 @@ function activeClient(): PostHogClient | null {
   return client;
 }
 
-/** The sharing level for Settings and the one-time question, asked only where PostHog can send. */
-export function readProductAnalyticsChoice() {
-  invalidatePostHogConsentCache();
-  return {
-    level: readProductAnalyticsLevel(),
-    choice_pending:
-      productAnalyticsChoicePending() &&
-      !postHogNetworkSuppressed() &&
-      readPostHogConfig() !== null,
-    email: readInstallationEmail() ?? null,
-    diagnostics_enabled: isDiagnosticsTransmissionEnabled(),
-  };
-}
-
 export function readPostHogBootstrap(): PostHogBootstrap | PostHogBootstrapReady {
   invalidatePostHogConsentCache();
   if (postHogNetworkSuppressed()) return { enabled: false };
@@ -505,12 +492,7 @@ const MILESTONES_SINCE_SETTING = 'posthog_milestones_since';
  */
 function startMilestoneClock(): void {
   if (getSettingValue(MILESTONES_SINCE_SETTING)) return;
-  const firstStaff = (
-    getDatabase().prepare('SELECT created_at AS at FROM users ORDER BY rowid ASC LIMIT 1').get() as
-      | { at?: string }
-      | undefined
-  )?.at;
-  upsertSettings({ [MILESTONES_SINCE_SETTING]: firstStaff ?? now() });
+  upsertSettings({ [MILESTONES_SINCE_SETTING]: installStartedAt() ?? now() });
 }
 const DAILY_PING_SETTING = 'posthog_last_daily_ping_at';
 const DAILY_PING_MIN_GAP_MS = 24 * 60 * 60_000;
@@ -544,6 +526,15 @@ function hoursBetween(from: string | undefined, to: string): number | undefined 
 }
 
 /**
+ * True when this store was already running a day ago, read the same way the milestones read the
+ * install: the earliest staff row. A store this old has used its features before the first ping.
+ */
+function installOlderThanDay(): boolean {
+  const age = Date.now() - dbTimeMs(installStartedAt());
+  return Number.isFinite(age) && age > DAILY_PING_MIN_GAP_MS;
+}
+
+/**
  * The first order, payment, product, receipt, and day close, once per installation, read from the
  * database. Milestones older than this check (upgraded stores) are tagged `backfilled` to keep
  * them out of live funnels.
@@ -558,11 +549,7 @@ export function checkPostHogMilestones(): void {
       upsertSettings({ [MILESTONES_SINCE_SETTING]: since });
     }
     const sent = new Set((getSettingValue(MILESTONES_SETTING) ?? '').split(',').filter(Boolean));
-    const setupAt = (
-      db.prepare('SELECT created_at AS at FROM users ORDER BY rowid ASC LIMIT 1').get() as
-        | { at?: string }
-        | undefined
-    )?.at;
+    const setupAt = installStartedAt() ?? undefined;
     // Only the profiles setup writes; any other stored text is left out, never sent.
     const storedProfile = getSettingValue('setup_profile');
     const setupProfile = ['empty', 'express', 'demo'].includes(storedProfile ?? '')

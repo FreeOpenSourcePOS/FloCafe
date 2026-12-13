@@ -302,6 +302,110 @@ async function main() {
     );
     recordUpdateStatusForMeasurement({ status: 'ready-to-install', version: '9.9.9' });
 
+    // First use is backfilled only on the first ping of an install that is more than a day old.
+    const ownerAgo = (hours: number) => {
+      const at = new Date(Date.now() - hours * 60 * 60_000)
+        .toISOString()
+        .replace('T', ' ')
+        .slice(0, 19);
+      // Earlier steps in this file leave staff rows behind, and the email is unique.
+      getDatabase().prepare('DELETE FROM ai_conversations').run();
+      getDatabase().prepare('DELETE FROM users').run();
+      getDatabase()
+        .prepare(
+          `INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at)
+           VALUES ('u-first', 'Owner', 'owner@example.com', 'x', 'owner', 1, ?, ?)`,
+        )
+        .run(at, at);
+    };
+    const firstUses = () =>
+      allCapturedEvents()
+        .filter((e) => e.event === 'feature_used')
+        .map((e) => e.properties ?? {});
+    const aiConversation = () =>
+      getDatabase()
+        .prepare(
+          `INSERT INTO ai_conversations (id, user_id, title, created_at, updated_at)
+           VALUES (?, 'u-first', '', ?, ?)`,
+        )
+        .run(`c-${Math.random()}`, now(), now());
+    const qrCode = () =>
+      getDatabase()
+        .prepare(
+          `INSERT INTO table_qr_codes (id, kind, token, enabled, created_at)
+           VALUES (?, ?, ?, 1, ?)`,
+        )
+        .run(`q-${Math.random()}`, 'counter', `t-${Math.random()}`, now());
+
+    const clearFirstSeen = () =>
+      getDatabase()
+        .prepare('DELETE FROM settings WHERE key = ?')
+        .run('telemetry_features_first_seen');
+
+    ownerAgo(48);
+    clearFirstSeen();
+    aiConversation();
+    clearCapturedEvents();
+    setSetting('posthog_last_daily_ping_at', '2020-01-01 00:00:00');
+    maybeSendPostHogDailyPing();
+    const firstPing = firstUses();
+    assert.equal(firstPing.length > 0, true, 'the first ping reports the features in use');
+    assert.equal(
+      firstPing.every((item) => item.backfilled === true),
+      true,
+      'the first ping on an old install marks its first uses as backfilled',
+    );
+
+    // A feature first seen on a later ping is live, not an old fact.
+    qrCode();
+    clearCapturedEvents();
+    setSetting('posthog_last_daily_ping_at', '2020-01-01 00:00:00');
+    maybeSendPostHogDailyPing();
+    const later = firstUses();
+    assert.equal(later.length, 1, 'the new feature is one first use');
+    assert.equal('backfilled' in later[0], false, 'a later first use is live, not backfilled');
+
+    // The first ping stores the row even when the store uses nothing yet, so the next first use is
+    // live rather than an old fact.
+    getDatabase().prepare('DELETE FROM table_qr_codes').run();
+    getDatabase().prepare('DELETE FROM ai_conversations').run();
+    clearFirstSeen();
+    clearCapturedEvents();
+    setSetting('posthog_last_daily_ping_at', '2020-01-01 00:00:00');
+    maybeSendPostHogDailyPing();
+    assert.equal(firstUses().length, 0, 'a store using nothing reports no first use');
+    assert.equal(
+      getSettingValue('telemetry_features_first_seen'),
+      '[]',
+      'the first ping leaves the row behind even with nothing in use',
+    );
+    qrCode();
+    clearCapturedEvents();
+    setSetting('posthog_last_daily_ping_at', '2020-01-01 00:00:00');
+    maybeSendPostHogDailyPing();
+    const afterEmpty = firstUses();
+    assert.equal(afterEmpty.length, 1, 'the feature is one first use');
+    assert.equal(
+      'backfilled' in afterEmpty[0],
+      false,
+      'a first use after the first ping is live, not backfilled',
+    );
+
+    // A new install reports without backfilled on its first ping too.
+    ownerAgo(1);
+    clearFirstSeen();
+    clearCapturedEvents();
+    setSetting('posthog_last_daily_ping_at', '2020-01-01 00:00:00');
+    maybeSendPostHogDailyPing();
+    const fresh = firstUses();
+    assert.equal(fresh.length > 0, true, 'a fresh install reports the features in use');
+    assert.equal(
+      fresh.every((item) => !('backfilled' in item)),
+      true,
+      'a fresh install marks no first use as backfilled',
+    );
+    getDatabase().prepare('DELETE FROM users').run();
+
     // Three database-derived milestones, sent once each, and their setup profile.
     const { checkPostHogMilestones } = require('../main/services/posthog');
     const db = getDatabase();

@@ -43,6 +43,36 @@ function run() {
     assertOrThrow(inUse.includes('ai_image'), 'a photo in the chat is a feature in use');
     assertOrThrow(inUse.includes('flo_connect_paired'), 'an approved device is a feature in use');
 
+    // The row is written before the sends: a write that fails sends nothing.
+    const secondCounts = (() => readDailyUsageSummary())();
+    const sentFirst: string[] = [];
+    const realPrepare = db.prepare.bind(db);
+    (db as any).prepare = (sql: string) => {
+      const statement = realPrepare(sql);
+      if (sql.includes('INSERT INTO settings')) {
+        return {
+          ...statement,
+          run: () => {
+            throw new Error('disk full');
+          },
+        };
+      }
+      return statement;
+    };
+    let threw = false;
+    try {
+      reportFeatureFirstUse(
+        secondCounts,
+        (_e: string, properties: any) => sentFirst.push(properties.feature),
+        { installOlderThanDay: false },
+      );
+    } catch {
+      threw = true;
+    }
+    (db as any).prepare = realPrepare;
+    assertEqualOrThrow(threw, true, 'a failed write stops the report');
+    assertEqualOrThrow(sentFirst.length, 0, 'nothing is sent when the row cannot be stored');
+
     const fresh = { installOlderThanDay: false };
     const sent: Array<Record<string, unknown>> = [];
     reportFeatureFirstUse(

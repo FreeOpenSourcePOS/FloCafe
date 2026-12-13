@@ -345,6 +345,15 @@ instant, and `businessDate` is the store's business day.
   the six chat-only catalogue and customer write tools, the five confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
+- **Rate limits:** each person may call each tool a limited number of times over a sliding minute:
+  40 for read tools, 15 for proposal tools, 8 for confirmed operations, 6 for prepare-only cards, and
+  3 for `invoices.export` (`rateLimitPerMinute` on the tool overrides the tier value). The count
+  comes from `ai_tool_calls` rows that ran (`ok`, `error`, `timeout`), so it survives a restart and
+  refusals never extend a lock-out. Past the limit the call fails with `rate_limited` and a message
+  that names the limit and the seconds to wait; the model is told to say it is a rate limit. The
+  refusal is audited with status `denied` and error code `rate_limited`. Server-side context lookups
+  (`audit: false`) are not limited. These limits sit under the per-turn cap of 12 tool calls and the
+  chat rate limiter.
 - **Audit:** every call, including refused and invalid ones, appends a row to `ai_tool_calls`
   (migration 153): actor, tool id, redacted and size-bounded arguments, status (`ok`, `error`,
   `denied`, `invalid`, `disabled`, `timeout`), error code, duration, nullable `confirmation_id`

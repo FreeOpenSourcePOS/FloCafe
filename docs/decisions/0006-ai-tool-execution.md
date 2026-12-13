@@ -62,6 +62,7 @@ and audit.
   with it.
 - Synchronous SQLite work cannot be interrupted, so the time cap on that path discards a late
   result rather than stopping the work.
-- Per-tool rate limits are a separate, later change.
+- Per-person, per-tool rate limits are counted from `ai_tool_calls`, so they need no new table and
+  survive a restart.
 - A route handler that changes its request or response shape must keep the tier 2 operations working;
   `tests/ai-confirmations.test.ts` runs each through the real handler.

@@ -139,6 +139,8 @@ async function main(): Promise<void> {
   ).run(owner.userId);
   const prepare = async (userId: string, args: Record<string, unknown>) => {
     const runId = `run-${(runCounter += 1)}`;
+    // Per-minute limits have their own test; here every case is a fresh minute.
+    db.prepare('DELETE FROM ai_tool_calls WHERE user_id = ?').run(userId);
     const result = await executor.executeTool(
       { userId, modelId: 'm', runId },
       'actions.prepare',

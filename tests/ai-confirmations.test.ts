@@ -115,6 +115,8 @@ async function main(): Promise<void> {
   /** Prepares a confirmation the way a chat turn does and binds it to the stored reply. */
   const prepare = async (userId: string, tool: string, args: unknown, bind = true) => {
     const runId = `run-${(runCounter += 1)}`;
+    // These scenarios prepare many cards in a second; per-minute limits have their own test.
+    db.prepare('DELETE FROM ai_tool_calls WHERE user_id = ?').run(userId);
     const result = await executor.executeTool({ userId, modelId: 'm', runId }, tool, args);
     if (bind && result.ok) {
       store.bindRunToConversation(runId, ensureConversation(userId), `msg-${runCounter}`);

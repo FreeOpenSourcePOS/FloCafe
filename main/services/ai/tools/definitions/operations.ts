@@ -157,6 +157,7 @@ export const OPERATION_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'reports.daily-sales.export'],
     contexts: ['general', 'sales'],
     confirm: invoicesExport,
+    rateLimitPerMinute: 3,
     description: `Prepare the compiled invoices export (the Reports screen's daily invoices file) for a business-date range of at most 366 days. After the person confirms, the file downloads in the panel. The assistant never receives the file or any invoice contents. ${PENDING_NOTE}`,
     argsSummary: idsOnly(['start_date', 'end_date']),
     inputSchema: {

@@ -83,6 +83,8 @@ export interface AiTool<A = Record<string, unknown>, R = Record<string, unknown>
   confirm?: ConfirmedOperation<any>;
   /** Replaces the arguments in audit rows and echoed result parameters when they hold personal data. */
   argsSummary?: (args: Record<string, unknown>) => Record<string, unknown>;
+  /** Calls per person per minute; defaults to the tier's limit in `AI_TOOL_RATE_LIMITS_PER_MINUTE`. */
+  rateLimitPerMinute?: number;
   /** Per-tool wall-clock cap and result size cap. */
   timeoutMs?: number;
   maxResultBytes?: number;
@@ -96,6 +98,7 @@ export type ToolErrorCode =
   | 'not_in_context'
   | 'invalid_arguments'
   | 'timeout'
+  | 'rate_limited'
   | 'execution_error';
 
 export type ToolResult<R = Record<string, unknown>> =

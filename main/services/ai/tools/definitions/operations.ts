@@ -2,6 +2,7 @@ import {
   AI_ORDER_MAX_LINES,
   AI_ORDER_STATUS_TARGETS,
 } from '../../../../../shared/ai-confirmations';
+import { invoicesExport } from '../../confirmations/invoices';
 import {
   inventoryAdjust,
   ordersCreate,
@@ -148,6 +149,27 @@ export const OPERATION_TOOLS: readonly AiTool[] = [
       additionalProperties: false,
       required: ['order_id'],
       properties: { order_id: orderId },
+    },
+  }),
+  confirmedTool({
+    id: 'invoices.export',
+    family: 'invoices.export',
+    permissions: ['ai.use', 'reports.daily-sales.export'],
+    contexts: ['general', 'sales'],
+    confirm: invoicesExport,
+    description: `Prepare the compiled invoices export (the Reports screen's daily invoices file) for a business-date range of at most 366 days. After the person confirms, the file downloads in the panel. The assistant never receives the file or any invoice contents. ${PENDING_NOTE}`,
+    argsSummary: idsOnly(['start_date', 'end_date']),
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['start_date'],
+      properties: {
+        start_date: { type: 'string', description: 'First business date, YYYY-MM-DD.' },
+        end_date: {
+          type: 'string',
+          description: 'Last business date, YYYY-MM-DD (default start_date).',
+        },
+      },
     },
   }),
 ];

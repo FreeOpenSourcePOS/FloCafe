@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Kiểm tra ca đang mở và tiền mặt dự kiến",
     "toolReportsAnomalies": "Tìm các lần hủy, hoàn tiền và giảm giá bất thường",
     "toolDriveThroughSpeed": "Kiểm tra tốc độ phục vụ drive-thru",
-    "toolPartnersCosts": "Kiểm tra chi phí đối tác giao hàng"
+    "toolPartnersCosts": "Kiểm tra chi phí đối tác giao hàng",
+    "toolInvoicesExport": "Xuất hóa đơn",
+    "confirmInvoices": "Xuất các hóa đơn từ {from} đến {to}",
+    "confirmInvoiceCount": "Hóa đơn",
+    "resultInvoices": "Hóa đơn đã sẵn sàng. Dùng nút để tải xuống."
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

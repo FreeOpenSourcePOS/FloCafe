@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "کھلی شفٹس اور متوقع نقدی دیکھیں",
     "toolReportsAnomalies": "غیر معمولی کالعدم، واپسیاں اور رعایتیں تلاش کریں",
     "toolDriveThroughSpeed": "ڈرائیو تھرو کی سروس کی رفتار دیکھیں",
-    "toolPartnersCosts": "ڈیلیوری پارٹنرز کے اخراجات دیکھیں"
+    "toolPartnersCosts": "ڈیلیوری پارٹنرز کے اخراجات دیکھیں",
+    "toolInvoicesExport": "انوائسز برآمد کریں",
+    "confirmInvoices": "{from} سے {to} تک کی انوائسز برآمد کریں",
+    "confirmInvoiceCount": "انوائسز",
+    "resultInvoices": "انوائسز تیار ہیں۔ انہیں ڈاؤن لوڈ کرنے کے لیے بٹن استعمال کریں۔"
   },
   "tour": {
     "startTour": "ٹور شروع کریں",

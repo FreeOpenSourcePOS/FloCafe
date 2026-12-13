@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "فحص الورديات المفتوحة والنقد المتوقع",
     "toolReportsAnomalies": "البحث عن عمليات إبطال واسترداد وخصومات غير معتادة",
     "toolDriveThroughSpeed": "فحص سرعة الخدمة في الدرايف ثرو",
-    "toolPartnersCosts": "فحص تكاليف شركاء التوصيل"
+    "toolPartnersCosts": "فحص تكاليف شركاء التوصيل",
+    "toolInvoicesExport": "تصدير الفواتير",
+    "confirmInvoices": "تصدير الفواتير من {from} إلى {to}",
+    "confirmInvoiceCount": "الفواتير",
+    "resultInvoices": "الفواتير جاهزة. استخدم الزر لتنزيلها."
   },
   "tour": {
     "startTour": "ابدأ الجولة",

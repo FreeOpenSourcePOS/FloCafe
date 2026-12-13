@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Перевірити відкриті зміни та очікувану готівку",
     "toolReportsAnomalies": "Знайти незвичні анулювання, повернення та знижки",
     "toolDriveThroughSpeed": "Перевірити швидкість обслуговування на драйв-ін",
-    "toolPartnersCosts": "Перевірити витрати на партнерів доставки"
+    "toolPartnersCosts": "Перевірити витрати на партнерів доставки",
+    "toolInvoicesExport": "Експорт рахунків",
+    "confirmInvoices": "Експортувати рахунки з {from} по {to}",
+    "confirmInvoiceCount": "Рахунки",
+    "resultInvoices": "Рахунки готові. Натисніть кнопку, щоб завантажити їх."
   },
   "tour": {
     "startTour": "Почати огляд",

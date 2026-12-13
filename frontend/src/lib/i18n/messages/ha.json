@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Duba sauyin aiki da ke buɗe da kuɗin da ake tsammani",
     "toolReportsAnomalies": "Nemi soke-soke, mayar da kuɗi da rangwame marasa tsari",
     "toolDriveThroughSpeed": "Duba saurin hidimar drive-through",
-    "toolPartnersCosts": "Duba kuɗin abokan hulɗar isar da kaya"
+    "toolPartnersCosts": "Duba kuɗin abokan hulɗar isar da kaya",
+    "toolInvoicesExport": "Fitar da lissafin kuɗi",
+    "confirmInvoices": "Fitar da lissafin kuɗi daga {from} zuwa {to}",
+    "confirmInvoiceCount": "Lissafin kuɗi",
+    "resultInvoices": "Lissafin kuɗi a shirye yake. Yi amfani da maɓallin domin zazzage su."
   },
   "tour": {
     "startTour": "Fara rangadin",

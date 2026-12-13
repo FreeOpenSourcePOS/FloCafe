@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Controllare i turni aperti e il contante atteso",
     "toolReportsAnomalies": "Cercare annullamenti, rimborsi e sconti insoliti",
     "toolDriveThroughSpeed": "Controllare la velocità di servizio del drive-through",
-    "toolPartnersCosts": "Controllare i costi dei partner di consegna"
+    "toolPartnersCosts": "Controllare i costi dei partner di consegna",
+    "toolInvoicesExport": "Esporta fatture",
+    "confirmInvoices": "Esporta le fatture dal {from} al {to}",
+    "confirmInvoiceCount": "Fatture",
+    "resultInvoices": "Le fatture sono pronte. Usa il pulsante per scaricarle."
   },
   "tour": {
     "startTour": "Avvia il tour",

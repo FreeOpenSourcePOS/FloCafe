@@ -161,7 +161,8 @@ those permissions.
 
 Confirmed AI operations never widen a role either. `inventory.adjust` needs `inventory.manage` (and
 `supplies.manage` for a supply), `orders.create` needs `orders.create`, `orders.set_status` needs
-`orders.status.update` and `receipts.print` needs `printing.execute`, always on top of `ai.use`. They
+`orders.status.update`, `receipts.print` needs `printing.execute` and `invoices.export` needs
+`reports.daily-sales.export`, always on top of `ai.use`. They
 are checked when the assistant prepares the action and again when the person confirms it, and the
 route they run applies its own rules (kitchen stage and station limits, shift and cash gates,
 scheduled-order locks, no approval PIN). Orders are not ownership gated. Cancelling, voiding,

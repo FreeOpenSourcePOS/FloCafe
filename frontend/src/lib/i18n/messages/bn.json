@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "খোলা শিফট ও প্রত্যাশিত নগদ দেখুন",
     "toolReportsAnomalies": "অস্বাভাবিক ভয়েড, ফেরত ও ছাড় খুঁজুন",
     "toolDriveThroughSpeed": "ড্রাইভ-থ্রু সেবার গতি দেখুন",
-    "toolPartnersCosts": "ডেলিভারি পার্টনারের খরচ দেখুন"
+    "toolPartnersCosts": "ডেলিভারি পার্টনারের খরচ দেখুন",
+    "toolInvoicesExport": "ইনভয়েস এক্সপোর্ট করুন",
+    "confirmInvoices": "{from} থেকে {to} পর্যন্ত ইনভয়েস এক্সপোর্ট করুন",
+    "confirmInvoiceCount": "ইনভয়েস",
+    "resultInvoices": "ইনভয়েস প্রস্তুত। ডাউনলোড করতে বোতামটি ব্যবহার করুন।"
   },
   "tour": {
     "startTour": "ট্যুর শুরু করুন",

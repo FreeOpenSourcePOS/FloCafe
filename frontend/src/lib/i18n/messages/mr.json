@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "उघड्या शिफ्ट आणि अपेक्षित रोख तपासा",
     "toolReportsAnomalies": "असामान्य व्हॉइड, परतावे आणि सवलती शोधा",
     "toolDriveThroughSpeed": "ड्राइव्ह-थ्रू सेवेचा वेग तपासा",
-    "toolPartnersCosts": "डिलिव्हरी पार्टनरचा खर्च तपासा"
+    "toolPartnersCosts": "डिलिव्हरी पार्टनरचा खर्च तपासा",
+    "toolInvoicesExport": "इनव्हॉइस निर्यात करा",
+    "confirmInvoices": "{from} ते {to} पर्यंतचे इनव्हॉइस निर्यात करा",
+    "confirmInvoiceCount": "इनव्हॉइस",
+    "resultInvoices": "इनव्हॉइस तयार आहेत. डाउनलोड करण्यासाठी बटण वापरा."
   },
   "tour": {
     "startTour": "टूर सुरू करा",

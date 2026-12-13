@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Açık vardiyaları ve beklenen nakdi kontrol et",
     "toolReportsAnomalies": "Alışılmadık iptal, iade ve indirimleri ara",
     "toolDriveThroughSpeed": "Drive-through servis hızını kontrol et",
-    "toolPartnersCosts": "Teslimat ortağı maliyetlerini kontrol et"
+    "toolPartnersCosts": "Teslimat ortağı maliyetlerini kontrol et",
+    "toolInvoicesExport": "Faturaları dışa aktar",
+    "confirmInvoices": "{from} ile {to} arasındaki faturaları dışa aktar",
+    "confirmInvoiceCount": "Faturalar",
+    "resultInvoices": "Faturalar hazır. İndirmek için düğmeyi kullanın."
   },
   "tour": {
     "startTour": "Turu başlat",

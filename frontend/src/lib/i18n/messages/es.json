@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Revisar turnos abiertos y efectivo esperado",
     "toolReportsAnomalies": "Buscar anulaciones, reembolsos y descuentos inusuales",
     "toolDriveThroughSpeed": "Revisar la velocidad de servicio del autoservicio",
-    "toolPartnersCosts": "Revisar los costes de los socios de reparto"
+    "toolPartnersCosts": "Revisar los costes de los socios de reparto",
+    "toolInvoicesExport": "Exportar facturas",
+    "confirmInvoices": "Exportar las facturas del {from} al {to}",
+    "confirmInvoiceCount": "Facturas",
+    "resultInvoices": "Las facturas están listas. Usa el botón para descargarlas."
   },
   "tour": {
     "startTour": "Iniciar recorrido",

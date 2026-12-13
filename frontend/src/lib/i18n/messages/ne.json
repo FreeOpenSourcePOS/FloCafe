@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "खुला सिफ्ट र अपेक्षित नगद जाँच गर्नुहोस्",
     "toolReportsAnomalies": "असामान्य भ्वाइड, फिर्ता र छुट खोज्नुहोस्",
     "toolDriveThroughSpeed": "ड्राइभ-थ्रुको सेवा गति जाँच गर्नुहोस्",
-    "toolPartnersCosts": "डेलिभरी साझेदारको लागत जाँच गर्नुहोस्"
+    "toolPartnersCosts": "डेलिभरी साझेदारको लागत जाँच गर्नुहोस्",
+    "toolInvoicesExport": "इनभ्वाइस निर्यात गर्नुहोस्",
+    "confirmInvoices": "{from} देखि {to} सम्मका इनभ्वाइस निर्यात गर्नुहोस्",
+    "confirmInvoiceCount": "इनभ्वाइस",
+    "resultInvoices": "इनभ्वाइस तयार छन्। डाउनलोड गर्न बटन प्रयोग गर्नुहोस्।"
   },
   "tour": {
     "startTour": "भ्रमण सुरु गर्नुहोस्",

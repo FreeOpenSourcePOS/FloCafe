@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "ตรวจกะที่เปิดอยู่และเงินสดที่คาดไว้",
     "toolReportsAnomalies": "ค้นหารายการโมฆะ คืนเงิน และส่วนลดที่ผิดปกติ",
     "toolDriveThroughSpeed": "ตรวจความเร็วในการให้บริการไดรฟ์ทรู",
-    "toolPartnersCosts": "ตรวจค่าใช้จ่ายของพาร์ตเนอร์จัดส่ง"
+    "toolPartnersCosts": "ตรวจค่าใช้จ่ายของพาร์ตเนอร์จัดส่ง",
+    "toolInvoicesExport": "ส่งออกใบแจ้งหนี้",
+    "confirmInvoices": "ส่งออกใบแจ้งหนี้ตั้งแต่ {from} ถึง {to}",
+    "confirmInvoiceCount": "ใบแจ้งหนี้",
+    "resultInvoices": "ใบแจ้งหนี้พร้อมแล้ว ใช้ปุ่มเพื่อดาวน์โหลด"
   },
   "tour": {
     "startTour": "เริ่มทัวร์",

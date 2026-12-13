@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "열려 있는 근무와 예상 현금 확인",
     "toolReportsAnomalies": "비정상적인 무효 처리, 환불, 할인 찾기",
     "toolDriveThroughSpeed": "드라이브스루 서비스 속도 확인",
-    "toolPartnersCosts": "배달 파트너 비용 확인"
+    "toolPartnersCosts": "배달 파트너 비용 확인",
+    "toolInvoicesExport": "청구서 내보내기",
+    "confirmInvoices": "{from}부터 {to}까지의 청구서 내보내기",
+    "confirmInvoiceCount": "청구서",
+    "resultInvoices": "청구서가 준비되었습니다. 버튼을 눌러 다운로드하세요."
   },
   "tour": {
     "startTour": "둘러보기 시작",

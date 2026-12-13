@@ -48,7 +48,8 @@ and audit.
   recorded as a failed confirmation and never retried. Confirmed operations are chat only, offered
   only in the conversation kinds that fit them, never run by local MCP, and the model only learns that
   a confirmation is pending. The tier 2 tools are `inventory.adjust`, `orders.create`,
-  `orders.set_status` and `receipts.print`; cancellation and voids are tier 3 (`actions.prepare`).
+  `orders.set_status`, `receipts.print` and `invoices.export` (whose confirmation releases a download
+  the panel fetches from the existing export route); cancellation and voids are tier 3 (`actions.prepare`).
 - Customer contact data is shown to the person reviewing a proposal and never to the model: results,
   errors and audit rows carry ids, field names and counts only.
 - The owner can turn every tool off and can turn read tools and the chat-only write tools off one

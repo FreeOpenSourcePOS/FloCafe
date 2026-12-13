@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "తెరిచిన షిఫ్టులు, ఆశించిన నగదు చూడండి",
     "toolReportsAnomalies": "అసాధారణ వాయిడ్లు, రీఫండ్లు, డిస్కౌంట్లను వెతకండి",
     "toolDriveThroughSpeed": "డ్రైవ్-త్రూ సేవ వేగం చూడండి",
-    "toolPartnersCosts": "డెలివరీ భాగస్వాముల ఖర్చులు చూడండి"
+    "toolPartnersCosts": "డెలివరీ భాగస్వాముల ఖర్చులు చూడండి",
+    "toolInvoicesExport": "ఇన్వాయిస్లను ఎగుమతి చేయి",
+    "confirmInvoices": "{from} నుండి {to} వరకు ఇన్వాయిస్లను ఎగుమతి చేయి",
+    "confirmInvoiceCount": "ఇన్వాయిస్లు",
+    "resultInvoices": "ఇన్వాయిస్లు సిద్ధంగా ఉన్నాయి. డౌన్లోడ్ చేయడానికి బటన్ ఉపయోగించండి."
   },
   "tour": {
     "startTour": "టూర్ ప్రారంభించండి",

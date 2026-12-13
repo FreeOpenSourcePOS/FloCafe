@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Offene Schichten und erwartetes Bargeld prüfen",
     "toolReportsAnomalies": "Auffällige Stornos, Erstattungen und Rabatte suchen",
     "toolDriveThroughSpeed": "Servicegeschwindigkeit am Drive-through prüfen",
-    "toolPartnersCosts": "Kosten der Lieferpartner prüfen"
+    "toolPartnersCosts": "Kosten der Lieferpartner prüfen",
+    "toolInvoicesExport": "Rechnungen exportieren",
+    "confirmInvoices": "Rechnungen von {from} bis {to} exportieren",
+    "confirmInvoiceCount": "Rechnungen",
+    "resultInvoices": "Die Rechnungen sind bereit. Mit der Schaltfläche herunterladen."
   },
   "tour": {
     "startTour": "Rundgang starten",

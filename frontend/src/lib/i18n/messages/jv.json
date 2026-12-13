@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Priksa shift sing mbukak lan awis sing dikarepake",
     "toolReportsAnomalies": "Golek void, refund, lan diskon sing ora lumrah",
     "toolDriveThroughSpeed": "Priksa kacepetan layanan drive-thru",
-    "toolPartnersCosts": "Priksa biaya mitra pangiriman"
+    "toolPartnersCosts": "Priksa biaya mitra pangiriman",
+    "toolInvoicesExport": "Ekspor faktur",
+    "confirmInvoices": "Ekspor faktur saka {from} nganti {to}",
+    "confirmInvoiceCount": "Faktur",
+    "resultInvoices": "Faktur wis siyap. Gunakake tombol kanggo ngunduh."
   },
   "tour": {
     "startTour": "Miwiti tur",

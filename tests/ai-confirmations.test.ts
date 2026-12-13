@@ -93,7 +93,13 @@ async function main(): Promise<void> {
   const { AI_CONFIRMED_TOOL_IDS, AI_CONFIRMATION_TTL_MS } = require('../shared/ai-confirmations');
   const { hasPermission } = require('../main/services/authorization');
 
-  const T2 = ['inventory.adjust', 'orders.create', 'orders.set_status', 'receipts.print'];
+  const T2 = [
+    'inventory.adjust',
+    'orders.create',
+    'orders.set_status',
+    'receipts.print',
+    'invoices.export',
+  ];
   let runCounter = 0;
   const convFor = new Set<string>();
   const ensureConversation = (userId: string) => {
@@ -154,8 +160,8 @@ async function main(): Promise<void> {
     );
   }
   assertOrThrow(
-    settings.listSwitchableAiTools().filter((t: any) => t.tier === 2).length === 4,
-    'owner switches list all four tier 2 tools',
+    settings.listSwitchableAiTools().filter((t: any) => t.tier === 2).length === 5,
+    'owner switches list all five tier 2 tools',
   );
 
   // Lifecycle: prepare does nothing, confirm runs the real route once.
@@ -698,6 +704,54 @@ async function main(): Promise<void> {
     (await request(app).post(`/api/ai/confirmations/${loop.confirmationIds[0]}/confirm`)).status,
     409,
     'HTTP confirm after cancel is refused',
+  );
+
+  // Invoice export: the person confirms, the panel then fetches the existing export.
+  const paidAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  db.prepare(
+    "INSERT INTO orders (id, order_number, type, status, subtotal, total, created_at, updated_at) VALUES (9001, 'ORD-9001', 'takeaway', 'completed', 10, 10, ?, ?)",
+  ).run(paidAt, paidAt);
+  db.prepare(
+    `INSERT INTO bills (id, bill_number, order_id, subtotal, total, paid_amount, balance, payment_status, payment_details, paid_at, created_at, updated_at)
+     VALUES (9001, 'INV-9001', 9001, 10, 10, 10, 0, 'paid', '[{"method":"cash","amount":10}]', ?, ?, ?)`,
+  ).run(paidAt, paidAt, paidAt);
+  const today = paidAt.slice(0, 10);
+  const invoiceArgs = { start_date: today };
+  const badRange = await prepare(owner.userId, 'invoices.export', {
+    start_date: '2020-01-01',
+    end_date: '2022-01-01',
+  });
+  assertOrThrow(!badRange.result.ok, 'a range over 366 days is refused');
+  const noInvoices = await prepare(owner.userId, 'invoices.export', { start_date: '2001-01-01' });
+  assertOrThrow(!noInvoices.result.ok, 'an empty range is refused');
+  const deniedExport = await prepare('cashier-c', 'invoices.export', invoiceArgs);
+  assertOrThrow(
+    !deniedExport.result.ok && deniedExport.result.error.code === 'permission_denied',
+    'needs the reports export permission',
+  );
+  const exportCard = await prepare(owner.userId, 'invoices.export', invoiceArgs);
+  assertOrThrow(exportCard.result.ok, `export prepares (${JSON.stringify(exportCard.result)})`);
+  const exportPreview = JSON.parse(rowOf(exportCard.id).preview_json);
+  const { buildDailyInvoicesExportDataset } = require('../main/services/daily-invoices-export');
+  assertEqualOrThrow(
+    exportPreview.invoiceCount,
+    buildDailyInvoicesExportDataset({ from: today, to: today }).total_invoices_count,
+    'the preview counts the same invoices as the export dataset',
+  );
+  assertOrThrow(
+    !JSON.stringify(exportCard.result.data).includes('INV-9001'),
+    'the model never sees invoice contents',
+  );
+  const exported = await service.confirmConfirmation(owner.userId, exportCard.id);
+  assertOrThrow(
+    exported.status === 'executed' &&
+      exported.result.fromDate === today &&
+      exported.result.invoiceCount === exportPreview.invoiceCount,
+    `export confirmed (${JSON.stringify(exported)})`,
+  );
+  assertOrThrow(
+    (await rejection(service.confirmConfirmation(owner.userId, exportCard.id))).status === 409,
+    'an export confirmation is single use',
   );
 
   // Migration, erase lists and backups.

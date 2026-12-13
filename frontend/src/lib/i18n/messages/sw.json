@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Angalia zamu zilizo wazi na pesa taslimu zinazotarajiwa",
     "toolReportsAnomalies": "Tafuta ubatilishaji, marejesho na punguzo zisizo za kawaida",
     "toolDriveThroughSpeed": "Angalia kasi ya huduma ya drive-through",
-    "toolPartnersCosts": "Angalia gharama za washirika wa uwasilishaji"
+    "toolPartnersCosts": "Angalia gharama za washirika wa uwasilishaji",
+    "toolInvoicesExport": "Hamisha ankara",
+    "confirmInvoices": "Hamisha ankara kuanzia {from} hadi {to}",
+    "confirmInvoiceCount": "Ankara",
+    "resultInvoices": "Ankara ziko tayari. Tumia kitufe kuzipakua."
   },
   "tour": {
     "startTour": "Anza ziara",

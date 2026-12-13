@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Kontrollo turnet e hapura dhe parat e pritura",
     "toolReportsAnomalies": "Kërko anulime, rimbursime dhe zbritje të pazakonta",
     "toolDriveThroughSpeed": "Kontrollo shpejtësinë e shërbimit në drive-through",
-    "toolPartnersCosts": "Kontrollo kostot e partnerëve të dërgesës"
+    "toolPartnersCosts": "Kontrollo kostot e partnerëve të dërgesës",
+    "toolInvoicesExport": "Eksporto faturat",
+    "confirmInvoices": "Eksporto faturat nga {from} deri më {to}",
+    "confirmInvoiceCount": "Faturat",
+    "resultInvoices": "Faturat janë gati. Përdor butonin për t'i shkarkuar."
   },
   "tour": {
     "startTour": "Nis turin",

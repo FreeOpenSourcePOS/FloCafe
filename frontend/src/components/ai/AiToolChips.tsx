@@ -52,6 +52,7 @@ const TOOL_LABEL_KEYS = {
   orders_create: 'toolOrdersCreate',
   orders_set_status: 'toolOrdersSetStatus',
   receipts_print: 'toolReceiptsPrint',
+  invoices_export: 'toolInvoicesExport',
   actions_prepare: 'toolActionsPrepare',
 } as const;
 

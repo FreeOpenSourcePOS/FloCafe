@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Проверить открытые смены и ожидаемую наличность",
     "toolReportsAnomalies": "Найти необычные аннулирования, возвраты и скидки",
     "toolDriveThroughSpeed": "Проверить скорость обслуживания на драйв-ин",
-    "toolPartnersCosts": "Проверить расходы на партнёров по доставке"
+    "toolPartnersCosts": "Проверить расходы на партнёров по доставке",
+    "toolInvoicesExport": "Экспорт счетов",
+    "confirmInvoices": "Экспортировать счета с {from} по {to}",
+    "confirmInvoiceCount": "Счета",
+    "resultInvoices": "Счета готовы. Нажмите кнопку, чтобы скачать их."
   },
   "tour": {
     "startTour": "Начать обзор",

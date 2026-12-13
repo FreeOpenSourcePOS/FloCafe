@@ -224,6 +224,7 @@ that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` a
 | `orders_create` (`orders.create`) | confirm, chat only | `ai.use`, `orders.create` | A dine-in or takeaway order from product ids, optional variant ids and quantities; no money field exists |
 | `orders_set_status` (`orders.set_status`) | confirm, chat only | `ai.use`, `orders.status.update` | `preparing`, `ready`, `served` or `completed`; cancel and void are not accepted |
 | `receipts_print` (`receipts.print`) | confirm, chat only | `ai.use`, `printing.execute` | Prints an order's receipt on the default receipt printer |
+| `invoices_export` (`invoices.export`) | confirm, chat only | `ai.use`, `reports.daily-sales.export` | The compiled daily invoices export for a business-date range of at most 366 days; the panel downloads it after confirmation |
 | `actions_prepare` (`actions.prepare`) | prepare only, chat only | `ai.use` plus the permission of the screen that completes the action | A card for a refund, order or item cancel or void, discount, price change, or deleting a product, category or customer; never executes |
 
 `catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
@@ -341,7 +342,7 @@ instant, and `businessDate` is the store's business day.
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
   gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
-  the six chat-only catalogue and customer write tools, the four confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
+  the six chat-only catalogue and customer write tools, the five confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
 - **Audit:** every call, including refused and invalid ones, appends a row to `ai_tool_calls`
@@ -389,8 +390,15 @@ typed on the normal screen. `orders.create` sends the route no prices: `quoteOrd
 lines with the menu price, the tax engine and the configured charges for the preview, the route
 prices the order again when it runs, and the result reports whether the real total matched the
 preview. A removed or inactive product, a table already in use or a stock refusal fails the action.
-`orders.create` sends the confirmation id as the order `Idempotency-Key`. There is no invoice
-export tool: the existing export is a browser download with no place for the assistant to deliver it.
+`orders.create` sends the confirmation id as the order `Idempotency-Key`.
+
+`invoices.export` needs `reports.daily-sales.export`, the permission of the Reports screen's daily
+invoices export. Its preview comes from `buildDailyInvoicesExportDataset` for a range of at most
+366 business days (the invoice count and gross sales), and an empty range is refused. Confirming
+records the person's go-ahead and returns the range; the panel then calls the existing
+`GET /api/reports/daily-invoices/export` with the person's own session, which checks the permission
+again, and saves the file through `exportReportAsPdf`. The executed card keeps a download button in
+case the automatic save is blocked. The model never receives the file or any invoice content.
 
 The panel renders `AiConfirmationCards` from `GET /api/ai/confirmations?conversationId=`, so pending
 cards survive a reload. A card shows the server preview in the store's currency and number format,

@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "ਖੁੱਲ੍ਹੀਆਂ ਸ਼ਿਫਟਾਂ ਅਤੇ ਉਮੀਦ ਕੀਤੀ ਨਕਦੀ ਵੇਖੋ",
     "toolReportsAnomalies": "ਅਸਾਧਾਰਣ ਵੌਇਡ, ਵਾਪਸੀਆਂ ਅਤੇ ਛੋਟਾਂ ਲੱਭੋ",
     "toolDriveThroughSpeed": "ਡਰਾਈਵ-ਥਰੂ ਦੀ ਸੇਵਾ ਦੀ ਗਤੀ ਵੇਖੋ",
-    "toolPartnersCosts": "ਡਿਲੀਵਰੀ ਸਾਂਝੇਦਾਰਾਂ ਦੇ ਖ਼ਰਚੇ ਵੇਖੋ"
+    "toolPartnersCosts": "ਡਿਲੀਵਰੀ ਸਾਂਝੇਦਾਰਾਂ ਦੇ ਖ਼ਰਚੇ ਵੇਖੋ",
+    "toolInvoicesExport": "ਇਨਵੌਇਸ ਐਕਸਪੋਰਟ ਕਰੋ",
+    "confirmInvoices": "{from} ਤੋਂ {to} ਤੱਕ ਦੇ ਇਨਵੌਇਸ ਐਕਸਪੋਰਟ ਕਰੋ",
+    "confirmInvoiceCount": "ਇਨਵੌਇਸ",
+    "resultInvoices": "ਇਨਵੌਇਸ ਤਿਆਰ ਹਨ। ਡਾਊਨਲੋਡ ਕਰਨ ਲਈ ਬਟਨ ਵਰਤੋ।"
   },
   "tour": {
     "startTour": "ਟੂਰ ਸ਼ੁਰੂ ਕਰੋ",

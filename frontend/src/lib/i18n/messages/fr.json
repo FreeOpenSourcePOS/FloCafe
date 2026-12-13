@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Vérifier les services ouverts et l'espèces attendu",
     "toolReportsAnomalies": "Repérer les annulations, remboursements et remises inhabituels",
     "toolDriveThroughSpeed": "Vérifier la vitesse de service au drive",
-    "toolPartnersCosts": "Vérifier les coûts des partenaires de livraison"
+    "toolPartnersCosts": "Vérifier les coûts des partenaires de livraison",
+    "toolInvoicesExport": "Exporter les factures",
+    "confirmInvoices": "Exporter les factures du {from} au {to}",
+    "confirmInvoiceCount": "Factures",
+    "resultInvoices": "Les factures sont prêtes. Utilisez le bouton pour les télécharger."
   },
   "tour": {
     "startTour": "Démarrer la visite",

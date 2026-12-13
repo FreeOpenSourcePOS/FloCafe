@@ -13,6 +13,8 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { cn } from '@/lib/utils';
+import toast from 'react-hot-toast';
+import { downloadInvoiceExport, invoiceExportRange } from './invoice-download';
 
 type Props = {
   items: readonly AiConfirmationView[];
@@ -112,6 +114,8 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
   const money = useFormatCurrency();
   const number = useFormatNumber();
   const statusLabel = useStatusLabel();
+  const { formatDate } = useFormatDate();
+  const formatDay = (day: string) => formatDate(`${day} 12:00:00`);
   switch (preview.kind) {
     case 'action.prepared':
       return <PreparedBody preview={preview} />;
@@ -177,6 +181,20 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
           {preview.notes && <p className="text-muted-foreground">{preview.notes}</p>}
         </>
       );
+    case 'invoices.export':
+      return (
+        <>
+          <p className="font-medium">
+            {t('confirmInvoices', {
+              from: formatDay(preview.fromDate),
+              to: formatDay(preview.toDate),
+            })}
+          </p>
+          <dl>
+            <Row label={t('confirmInvoiceCount')} value={number(preview.invoiceCount)} />
+          </dl>
+        </>
+      );
     case 'orders.set_status':
       return (
         <p className="font-medium">
@@ -215,6 +233,8 @@ function resultText(
   switch (view.toolId) {
     case 'actions.prepare':
       return '';
+    case 'invoices.export':
+      return t('resultInvoices');
     case 'inventory.adjust':
       return t('resultStock', { qty: number(Number(result.stockAfter)) });
     case 'orders.create':
@@ -247,6 +267,7 @@ function Card({
   const tSettings = useTranslations('settings');
   const tChannel = useTranslations('channelOrders');
   const tNav = useTranslations('nav');
+  const tDashboard = useTranslations('dashboard');
   const router = useRouter();
   const { formatTime } = useFormatDate();
   const number = useFormatNumber();
@@ -299,6 +320,21 @@ function Card({
             {view.result.matchedQuote === false && ` ${t('confirmQuoteMismatch')}`}
           </span>
         </p>
+      )}
+      {invoiceExportRange(view) && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          data-testid="ai-invoices-download"
+          onClick={() => {
+            const range = invoiceExportRange(view);
+            if (range)
+              downloadInvoiceExport(range).catch(() => toast.error(tCommon('downloadFailed')));
+          }}
+        >
+          {tDashboard('exportInvoicesPdf')}
+        </Button>
       )}
       {(view.status === 'failed' || (view.status === 'expired' && view.error)) && (
         <p role="alert" className="flex items-start gap-1.5 text-destructive">

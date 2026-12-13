@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Tingnan ang mga bukas na shift at inaasahang cash",
     "toolReportsAnomalies": "Hanapin ang kakaibang void, refund, at diskwento",
     "toolDriveThroughSpeed": "Tingnan ang bilis ng serbisyo sa drive-through",
-    "toolPartnersCosts": "Tingnan ang gastos ng mga delivery partner"
+    "toolPartnersCosts": "Tingnan ang gastos ng mga delivery partner",
+    "toolInvoicesExport": "I-export ang mga invoice",
+    "confirmInvoices": "I-export ang mga invoice mula {from} hanggang {to}",
+    "confirmInvoiceCount": "Mga invoice",
+    "resultInvoices": "Handa na ang mga invoice. Gamitin ang button para i-download."
   },
   "tour": {
     "startTour": "Simulan ang tour",

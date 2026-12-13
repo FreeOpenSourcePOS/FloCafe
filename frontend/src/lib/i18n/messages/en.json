@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Check open shifts and expected cash",
     "toolReportsAnomalies": "Look for unusual voids, refunds and discounts",
     "toolDriveThroughSpeed": "Check drive-through speed of service",
-    "toolPartnersCosts": "Check delivery partner costs"
+    "toolPartnersCosts": "Check delivery partner costs",
+    "toolInvoicesExport": "Export invoices",
+    "confirmInvoices": "Export the invoices from {from} to {to}",
+    "confirmInvoiceCount": "Invoices",
+    "resultInvoices": "The invoices are ready. Use the button to download them."
   },
   "tour": {
     "startTour": "Start tour",

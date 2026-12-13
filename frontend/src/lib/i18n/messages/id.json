@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Cek shift yang terbuka dan kas yang diharapkan",
     "toolReportsAnomalies": "Cari void, refund, dan diskon yang tidak biasa",
     "toolDriveThroughSpeed": "Cek kecepatan layanan drive-thru",
-    "toolPartnersCosts": "Cek biaya mitra pengiriman"
+    "toolPartnersCosts": "Cek biaya mitra pengiriman",
+    "toolInvoicesExport": "Ekspor faktur",
+    "confirmInvoices": "Ekspor faktur dari {from} sampai {to}",
+    "confirmInvoiceCount": "Faktur",
+    "resultInvoices": "Faktur sudah siap. Gunakan tombol untuk mengunduhnya."
   },
   "tour": {
     "startTour": "Mulai tur",

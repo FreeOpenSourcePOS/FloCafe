@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "開いているシフトと予想現金を確認",
     "toolReportsAnomalies": "異常な取消・返金・割引を探す",
     "toolDriveThroughSpeed": "ドライブスルーの提供速度を確認",
-    "toolPartnersCosts": "配達パートナーの費用を確認"
+    "toolPartnersCosts": "配達パートナーの費用を確認",
+    "toolInvoicesExport": "請求書をエクスポート",
+    "confirmInvoices": "{from} から {to} までの請求書をエクスポート",
+    "confirmInvoiceCount": "請求書",
+    "resultInvoices": "請求書の準備ができました。ボタンでダウンロードしてください。"
   },
   "tour": {
     "startTour": "ツアーを開始",

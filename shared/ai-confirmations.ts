@@ -5,6 +5,7 @@ export const AI_CONFIRMED_TOOL_IDS = [
   'orders.create',
   'orders.set_status',
   'receipts.print',
+  'invoices.export',
   'actions.prepare',
 ] as const;
 export type AiConfirmedToolId = (typeof AI_CONFIRMED_TOOL_IDS)[number];
@@ -102,6 +103,14 @@ export type AiConfirmationPreview =
       orderNumber: string;
       from: string;
       to: AiOrderStatusTarget;
+    }
+  | {
+      kind: 'invoices.export';
+      fromDate: string;
+      toDate: string;
+      invoiceCount: number;
+      grossSales: number;
+      currency: string;
     }
   | {
       kind: 'receipts.print';

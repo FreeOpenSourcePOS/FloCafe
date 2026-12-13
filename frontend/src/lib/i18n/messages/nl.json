@@ -4961,7 +4961,11 @@
     "toolShiftsCashStatus": "Open diensten en verwacht contant geld bekijken",
     "toolReportsAnomalies": "Ongebruikelijke voids, terugbetalingen en kortingen opsporen",
     "toolDriveThroughSpeed": "Servicesnelheid van de drive-through bekijken",
-    "toolPartnersCosts": "Kosten van bezorgpartners bekijken"
+    "toolPartnersCosts": "Kosten van bezorgpartners bekijken",
+    "toolInvoicesExport": "Facturen exporteren",
+    "confirmInvoices": "De facturen van {from} tot {to} exporteren",
+    "confirmInvoiceCount": "Facturen",
+    "resultInvoices": "De facturen staan klaar. Gebruik de knop om ze te downloaden."
   },
   "tour": {
     "startTour": "Rondleiding starten",

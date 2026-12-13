@@ -108,6 +108,9 @@ function toLegacyResult(result: ToolResult): AiToolExecutionResult {
       ok: true,
       toolName: toolName as AiSemanticToolName,
       data: result.data,
+      ...(result.truncated ? { truncated: true } : {}),
+      asOf: result.source.asOf,
+      ...(result.source.businessDate ? { businessDate: result.source.businessDate } : {}),
       ...(result.proposalId ? { proposalId: result.proposalId } : {}),
       ...(result.confirmationId ? { confirmationId: result.confirmationId } : {}),
     };
@@ -250,7 +253,14 @@ export function formatUntrustedToolResult(
   const safeName = sanitizeToolName(toolName, 'tool');
   const tagName = `untrusted_tool_result_${nonce}`;
   const payload = result.ok
-    ? { ok: true, tool: safeName, data: result.data }
+    ? {
+        ok: true,
+        tool: safeName,
+        data: result.data,
+        ...(result.truncated ? { truncated: true } : {}),
+        ...(result.asOf ? { asOf: result.asOf } : {}),
+        ...(result.businessDate ? { businessDate: result.businessDate } : {}),
+      }
     : { ok: false, tool: safeName, error: result.error };
   const tagPattern = new RegExp(`untrusted_tool_result_${nonce}`, 'gi');
   const serialized = serializeBoundedJsonPayload(

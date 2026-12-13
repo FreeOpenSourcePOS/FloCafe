@@ -43,8 +43,6 @@ export interface ConfirmedOperation<A = Record<string, unknown>> {
 export type ToolContext = AiToolExecutionContext & {
   /** The conversation kind; narrows which tools are available, never widens permissions. */
   contextKind?: AiContextKind;
-  /** When false the call is not written to `ai_tool_calls` (server-side context lookups). */
-  audit?: boolean;
 };
 
 export type ToolRunOutput<R = Record<string, unknown>> = {

@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "ส่งออกใบแจ้งหนี้",
     "confirmInvoices": "ส่งออกใบแจ้งหนี้ตั้งแต่ {from} ถึง {to}",
     "confirmInvoiceCount": "ใบแจ้งหนี้",
-    "resultInvoices": "ใบแจ้งหนี้พร้อมแล้ว ใช้ปุ่มเพื่อดาวน์โหลด"
+    "resultInvoices": "ใบแจ้งหนี้พร้อมแล้ว ใช้ปุ่มเพื่อดาวน์โหลด",
+    "toolMarketingDraft": "ตรวจร่างข้อความการตลาด",
+    "toolSetupChecklist": "ตรวจการตั้งค่าเริ่มต้น"
   },
   "tour": {
     "startTour": "เริ่มทัวร์",

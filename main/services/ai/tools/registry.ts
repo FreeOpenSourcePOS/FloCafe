@@ -8,6 +8,7 @@ import { PREPARED_ACTION_TOOLS } from './definitions/prepared-actions';
 import { INVENTORY_TOOLS } from './definitions/inventory';
 import { REPORT_TOOLS } from './definitions/reports';
 import { READ_BUSINESS_TOOLS } from './definitions/read-business';
+import { READ_GUIDANCE_TOOLS } from './definitions/read-guidance';
 import { READ_INSIGHT_TOOLS } from './definitions/read-insights';
 import { READ_CATALOG_TOOLS } from './definitions/read-catalog';
 import { READ_CUSTOMER_TOOLS } from './definitions/read-customers';
@@ -34,6 +35,7 @@ const TOOLS: readonly AiTool[] = [
   ...READ_CUSTOMER_TOOLS,
   ...READ_BUSINESS_TOOLS,
   ...READ_INSIGHT_TOOLS,
+  ...READ_GUIDANCE_TOOLS,
 ];
 
 const BY_ID = new Map<string, AiTool>();

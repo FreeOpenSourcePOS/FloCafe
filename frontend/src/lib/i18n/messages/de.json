@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Rechnungen exportieren",
     "confirmInvoices": "Rechnungen von {from} bis {to} exportieren",
     "confirmInvoiceCount": "Rechnungen",
-    "resultInvoices": "Die Rechnungen sind bereit. Mit der Schaltfläche herunterladen."
+    "resultInvoices": "Die Rechnungen sind bereit. Mit der Schaltfläche herunterladen.",
+    "toolMarketingDraft": "Entwurf einer Marketingnachricht prüfen",
+    "toolSetupChecklist": "Ersteinrichtung prüfen"
   },
   "tour": {
     "startTour": "Rundgang starten",

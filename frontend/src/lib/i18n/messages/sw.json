@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Hamisha ankara",
     "confirmInvoices": "Hamisha ankara kuanzia {from} hadi {to}",
     "confirmInvoiceCount": "Ankara",
-    "resultInvoices": "Ankara ziko tayari. Tumia kitufe kuzipakua."
+    "resultInvoices": "Ankara ziko tayari. Tumia kitufe kuzipakua.",
+    "toolMarketingDraft": "Kagua rasimu ya ujumbe wa uuzaji",
+    "toolSetupChecklist": "Kagua usanidi wa awali"
   },
   "tour": {
     "startTour": "Anza ziara",

@@ -60,7 +60,9 @@ function loadActiveProduct(productId: string): ProductRow {
   return row;
 }
 
-function productFacts(product: ProductRow): string[] {
+export function productFacts(
+  product: Pick<ProductRow, 'name' | 'description' | 'dietary_tags' | 'tags'>,
+): string[] {
   const facts = [product.name, product.description || ''];
   for (const rawJson of [product.dietary_tags, product.tags]) {
     if (!rawJson) continue;

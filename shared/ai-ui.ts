@@ -27,6 +27,9 @@ export const AI_UI_OPEN_PAGES = [
   'products',
   'customers',
   'expenses',
+  'settings_tax',
+  'settings_pos',
+  'settings_receipts',
 ] as const;
 export type AiUiOpenPage = (typeof AI_UI_OPEN_PAGES)[number];
 

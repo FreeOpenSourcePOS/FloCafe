@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "請求書をエクスポート",
     "confirmInvoices": "{from} から {to} までの請求書をエクスポート",
     "confirmInvoiceCount": "請求書",
-    "resultInvoices": "請求書の準備ができました。ボタンでダウンロードしてください。"
+    "resultInvoices": "請求書の準備ができました。ボタンでダウンロードしてください。",
+    "toolMarketingDraft": "マーケティングメッセージの下書きを確認",
+    "toolSetupChecklist": "初期設定を確認"
   },
   "tour": {
     "startTour": "ツアーを開始",

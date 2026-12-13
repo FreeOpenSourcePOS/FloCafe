@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "청구서 내보내기",
     "confirmInvoices": "{from}부터 {to}까지의 청구서 내보내기",
     "confirmInvoiceCount": "청구서",
-    "resultInvoices": "청구서가 준비되었습니다. 버튼을 눌러 다운로드하세요."
+    "resultInvoices": "청구서가 준비되었습니다. 버튼을 눌러 다운로드하세요.",
+    "toolMarketingDraft": "마케팅 메시지 초안 확인",
+    "toolSetupChecklist": "초기 설정 확인"
   },
   "tour": {
     "startTour": "둘러보기 시작",

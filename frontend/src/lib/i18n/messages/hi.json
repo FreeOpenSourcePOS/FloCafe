@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "इनवॉइस निर्यात करें",
     "confirmInvoices": "{from} से {to} तक के इनवॉइस निर्यात करें",
     "confirmInvoiceCount": "इनवॉइस",
-    "resultInvoices": "इनवॉइस तैयार हैं। डाउनलोड करने के लिए बटन का उपयोग करें।"
+    "resultInvoices": "इनवॉइस तैयार हैं। डाउनलोड करने के लिए बटन का उपयोग करें।",
+    "toolMarketingDraft": "मार्केटिंग संदेश का ड्राफ़्ट जाँचें",
+    "toolSetupChecklist": "शुरुआती सेटअप जाँचें"
   },
   "tour": {
     "startTour": "टूर शुरू करें",

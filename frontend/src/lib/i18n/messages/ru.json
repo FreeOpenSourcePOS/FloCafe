@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Экспорт счетов",
     "confirmInvoices": "Экспортировать счета с {from} по {to}",
     "confirmInvoiceCount": "Счета",
-    "resultInvoices": "Счета готовы. Нажмите кнопку, чтобы скачать их."
+    "resultInvoices": "Счета готовы. Нажмите кнопку, чтобы скачать их.",
+    "toolMarketingDraft": "Проверить черновик маркетингового сообщения",
+    "toolSetupChecklist": "Проверить первоначальную настройку"
   },
   "tour": {
     "startTour": "Начать обзор",

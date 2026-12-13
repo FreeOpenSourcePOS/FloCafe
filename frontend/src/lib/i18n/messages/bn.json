@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "ইনভয়েস এক্সপোর্ট করুন",
     "confirmInvoices": "{from} থেকে {to} পর্যন্ত ইনভয়েস এক্সপোর্ট করুন",
     "confirmInvoiceCount": "ইনভয়েস",
-    "resultInvoices": "ইনভয়েস প্রস্তুত। ডাউনলোড করতে বোতামটি ব্যবহার করুন।"
+    "resultInvoices": "ইনভয়েস প্রস্তুত। ডাউনলোড করতে বোতামটি ব্যবহার করুন।",
+    "toolMarketingDraft": "মার্কেটিং বার্তার খসড়া যাচাই করুন",
+    "toolSetupChecklist": "প্রাথমিক সেটআপ যাচাই করুন"
   },
   "tour": {
     "startTour": "ট্যুর শুরু করুন",

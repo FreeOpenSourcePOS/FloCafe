@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Exportar facturas",
     "confirmInvoices": "Exportar las facturas del {from} al {to}",
     "confirmInvoiceCount": "Facturas",
-    "resultInvoices": "Las facturas están listas. Usa el botón para descargarlas."
+    "resultInvoices": "Las facturas están listas. Usa el botón para descargarlas.",
+    "toolMarketingDraft": "Revisar el borrador de un mensaje de marketing",
+    "toolSetupChecklist": "Revisar la configuración inicial"
   },
   "tour": {
     "startTour": "Iniciar recorrido",

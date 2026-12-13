@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Export invoices",
     "confirmInvoices": "Export the invoices from {from} to {to}",
     "confirmInvoiceCount": "Invoices",
-    "resultInvoices": "The invoices are ready. Use the button to download them."
+    "resultInvoices": "The invoices are ready. Use the button to download them.",
+    "toolMarketingDraft": "Check a marketing message draft",
+    "toolSetupChecklist": "Check the first-run setup"
   },
   "tour": {
     "startTour": "Start tour",

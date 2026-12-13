@@ -42,6 +42,8 @@ const TOOL_LABEL_KEYS = {
   reports_anomalies: 'toolReportsAnomalies',
   ops_drive_through_speed: 'toolDriveThroughSpeed',
   partners_costs: 'toolPartnersCosts',
+  marketing_draft: 'toolMarketingDraft',
+  setup_checklist: 'toolSetupChecklist',
   catalog_product_create: 'toolCatalogProductCreate',
   catalog_product_update: 'toolCatalogProductUpdate',
   catalog_category_create: 'toolCatalogCategoryCreate',

@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Експорт рахунків",
     "confirmInvoices": "Експортувати рахунки з {from} по {to}",
     "confirmInvoiceCount": "Рахунки",
-    "resultInvoices": "Рахунки готові. Натисніть кнопку, щоб завантажити їх."
+    "resultInvoices": "Рахунки готові. Натисніть кнопку, щоб завантажити їх.",
+    "toolMarketingDraft": "Перевірити чернетку маркетингового повідомлення",
+    "toolSetupChecklist": "Перевірити початкове налаштування"
   },
   "tour": {
     "startTour": "Почати огляд",

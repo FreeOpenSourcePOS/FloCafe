@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "I-export ang mga invoice",
     "confirmInvoices": "I-export ang mga invoice mula {from} hanggang {to}",
     "confirmInvoiceCount": "Mga invoice",
-    "resultInvoices": "Handa na ang mga invoice. Gamitin ang button para i-download."
+    "resultInvoices": "Handa na ang mga invoice. Gamitin ang button para i-download.",
+    "toolMarketingDraft": "Suriin ang draft ng mensahe sa marketing",
+    "toolSetupChecklist": "Suriin ang unang setup"
   },
   "tour": {
     "startTour": "Simulan ang tour",

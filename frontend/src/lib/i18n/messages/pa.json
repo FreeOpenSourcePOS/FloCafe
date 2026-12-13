@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "ਇਨਵੌਇਸ ਐਕਸਪੋਰਟ ਕਰੋ",
     "confirmInvoices": "{from} ਤੋਂ {to} ਤੱਕ ਦੇ ਇਨਵੌਇਸ ਐਕਸਪੋਰਟ ਕਰੋ",
     "confirmInvoiceCount": "ਇਨਵੌਇਸ",
-    "resultInvoices": "ਇਨਵੌਇਸ ਤਿਆਰ ਹਨ। ਡਾਊਨਲੋਡ ਕਰਨ ਲਈ ਬਟਨ ਵਰਤੋ।"
+    "resultInvoices": "ਇਨਵੌਇਸ ਤਿਆਰ ਹਨ। ਡਾਊਨਲੋਡ ਕਰਨ ਲਈ ਬਟਨ ਵਰਤੋ।",
+    "toolMarketingDraft": "ਮਾਰਕੀਟਿੰਗ ਸੁਨੇਹੇ ਦਾ ਖਰੜਾ ਜਾਂਚੋ",
+    "toolSetupChecklist": "ਸ਼ੁਰੂਆਤੀ ਸੈੱਟਅੱਪ ਜਾਂਚੋ"
   },
   "tour": {
     "startTour": "ਟੂਰ ਸ਼ੁਰੂ ਕਰੋ",

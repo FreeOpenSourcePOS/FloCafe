@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Eksporto faturat",
     "confirmInvoices": "Eksporto faturat nga {from} deri më {to}",
     "confirmInvoiceCount": "Faturat",
-    "resultInvoices": "Faturat janë gati. Përdor butonin për t'i shkarkuar."
+    "resultInvoices": "Faturat janë gati. Përdor butonin për t'i shkarkuar.",
+    "toolMarketingDraft": "Kontrollo draftin e një mesazhi marketingu",
+    "toolSetupChecklist": "Kontrollo konfigurimin fillestar"
   },
   "tour": {
     "startTour": "Nis turin",

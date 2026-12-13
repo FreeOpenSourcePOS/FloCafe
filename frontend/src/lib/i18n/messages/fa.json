@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "خروجی گرفتن از فاکتورها",
     "confirmInvoices": "خروجی فاکتورها از {from} تا {to}",
     "confirmInvoiceCount": "فاکتورها",
-    "resultInvoices": "فاکتورها آماده است. برای دانلود از دکمه استفاده کنید."
+    "resultInvoices": "فاکتورها آماده است. برای دانلود از دکمه استفاده کنید.",
+    "toolMarketingDraft": "بررسی پیش نویس پیام بازاریابی",
+    "toolSetupChecklist": "بررسی راه اندازی اولیه"
   },
   "tour": {
     "startTour": "شروع تور",

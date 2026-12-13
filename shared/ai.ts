@@ -79,6 +79,8 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'reports_anomalies',
   'ops_drive_through_speed',
   'partners_costs',
+  'marketing_draft',
+  'setup_checklist',
   'catalog_product_create',
   'catalog_product_update',
   'catalog_category_create',

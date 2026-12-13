@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "انوائسز برآمد کریں",
     "confirmInvoices": "{from} سے {to} تک کی انوائسز برآمد کریں",
     "confirmInvoiceCount": "انوائسز",
-    "resultInvoices": "انوائسز تیار ہیں۔ انہیں ڈاؤن لوڈ کرنے کے لیے بٹن استعمال کریں۔"
+    "resultInvoices": "انوائسز تیار ہیں۔ انہیں ڈاؤن لوڈ کرنے کے لیے بٹن استعمال کریں۔",
+    "toolMarketingDraft": "مارکیٹنگ پیغام کا مسودہ جانچیں",
+    "toolSetupChecklist": "ابتدائی سیٹ اپ جانچیں"
   },
   "tour": {
     "startTour": "ٹور شروع کریں",

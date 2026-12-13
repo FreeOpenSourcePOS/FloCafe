@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Ekspor faktur",
     "confirmInvoices": "Ekspor faktur saka {from} nganti {to}",
     "confirmInvoiceCount": "Faktur",
-    "resultInvoices": "Faktur wis siyap. Gunakake tombol kanggo ngunduh."
+    "resultInvoices": "Faktur wis siyap. Gunakake tombol kanggo ngunduh.",
+    "toolMarketingDraft": "Priksa draf pesen marketing",
+    "toolSetupChecklist": "Priksa pangaturan wiwitan"
   },
   "tour": {
     "startTour": "Miwiti tur",

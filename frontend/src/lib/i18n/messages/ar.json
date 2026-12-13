@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "تصدير الفواتير",
     "confirmInvoices": "تصدير الفواتير من {from} إلى {to}",
     "confirmInvoiceCount": "الفواتير",
-    "resultInvoices": "الفواتير جاهزة. استخدم الزر لتنزيلها."
+    "resultInvoices": "الفواتير جاهزة. استخدم الزر لتنزيلها.",
+    "toolMarketingDraft": "فحص مسودة رسالة تسويقية",
+    "toolSetupChecklist": "فحص الإعداد الأولي"
   },
   "tour": {
     "startTour": "ابدأ الجولة",

@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Xuất hóa đơn",
     "confirmInvoices": "Xuất các hóa đơn từ {from} đến {to}",
     "confirmInvoiceCount": "Hóa đơn",
-    "resultInvoices": "Hóa đơn đã sẵn sàng. Dùng nút để tải xuống."
+    "resultInvoices": "Hóa đơn đã sẵn sàng. Dùng nút để tải xuống.",
+    "toolMarketingDraft": "Kiểm tra bản nháp tin nhắn tiếp thị",
+    "toolSetupChecklist": "Kiểm tra thiết lập ban đầu"
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

@@ -108,7 +108,8 @@ a type-to-component registry. The wire types and limits live in `shared/ai-ui.ts
   cannot write a bound figure itself. A literal string whose numbers (dates and clock times
   excluded) are not in this turn's tool results marks its element `unverified`, shown as a badge.
   Money is formatted in the renderer through the store's regional settings.
-- **Actions carry no authority.** Only `copy` and `open` (a fixed list of existing pages) exist;
+- **Actions carry no authority.** Only `copy` and `open` (a fixed list of existing pages, including
+  the Settings tabs for tax, POS workflow and receipts and printers) exist;
   anything else is rejected by the server and ignored by the client. Confirmation and approval
   stay outside any spec.
 - **Persistence.** The resolved spec is saved in `ai_messages.ui_spec` (migration 152), returned by
@@ -256,6 +257,8 @@ returns bounded rows with a `truncated` flag. Dates are store business dates, ra
 | `reports_anomalies` | `audit.view` | general, sales |
 | `ops_drive_through_speed` | `orders.create` or `orders.status.update`, like `/api/drive-through/stats` | general, sales |
 | `partners_costs` | `reports.view` | general, sales |
+| `marketing_draft` | `whatsapp.manage` | general, customers, products |
+| `setup_checklist` | `settings.view` | general |
 
 The context-aware tools reuse existing code. `shifts_cash_status` lists the open shifts (a cashier
 sees only their own) with `computeSessionAggregates` and `sessionExpectedCash`, the functions behind
@@ -270,6 +273,18 @@ drive-through route so both share one query. `partners_costs` calls `channelMone
 function behind the partner report, and returns only the commission, delivery cost, rider cash and
 payout recorded on orders; it reads no partner API. Tool results explain themselves in
 `howToRead` rather than `note`, because the privacy scrub drops keys that name notes.
+
+`marketing_draft` is a checker, not a writer: the model writes the message and the tool validates it.
+Only placeholders from the WhatsApp automation set that carry no contact or order data are allowed
+(`{customer_name}`, `{store_name}`, loyalty and store fields), so the same text drops into the
+WhatsApp templates and the birthday rule. The result flags unknown placeholders, e-mail addresses,
+phone-like numbers, any customer's name, and dietary, allergen, nutrition, origin or health claims
+that `containsUnsupportedClaim` cannot find in the records of the products named in `product_ids`,
+the same check proposals use. A draft with contact details or a customer name is returned without
+its text and without its figures, so no personal data goes back to the provider. Figures in a good
+draft are listed for the user to confirm. Nothing is saved or sent. `setup_checklist` reads four
+facts (taxes on, charges configured, receipt footer present, a default printer) and returns each
+step's state, the Settings screen name and an openable page; it returns no footer text.
 
 Sales summaries and top sellers stay on `reports_sales_summary` and `reports_menu_performance`, and
 low stock stays on `inventory_status`; they are not repeated.

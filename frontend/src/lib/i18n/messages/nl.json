@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Facturen exporteren",
     "confirmInvoices": "De facturen van {from} tot {to} exporteren",
     "confirmInvoiceCount": "Facturen",
-    "resultInvoices": "De facturen staan klaar. Gebruik de knop om ze te downloaden."
+    "resultInvoices": "De facturen staan klaar. Gebruik de knop om ze te downloaden.",
+    "toolMarketingDraft": "Concept van een marketingbericht controleren",
+    "toolSetupChecklist": "Eerste installatie controleren"
   },
   "tour": {
     "startTour": "Rondleiding starten",

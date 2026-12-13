@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "匯出發票",
     "confirmInvoices": "匯出 {from} 至 {to} 的發票",
     "confirmInvoiceCount": "發票",
-    "resultInvoices": "發票已準備好。請使用按鈕下載。"
+    "resultInvoices": "發票已準備好。請使用按鈕下載。",
+    "toolMarketingDraft": "檢查行銷訊息草稿",
+    "toolSetupChecklist": "檢查初始設定"
   },
   "tour": {
     "startTour": "開始導覽",

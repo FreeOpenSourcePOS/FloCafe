@@ -4965,7 +4965,9 @@
     "toolInvoicesExport": "Faturaları dışa aktar",
     "confirmInvoices": "{from} ile {to} arasındaki faturaları dışa aktar",
     "confirmInvoiceCount": "Faturalar",
-    "resultInvoices": "Faturalar hazır. İndirmek için düğmeyi kullanın."
+    "resultInvoices": "Faturalar hazır. İndirmek için düğmeyi kullanın.",
+    "toolMarketingDraft": "Pazarlama mesajı taslağını kontrol et",
+    "toolSetupChecklist": "İlk kurulumu kontrol et"
   },
   "tour": {
     "startTour": "Turu başlat",

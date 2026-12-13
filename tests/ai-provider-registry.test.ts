@@ -261,6 +261,16 @@ async function main(): Promise<void> {
     baseUrl: 'https://one.example.com/v1',
     apiKey: 'sk-custom-999999',
   });
+  throws(
+    () =>
+      registry.updateAiProviderConfig(custom.id, {
+        baseUrl: 'https://two.example.com/v1',
+        apiKey: 'bad key',
+      }),
+    /API key/,
+    'a bad replacement key is refused',
+  );
+  assertOrThrow(registry.getAiProviderConfig(custom.id).hasKey, 'the stored key survives it');
   const moved = registry.updateAiProviderConfig(custom.id, {
     baseUrl: 'https://two.example.com/v1',
   });

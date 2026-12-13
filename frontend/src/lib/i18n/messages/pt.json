@@ -4905,6 +4905,7 @@
     "richTable": "Tabela",
     "richUnverified": "Não verificado",
     "richUnverifiedHint": "Este valor não foi encontrado nos dados que o assistente leu para esta resposta. Confira-o antes de confiar nele.",
+    "budgetScope": "Os orçamentos contam apenas o custo informado pelo fornecedor. O OpenRouter informa-o; os outros fornecedores geralmente não, por isso a sua utilização não é limitada.",
     "toolsTitle": "Ferramentas de IA",
     "toolsHint": "As ferramentas permitem que o assistente consulte os dados da sua loja e prepare alterações para você revisar. Nada muda sem a sua aprovação.",
     "dailySummaryTitle": "Resumo diário",

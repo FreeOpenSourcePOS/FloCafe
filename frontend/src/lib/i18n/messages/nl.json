@@ -4905,6 +4905,7 @@
     "richTable": "Tabel",
     "richUnverified": "Niet geverifieerd",
     "richUnverifiedHint": "Dit cijfer is niet gevonden in de gegevens die de assistent voor dit antwoord las. Controleer het voordat u erop vertrouwt.",
+    "budgetScope": "Budgetten tellen alleen de kosten die een aanbieder meldt. OpenRouter meldt ze; andere aanbieders meestal niet, dus hun gebruik wordt niet beperkt.",
     "toolsTitle": "AI-tools",
     "toolsHint": "Met tools kan de assistent de gegevens van je winkel opzoeken en wijzigingen voorbereiden die jij beoordeelt. Zonder jouw goedkeuring verandert er niets.",
     "dailySummaryTitle": "Dagoverzicht",

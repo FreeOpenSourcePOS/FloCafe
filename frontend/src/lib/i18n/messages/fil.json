@@ -4905,6 +4905,7 @@
     "richTable": "Talahanayan",
     "richUnverified": "Hindi napatunayan",
     "richUnverifiedHint": "Hindi nakita ang bilang na ito sa data na binasa ng assistant para sa sagot na ito. Suriin ito bago umasa.",
+    "budgetScope": "Binibilang lang ng badyet ang gastos na iniuulat ng provider. Iniuulat ito ng OpenRouter; karaniwang hindi ng ibang provider, kaya walang limitasyon ang paggamit sa kanila.",
     "toolsTitle": "Mga tool ng AI",
     "toolsHint": "Pinapahintulutan ng mga tool ang assistant na tingnan ang datos ng iyong tindahan at gumawa ng mga draft ng pagbabago para suriin mo. Walang magbabago nang walang pag-apruba mo.",
     "dailySummaryTitle": "Pang-araw-araw na buod",

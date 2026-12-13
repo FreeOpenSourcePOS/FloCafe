@@ -4905,6 +4905,7 @@
     "richTable": "Tablo",
     "richUnverified": "Doğrulanmadı",
     "richUnverifiedHint": "Bu rakam, asistanın bu yanıt için okuduğu verilerde bulunamadı. Güvenmeden önce kontrol edin.",
+    "budgetScope": "Bütçeler yalnızca sağlayıcının bildirdiği maliyeti sayar. OpenRouter bildirir; diğer sağlayıcılar genellikle bildirmez, bu yüzden kullanımları sınırlanmaz.",
     "toolsTitle": "Yapay zekâ araçları",
     "toolsHint": "Araçlar, asistanın mağazanızın verilerine bakmasına ve incelemeniz için değişiklik taslakları hazırlamasına olanak tanır. Onayınız olmadan hiçbir şey değişmez.",
     "dailySummaryTitle": "Günlük özet",

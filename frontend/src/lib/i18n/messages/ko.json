@@ -4905,6 +4905,7 @@
     "richTable": "표",
     "richUnverified": "검증되지 않음",
     "richUnverifiedHint": "이 숫자는 어시스턴트가 이번 답변을 위해 읽은 데이터에서 찾을 수 없습니다. 의존하기 전에 확인하세요.",
+    "budgetScope": "예산은 공급자가 알려주는 비용만 계산합니다. OpenRouter는 비용을 알려주지만 다른 공급자는 대개 알려주지 않으므로 사용량이 제한되지 않습니다.",
     "toolsTitle": "AI 도구",
     "toolsHint": "도구를 사용하면 어시스턴트가 매장 데이터를 조회하고 검토용 변경 초안을 만들 수 있습니다. 승인 없이는 아무것도 바뀌지 않습니다.",
     "dailySummaryTitle": "일일 요약",

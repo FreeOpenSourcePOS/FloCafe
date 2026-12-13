@@ -4905,6 +4905,7 @@
     "richTable": "Bảng",
     "richUnverified": "Chưa xác minh",
     "richUnverifiedHint": "Con số này không có trong dữ liệu mà trợ lý đã đọc cho câu trả lời này. Hãy kiểm tra trước khi dựa vào nó.",
+    "budgetScope": "Ngân sách chỉ tính chi phí mà nhà cung cấp báo về. OpenRouter có báo; các nhà cung cấp khác thường không, nên việc sử dụng họ không bị giới hạn.",
     "toolsTitle": "Công cụ AI",
     "toolsHint": "Công cụ cho phép trợ lý xem dữ liệu cửa hàng của bạn và soạn các thay đổi để bạn xem xét. Không có gì thay đổi nếu bạn chưa duyệt.",
     "dailySummaryTitle": "Tóm tắt hằng ngày",

@@ -4905,6 +4905,7 @@
     "richTable": "Tableau",
     "richUnverified": "Non vérifié",
     "richUnverifiedHint": "Ce chiffre n'a pas été trouvé dans les données lues par l'assistant pour cette réponse. Vérifiez-le avant de vous y fier.",
+    "budgetScope": "Les budgets ne comptent que le coût déclaré par le fournisseur. OpenRouter le déclare ; les autres fournisseurs généralement pas, leur utilisation n'est donc pas limitée.",
     "toolsTitle": "Outils IA",
     "toolsHint": "Les outils permettent à l'assistant de consulter les données de votre boutique et de préparer des modifications à valider. Rien ne change sans votre accord.",
     "dailySummaryTitle": "Résumé quotidien",

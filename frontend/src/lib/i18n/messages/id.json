@@ -4905,6 +4905,7 @@
     "richTable": "Tabel",
     "richUnverified": "Belum diverifikasi",
     "richUnverifiedHint": "Angka ini tidak ditemukan dalam data yang dibaca asisten untuk balasan ini. Periksa sebelum mengandalkannya.",
+    "budgetScope": "Anggaran hanya menghitung biaya yang dilaporkan penyedia. OpenRouter melaporkannya; penyedia lain biasanya tidak, jadi pemakaiannya tidak dibatasi.",
     "toolsTitle": "Alat AI",
     "toolsHint": "Alat memungkinkan asisten melihat data toko Anda dan menyiapkan perubahan untuk Anda tinjau. Tidak ada yang berubah tanpa persetujuan Anda.",
     "dailySummaryTitle": "Ringkasan harian",

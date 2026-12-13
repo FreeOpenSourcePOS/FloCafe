@@ -4905,6 +4905,7 @@
     "richTable": "Table",
     "richUnverified": "Unverified",
     "richUnverifiedHint": "This figure was not found in the data the assistant read for this reply. Check it before relying on it.",
+    "budgetScope": "Budgets count only the cost a provider reports. OpenRouter reports it; other providers usually don't, so their use is not limited.",
     "toolsTitle": "AI tools",
     "toolsHint": "Tools let the assistant look up your store data and draft changes for you to review. Nothing is changed without your approval.",
     "dailySummaryTitle": "Daily summary",

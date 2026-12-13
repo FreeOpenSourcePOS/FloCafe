@@ -4905,6 +4905,7 @@
     "richTable": "表格",
     "richUnverified": "未验证",
     "richUnverifiedHint": "在助手为本次回复读取的数据中找不到这个数字。采用前请先核实。",
+    "budgetScope": "预算只统计服务商上报的费用。OpenRouter 会上报；其他服务商通常不上报，因此其用量不受限制。",
     "toolsTitle": "AI 工具",
     "toolsHint": "工具可让助手查看您店铺的数据，并起草更改供您审核。未经您批准，不会更改任何内容。",
     "dailySummaryTitle": "每日摘要",

@@ -4905,6 +4905,7 @@
     "richTable": "Tabelle",
     "richUnverified": "Nicht verifiziert",
     "richUnverifiedHint": "Diese Zahl wurde in den Daten, die der Assistent für diese Antwort gelesen hat, nicht gefunden. Prüfen Sie sie, bevor Sie sich darauf verlassen.",
+    "budgetScope": "Budgets zählen nur die Kosten, die ein Anbieter meldet. OpenRouter meldet sie; andere Anbieter meist nicht, ihre Nutzung wird daher nicht begrenzt.",
     "toolsTitle": "KI-Werkzeuge",
     "toolsHint": "Mit Werkzeugen kann der Assistent Ihre Shop-Daten abrufen und Änderungen zur Prüfung vorbereiten. Ohne Ihre Zustimmung wird nichts geändert.",
     "dailySummaryTitle": "Tageszusammenfassung",

@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "ਅੰਤਿਮ ਕੁੱਲ ਪੂਰਵ-ਝਲਕ ਨਾਲੋਂ ਵੱਖਰਾ ਹੈ।",
     "resultStock": "ਸਟਾਕ ਹੁਣ {qty} ਹੈ।",
     "resultPropose": "ਸੁਰੱਖਿਅਤ ਰੈਸਿਪੀਆਂ: {recipes}। ਬਣਾਈ ਸਮੱਗਰੀ: {supplies}।",
+    "resultProposePartial": "ਸਿਰਫ਼ ਸਮੱਗਰੀ ਸੁਰੱਖਿਅਤ ਹੋਈ (ਬਣਾਈ ਗਈ: {supplies})। ਰੈਸਿਪੀ ਦਰਾਮਦ ਰੱਦ ਹੋ ਗਈ, ਇਸ ਲਈ ਕੋਈ ਰੈਸਿਪੀ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਹੋਈ। ਤੁਸੀਂ ਦਰਾਮਦ ਇਤਿਹਾਸ ਤੋਂ ਸਮੱਗਰੀ ਨੂੰ ਵਾਪਸ ਕਰ ਸਕਦੇ ਹੋ।",
     "resultOrder": "ਆਰਡਰ {order} ਬਣ ਗਿਆ।",
     "resultStatus": "ਆਰਡਰ {order} ਦੀ ਸਥਿਤੀ ਹੁਣ {status} ਹੈ।",
     "resultPrint": "ਰਸੀਦ {printer} ਨੂੰ ਭੇਜੀ ਗਈ।",

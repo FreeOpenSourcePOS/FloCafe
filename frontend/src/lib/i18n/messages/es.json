@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "El total final difiere de la vista previa.",
     "resultStock": "Las existencias ahora son {qty}.",
     "resultPropose": "Recetas guardadas: {recipes}. Insumos creados: {supplies}.",
+    "resultProposePartial": "Solo se guardaron los suministros (creados: {supplies}). Se rechazó la importación de recetas, así que no se guardó ninguna receta. Puedes deshacer los suministros desde el historial de importaciones.",
     "resultOrder": "Pedido {order} creado.",
     "resultStatus": "El pedido {order} ahora está en estado {status}.",
     "resultPrint": "Recibo enviado a {printer}.",

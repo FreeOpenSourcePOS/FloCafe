@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "最终总额与预览不同。",
     "resultStock": "库存现为 {qty}。",
     "resultPropose": "已保存配方：{recipes}。已创建原料：{supplies}。",
+    "resultProposePartial": "仅保存了物料(已创建:{supplies})。食谱导入被拒绝,因此未保存任何食谱。您可以在导入历史中撤销这些物料。",
     "resultOrder": "订单 {order} 已创建。",
     "resultStatus": "订单 {order} 现在的状态是 {status}。",
     "resultPrint": "小票已发送到 {printer}。",

@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Het eindtotaal wijkt af van het voorbeeld.",
     "resultStock": "De voorraad is nu {qty}.",
     "resultPropose": "Recepten opgeslagen: {recipes}. Voorraden aangemaakt: {supplies}.",
+    "resultProposePartial": "Alleen de voorraden zijn opgeslagen (aangemaakt: {supplies}). De receptenimport is geweigerd, dus er zijn geen recepten opgeslagen. Je kunt de voorraden ongedaan maken via de importgeschiedenis.",
     "resultOrder": "Bestelling {order} aangemaakt.",
     "resultStatus": "Bestelling {order} heeft nu de status {status}.",
     "resultPrint": "Bon verzonden naar {printer}.",

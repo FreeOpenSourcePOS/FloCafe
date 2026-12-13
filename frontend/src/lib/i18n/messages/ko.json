@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "최종 합계가 미리보기와 다릅니다.",
     "resultStock": "재고가 이제 {qty}입니다.",
     "resultPropose": "저장된 레시피: {recipes}. 생성된 재료: {supplies}.",
+    "resultProposePartial": "비품만 저장되었습니다(생성: {supplies}). 레시피 가져오기가 거부되어 레시피는 저장되지 않았습니다. 가져오기 기록에서 비품을 되돌릴 수 있습니다.",
     "resultOrder": "주문 {order}을(를) 만들었습니다.",
     "resultStatus": "주문 {order}의 상태가 이제 {status}입니다.",
     "resultPrint": "영수증을 {printer}(으)로 보냈습니다.",

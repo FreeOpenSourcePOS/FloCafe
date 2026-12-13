@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "جمع نهایی با پیشنمایش تفاوت دارد.",
     "resultStock": "موجودی اکنون {qty} است.",
     "resultPropose": "دستورهای پخت ذخیره شده: {recipes}. مواد مصرفی ایجادشده: {supplies}.",
+    "resultProposePartial": "فقط اقلام موجودی ذخیره شدند (ایجادشده: {supplies}). درون‌ریزی دستورها رد شد، بنابراین هیچ دستوری ذخیره نشد. می‌توانید اقلام را از تاریخچهٔ درون‌ریزی واگردانی کنید.",
     "resultOrder": "سفارش {order} ایجاد شد.",
     "resultStatus": "وضعیت سفارش {order} اکنون {status} است.",
     "resultPrint": "رسید به {printer} ارسال شد.",

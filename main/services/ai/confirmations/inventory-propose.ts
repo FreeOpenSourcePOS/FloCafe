@@ -186,16 +186,25 @@ export const inventoryPropose: ConfirmedOperation<Args> = {
       });
     };
     const supplies = csv.supplies ? await run('/import/supplies', { csv: csv.supplies }) : null;
-    const recipes = csv.recipes
-      ? await run('/import/recipes', {
-          csv: csv.recipes,
-          mode: 'skip',
-          createMissingSupplies: true,
-        })
-      : null;
+    const suppliesCreated = Number(supplies?.created ?? 0);
+    let recipes: Record<string, any> | null = null;
+    try {
+      recipes = csv.recipes
+        ? await run('/import/recipes', {
+            csv: csv.recipes,
+            mode: 'skip',
+            createMissingSupplies: true,
+          })
+        : null;
+    } catch (error) {
+      // The supplies import is already committed: say so instead of reporting a plain failure.
+      if (!(error instanceof AiError) || suppliesCreated === 0) throw error;
+      return { suppliesCreated, recipesSaved: 0, recipesRefused: true };
+    }
     return {
-      suppliesCreated: Number(supplies?.created ?? 0) + Number(recipes?.suppliesCreated ?? 0),
+      suppliesCreated: suppliesCreated + Number(recipes?.suppliesCreated ?? 0),
       recipesSaved: Number(recipes?.created ?? 0),
+      recipesRefused: false,
     };
   },
 };

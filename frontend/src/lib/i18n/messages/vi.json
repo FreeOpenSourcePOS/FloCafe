@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Tổng cuối cùng khác với bản xem trước.",
     "resultStock": "Tồn kho hiện là {qty}.",
     "resultPropose": "Công thức đã lưu: {recipes}. Nguyên liệu đã tạo: {supplies}.",
+    "resultProposePartial": "Chỉ vật tư được lưu (đã tạo: {supplies}). Việc nhập công thức bị từ chối nên không có công thức nào được lưu. Bạn có thể hoàn tác vật tư từ lịch sử nhập.",
     "resultOrder": "Đã tạo đơn {order}.",
     "resultStatus": "Đơn {order} hiện ở trạng thái {status}.",
     "resultPrint": "Đã gửi biên lai tới {printer}.",

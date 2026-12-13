@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Jimillar ƙarshe ta sha bamban da samfoti.",
     "resultStock": "Kayan yanzu {qty} ne.",
     "resultPropose": "Girke-girken da aka adana: {recipes}. Kayan aikin da aka ƙirƙira: {supplies}.",
+    "resultProposePartial": "An ajiye kayayyakin ajiya kawai (da aka ƙirƙira: {supplies}). An ƙi shigo da girke-girke, don haka ba a ajiye wani girke-girke ba. Za ka iya soke kayayyakin daga tarihin shigo da kaya.",
     "resultOrder": "An ƙirƙiri oda {order}.",
     "resultStatus": "Odar {order} yanzu tana a matsayin {status}.",
     "resultPrint": "An aika rasit zuwa {printer}.",

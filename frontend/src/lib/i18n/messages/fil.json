@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Iba ang huling kabuuan sa preview.",
     "resultStock": "Ang stock ay {qty} na ngayon.",
     "resultPropose": "Na-save na recipe: {recipes}. Nagawang supply: {supplies}.",
+    "resultProposePartial": "Ang mga supply lang ang na-save (nagawa: {supplies}). Tinanggihan ang pag-import ng mga recipe, kaya walang recipe na na-save. Maaari mong i-undo ang mga supply mula sa kasaysayan ng pag-import.",
     "resultOrder": "Nagawa na ang order {order}.",
     "resultStatus": "Ang order {order} ay {status} na ngayon.",
     "resultPrint": "Naipadala ang resibo sa {printer}.",

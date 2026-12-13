@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "O total final difere da prévia.",
     "resultStock": "O estoque agora é {qty}.",
     "resultPropose": "Receitas salvas: {recipes}. Insumos criados: {supplies}.",
+    "resultProposePartial": "Apenas os suprimentos foram salvos (criados: {supplies}). A importação das receitas foi recusada, então nenhuma receita foi salva. Você pode desfazer os suprimentos no histórico de importações.",
     "resultOrder": "Pedido {order} criado.",
     "resultStatus": "O pedido {order} agora está como {status}.",
     "resultPrint": "Recibo enviado para {printer}.",

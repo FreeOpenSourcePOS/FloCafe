@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "The final total differs from the preview.",
     "resultStock": "Stock is now {qty}.",
     "resultPropose": "Recipes saved: {recipes}. Supplies created: {supplies}.",
+    "resultProposePartial": "Only the supplies were saved (created: {supplies}). The recipes import was refused, so no recipes were saved. You can undo the supplies from the import history.",
     "resultOrder": "Order {order} created.",
     "resultStatus": "Order {order} is now {status}.",
     "resultPrint": "Receipt sent to {printer}.",

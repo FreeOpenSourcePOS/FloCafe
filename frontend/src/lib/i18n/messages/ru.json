@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Итоговая сумма отличается от предварительной.",
     "resultStock": "Остаток теперь {qty}.",
     "resultPropose": "Сохранено рецептов: {recipes}. Создано ингредиентов: {supplies}.",
+    "resultProposePartial": "Сохранены только запасы (создано: {supplies}). Импорт рецептов отклонён, поэтому ни один рецепт не сохранён. Запасы можно отменить в истории импорта.",
     "resultOrder": "Заказ {order} создан.",
     "resultStatus": "Заказ {order} теперь в статусе «{status}».",
     "resultPrint": "Чек отправлен на {printer}.",

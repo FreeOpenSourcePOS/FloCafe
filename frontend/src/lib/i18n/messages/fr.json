@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Le total final diffère de l'aperçu.",
     "resultStock": "Le stock est maintenant de {qty}.",
     "resultPropose": "Recettes enregistrées : {recipes}. Fournitures créées : {supplies}.",
+    "resultProposePartial": "Seuls les approvisionnements ont été enregistrés (créés : {supplies}). L'import des recettes a été refusé, donc aucune recette n'a été enregistrée. Vous pouvez annuler les approvisionnements depuis l'historique des imports.",
     "resultOrder": "Commande {order} créée.",
     "resultStatus": "La commande {order} est maintenant au statut {status}.",
     "resultPrint": "Reçu envoyé à {printer}.",

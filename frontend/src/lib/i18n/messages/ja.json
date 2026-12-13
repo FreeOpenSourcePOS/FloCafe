@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "最終合計がプレビューと異なります。",
     "resultStock": "在庫は現在{qty}です。",
     "resultPropose": "保存したレシピ: {recipes}。作成した資材: {supplies}。",
+    "resultProposePartial": "保存されたのは備品のみです(作成: {supplies})。レシピのインポートは拒否されたため、レシピは保存されていません。備品はインポート履歴から元に戻せます。",
     "resultOrder": "注文{order}を作成しました。",
     "resultStatus": "注文{order}のステータスは{status}になりました。",
     "resultPrint": "レシートを{printer}に送信しました。",

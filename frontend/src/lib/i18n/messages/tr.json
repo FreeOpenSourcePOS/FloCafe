@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Nihai toplam önizlemeden farklı.",
     "resultStock": "Stok şimdi {qty}.",
     "resultPropose": "Kaydedilen tarifler: {recipes}. Oluşturulan malzemeler: {supplies}.",
+    "resultProposePartial": "Yalnızca malzemeler kaydedildi (oluşturulan: {supplies}). Tarif içe aktarımı reddedildi, bu yüzden hiçbir tarif kaydedilmedi. Malzemeleri içe aktarma geçmişinden geri alabilirsiniz.",
     "resultOrder": "{order} numaralı sipariş oluşturuldu.",
     "resultStatus": "{order} numaralı siparişin durumu artık {status}.",
     "resultPrint": "Fiş {printer} yazıcısına gönderildi.",

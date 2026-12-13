@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Total pungkasan beda karo pratinjau.",
     "resultStock": "Stok saiki {qty}.",
     "resultPropose": "Resep kasimpen: {recipes}. Bahan digawe: {supplies}.",
+    "resultProposePartial": "Namung pasokan sing disimpen (digawe: {supplies}). Impor resep ditolak, dadi ora ana resep sing disimpen. Sampeyan bisa mbatalake pasokan saka riwayat impor.",
     "resultOrder": "Pesenan {order} wis digawe.",
     "resultStatus": "Pesenan {order} saiki statuse {status}.",
     "resultPrint": "Struk dikirim menyang {printer}.",

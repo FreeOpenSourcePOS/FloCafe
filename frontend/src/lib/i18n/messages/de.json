@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Die Endsumme weicht von der Vorschau ab.",
     "resultStock": "Der Bestand beträgt jetzt {qty}.",
     "resultPropose": "Rezepte gespeichert: {recipes}. Vorräte angelegt: {supplies}.",
+    "resultProposePartial": "Nur die Vorräte wurden gespeichert (angelegt: {supplies}). Der Rezeptimport wurde abgelehnt, daher wurden keine Rezepte gespeichert. Die Vorräte können im Importverlauf rückgängig gemacht werden.",
     "resultOrder": "Bestellung {order} angelegt.",
     "resultStatus": "Bestellung {order} hat jetzt den Status {status}.",
     "resultPrint": "Beleg an {printer} gesendet.",

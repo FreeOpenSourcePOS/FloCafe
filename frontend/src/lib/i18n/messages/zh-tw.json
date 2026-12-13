@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "最終總額與預覽不同。",
     "resultStock": "庫存現為 {qty}。",
     "resultPropose": "已儲存食譜：{recipes}。已建立備料：{supplies}。",
+    "resultProposePartial": "僅儲存了物料(已建立:{supplies})。食譜匯入遭拒,因此未儲存任何食譜。您可以在匯入記錄中復原這些物料。",
     "resultOrder": "訂單 {order} 已建立。",
     "resultStatus": "訂單 {order} 目前的狀態是 {status}。",
     "resultPrint": "收據已傳送到 {printer}。",

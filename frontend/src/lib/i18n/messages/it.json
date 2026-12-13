@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Il totale finale differisce dall'anteprima.",
     "resultStock": "Le scorte ora sono {qty}.",
     "resultPropose": "Ricette salvate: {recipes}. Forniture create: {supplies}.",
+    "resultProposePartial": "Sono state salvate solo le scorte (create: {supplies}). L'importazione delle ricette è stata rifiutata, quindi nessuna ricetta è stata salvata. Puoi annullare le scorte dalla cronologia delle importazioni.",
     "resultOrder": "Ordine {order} creato.",
     "resultStatus": "L'ordine {order} è ora nello stato {status}.",
     "resultPrint": "Ricevuta inviata a {printer}.",

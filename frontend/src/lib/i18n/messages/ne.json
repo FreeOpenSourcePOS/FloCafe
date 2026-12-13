@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "अन्तिम जोड पूर्वावलोकनभन्दा फरक छ।",
     "resultStock": "स्टक अब {qty} छ।",
     "resultPropose": "सुरक्षित गरिएका विधि: {recipes}। बनाइएका सामग्री: {supplies}।",
+    "resultProposePartial": "सामग्री मात्र सुरक्षित गरियो (बनाइएको: {supplies})। रेसिपी आयात अस्वीकार गरियो, त्यसैले कुनै रेसिपी सुरक्षित भएन। आयात इतिहासबाट सामग्री पूर्ववत गर्न सक्नुहुन्छ।",
     "resultOrder": "अर्डर {order} बन्यो।",
     "resultStatus": "अर्डर {order} को स्थिति अब {status} छ।",
     "resultPrint": "रसिद {printer} मा पठाइयो।",

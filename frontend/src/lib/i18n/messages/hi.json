@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "अंतिम कुल पूर्वावलोकन से अलग है।",
     "resultStock": "स्टॉक अब {qty} है।",
     "resultPropose": "सहेजी गई रेसिपी: {recipes}। बनाई गई सामग्री: {supplies}।",
+    "resultProposePartial": "केवल सामग्री सहेजी गई (बनाई गई: {supplies})। रेसिपी का आयात अस्वीकार हुआ, इसलिए कोई रेसिपी सहेजी नहीं गई। आप आयात इतिहास से सामग्री को पूर्ववत कर सकते हैं।",
     "resultOrder": "ऑर्डर {order} बन गया।",
     "resultStatus": "ऑर्डर {order} की स्थिति अब {status} है।",
     "resultPrint": "रसीद {printer} को भेजी गई।",

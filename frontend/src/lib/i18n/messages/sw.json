@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Jumla ya mwisho ni tofauti na onyesho la awali.",
     "resultStock": "Hisa sasa ni {qty}.",
     "resultPropose": "Mapishi yaliyohifadhiwa: {recipes}. Bidhaa za matumizi zilizoundwa: {supplies}.",
+    "resultProposePartial": "Ni vifaa tu vilivyohifadhiwa (vilivyoundwa: {supplies}). Uagizaji wa mapishi ulikataliwa, kwa hivyo hakuna mapishi yaliyohifadhiwa. Unaweza kutendua vifaa kutoka historia ya uagizaji.",
     "resultOrder": "Oda {order} imeundwa.",
     "resultStatus": "Oda {order} sasa iko katika hali ya {status}.",
     "resultPrint": "Risiti imetumwa kwa {printer}.",

@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "अंतिम एकूण पूर्वावलोकनापेक्षा वेगळे आहे.",
     "resultStock": "स्टॉक आता {qty} आहे.",
     "resultPropose": "जतन केलेल्या पाककृती: {recipes}. तयार केलेले साहित्य: {supplies}.",
+    "resultProposePartial": "फक्त साहित्य जतन झाले (तयार: {supplies}). पाककृती आयात नाकारला गेला, त्यामुळे कोणतीही पाककृती जतन झाली नाही. आयात इतिहासातून तुम्ही साहित्य पूर्ववत करू शकता.",
     "resultOrder": "ऑर्डर {order} तयार झाली.",
     "resultStatus": "ऑर्डर {order} ची स्थिती आता {status} आहे.",
     "resultPrint": "पावती {printer} कडे पाठवली.",

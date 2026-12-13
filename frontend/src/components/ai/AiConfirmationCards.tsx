@@ -261,6 +261,9 @@ function resultText(
     case 'inventory.adjust':
       return t('resultStock', { qty: number(Number(result.stockAfter)) });
     case 'inventory.propose':
+      if (result.recipesRefused === true) {
+        return t('resultProposePartial', { supplies: number(Number(result.suppliesCreated)) });
+      }
       return t('resultPropose', {
         recipes: number(Number(result.recipesSaved)),
         supplies: number(Number(result.suppliesCreated)),

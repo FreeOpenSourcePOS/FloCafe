@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Total akhir berbeda dari pratinjau.",
     "resultStock": "Stok sekarang {qty}.",
     "resultPropose": "Resep tersimpan: {recipes}. Bahan dibuat: {supplies}.",
+    "resultProposePartial": "Hanya persediaan yang tersimpan (dibuat: {supplies}). Impor resep ditolak, jadi tidak ada resep yang tersimpan. Anda dapat membatalkan persediaan dari riwayat impor.",
     "resultOrder": "Pesanan {order} dibuat.",
     "resultStatus": "Pesanan {order} sekarang berstatus {status}.",
     "resultPrint": "Struk dikirim ke {printer}.",

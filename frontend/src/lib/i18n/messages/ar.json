@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "الإجمالي النهائي يختلف عن المعاينة.",
     "resultStock": "المخزون الآن {qty}.",
     "resultPropose": "الوصفات المحفوظة: {recipes}. المستلزمات المنشأة: {supplies}.",
+    "resultProposePartial": "تم حفظ المستلزمات فقط (المنشأة: {supplies}). تم رفض استيراد الوصفات، لذلك لم تُحفظ أي وصفة. يمكنك التراجع عن المستلزمات من سجل الاستيراد.",
     "resultOrder": "تم إنشاء الطلب {order}.",
     "resultStatus": "أصبحت حالة الطلب {order} الآن {status}.",
     "resultPrint": "تم إرسال الإيصال إلى {printer}.",

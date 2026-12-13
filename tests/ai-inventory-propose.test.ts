@@ -261,6 +261,29 @@ async function main(): Promise<void> {
     'drift refused',
   );
 
+  // A refused recipes import after supplies were committed reports the partial result.
+  const dispatch = require('../main/services/ai/confirmations/dispatch');
+  const originalCall = dispatch.callStaffRoute;
+  const partial = await prepare('mgr-p', {
+    supplies: [{ name: 'Honey', base_unit: 'kg' }],
+    recipes: [{ product: 'Tea', lines: [{ supply: 'Honey', unit: 'g', quantity: 5 }] }],
+  });
+  assertOrThrow(partial.result.ok, `partial prepare works: ${JSON.stringify(partial.result)}`);
+  dispatch.callStaffRoute = (call: any) => {
+    if (call.path === '/import/recipes') {
+      const { AiError } = require('../main/services/ai-error');
+      return Promise.reject(new AiError(400, 'Recipes refused'));
+    }
+    return originalCall(call);
+  };
+  const partialDone = await service.confirmConfirmation('mgr-p', partial.id);
+  dispatch.callStaffRoute = originalCall;
+  assertEqualOrThrow(partialDone.status, 'executed', 'supplies were committed, so not a failure');
+  assertEqualOrThrow(partialDone.result.suppliesCreated, 1, 'created supplies are reported');
+  assertEqualOrThrow(partialDone.result.recipesSaved, 0, 'no recipe saved');
+  assertEqualOrThrow(partialDone.result.recipesRefused, true, 'the refused recipes are flagged');
+  assertOrThrow(db.prepare("SELECT 1 FROM supplies WHERE name = 'Honey'").get(), 'supply exists');
+
   // Permission and owner switch.
   const denied = await prepare('cashier-p', args);
   assertOrThrow(

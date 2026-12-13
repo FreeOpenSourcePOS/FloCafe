@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "ยอดรวมสุดท้ายต่างจากตัวอย่าง",
     "resultStock": "สต็อกตอนนี้คือ {qty}",
     "resultPropose": "บันทึกสูตรแล้ว: {recipes} สร้างวัตถุดิบแล้ว: {supplies}",
+    "resultProposePartial": "บันทึกเฉพาะวัสดุ (สร้างแล้ว: {supplies}) การนำเข้าสูตรถูกปฏิเสธ จึงไม่มีสูตรที่ถูกบันทึก คุณสามารถเลิกทำวัสดุได้จากประวัติการนำเข้า",
     "resultOrder": "สร้างออเดอร์ {order} แล้ว",
     "resultStatus": "ออเดอร์ {order} ตอนนี้อยู่ในสถานะ {status}",
     "resultPrint": "ส่งใบเสร็จไปที่ {printer} แล้ว",

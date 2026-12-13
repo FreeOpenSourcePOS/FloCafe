@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "حتمی کل رقم پیش منظر سے مختلف ہے۔",
     "resultStock": "اسٹاک اب {qty} ہے۔",
     "resultPropose": "محفوظ شدہ ترکیبیں: {recipes}۔ بنائے گئے اجزاء: {supplies}۔",
+    "resultProposePartial": "صرف سامان محفوظ ہوا (بنایا گیا: {supplies})۔ ترکیبوں کی درآمد مسترد ہو گئی، اس لیے کوئی ترکیب محفوظ نہیں ہوئی۔ آپ درآمد کی تاریخ سے سامان کو واپس کر سکتے ہیں۔",
     "resultOrder": "آرڈر {order} بن گیا۔",
     "resultStatus": "آرڈر {order} کی حالت اب {status} ہے۔",
     "resultPrint": "رسید {printer} کو بھیج دی گئی۔",

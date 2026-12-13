@@ -4973,6 +4973,7 @@
     "confirmQuoteMismatch": "Totali përfundimtar ndryshon nga pamja paraprake.",
     "resultStock": "Stoku tani është {qty}.",
     "resultPropose": "Receta të ruajtura: {recipes}. Lëndë të para të krijuara: {supplies}.",
+    "resultProposePartial": "U ruajtën vetëm furnizimet (të krijuara: {supplies}). Importimi i recetave u refuzua, ndaj asnjë recetë nuk u ruajt. Mund t'i zhbëni furnizimet nga historiku i importeve.",
     "resultOrder": "Porosia {order} u krijua.",
     "resultStatus": "Porosia {order} tani është {status}.",
     "resultPrint": "Fatura u dërgua te {printer}.",

@@ -55,6 +55,12 @@ export interface AiTool<A = Record<string, unknown>, R = Record<string, unknown>
   family: AiToolId | 'read';
   /** Chat only: never offered or run for local MCP clients, so existing tokens cannot read more. */
   chatOnly?: boolean;
+  /** The owner can turn this tool off on its own (read tools always can). */
+  switchable?: boolean;
+  /** Still runs by name (stored proposals, tests) but is not offered to the model: a newer tool does the job. */
+  superseded?: boolean;
+  /** Replaces the arguments in audit rows and echoed result parameters when they hold personal data. */
+  argsSummary?: (args: Record<string, unknown>) => Record<string, unknown>;
   /** Per-tool wall-clock cap and result size cap. */
   timeoutMs?: number;
   maxResultBytes?: number;

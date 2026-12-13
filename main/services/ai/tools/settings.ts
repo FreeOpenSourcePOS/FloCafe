@@ -9,18 +9,19 @@ export const AI_TOOLS_DISABLED_KEY = 'ai_tools_disabled';
 export type AiToolSettings = {
   /** Kill switch: when false no AI tool runs for chat or local MCP clients. */
   enabled: boolean;
-  /** Dotted ids of read tools the owner turned off one by one. */
+  /** Dotted ids of tools the owner turned off one by one (read tools and chat-only write tools). */
   disabledReadTools: string[];
 };
 
 export type AiToolCatalogueEntry = { id: string; tier: number; description: string };
 
-function readTools(): AiTool[] {
-  return listAiTools().filter((tool) => tool.tier === 0) as AiTool[];
+/** Tools the owner can turn off one by one: every read tool and the chat-only write tools. */
+function switchableTools(): AiTool[] {
+  return listAiTools().filter((tool) => tool.tier === 0 || tool.switchable) as AiTool[];
 }
 
 export function getAiToolSettings(): AiToolSettings {
-  const known = new Set(readTools().map((tool) => tool.id));
+  const known = new Set(switchableTools().map((tool) => tool.id));
   let disabled: string[] = [];
   try {
     const parsed: unknown = JSON.parse(getSettingValue(AI_TOOLS_DISABLED_KEY) || '[]');
@@ -38,7 +39,7 @@ export function getAiToolSettings(): AiToolSettings {
 
 export function isAiToolAvailable(tool: AiTool, settings = getAiToolSettings()): boolean {
   if (!settings.enabled) return false;
-  return tool.tier !== 0 || !settings.disabledReadTools.includes(tool.id);
+  return !settings.disabledReadTools.includes(tool.id);
 }
 
 /** Strictly validates and saves the owner's tool switches; unknown fields and ids are rejected. */
@@ -60,12 +61,12 @@ export function saveAiToolSettings(input: unknown): AiToolSettings {
     enabled = body.enabled;
   }
   if (body.disabledReadTools !== undefined) {
-    const known = new Set(readTools().map((tool) => tool.id));
+    const known = new Set(switchableTools().map((tool) => tool.id));
     if (
       !Array.isArray(body.disabledReadTools) ||
       body.disabledReadTools.some((id) => typeof id !== 'string' || !known.has(id))
     ) {
-      throw new AiError(400, 'disabledReadTools must list read tool ids');
+      throw new AiError(400, 'disabledReadTools must list switchable tool ids');
     }
     disabled = [...new Set(body.disabledReadTools as string[])].sort();
   }
@@ -76,9 +77,9 @@ export function saveAiToolSettings(input: unknown): AiToolSettings {
   return { enabled, disabledReadTools: disabled };
 }
 
-/** Read tools the owner can switch one by one. */
+/** Tools the owner can switch one by one. */
 export function listSwitchableAiTools(): AiToolCatalogueEntry[] {
-  return readTools().map((tool) => ({
+  return switchableTools().map((tool) => ({
     id: tool.id,
     tier: tool.tier,
     description: tool.description,

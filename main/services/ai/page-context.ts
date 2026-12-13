@@ -153,7 +153,7 @@ const KIND_ADDENDUM: Record<AiContextKind, string> = {
   sales:
     'The user is looking at sales and reports. Take every figure from the reports tools and state the date range used.',
   customers:
-    'The user is working on customers. Do not ask for or repeat contact details, and never propose changes to customer records.',
+    'The user is working on customers. Never ask for or repeat stored contact details. Propose a customer record only from details the user just gave you, and never touch loyalty points, balances or credit.',
   products:
     'The user is working on the menu. Use catalog_inspect for product facts and never claim allergen, diet or nutrition facts absent from the record.',
 };

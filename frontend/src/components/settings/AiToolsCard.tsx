@@ -103,25 +103,33 @@ export function AiToolsCard({ isActive }: { isActive: boolean }) {
               />
             }
           />
-          <div className="space-y-2 border-t border-border pt-4">
-            <p className="text-sm font-medium text-foreground">{t('toolsReadHeading')}</p>
-            {settings.tools.map((tool) => (
-              <label
-                key={tool.id}
-                className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  data-testid={`ai-tool-toggle-${tool.id}`}
-                  className="h-5 w-5"
-                  disabled={busy || !settings.enabled}
-                  checked={!settings.disabledReadTools.includes(tool.id)}
-                  onChange={(event) => toggleTool(tool.id, event.target.checked)}
-                />
-                <span>{labelFor(tool.id)}</span>
-              </label>
-            ))}
-          </div>
+          {[
+            { heading: t('toolsReadHeading'), tools: settings.tools.filter((x) => x.tier === 0) },
+            { heading: t('toolsWriteHeading'), tools: settings.tools.filter((x) => x.tier > 0) },
+          ].map(
+            (group) =>
+              group.tools.length > 0 && (
+                <div key={group.heading} className="space-y-2 border-t border-border pt-4">
+                  <p className="text-sm font-medium text-foreground">{group.heading}</p>
+                  {group.tools.map((tool) => (
+                    <label
+                      key={tool.id}
+                      className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        data-testid={`ai-tool-toggle-${tool.id}`}
+                        className="h-5 w-5"
+                        disabled={busy || !settings.enabled}
+                        checked={!settings.disabledReadTools.includes(tool.id)}
+                        onChange={(event) => toggleTool(tool.id, event.target.checked)}
+                      />
+                      <span>{labelFor(tool.id)}</span>
+                    </label>
+                  ))}
+                </div>
+              ),
+          )}
         </>
       )}
     </SettingsSectionCard>

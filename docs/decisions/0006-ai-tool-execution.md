@@ -31,7 +31,16 @@ and audit.
   MCP clients, so adding lookups cannot widen what an existing MCP token reads. Store lookups that
   return customer, order, payment or staff data are chat only and never return contact data,
   credentials, payment references or free-text notes.
-- The owner can turn every tool off and can turn read tools off one by one. The audit table holds
+- Tier 1 proposals are applied through per-entity adapters (product, setting, category, customer).
+  A create is one record, applied or skipped as a whole, written by the same function the
+  products, categories and customers routes use, and reversed by the soft delete the UI uses, which
+  refuses with `409` when the record changed or is referenced. A proposal touches at most 25
+  records; larger changes need a confirmed tier 2 path. Money, tax, cost, stock, discount and
+  loyalty fields are never proposable, and there is no delete tool.
+- Customer contact data is shown to the person reviewing a proposal and never to the model: results,
+  errors and audit rows carry ids, field names and counts only.
+- The owner can turn every tool off and can turn read tools and the chat-only write tools off one
+  by one. The audit table holds
   arguments in redacted form and never prompts, and is erased with the other AI tables.
 
 ## Consequences

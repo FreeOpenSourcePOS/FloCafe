@@ -150,7 +150,9 @@ function succeed(tool: AiTool, args: Record<string, unknown>, out: ToolRunOutput
     data: out.data,
     source: {
       tool: tool.id,
-      params: JSON.parse(redactedArgsJson(args)) as Record<string, unknown>,
+      params: JSON.parse(
+        redactedArgsJson(tool.argsSummary ? tool.argsSummary(args) : args),
+      ) as Record<string, unknown>,
       asOf: out.asOf ?? new Date().toISOString(),
       ...(businessDate ? { businessDate } : {}),
     },
@@ -177,11 +179,15 @@ function finish(
   startedAt: number,
 ): ToolResult {
   if (ctx.audit !== false && ctx.userId) {
+    const summarise = findAiTool(toolId)?.argsSummary;
     recordToolCall({
       userId: ctx.userId,
       runId: ctx.runId,
       toolId,
-      args,
+      args:
+        summarise && args && typeof args === 'object' && !Array.isArray(args)
+          ? summarise(args as Record<string, unknown>)
+          : args,
       status: statusFor(result),
       ...(result.ok ? {} : { errorCode: result.error.code }),
       durationMs: Date.now() - startedAt,

@@ -56,6 +56,7 @@ export const CATALOG_TOOLS: readonly AiTool[] = [
     id: 'catalog.describe',
     family: 'catalog.describe',
     tier: 1,
+    superseded: true,
     permissions: ['ai.use', 'catalog.manage'],
     contexts: ['general', 'products'],
     description:
@@ -91,6 +92,7 @@ export const CATALOG_TOOLS: readonly AiTool[] = [
     id: 'catalog.propose',
     family: 'catalog.propose',
     tier: 1,
+    superseded: true,
     permissions: ['ai.use', 'catalog.manage'],
     contexts: ['general', 'products'],
     description:

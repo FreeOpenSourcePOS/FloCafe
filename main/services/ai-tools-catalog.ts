@@ -1,7 +1,12 @@
-import { AI_PROPOSAL_MAX_CHANGES, AI_TOOL_MAX_ROWS } from '../../shared/ai';
+import {
+  AI_PROPOSAL_MAX_CHANGES,
+  AI_PROPOSAL_MAX_RECORDS,
+  AI_TOOL_MAX_ROWS,
+  type AiToolId,
+} from '../../shared/ai';
 import { getDatabase } from '../db';
 import { AiError } from './ai-error';
-import { createProposal, prepareProposal } from './ai-proposals';
+import { countProposalRecords, createProposal, prepareProposal } from './ai-proposals';
 import { readTableQrDesign } from './table-qr';
 import {
   assertAllowedObjectKeys,
@@ -220,6 +225,7 @@ type ActiveProductSnapshot = {
   id: string;
   name: string;
   description: string | null;
+  category_id: string | null;
   is_active: number;
   updated_at: string | null;
 };
@@ -227,7 +233,7 @@ type ActiveProductSnapshot = {
 function loadProductSnapshot(productId: string): ActiveProductSnapshot {
   const row = getDatabase()
     .prepare(
-      'SELECT id, name, description, is_active, updated_at FROM products WHERE id = ? AND deleted_at IS NULL',
+      'SELECT id, name, description, category_id, is_active, updated_at FROM products WHERE id = ? AND deleted_at IS NULL',
     )
     .get(productId) as ActiveProductSnapshot | undefined;
   if (!row) {
@@ -236,7 +242,7 @@ function loadProductSnapshot(productId: string): ActiveProductSnapshot {
   return row;
 }
 
-function createOrStageProposal(ctx: AiToolExecutionContext, changes: unknown[]): string {
+export function createOrStageProposal(ctx: AiToolExecutionContext, changes: unknown[]): string {
   const input = {
     runId: ctx.runId,
     modelId: ctx.modelId,
@@ -246,7 +252,7 @@ function createOrStageProposal(ctx: AiToolExecutionContext, changes: unknown[]):
     const prepared = prepareProposal(ctx.userId, input);
     const incomingProductIds = new Set(
       prepared.changes
-        .filter((change) => change.entityType === 'product')
+        .filter((change) => change.entityType === 'product' && !change.operation)
         .map((change) => change.entityId),
     );
     // Coalesce disjoint fields for the same product within a turn to avoid self-409 on apply,
@@ -257,7 +263,10 @@ function createOrStageProposal(ctx: AiToolExecutionContext, changes: unknown[]):
         const candidate = ctx.stagedProposals[i];
         if (
           candidate.changes.some(
-            (change) => change.entityType === 'product' && incomingProductIds.has(change.entityId),
+            (change) =>
+              change.entityType === 'product' &&
+              !change.operation &&
+              incomingProductIds.has(change.entityId),
           )
         ) {
           overlappingIndices.push(i);
@@ -278,7 +287,11 @@ function createOrStageProposal(ctx: AiToolExecutionContext, changes: unknown[]):
           }
           targetKeys.add(targetKey);
         }
-        if (!hasTargetConflict && combinedChanges.length <= AI_PROPOSAL_MAX_CHANGES) {
+        if (
+          !hasTargetConflict &&
+          combinedChanges.length <= AI_PROPOSAL_MAX_CHANGES &&
+          countProposalRecords(combinedChanges) <= AI_PROPOSAL_MAX_RECORDS
+        ) {
           const primary = ctx.stagedProposals[overlappingIndices[0]];
           const merged = prepareProposal(ctx.userId, {
             runId: primary.runId,
@@ -355,7 +368,15 @@ export function executeCatalogDescribe(ctx: AiToolExecutionContext, args: Record
   };
 }
 
-export function executeCatalogPropose(ctx: AiToolExecutionContext, args: Record<string, unknown>) {
+const PRODUCT_EDIT_FIELDS = ['name', 'description', 'is_available'] as const;
+
+/** Stages product edits for review; `catalog.propose` and `catalog.product.update` share it. */
+export function proposeProductEdits(
+  ctx: AiToolExecutionContext,
+  args: Record<string, unknown>,
+  tool: AiToolId,
+  allowedFields: readonly string[],
+) {
   if (
     !Array.isArray(args.changes) ||
     args.changes.length === 0 ||
@@ -373,11 +394,8 @@ export function executeCatalogPropose(ctx: AiToolExecutionContext, args: Record<
     const productId = parseOptionalString(record.product_id, 'product_id', 128);
     if (!productId) throw new AiError(400, 'product_id is required');
     const field = record.field;
-    if (field !== 'name' && field !== 'description' && field !== 'is_available') {
-      throw new AiError(
-        403,
-        'catalog_propose only supports fields: name, description, is_available',
-      );
+    if (typeof field !== 'string' || !allowedFields.includes(field)) {
+      throw new AiError(403, `${tool} only supports fields: ${allowedFields.join(', ')}`);
     }
     if (record.value === undefined) {
       throw new AiError(400, 'value is required');
@@ -388,6 +406,9 @@ export function executeCatalogPropose(ctx: AiToolExecutionContext, args: Record<
     if (field === 'description' && record.value !== null && typeof record.value !== 'string') {
       throw new AiError(400, 'value must be a string or null for description');
     }
+    if (field === 'category_id' && record.value !== null && typeof record.value !== 'string') {
+      throw new AiError(400, 'value must be a category id or null for category_id');
+    }
     if (field === 'is_available' && typeof record.value !== 'boolean') {
       throw new AiError(400, 'value must be a boolean for is_available');
     }
@@ -397,9 +418,11 @@ export function executeCatalogPropose(ctx: AiToolExecutionContext, args: Record<
         ? snapshot.name
         : field === 'description'
           ? snapshot.description
-          : snapshot.is_active;
+          : field === 'category_id'
+            ? snapshot.category_id
+            : snapshot.is_active;
     return {
-      tool: 'catalog.propose' as const,
+      tool,
       entityType: 'product' as const,
       entityId: snapshot.id,
       field,
@@ -425,6 +448,17 @@ export function executeCatalogPropose(ctx: AiToolExecutionContext, args: Record<
       })),
     },
   };
+}
+
+export function executeCatalogPropose(ctx: AiToolExecutionContext, args: Record<string, unknown>) {
+  return proposeProductEdits(ctx, args, 'catalog.propose', PRODUCT_EDIT_FIELDS);
+}
+
+export function executeProductUpdate(ctx: AiToolExecutionContext, args: Record<string, unknown>) {
+  return proposeProductEdits(ctx, args, 'catalog.product.update', [
+    ...PRODUCT_EDIT_FIELDS,
+    'category_id',
+  ]);
 }
 
 export function executeSettingsTextPropose(

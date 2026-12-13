@@ -139,7 +139,12 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     const nextPermitted =
       providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId, contextKind);
     if (executedToolNames.size > 0) {
-      const permittedNames = new Set(nextPermitted.map((tool) => tool.function.name));
+      // A tool the model already ran may be one that is no longer offered by name.
+      const permittedNames = new Set(
+        getPermittedAiToolDefinitions(actorId, contextKind, { includeSuperseded: true }).map(
+          (tool) => tool.function.name,
+        ),
+      );
       for (const usedName of executedToolNames) {
         if (!permittedNames.has(usedName)) {
           throw new AiError(403, 'Insufficient permissions');

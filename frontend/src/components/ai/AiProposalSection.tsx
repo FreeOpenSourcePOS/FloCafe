@@ -4,7 +4,8 @@ import { Check, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { ProposalDiscernmentCue } from './ProposalDiscernmentCue';
-import { formatChangeTarget, type PendingProposal, type UndoableBatch } from './panel-helpers';
+import type { PendingProposal, UndoableBatch } from './panel-helpers';
+import { ProposalChangeRow, changeSummary } from './ProposalChangeRow';
 
 type AiProposalSectionProps = {
   proposals: readonly PendingProposal[];
@@ -27,7 +28,7 @@ export function AiProposalSection({
   onDiscardProposal,
   onUndoBatch,
 }: AiProposalSectionProps) {
-  const tCommon = useTranslations('common');
+  const t = useTranslations('ai');
   const tPos = useTranslations('pos');
   const tSettings = useTranslations('settings');
 
@@ -50,14 +51,9 @@ export function AiProposalSection({
                     type="checkbox"
                     checked={selectedIds.includes(change.id)}
                     onChange={() => onToggleChange(proposal.id, change.id)}
-                    aria-label={formatChangeTarget(change)}
+                    aria-label={changeSummary(t, change)}
                   />
-                  <div className="min-w-0 flex-1 break-words">
-                    <span className="font-medium">{formatChangeTarget(change)}</span>
-                    <div className="text-muted-foreground">
-                      {String(change.before ?? '—')} → {String(change.after ?? '—')}
-                    </div>
-                  </div>
+                  <ProposalChangeRow change={change} />
                 </li>
               ))}
             </ul>
@@ -92,7 +88,9 @@ export function AiProposalSection({
           data-testid="ai-batch-undo-card"
           className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 p-2.5 text-xs"
         >
-          <span className="truncate">{batch.changes.map(formatChangeTarget).join(', ')}</span>
+          <span className="truncate">
+            {batch.changes.map((change) => changeSummary(t, change)).join(', ')}
+          </span>
           <Button
             type="button"
             variant="outline"
@@ -101,7 +99,7 @@ export function AiProposalSection({
             onClick={() => onUndoBatch(batch.id)}
           >
             <RotateCcw size={13} className="me-1" />
-            {tCommon('restore')}
+            {t('proposalUndo')}
           </Button>
         </div>
       ))}

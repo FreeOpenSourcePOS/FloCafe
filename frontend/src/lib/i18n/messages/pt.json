@@ -4943,7 +4943,21 @@
     "resultStock": "O estoque agora é {qty}.",
     "resultOrder": "Pedido {order} criado.",
     "resultStatus": "O pedido {order} agora está como {status}.",
-    "resultPrint": "Recibo enviado para {printer}."
+    "resultPrint": "Recibo enviado para {printer}.",
+    "toolActionsPrepare": "Preparar uma ação sensível para você concluir",
+    "preparedHint": "O assistente não pode fazer isso sozinho. Abra a tela para concluir com a aprovação habitual.",
+    "preparedRefund": "Reembolsar o pedido {subject}",
+    "preparedCancelOrder": "Cancelar o pedido {subject}",
+    "preparedCancelItem": "Cancelar {item} no pedido {subject}",
+    "preparedVoidItem": "Anular {item} no pedido {subject}",
+    "preparedDiscount": "Desconto no pedido {subject}",
+    "preparedPriceChange": "Alterar o preço de {subject}",
+    "preparedDeleteProduct": "Excluir o produto {subject}",
+    "preparedDeleteCategory": "Excluir a categoria {subject}",
+    "preparedDeleteCustomer": "Excluir o cliente {subject}",
+    "preparedOpen": "Abrir {screen}",
+    "preparedRequested": "Solicitado",
+    "preparedCurrent": "Preço atual"
   },
   "tour": {
     "startTour": "Iniciar tour",

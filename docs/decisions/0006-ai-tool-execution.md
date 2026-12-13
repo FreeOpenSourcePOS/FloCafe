@@ -24,8 +24,10 @@ and audit.
   Unknown fields are rejected at every level.
 - A conversation kind only removes tools from the offer; it never grants one.
 - Tiers: 0 read, 1 proposal, 2 confirmed operation. Tier 3 (refunds, voids, cancellations, discounts, price overrides, deletions, cash) is
-  prepare-only: the AI may pre-fill a card that opens the normal UI flow, where a person enters the
-  Staff Approval PIN. The executor has no path that runs a tier 3 action.
+  prepare-only: `actions.prepare` leaves a card with a server-built summary and a button that opens
+  the normal screen, where a person enters the Staff Approval PIN. A tier 3 confirmation can never
+  be claimed (`prepare_only`) and its tool has no route access, so the executor has no path that
+  runs a tier 3 action.
 - A tool can be `chatOnly`: it is offered to the chat loop but never listed, granted or run for local
   MCP clients, so adding lookups cannot widen what an existing MCP token reads. Store lookups that
   return customer, order, payment or staff data are chat only and never return contact data,
@@ -46,7 +48,7 @@ and audit.
   recorded as a failed confirmation and never retried. Confirmed operations are chat only, offered
   only in the conversation kinds that fit them, never run by local MCP, and the model only learns that
   a confirmation is pending. The tier 2 tools are `inventory.adjust`, `orders.create`,
-  `orders.set_status` and `receipts.print`; cancellation and voids are tier 3.
+  `orders.set_status` and `receipts.print`; cancellation and voids are tier 3 (`actions.prepare`).
 - Customer contact data is shown to the person reviewing a proposal and never to the model: results,
   errors and audit rows carry ids, field names and counts only.
 - The owner can turn every tool off and can turn read tools and the chat-only write tools off one

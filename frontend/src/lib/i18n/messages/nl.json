@@ -4943,7 +4943,21 @@
     "resultStock": "De voorraad is nu {qty}.",
     "resultOrder": "Bestelling {order} aangemaakt.",
     "resultStatus": "Bestelling {order} heeft nu de status {status}.",
-    "resultPrint": "Bon verzonden naar {printer}."
+    "resultPrint": "Bon verzonden naar {printer}.",
+    "toolActionsPrepare": "Een gevoelige actie voorbereiden die u zelf afrondt",
+    "preparedHint": "De assistent kan dit niet zelf doen. Open het scherm om het met de gebruikelijke goedkeuring af te ronden.",
+    "preparedRefund": "Bestelling {subject} terugbetalen",
+    "preparedCancelOrder": "Bestelling {subject} annuleren",
+    "preparedCancelItem": "{item} annuleren op bestelling {subject}",
+    "preparedVoidItem": "{item} voiden op bestelling {subject}",
+    "preparedDiscount": "Korting op bestelling {subject}",
+    "preparedPriceChange": "Prijs van {subject} wijzigen",
+    "preparedDeleteProduct": "Product {subject} verwijderen",
+    "preparedDeleteCategory": "Categorie {subject} verwijderen",
+    "preparedDeleteCustomer": "Klant {subject} verwijderen",
+    "preparedOpen": "{screen} openen",
+    "preparedRequested": "Gevraagd",
+    "preparedCurrent": "Huidige prijs"
   },
   "tour": {
     "startTour": "Rondleiding starten",

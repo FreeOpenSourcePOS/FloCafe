@@ -4943,7 +4943,21 @@
     "resultStock": "Stok sekarang {qty}.",
     "resultOrder": "Pesanan {order} dibuat.",
     "resultStatus": "Pesanan {order} sekarang berstatus {status}.",
-    "resultPrint": "Struk dikirim ke {printer}."
+    "resultPrint": "Struk dikirim ke {printer}.",
+    "toolActionsPrepare": "Siapkan tindakan sensitif untuk Anda selesaikan",
+    "preparedHint": "Asisten tidak dapat melakukannya sendiri. Buka layar untuk menyelesaikannya dengan persetujuan seperti biasa.",
+    "preparedRefund": "Refund pesanan {subject}",
+    "preparedCancelOrder": "Batalkan pesanan {subject}",
+    "preparedCancelItem": "Batalkan {item} pada pesanan {subject}",
+    "preparedVoidItem": "Void {item} pada pesanan {subject}",
+    "preparedDiscount": "Diskon untuk pesanan {subject}",
+    "preparedPriceChange": "Ubah harga {subject}",
+    "preparedDeleteProduct": "Hapus produk {subject}",
+    "preparedDeleteCategory": "Hapus kategori {subject}",
+    "preparedDeleteCustomer": "Hapus pelanggan {subject}",
+    "preparedOpen": "Buka {screen}",
+    "preparedRequested": "Diminta",
+    "preparedCurrent": "Harga saat ini"
   },
   "tour": {
     "startTour": "Mulai tur",

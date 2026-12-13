@@ -4943,7 +4943,21 @@
     "resultStock": "Stock is now {qty}.",
     "resultOrder": "Order {order} created.",
     "resultStatus": "Order {order} is now {status}.",
-    "resultPrint": "Receipt sent to {printer}."
+    "resultPrint": "Receipt sent to {printer}.",
+    "toolActionsPrepare": "Prepare a sensitive action for you to finish",
+    "preparedHint": "The assistant cannot do this itself. Open the screen to finish it with the usual approval.",
+    "preparedRefund": "Refund order {subject}",
+    "preparedCancelOrder": "Cancel order {subject}",
+    "preparedCancelItem": "Cancel {item} on order {subject}",
+    "preparedVoidItem": "Void {item} on order {subject}",
+    "preparedDiscount": "Discount on order {subject}",
+    "preparedPriceChange": "Change the price of {subject}",
+    "preparedDeleteProduct": "Delete product {subject}",
+    "preparedDeleteCategory": "Delete category {subject}",
+    "preparedDeleteCustomer": "Delete customer {subject}",
+    "preparedOpen": "Open {screen}",
+    "preparedRequested": "Requested",
+    "preparedCurrent": "Current price"
   },
   "tour": {
     "startTour": "Start tour",

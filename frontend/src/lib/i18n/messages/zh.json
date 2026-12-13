@@ -4943,7 +4943,21 @@
     "resultStock": "库存现为 {qty}。",
     "resultOrder": "订单 {order} 已创建。",
     "resultStatus": "订单 {order} 现在的状态是 {status}。",
-    "resultPrint": "小票已发送到 {printer}。"
+    "resultPrint": "小票已发送到 {printer}。",
+    "toolActionsPrepare": "准备一项敏感操作，由你来完成",
+    "preparedHint": "助手无法自行执行此操作。请打开相应页面，按常规审批完成。",
+    "preparedRefund": "退款订单 {subject}",
+    "preparedCancelOrder": "取消订单 {subject}",
+    "preparedCancelItem": "取消订单 {subject} 中的 {item}",
+    "preparedVoidItem": "作废订单 {subject} 中的 {item}",
+    "preparedDiscount": "订单 {subject} 折扣",
+    "preparedPriceChange": "修改 {subject} 的价格",
+    "preparedDeleteProduct": "删除商品 {subject}",
+    "preparedDeleteCategory": "删除分类 {subject}",
+    "preparedDeleteCustomer": "删除客户 {subject}",
+    "preparedOpen": "打开{screen}",
+    "preparedRequested": "请求值",
+    "preparedCurrent": "当前价格"
   },
   "tour": {
     "startTour": "开始导览",

@@ -4943,7 +4943,21 @@
     "resultStock": "재고가 이제 {qty}입니다.",
     "resultOrder": "주문 {order}을(를) 만들었습니다.",
     "resultStatus": "주문 {order}의 상태가 이제 {status}입니다.",
-    "resultPrint": "영수증을 {printer}(으)로 보냈습니다."
+    "resultPrint": "영수증을 {printer}(으)로 보냈습니다.",
+    "toolActionsPrepare": "직접 마무리할 수 있도록 민감한 작업을 준비합니다",
+    "preparedHint": "어시스턴트는 이 작업을 직접 할 수 없습니다. 화면을 열어 평소 승인 절차로 마무리하세요.",
+    "preparedRefund": "주문 {subject} 환불",
+    "preparedCancelOrder": "주문 {subject} 취소",
+    "preparedCancelItem": "주문 {subject}의 {item} 취소",
+    "preparedVoidItem": "주문 {subject}의 {item} 무효 처리",
+    "preparedDiscount": "주문 {subject} 할인",
+    "preparedPriceChange": "{subject} 가격 변경",
+    "preparedDeleteProduct": "상품 {subject} 삭제",
+    "preparedDeleteCategory": "카테고리 {subject} 삭제",
+    "preparedDeleteCustomer": "고객 {subject} 삭제",
+    "preparedOpen": "{screen} 열기",
+    "preparedRequested": "요청 값",
+    "preparedCurrent": "현재 가격"
   },
   "tour": {
     "startTour": "둘러보기 시작",

@@ -4943,7 +4943,21 @@
     "resultStock": "स्टक अब {qty} छ।",
     "resultOrder": "अर्डर {order} बन्यो।",
     "resultStatus": "अर्डर {order} को स्थिति अब {status} छ।",
-    "resultPrint": "रसिद {printer} मा पठाइयो।"
+    "resultPrint": "रसिद {printer} मा पठाइयो।",
+    "toolActionsPrepare": "संवेदनशील कार्य तयार गर्नुहोस्, जुन तपाईं आफैं पूरा गर्नुहुन्छ",
+    "preparedHint": "सहायकले यो आफैं गर्न सक्दैन। स्क्रिन खोलेर सामान्य स्वीकृतिसहित पूरा गर्नुहोस्।",
+    "preparedRefund": "अर्डर {subject} फिर्ता गर्नुहोस्",
+    "preparedCancelOrder": "अर्डर {subject} रद्द गर्नुहोस्",
+    "preparedCancelItem": "अर्डर {subject} मा {item} रद्द गर्नुहोस्",
+    "preparedVoidItem": "अर्डर {subject} मा {item} भ्वाइड गर्नुहोस्",
+    "preparedDiscount": "अर्डर {subject} मा छुट",
+    "preparedPriceChange": "{subject} को मूल्य परिवर्तन गर्नुहोस्",
+    "preparedDeleteProduct": "उत्पादन {subject} मेट्नुहोस्",
+    "preparedDeleteCategory": "वर्ग {subject} मेट्नुहोस्",
+    "preparedDeleteCustomer": "ग्राहक {subject} मेट्नुहोस्",
+    "preparedOpen": "{screen} खोल्नुहोस्",
+    "preparedRequested": "अनुरोध गरिएको",
+    "preparedCurrent": "हालको मूल्य"
   },
   "tour": {
     "startTour": "भ्रमण सुरु गर्नुहोस्",

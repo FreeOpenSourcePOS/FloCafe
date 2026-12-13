@@ -4943,7 +4943,21 @@
     "resultStock": "Hisa sasa ni {qty}.",
     "resultOrder": "Oda {order} imeundwa.",
     "resultStatus": "Oda {order} sasa iko katika hali ya {status}.",
-    "resultPrint": "Risiti imetumwa kwa {printer}."
+    "resultPrint": "Risiti imetumwa kwa {printer}.",
+    "toolActionsPrepare": "Andaa hatua nyeti ili uikamilishe wewe mwenyewe",
+    "preparedHint": "Msaidizi hawezi kufanya hili peke yake. Fungua skrini ili kulikamilisha kwa idhini ya kawaida.",
+    "preparedRefund": "Rudisha pesa za oda {subject}",
+    "preparedCancelOrder": "Ghairi oda {subject}",
+    "preparedCancelItem": "Ghairi {item} kwenye oda {subject}",
+    "preparedVoidItem": "Batilisha {item} kwenye oda {subject}",
+    "preparedDiscount": "Punguzo kwenye oda {subject}",
+    "preparedPriceChange": "Badilisha bei ya {subject}",
+    "preparedDeleteProduct": "Futa bidhaa {subject}",
+    "preparedDeleteCategory": "Futa kategoria {subject}",
+    "preparedDeleteCustomer": "Futa mteja {subject}",
+    "preparedOpen": "Fungua {screen}",
+    "preparedRequested": "Iliyoombwa",
+    "preparedCurrent": "Bei ya sasa"
   },
   "tour": {
     "startTour": "Anza ziara",

@@ -5,6 +5,7 @@ export const AI_CONFIRMED_TOOL_IDS = [
   'orders.create',
   'orders.set_status',
   'receipts.print',
+  'actions.prepare',
 ] as const;
 export type AiConfirmedToolId = (typeof AI_CONFIRMED_TOOL_IDS)[number];
 
@@ -28,8 +29,42 @@ export type AiConfirmationStatus = (typeof AI_CONFIRMATION_STATUSES)[number];
 export const AI_ORDER_STATUS_TARGETS = ['preparing', 'ready', 'served', 'completed'] as const;
 export type AiOrderStatusTarget = (typeof AI_ORDER_STATUS_TARGETS)[number];
 
+/** Tier 3 actions the assistant may only prepare; a person finishes them on the normal screen. */
+export const AI_PREPARED_ACTIONS = [
+  'refund',
+  'cancel_order',
+  'cancel_item',
+  'void_item',
+  'discount',
+  'price_change',
+  'delete_product',
+  'delete_category',
+  'delete_customer',
+] as const;
+export type AiPreparedAction = (typeof AI_PREPARED_ACTIONS)[number];
+/** Screens a prepared card can open; the renderer maps each to its own route. */
+export type AiPreparedScreen = 'orders' | 'products' | 'categories' | 'customers';
+
 /** Money is in major units of `currency`; the renderer formats it with the store's settings. */
 export type AiConfirmationPreview =
+  | {
+      kind: 'action.prepared';
+      action: AiPreparedAction;
+      /** Order number, product, category or customer name, as shown on the screen. */
+      subject: string;
+      /** Item name for a cancelled or voided line. */
+      item: string | null;
+      /** Server figure: the order total to refund, or the current price. */
+      amount: number | null;
+      /** What the user asked for (discount value, new price); never computed by the model. */
+      requested: number | null;
+      requestedUnit: 'percent' | 'amount' | null;
+      currency: string;
+      reason: string | null;
+      screen: AiPreparedScreen;
+      /** Text the opened screen's search box is pre-filled with. */
+      search: string;
+    }
   | {
       kind: 'inventory.adjust';
       itemType: 'product' | 'supply';
@@ -89,6 +124,8 @@ export type AiConfirmationView = {
   expiresAt: string;
   decidedAt: string | null;
   preview: AiConfirmationPreview | null;
+  /** Tier 3: the card only opens a screen; it can never be confirmed. */
+  prepareOnly: boolean;
   /** False while the owner has the tool off or the user lost a permission it needs. */
   available: boolean;
   result: AiConfirmationResult | null;

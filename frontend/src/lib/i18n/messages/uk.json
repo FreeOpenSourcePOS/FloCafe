@@ -4943,7 +4943,21 @@
     "resultStock": "Залишок тепер {qty}.",
     "resultOrder": "Замовлення {order} створено.",
     "resultStatus": "Замовлення {order} тепер зі статусом «{status}».",
-    "resultPrint": "Чек надіслано на {printer}."
+    "resultPrint": "Чек надіслано на {printer}.",
+    "toolActionsPrepare": "Підготувати чутливу дію, яку ви завершите самі",
+    "preparedHint": "Помічник не може зробити це сам. Відкрийте екран і завершіть дію зі звичайним підтвердженням.",
+    "preparedRefund": "Повернення коштів за замовлення {subject}",
+    "preparedCancelOrder": "Скасувати замовлення {subject}",
+    "preparedCancelItem": "Скасувати «{item}» у замовленні {subject}",
+    "preparedVoidItem": "Анулювати «{item}» у замовленні {subject}",
+    "preparedDiscount": "Знижка на замовлення {subject}",
+    "preparedPriceChange": "Змінити ціну «{subject}»",
+    "preparedDeleteProduct": "Видалити товар «{subject}»",
+    "preparedDeleteCategory": "Видалити категорію «{subject}»",
+    "preparedDeleteCustomer": "Видалити клієнта «{subject}»",
+    "preparedOpen": "Відкрити: {screen}",
+    "preparedRequested": "Запитано",
+    "preparedCurrent": "Поточна ціна"
   },
   "tour": {
     "startTour": "Почати огляд",

@@ -4943,7 +4943,21 @@
     "resultStock": "Остаток теперь {qty}.",
     "resultOrder": "Заказ {order} создан.",
     "resultStatus": "Заказ {order} теперь в статусе «{status}».",
-    "resultPrint": "Чек отправлен на {printer}."
+    "resultPrint": "Чек отправлен на {printer}.",
+    "toolActionsPrepare": "Подготовить чувствительное действие, которое вы завершите сами",
+    "preparedHint": "Помощник не может сделать это сам. Откройте экран и завершите действие с обычным подтверждением.",
+    "preparedRefund": "Возврат по заказу {subject}",
+    "preparedCancelOrder": "Отменить заказ {subject}",
+    "preparedCancelItem": "Отменить «{item}» в заказе {subject}",
+    "preparedVoidItem": "Аннулировать «{item}» в заказе {subject}",
+    "preparedDiscount": "Скидка на заказ {subject}",
+    "preparedPriceChange": "Изменить цену «{subject}»",
+    "preparedDeleteProduct": "Удалить товар «{subject}»",
+    "preparedDeleteCategory": "Удалить категорию «{subject}»",
+    "preparedDeleteCustomer": "Удалить клиента «{subject}»",
+    "preparedOpen": "Открыть: {screen}",
+    "preparedRequested": "Запрошено",
+    "preparedCurrent": "Текущая цена"
   },
   "tour": {
     "startTour": "Начать обзор",

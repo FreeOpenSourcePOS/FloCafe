@@ -4943,7 +4943,21 @@
     "resultStock": "Stok şimdi {qty}.",
     "resultOrder": "{order} numaralı sipariş oluşturuldu.",
     "resultStatus": "{order} numaralı siparişin durumu artık {status}.",
-    "resultPrint": "Fiş {printer} yazıcısına gönderildi."
+    "resultPrint": "Fiş {printer} yazıcısına gönderildi.",
+    "toolActionsPrepare": "Tamamlamanız için hassas bir işlem hazırla",
+    "preparedHint": "Asistan bunu kendisi yapamaz. Ekranı açıp olağan onayla tamamlayın.",
+    "preparedRefund": "{subject} siparişini iade et",
+    "preparedCancelOrder": "{subject} siparişini iptal et",
+    "preparedCancelItem": "{subject} siparişinde {item} kalemini iptal et",
+    "preparedVoidItem": "{subject} siparişinde {item} kalemini void et",
+    "preparedDiscount": "{subject} siparişine indirim",
+    "preparedPriceChange": "{subject} fiyatını değiştir",
+    "preparedDeleteProduct": "{subject} ürününü sil",
+    "preparedDeleteCategory": "{subject} kategorisini sil",
+    "preparedDeleteCustomer": "{subject} müşterisini sil",
+    "preparedOpen": "{screen} ekranını aç",
+    "preparedRequested": "İstenen",
+    "preparedCurrent": "Güncel fiyat"
   },
   "tour": {
     "startTour": "Turu başlat",

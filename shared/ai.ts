@@ -82,6 +82,7 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'orders_create',
   'orders_set_status',
   'receipts_print',
+  'actions_prepare',
 ] as const;
 export type AiSemanticToolName = (typeof AI_SEMANTIC_TOOL_NAMES)[number];
 

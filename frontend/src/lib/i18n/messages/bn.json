@@ -4943,7 +4943,21 @@
     "resultStock": "স্টক এখন {qty}।",
     "resultOrder": "অর্ডার {order} তৈরি হয়েছে।",
     "resultStatus": "অর্ডার {order}-এর অবস্থা এখন {status}।",
-    "resultPrint": "রসিদ {printer}-এ পাঠানো হয়েছে।"
+    "resultPrint": "রসিদ {printer}-এ পাঠানো হয়েছে।",
+    "toolActionsPrepare": "একটি সংবেদনশীল কাজ প্রস্তুত করুন, যা আপনি নিজে শেষ করবেন",
+    "preparedHint": "সহকারী নিজে এটি করতে পারে না। স্ক্রিন খুলে স্বাভাবিক অনুমোদনের মাধ্যমে এটি শেষ করুন।",
+    "preparedRefund": "অর্ডার {subject} ফেরত দিন",
+    "preparedCancelOrder": "অর্ডার {subject} বাতিল করুন",
+    "preparedCancelItem": "অর্ডার {subject}-এ {item} বাতিল করুন",
+    "preparedVoidItem": "অর্ডার {subject}-এ {item} ভয়েড করুন",
+    "preparedDiscount": "অর্ডার {subject}-এ ছাড়",
+    "preparedPriceChange": "{subject}-এর দাম পরিবর্তন করুন",
+    "preparedDeleteProduct": "পণ্য {subject} মুছুন",
+    "preparedDeleteCategory": "বিভাগ {subject} মুছুন",
+    "preparedDeleteCustomer": "গ্রাহক {subject} মুছুন",
+    "preparedOpen": "{screen} খুলুন",
+    "preparedRequested": "অনুরোধকৃত",
+    "preparedCurrent": "বর্তমান দাম"
   },
   "tour": {
     "startTour": "ট্যুর শুরু করুন",

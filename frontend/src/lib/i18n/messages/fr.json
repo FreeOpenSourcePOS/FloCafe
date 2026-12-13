@@ -4943,7 +4943,21 @@
     "resultStock": "Le stock est maintenant de {qty}.",
     "resultOrder": "Commande {order} créée.",
     "resultStatus": "La commande {order} est maintenant au statut {status}.",
-    "resultPrint": "Reçu envoyé à {printer}."
+    "resultPrint": "Reçu envoyé à {printer}.",
+    "toolActionsPrepare": "Préparer une action sensible que vous finaliserez",
+    "preparedHint": "L'assistant ne peut pas le faire lui-même. Ouvrez l'écran pour la terminer avec l'approbation habituelle.",
+    "preparedRefund": "Rembourser la commande {subject}",
+    "preparedCancelOrder": "Annuler la commande {subject}",
+    "preparedCancelItem": "Annuler {item} sur la commande {subject}",
+    "preparedVoidItem": "Annuler (void) {item} sur la commande {subject}",
+    "preparedDiscount": "Remise sur la commande {subject}",
+    "preparedPriceChange": "Modifier le prix de {subject}",
+    "preparedDeleteProduct": "Supprimer le produit {subject}",
+    "preparedDeleteCategory": "Supprimer la catégorie {subject}",
+    "preparedDeleteCustomer": "Supprimer le client {subject}",
+    "preparedOpen": "Ouvrir {screen}",
+    "preparedRequested": "Demandé",
+    "preparedCurrent": "Prix actuel"
   },
   "tour": {
     "startTour": "Démarrer la visite",

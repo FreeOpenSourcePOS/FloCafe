@@ -4943,7 +4943,21 @@
     "resultStock": "在庫は現在{qty}です。",
     "resultOrder": "注文{order}を作成しました。",
     "resultStatus": "注文{order}のステータスは{status}になりました。",
-    "resultPrint": "レシートを{printer}に送信しました。"
+    "resultPrint": "レシートを{printer}に送信しました。",
+    "toolActionsPrepare": "重要な操作を準備し、あなたが完了します",
+    "preparedHint": "アシスタント自身はこれを実行できません。画面を開き、通常の承認で完了してください。",
+    "preparedRefund": "注文 {subject} を返金",
+    "preparedCancelOrder": "注文 {subject} をキャンセル",
+    "preparedCancelItem": "注文 {subject} の {item} をキャンセル",
+    "preparedVoidItem": "注文 {subject} の {item} を取消",
+    "preparedDiscount": "注文 {subject} に割引",
+    "preparedPriceChange": "{subject} の価格を変更",
+    "preparedDeleteProduct": "商品 {subject} を削除",
+    "preparedDeleteCategory": "カテゴリ {subject} を削除",
+    "preparedDeleteCustomer": "顧客 {subject} を削除",
+    "preparedOpen": "{screen}を開く",
+    "preparedRequested": "リクエスト",
+    "preparedCurrent": "現在の価格"
   },
   "tour": {
     "startTour": "ツアーを開始",

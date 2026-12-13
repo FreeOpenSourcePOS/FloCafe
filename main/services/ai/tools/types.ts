@@ -23,8 +23,8 @@ export type JsonSchema = {
   maxItems?: number;
 };
 
-/** 0 read, 1 proposal, 2 confirmed operation. Tier 3 (financial) is never executable. */
-export type AiToolTier = 0 | 1 | 2;
+/** 0 read, 1 proposal, 2 confirmed operation, 3 prepare-only card (financial; never executable). */
+export type AiToolTier = 0 | 1 | 2 | 3;
 
 /** What a tier 2 tool does once the person confirms; the model only ever prepares it. */
 export interface ConfirmedOperation<A = Record<string, unknown>> {

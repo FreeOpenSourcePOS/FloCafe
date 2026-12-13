@@ -4943,7 +4943,21 @@
     "resultStock": "庫存現為 {qty}。",
     "resultOrder": "訂單 {order} 已建立。",
     "resultStatus": "訂單 {order} 目前的狀態是 {status}。",
-    "resultPrint": "收據已傳送到 {printer}。"
+    "resultPrint": "收據已傳送到 {printer}。",
+    "toolActionsPrepare": "準備一項敏感操作，由你來完成",
+    "preparedHint": "助理無法自行執行此操作。請開啟對應畫面，依一般核准流程完成。",
+    "preparedRefund": "退款訂單 {subject}",
+    "preparedCancelOrder": "取消訂單 {subject}",
+    "preparedCancelItem": "取消訂單 {subject} 中的 {item}",
+    "preparedVoidItem": "作廢訂單 {subject} 中的 {item}",
+    "preparedDiscount": "訂單 {subject} 折扣",
+    "preparedPriceChange": "修改 {subject} 的價格",
+    "preparedDeleteProduct": "刪除商品 {subject}",
+    "preparedDeleteCategory": "刪除分類 {subject}",
+    "preparedDeleteCustomer": "刪除客戶 {subject}",
+    "preparedOpen": "開啟{screen}",
+    "preparedRequested": "請求值",
+    "preparedCurrent": "目前價格"
   },
   "tour": {
     "startTour": "開始導覽",

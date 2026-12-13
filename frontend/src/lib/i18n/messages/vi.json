@@ -4943,7 +4943,21 @@
     "resultStock": "Tồn kho hiện là {qty}.",
     "resultOrder": "Đã tạo đơn {order}.",
     "resultStatus": "Đơn {order} hiện ở trạng thái {status}.",
-    "resultPrint": "Đã gửi biên lai tới {printer}."
+    "resultPrint": "Đã gửi biên lai tới {printer}.",
+    "toolActionsPrepare": "Chuẩn bị một thao tác nhạy cảm để bạn hoàn tất",
+    "preparedHint": "Trợ lý không thể tự làm việc này. Hãy mở màn hình để hoàn tất với bước phê duyệt thông thường.",
+    "preparedRefund": "Hoàn tiền đơn {subject}",
+    "preparedCancelOrder": "Hủy đơn {subject}",
+    "preparedCancelItem": "Hủy {item} trong đơn {subject}",
+    "preparedVoidItem": "Hủy bỏ (void) {item} trong đơn {subject}",
+    "preparedDiscount": "Giảm giá cho đơn {subject}",
+    "preparedPriceChange": "Đổi giá của {subject}",
+    "preparedDeleteProduct": "Xóa sản phẩm {subject}",
+    "preparedDeleteCategory": "Xóa danh mục {subject}",
+    "preparedDeleteCustomer": "Xóa khách hàng {subject}",
+    "preparedOpen": "Mở {screen}",
+    "preparedRequested": "Đã yêu cầu",
+    "preparedCurrent": "Giá hiện tại"
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

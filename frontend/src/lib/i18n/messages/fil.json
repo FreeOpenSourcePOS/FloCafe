@@ -4943,7 +4943,21 @@
     "resultStock": "Ang stock ay {qty} na ngayon.",
     "resultOrder": "Nagawa na ang order {order}.",
     "resultStatus": "Ang order {order} ay {status} na ngayon.",
-    "resultPrint": "Naipadala ang resibo sa {printer}."
+    "resultPrint": "Naipadala ang resibo sa {printer}.",
+    "toolActionsPrepare": "Maghanda ng sensitibong aksyon para tapusin mo",
+    "preparedHint": "Hindi ito magagawa ng assistant nang mag-isa. Buksan ang screen para tapusin ito sa karaniwang pag-apruba.",
+    "preparedRefund": "I-refund ang order {subject}",
+    "preparedCancelOrder": "Kanselahin ang order {subject}",
+    "preparedCancelItem": "Kanselahin ang {item} sa order {subject}",
+    "preparedVoidItem": "I-void ang {item} sa order {subject}",
+    "preparedDiscount": "Diskwento sa order {subject}",
+    "preparedPriceChange": "Baguhin ang presyo ng {subject}",
+    "preparedDeleteProduct": "Burahin ang produktong {subject}",
+    "preparedDeleteCategory": "Burahin ang kategoryang {subject}",
+    "preparedDeleteCustomer": "Burahin ang customer na {subject}",
+    "preparedOpen": "Buksan ang {screen}",
+    "preparedRequested": "Hiniling",
+    "preparedCurrent": "Kasalukuyang presyo"
   },
   "tour": {
     "startTour": "Simulan ang tour",

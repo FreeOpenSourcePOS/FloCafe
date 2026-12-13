@@ -197,11 +197,11 @@ The backing logic stays in `ai-tools-reports.ts`, `ai-tools-catalog.ts`, `ai-too
 `ai-tools-audit.ts`.
 
 Each `AiTool` declares a dotted `id`, a model-facing `description`, an `inputSchema`, a `tier`
-(0 read, 1 proposal, 2 confirmed operation), the `permissions` it needs, optional `contexts`, and
-`run`. The model and MCP clients see the provider-safe name, the id with `.` replaced by `_`. Tier 3
-(financial or destructive) has no executor path: financial and destructive actions are never run by
-the AI. A tier 2 tool also declares `confirm` (`prepare` and `execute`); see
-[Confirmed operations](#confirmed-operations).
+(0 read, 1 proposal, 2 confirmed operation, 3 prepare-only card), the `permissions` it needs,
+optional `contexts`, and `run`. The model and MCP clients see the provider-safe name, the id with `.`
+replaced by `_`. Tier 3 (financial or destructive) has no executor path: the AI only leaves a card
+that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` and `execute`); see
+[Confirmed operations](#confirmed-operations) and [Prepared actions](#prepared-actions).
 
 | Tool name (id) | Mode | Required permissions | Scope |
 | --- | --- | --- | --- |
@@ -224,6 +224,7 @@ the AI. A tier 2 tool also declares `confirm` (`prepare` and `execute`); see
 | `orders_create` (`orders.create`) | confirm, chat only | `ai.use`, `orders.create` | A dine-in or takeaway order from product ids, optional variant ids and quantities; no money field exists |
 | `orders_set_status` (`orders.set_status`) | confirm, chat only | `ai.use`, `orders.status.update` | `preparing`, `ready`, `served` or `completed`; cancel and void are not accepted |
 | `receipts_print` (`receipts.print`) | confirm, chat only | `ai.use`, `printing.execute` | Prints an order's receipt on the default receipt printer |
+| `actions_prepare` (`actions.prepare`) | prepare only, chat only | `ai.use` plus the permission of the screen that completes the action | A card for a refund, order or item cancel or void, discount, price change, or deleting a product, category or customer; never executes |
 
 `catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
 not offered to the model: `catalog_product_update` does the same job. The six write tools above are
@@ -322,7 +323,7 @@ instant, and `businessDate` is the store's business day.
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
   gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
-  the six chat-only catalogue and customer write tools and the four confirmed operations (`switchable`). Other proposal tools follow the
+  the six chat-only catalogue and customer write tools, the four confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
 - **Audit:** every call, including refused and invalid ones, appends a row to `ai_tool_calls`
@@ -377,6 +378,28 @@ The panel renders `AiConfirmationCards` from `GET /api/ai/confirmations?conversa
 cards survive a reload. A card shows the server preview in the store's currency and number format,
 disables Confirm while the reply is still streaming or when the tool or a permission is no longer
 available, and shows the result, failure, `expired` and `cancelled` states.
+
+### Prepared actions
+
+`actions.prepare` is the only tier 3 tool. Its `action` is one of `refund`, `cancel_order`,
+`cancel_item`, `void_item`, `discount`, `price_change`, `delete_product`, `delete_category` or
+`delete_customer`. It stores an `ai_confirmations` row like a tier 2 tool, but the row can never be
+claimed: `POST /api/ai/confirmations/:id/confirm` refuses it with `403` `prepare_only` before any
+state changes, and the tool's `execute` always throws. The code has no import of `callStaffRoute`
+or `invokeRoute` for it, so no write endpoint is reachable. Each action needs the permission of the
+screen that completes it (`refunds.initiate`, `orders.status.update`, `orders.item.cancel`,
+`orders.item.void`, `orders.discount.apply`, `catalog.manage`, or the entity's `REMOVAL_PERMISSIONS`),
+checked when the card is prepared and again when it is listed.
+
+The preview (`kind: 'action.prepared'`) holds the server's figures: the order number, the order or
+line total to refund, the product's current price, and the value the user asked for (a discount or
+a new price, shown as requested and never computed). The model receives only
+`{ status: 'prepared_for_the_user' }`. The card's Open button navigates to the existing screen with a
+`search` query parameter (`/orders`, `/products`, `/products?tab=categories`, `/customers`), which
+those screens read into their search box; the person then uses the normal flow and its Staff
+Approval PIN. The assistant never asks for, accepts or sees a PIN, and the argument schema rejects
+unknown fields such as `pin`. Customer-related cards are erased with the customer like other
+confirmations.
 
 ## Provider boundary
 

@@ -23,7 +23,7 @@ const routes = async () => ({
 
 const round = (value: number) => Number(value.toFixed(8));
 
-function orderRow(orderId: unknown) {
+export function orderRow(orderId: unknown) {
   const id = typeof orderId === 'string' ? Number(orderId) : orderId;
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
     throw new AiError(400, 'order_id must be an order id from orders.list');

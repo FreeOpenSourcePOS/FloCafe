@@ -4943,7 +4943,21 @@
     "resultStock": "موجودی اکنون {qty} است.",
     "resultOrder": "سفارش {order} ایجاد شد.",
     "resultStatus": "وضعیت سفارش {order} اکنون {status} است.",
-    "resultPrint": "رسید به {printer} ارسال شد."
+    "resultPrint": "رسید به {printer} ارسال شد.",
+    "toolActionsPrepare": "آماده سازی یک اقدام حساس تا خودتان آن را تکمیل کنید",
+    "preparedHint": "دستیار نمی تواند این کار را خودش انجام دهد. صفحه را باز کنید و با تأیید معمول آن را کامل کنید.",
+    "preparedRefund": "بازپرداخت سفارش {subject}",
+    "preparedCancelOrder": "لغو سفارش {subject}",
+    "preparedCancelItem": "لغو {item} در سفارش {subject}",
+    "preparedVoidItem": "ابطال {item} در سفارش {subject}",
+    "preparedDiscount": "تخفیف برای سفارش {subject}",
+    "preparedPriceChange": "تغییر قیمت {subject}",
+    "preparedDeleteProduct": "حذف محصول {subject}",
+    "preparedDeleteCategory": "حذف دسته {subject}",
+    "preparedDeleteCustomer": "حذف مشتری {subject}",
+    "preparedOpen": "باز کردن {screen}",
+    "preparedRequested": "درخواستی",
+    "preparedCurrent": "قیمت فعلی"
   },
   "tour": {
     "startTour": "شروع تور",

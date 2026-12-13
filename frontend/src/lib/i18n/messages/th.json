@@ -4943,7 +4943,21 @@
     "resultStock": "สต็อกตอนนี้คือ {qty}",
     "resultOrder": "สร้างออเดอร์ {order} แล้ว",
     "resultStatus": "ออเดอร์ {order} ตอนนี้อยู่ในสถานะ {status}",
-    "resultPrint": "ส่งใบเสร็จไปที่ {printer} แล้ว"
+    "resultPrint": "ส่งใบเสร็จไปที่ {printer} แล้ว",
+    "toolActionsPrepare": "เตรียมการดำเนินการที่ละเอียดอ่อนให้คุณทำให้เสร็จ",
+    "preparedHint": "ผู้ช่วยทำเรื่องนี้เองไม่ได้ เปิดหน้าจอเพื่อทำให้เสร็จด้วยการอนุมัติตามปกติ",
+    "preparedRefund": "คืนเงินออเดอร์ {subject}",
+    "preparedCancelOrder": "ยกเลิกออเดอร์ {subject}",
+    "preparedCancelItem": "ยกเลิก {item} ในออเดอร์ {subject}",
+    "preparedVoidItem": "โมฆะ {item} ในออเดอร์ {subject}",
+    "preparedDiscount": "ส่วนลดสำหรับออเดอร์ {subject}",
+    "preparedPriceChange": "เปลี่ยนราคาของ {subject}",
+    "preparedDeleteProduct": "ลบสินค้า {subject}",
+    "preparedDeleteCategory": "ลบหมวดหมู่ {subject}",
+    "preparedDeleteCustomer": "ลบลูกค้า {subject}",
+    "preparedOpen": "เปิด {screen}",
+    "preparedRequested": "ที่ขอ",
+    "preparedCurrent": "ราคาปัจจุบัน"
   },
   "tour": {
     "startTour": "เริ่มทัวร์",

@@ -1,6 +1,7 @@
 'use client';
 
-import { Check, CircleAlert, Printer, ShieldCheck, X } from 'lucide-react';
+import { Check, CircleAlert, ExternalLink, Printer, ShieldCheck, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'use-intl';
 import type {
   AiConfirmationPreview,
@@ -37,12 +38,68 @@ function useStatusLabel() {
     status in STATUS_KEYS ? tOrders(STATUS_KEYS[status as keyof typeof STATUS_KEYS]) : status;
 }
 
+const PREPARED_TITLE = {
+  refund: 'preparedRefund',
+  cancel_order: 'preparedCancelOrder',
+  cancel_item: 'preparedCancelItem',
+  void_item: 'preparedVoidItem',
+  discount: 'preparedDiscount',
+  price_change: 'preparedPriceChange',
+  delete_product: 'preparedDeleteProduct',
+  delete_category: 'preparedDeleteCategory',
+  delete_customer: 'preparedDeleteCustomer',
+} as const;
+
+type PreparedPreview = Extract<AiConfirmationPreview, { kind: 'action.prepared' }>;
+
+/** Where a prepared card sends the person; the screen pre-fills its search from the query. */
+export function preparedHref(preview: PreparedPreview): string {
+  const search = `search=${encodeURIComponent(preview.search)}`;
+  return preview.screen === 'categories'
+    ? `/products?tab=categories&${search}`
+    : `/${preview.screen}?${search}`;
+}
+
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className={cn('flex items-baseline justify-between gap-3', strong && 'font-semibold')}>
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="text-end tabular-nums">{value}</dd>
     </div>
+  );
+}
+
+function PreparedBody({ preview }: { preview: PreparedPreview }) {
+  const t = useTranslations('ai');
+  const tCommon = useTranslations('common');
+  const tInventory = useTranslations('inventory');
+  const money = useFormatCurrency();
+  const number = useFormatNumber();
+  return (
+    <>
+      <p className="font-medium">
+        {t(PREPARED_TITLE[preview.action], { subject: preview.subject, item: preview.item ?? '' })}
+      </p>
+      <dl>
+        {preview.amount !== null && (
+          <Row
+            label={preview.action === 'price_change' ? t('preparedCurrent') : tCommon('total')}
+            value={money(preview.amount)}
+          />
+        )}
+        {preview.requested !== null && (
+          <Row
+            label={t('preparedRequested')}
+            value={
+              preview.requestedUnit === 'percent'
+                ? `${number(preview.requested)}%`
+                : money(preview.requested)
+            }
+          />
+        )}
+        {preview.reason && <Row label={tInventory('reason')} value={preview.reason} />}
+      </dl>
+    </>
   );
 }
 
@@ -56,6 +113,8 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
   const number = useFormatNumber();
   const statusLabel = useStatusLabel();
   switch (preview.kind) {
+    case 'action.prepared':
+      return <PreparedBody preview={preview} />;
     case 'inventory.adjust': {
       const item = preview.variantName
         ? `${preview.itemName} (${preview.variantName})`
@@ -154,6 +213,8 @@ function resultText(
   number: (n: number) => string,
 ): string {
   switch (view.toolId) {
+    case 'actions.prepare':
+      return '';
     case 'inventory.adjust':
       return t('resultStock', { qty: number(Number(result.stockAfter)) });
     case 'orders.create':
@@ -185,6 +246,8 @@ function Card({
   const tCommon = useTranslations('common');
   const tSettings = useTranslations('settings');
   const tChannel = useTranslations('channelOrders');
+  const tNav = useTranslations('nav');
+  const router = useRouter();
   const { formatTime } = useFormatDate();
   const number = useFormatNumber();
   const statusLabel = useStatusLabel();
@@ -251,7 +314,43 @@ function Card({
           {t('confirmUnavailable')}
         </p>
       )}
-      {pending && (
+      {pending && view.prepareOnly && view.preview?.kind === 'action.prepared' && (
+        <>
+          <p className="text-muted-foreground">{t('preparedHint')}</p>
+          <div className="flex gap-2 pt-1">
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy || !view.available}
+              onClick={() => router.push(preparedHref(view.preview as PreparedPreview))}
+              data-testid="ai-prepared-open"
+            >
+              <ExternalLink size={14} className="me-1 rtl-flip" aria-hidden />
+              {t('preparedOpen', {
+                screen: tNav(
+                  view.preview.screen === 'customers'
+                    ? 'customers'
+                    : view.preview.screen === 'orders'
+                      ? 'orders'
+                      : 'products',
+                ),
+              })}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onCancel}
+              data-testid="ai-confirmation-cancel"
+            >
+              <X size={14} className="me-1" aria-hidden />
+              {tSettings('cancel')}
+            </Button>
+          </div>
+        </>
+      )}
+      {pending && !view.prepareOnly && (
         <>
           <p className="text-muted-foreground">
             {replying

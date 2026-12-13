@@ -4943,7 +4943,21 @@
     "resultStock": "Kayan yanzu {qty} ne.",
     "resultOrder": "An ƙirƙiri oda {order}.",
     "resultStatus": "Odar {order} yanzu tana a matsayin {status}.",
-    "resultPrint": "An aika rasit zuwa {printer}."
+    "resultPrint": "An aika rasit zuwa {printer}.",
+    "toolActionsPrepare": "Shirya wani aiki mai muhimu domin ka kammala da kanka",
+    "preparedHint": "Mataimaki ba zai iya yin wannan da kansa ba. Buɗe allon domin kammala shi da amincewar da aka saba.",
+    "preparedRefund": "Mayar da kuɗin oda {subject}",
+    "preparedCancelOrder": "Soke oda {subject}",
+    "preparedCancelItem": "Soke {item} a cikin oda {subject}",
+    "preparedVoidItem": "Warware {item} a cikin oda {subject}",
+    "preparedDiscount": "Rangwame a kan oda {subject}",
+    "preparedPriceChange": "Canja farashin {subject}",
+    "preparedDeleteProduct": "Share kayan {subject}",
+    "preparedDeleteCategory": "Share rukunin {subject}",
+    "preparedDeleteCustomer": "Share abokin ciniki {subject}",
+    "preparedOpen": "Buɗe {screen}",
+    "preparedRequested": "An nema",
+    "preparedCurrent": "Farashin yanzu"
   },
   "tour": {
     "startTour": "Fara rangadin",

@@ -4943,7 +4943,21 @@
     "resultStock": "Stok saiki {qty}.",
     "resultOrder": "Pesenan {order} wis digawe.",
     "resultStatus": "Pesenan {order} saiki statuse {status}.",
-    "resultPrint": "Struk dikirim menyang {printer}."
+    "resultPrint": "Struk dikirim menyang {printer}.",
+    "toolActionsPrepare": "Nyiapake tindakan sensitif supaya sampeyan rampungake dhewe",
+    "preparedHint": "Asisten ora bisa nindakake iki dhewe. Bukak layar kanggo ngrampungake kanthi persetujuan biasa.",
+    "preparedRefund": "Refund pesenan {subject}",
+    "preparedCancelOrder": "Batalake pesenan {subject}",
+    "preparedCancelItem": "Batalake {item} ing pesenan {subject}",
+    "preparedVoidItem": "Void {item} ing pesenan {subject}",
+    "preparedDiscount": "Diskon kanggo pesenan {subject}",
+    "preparedPriceChange": "Ganti rega {subject}",
+    "preparedDeleteProduct": "Busak produk {subject}",
+    "preparedDeleteCategory": "Busak kategori {subject}",
+    "preparedDeleteCustomer": "Busak pelanggan {subject}",
+    "preparedOpen": "Bukak {screen}",
+    "preparedRequested": "Dijaluk",
+    "preparedCurrent": "Rega saiki"
   },
   "tour": {
     "startTour": "Miwiti tur",

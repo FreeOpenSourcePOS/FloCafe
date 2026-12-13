@@ -165,7 +165,10 @@ Confirmed AI operations never widen a role either. `inventory.adjust` needs `inv
 are checked when the assistant prepares the action and again when the person confirms it, and the
 route they run applies its own rules (kitchen stage and station limits, shift and cash gates,
 scheduled-order locks, no approval PIN). Orders are not ownership gated. Cancelling, voiding,
-refunding, discounts and price changes are not available to the assistant.
+refunding, discounts, price changes and deletions are never executed by the assistant: it can leave
+a card that opens the normal screen, and `actions.prepare` needs the permission of that screen
+(`refunds.initiate`, `orders.status.update`, `orders.item.cancel`, `orders.item.void`,
+`orders.discount.apply`, `catalog.manage` or the entity's removal permission) on top of `ai.use`.
 
 The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
 editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and

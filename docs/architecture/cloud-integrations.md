@@ -311,19 +311,49 @@ onto another terminal brings its seed, so both terminals share a device id.
   hours (`posthog_last_daily_ping_at`) with counts for the last 24 hours (orders by type, including
   `online`, cancelled orders, paid bills, staff who rang up an order) and totals (active staff,
   products, tables, customers, printers, kitchen stations). The same ping counts feature use in
-  the last 24 hours: bill receipts printed (`receipts_printed_24h`), orders that moved in the
+  the last 24 hours: bills printed by the backend (`bill_prints_24h`: every 2xx answer from
+  `POST /api/printers/print-bill` without a preview, from the till, the orders screen, and the
+  Server App, taken from an in-memory counter and sent as the delta since the last ping), bill
+  rows in the print history (`print_logs_24h`: the rows the orders screen writes after a print,
+  browser printing included), orders that moved in the
   kitchen (`kds_orders_moved_24h`), orders taken through the Server App
   (`server_app_orders_24h`), file downloads (`exports_24h`: every 2xx answer that offers a file,
   so reports, menu CSV exports and templates, and print templates all count; a database backup
   under `/api/db`, the network certificate and the demo file do not),
-  WhatsApp messages that reached the
-  customer (`whatsapp_sent_24h`), backups that worked (`backups_ok_24h`), restores
-  (`restores_24h`, 0 or 1), expenses (`expenses_written_24h`), and stock adjustments
-  (`inventory_adjustments_24h`). Three limits are deliberate: the kitchen count only sees orders
-  created in the same window, so an order held overnight is missed; the Server App and export
-  counts live in memory and are sent as the delta since the last ping, so a restart loses the
-  counts it held; and the WhatsApp count keys on `queued_at`, so a message queued before the
-  window and delivered inside it is not counted. It carries `analytics_level`
+  WhatsApp messages the server accepted for sending (`whatsapp_sent_24h`), backups that worked (`backups_ok_24h`), restores
+  (`restores_24h`, 0 or 1, read from the pre-restore snapshot a successful restore keeps),
+  expenses (`expenses_written_24h`), and stock adjustments (`inventory_adjustments_24h`). It
+  counts the big features the same way. The AI assistant:
+  whether a credential is saved (`ai_configured`), which provider is chosen (`ai_provider_kind`,
+  the provider id only, and only when this build knows it, so never a key or a URL),
+  `ai_messages_24h` (rows: one user row and one assistant row per exchange),
+  `ai_conversations_count`, `ai_proposals_applied_24h`, and
+  `ai_proposals_rejected_24h` (the database word for a rejected proposal is `discarded`, and it
+  keys on `created_at`), plus
+  `ai_image_messages_24h` and `ai_file_messages_24h`. Those two count a message with a photo or
+  with a file of any other kind, as an in-memory counter from the moment the message is
+  accepted for sending, so a provider that then fails still counts the intent, and a restart
+  inside the window loses what it held. The
+  online ordering gateway: `gateway_enabled` when a gateway address is saved, `qr_codes_count`
+  (enabled table codes), and `channel_orders_24h` (orders that arrived from outside the till).
+  Online payments: `online_payments_ok_24h` and `online_payments_failed_24h`. The partner hub:
+  `partner_connections_count` (enabled connections), `partner_orders_24h`, and
+  `partner_push_failed_24h` (every row of `partner_push_queue` is a push waiting for a retry).
+  FloConnect: `connect_enabled`, `connect_pairings_count` and `connect_pairings_24h`, which
+  count the `connect.device_paired` audit rows, because the paired-device list lives only on
+  the FloConnect server. An owner prune of the audit log lowers the total, and a revoke does
+  not subtract the pairing it ends. A menu loaded by file: `menu_imports_24h`, the count of 2xx
+  answers on `/api/menu-csv/import/*`. Delivery and webhooks: `delivery_jobs_24h` and
+  `webhook_endpoints_count`. One property from the plan is not sent, because this build has no
+  source for it: `connect_devices_count`, since pairing leaves an audit row, not a row per device.
+  Four limits are
+  deliberate: the kitchen count only sees orders
+  created in the same window, so an order held overnight is missed; the Server App, export, and
+  menu-import counts live in memory in hourly buckets and are sent as the delta since the last
+  ping, at most the current hour and the 24 before it, so a restart loses the counts it held;
+  and the WhatsApp count keys on `queued_at`, so a message queued before the
+  window and delivered inside it is not counted; and the partner push count keys on `created_at`,
+  so a row that waits for days was counted on its first day. It carries `analytics_level`
   (`full` or `anonymous`), so a `daily_ping` without `store_ref` explains itself: `store_ref` is
   only set at `full`, and a `full` install with no email in settings or staff rows has none either. It also reports the state the updater
   last reached (`update_status`), whether an update is waiting (`update_available`), the channel
@@ -342,8 +372,11 @@ onto another terminal brings its seed, so both terminals share a device id.
   written when setup completes, so a fact from setup is live; a store that chose `off` at setup
   stamps it the first time sharing is on, so the facts from before that carry `backfilled: true`. A milestone older than that
   stamp, such as an upgraded store's first order on an install with no stamp, carries
-  `backfilled: true`. `print_logs` is written by the bill receipt path only, so a store that
-  prints kitchen tickets alone never reports `first_receipt_printed`. The setup wizard sends
+  `backfilled: true`. `first_receipt_printed` uses `print_logs.printed_at`, or a bill print since this
+  process started when no row exists, because the main print route writes no row; a print with no
+  row is `backfilled` when the store's first order is older than the stamp, so an upgraded store's
+  first print after the release stays out of the live funnel. A store that prints kitchen tickets
+  alone never reports it. The setup wizard sends
   nothing, because the level is `off` until setup finishes: there is no step funnel, and these
   five milestones are the whole setup signal, so installs that never finish setup stay invisible. `api_slow_request` is sent for a local API
   request that takes 200 ms or more only when the time spent in SQL (`db_ms`) is 200 ms or more, so

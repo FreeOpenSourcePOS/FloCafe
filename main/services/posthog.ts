@@ -45,9 +45,9 @@ import {
 import { BETA_CHANNEL_SETTING_KEY, parseStoredBetaChannelEnabled } from '../update-channel';
 import { readUpdateMeasurement } from '../update-state';
 import { clearUpdateWait, updateCheckIsAutomatic, waitForUpdateCheck } from './posthog-ping-wait';
-import { getLocalBackupDir, listLocalBackups, parseLocalBackupTime } from './local-backup';
-import { readUsageCounters } from './usage-counters';
 import { earlierMilestoneTime } from './milestone-time';
+import { readUsageFeatureCounts, type UsageFeatureCounts } from './usage-feature-counts';
+import { readFirstBillPrintAt } from './usage-counters';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 import { scrubPrinterErrorText } from '../../shared/printer-error-text';
 import {
@@ -309,95 +309,23 @@ function readUpdateProperties(): Record<string, string | boolean> {
   };
 }
 
-const RESTORE_AT_SETTING = 'posthog_restore_at';
-const DAY_MS = 24 * 60 * 60_000;
-
-/** Backups that worked are files this service wrote in the last 24 hours, not rows. */
-function countRecentBackups(): number {
-  const nowMs = Date.now();
-  return listLocalBackups(getLocalBackupDir(), nowMs).filter((name) => {
-    const writtenAt = parseLocalBackupTime(name);
-    // A name dated ahead of the clock cannot be trusted either way.
-    return writtenAt !== null && nowMs - writtenAt >= 0 && nowMs - writtenAt <= DAY_MS;
-  }).length;
-}
-
-/** A restore replaces the database, so only a settings row written after the swap survives it. */
-function countRecentRestores(): number {
-  const restoredAt = dbTimeMs(getSettingValue(RESTORE_AT_SETTING));
-  return Number.isFinite(restoredAt) && Date.now() - restoredAt <= DAY_MS ? 1 : 0;
-}
-
-function count(sql: string): number | undefined {
-  try {
-    const row = getDatabase().prepare(sql).get() as { n?: number } | undefined;
-    return typeof row?.n === 'number' ? row.n : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Counts only: how much this store used FloCafe in the last 24 hours, and how it is set up. */
-export function readDailyUsageSummary(): Record<string, number | boolean | string> {
-  const day = "datetime('now', '-1 day')";
-  const counts: Record<string, number | undefined> = {
-    orders_24h: count(`SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day}`),
-    orders_dine_in_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'dine_in'`,
-    ),
-    orders_takeaway_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'takeaway'`,
-    ),
-    orders_delivery_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'delivery'`,
-    ),
-    orders_online_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND type = 'online'`,
-    ),
-    orders_cancelled_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND status = 'cancelled'`,
-    ),
-    bills_paid_24h: count(`SELECT COUNT(*) AS n FROM bills WHERE paid_at >= ${day}`),
-    staff_with_orders_24h: count(
-      `SELECT COUNT(DISTINCT user_id) AS n FROM orders WHERE created_at >= ${day}`,
-    ),
-    active_staff_count: count('SELECT COUNT(*) AS n FROM users WHERE is_active = 1'),
-    products_count: count('SELECT COUNT(*) AS n FROM products'),
-    tables_count: count('SELECT COUNT(*) AS n FROM tables'),
-    customers_count: count('SELECT COUNT(*) AS n FROM customers'),
-    printers_count: count('SELECT COUNT(*) AS n FROM printers'),
-    kitchen_stations_count: count('SELECT COUNT(*) AS n FROM kitchen_stations'),
-    receipts_printed_24h: count(`SELECT COUNT(*) AS n FROM print_logs WHERE printed_at >= ${day}`),
-    // shortcut: only orders created in the same window; an order held overnight is missed.
-    // Reading ready_at and served_at directly costs 29 ms at 150k orders.
-    kds_orders_moved_24h: count(
-      `SELECT COUNT(*) AS n FROM orders WHERE created_at >= ${day} AND (ready_at >= ${day} OR served_at >= ${day})`,
-    ),
-    // shortcut: queued_at is the indexed column, so delivery inside the window is not seen.
-    whatsapp_sent_24h: count(
-      `SELECT COUNT(*) AS n FROM whatsapp_messages WHERE direction = 'outbound' AND status IN ('sent', 'delivered', 'read') AND queued_at >= ${day}`,
-    ),
-    expenses_written_24h: count(`SELECT COUNT(*) AS n FROM expenses WHERE created_at >= ${day}`),
-    inventory_adjustments_24h: count(
-      `SELECT COUNT(*) AS n FROM inventory_movements WHERE created_at >= ${day} AND movement_type = 'adjustment'`,
-    ),
-  };
-  const usageCounters = readUsageCounters();
-  const summary: Record<string, number | boolean | string> = {};
-  for (const [key, value] of Object.entries(counts)) {
-    if (value !== undefined) summary[key] = value;
-  }
+/** Every property the daily ping carries, from the counts and the settings rows. */
+function dailyPingProperties(counts: UsageFeatureCounts): UsageFeatureCounts {
   return {
-    ...summary,
+    ...counts,
     // Which level this store shares at, so a missing store_ref in the same event is readable.
     analytics_level: readProductAnalyticsLevel(),
-    server_app_orders_24h: usageCounters.server_app_orders,
-    exports_24h: usageCounters.exports,
-    backups_ok_24h: countRecentBackups(),
-    restores_24h: countRecentRestores(),
     ...readStoreProperties(),
     ...readUpdateProperties(),
   };
+}
+
+/**
+ * The ping's property bag. The ping itself builds it with the same helper, so a test that reads this
+ * drives the shipped path. This is a test seam, not a production entry point.
+ */
+export function readDailyUsageSummary(): UsageFeatureCounts {
+  return dailyPingProperties(readUsageFeatureCounts());
 }
 
 // Capture v1 requires a JSON `{ results: {} }` body on 2xx responses; empty 204 fails the batch.
@@ -598,6 +526,12 @@ const MILESTONES: Array<{ event: PostHogUsageEvent; sql: string }> = [
   },
 ];
 
+/** A print seen since this process started, in the text form the milestone reads. */
+function firstBillPrintAt(): string | undefined {
+  const at = readFirstBillPrintAt();
+  return at === null ? undefined : new Date(at).toISOString().replace('T', ' ').slice(0, 19);
+}
+
 function dbTimeMs(value: string | null | undefined): number {
   return value ? Date.parse(`${value.replace(' ', 'T')}Z`) : NaN;
 }
@@ -634,6 +568,12 @@ export function checkPostHogMilestones(): void {
     const setupProfile = ['empty', 'express', 'demo'].includes(storedProfile ?? '')
       ? storedProfile
       : null;
+    // The main print route writes no row, so a print since boot is the receipt milestone's own time.
+    const printedSinceBoot = firstBillPrintAt();
+    const firstOrderSql = MILESTONES.find((m) => m.event === 'first_order_created')?.sql;
+    const firstOrderAt = firstOrderSql
+      ? (db.prepare(firstOrderSql).get() as { at?: string | null } | undefined)?.at
+      : undefined;
     for (const milestone of MILESTONES) {
       if (sent.has(milestone.event)) continue;
       const rowAt = (db.prepare(milestone.sql).get() as { at?: string | null } | undefined)?.at;
@@ -642,11 +582,14 @@ export function checkPostHogMilestones(): void {
       const at = earlierMilestoneTime(rowAt, bootPrint);
       if (!at) continue;
       const hours = hoursBetween(setupAt, at);
+      // A print with no row comes from a store that printed before this release. Its first order,
+      // older than the stamp, tells that apart from a new store's first print.
+      const oldOrders = !rowAt && dbTimeMs(firstOrderAt) < dbTimeMs(since);
       capturePostHogUsage(milestone.event, {
         // Seeded installs create products during setup, so the profile separates them from live ones.
         ...(setupProfile ? { setup_profile: setupProfile } : {}),
         ...(hours === undefined ? {} : { hours_since_setup: hours }),
-        ...(dbTimeMs(at) < dbTimeMs(since) ? { backfilled: true } : {}),
+        ...(dbTimeMs(at) < dbTimeMs(since) || oldOrders ? { backfilled: true } : {}),
       });
       sent.add(milestone.event);
       upsertSettings({ [MILESTONES_SETTING]: [...sent].join(',') });
@@ -680,7 +623,7 @@ export function maybeSendPostHogDailyPing(
       waitForUpdateCheck(() => maybeSendPostHogDailyPing(Date.now(), true));
       return;
     }
-    capturePostHogUsage('daily_ping', readDailyUsageSummary());
+    capturePostHogUsage('daily_ping', dailyPingProperties(readUsageFeatureCounts()));
     upsertSettings({ [DAILY_PING_SETTING]: now() });
   } catch {
     // The daily ping is best-effort.

@@ -81,6 +81,7 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'partners_costs',
   'marketing_draft',
   'setup_checklist',
+  'setup_propose',
   'catalog_product_create',
   'catalog_product_update',
   'catalog_category_create',
@@ -123,7 +124,7 @@ export const AI_DENIED_TOOL_FAMILIES = [
   'audit.write',
 ] as const;
 
-export type AiProposalEntityType = 'product' | 'setting' | 'category' | 'customer';
+export type AiProposalEntityType = 'product' | 'setting' | 'category' | 'customer' | 'charge';
 export type AiProposalField =
   | 'name'
   | 'description'
@@ -136,6 +137,8 @@ export type AiProposalField =
   | 'email'
   | 'address'
   | 'notes'
+  | 'value'
+  | 'is_active'
   | 'record';
 /** Values of a record a proposal creates; the reviewer sees them all. */
 export type AiProposalRecord = Record<string, string | number | boolean | null>;

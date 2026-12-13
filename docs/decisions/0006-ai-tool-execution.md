@@ -32,12 +32,16 @@ and audit.
   MCP clients, so adding lookups cannot widen what an existing MCP token reads. Store lookups that
   return customer, order, payment or staff data are chat only and never return contact data,
   credentials, payment references or free-text notes.
-- Tier 1 proposals are applied through per-entity adapters (product, setting, category, customer).
+- Tier 1 proposals are applied through per-entity adapters (product, setting, category, customer, charge).
   A create is one record, applied or skipped as a whole, written by the same function the
   products, categories and customers routes use, and reversed by the soft delete the UI uses, which
   refuses with `409` when the record changed or is referenced. A proposal touches at most 25
   records; larger changes need a confirmed tier 2 path. Money, tax, cost, stock, discount and
   loyalty fields are never proposable, and there is no delete tool.
+  The one exception is the owner's charge definitions (`setup.propose`: service, packaging and
+  other charges), because they are owner-configured settings with a reviewable before and after
+  and the Settings > Charges validation. Charge proposals set no tax category, and tax settings,
+  tax packs and printers are not proposable at all: the tool only points at their screens.
 - A tier 2 tool only prepares: it stores a single-use `ai_confirmations` row holding a server-built
   preview, bound to actor, conversation, tool, argument hash and a ten-minute expiry. Confirming
   rechecks the owner, expiry, state, live permissions, the owner's tool switch and that the data still

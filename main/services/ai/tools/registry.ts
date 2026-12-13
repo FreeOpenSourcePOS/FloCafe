@@ -14,6 +14,7 @@ import { READ_CATALOG_TOOLS } from './definitions/read-catalog';
 import { READ_CUSTOMER_TOOLS } from './definitions/read-customers';
 import { READ_SALES_TOOLS } from './definitions/read-sales';
 import { SETTINGS_TOOLS } from './definitions/settings';
+import { SETUP_TOOLS } from './definitions/setup';
 
 /** Provider-safe function name for a dotted tool id (`reports.sales_summary` -> `reports_sales_summary`). */
 export function toolNameForId(id: string): string {
@@ -30,6 +31,7 @@ const TOOLS: readonly AiTool[] = [
   ...INVENTORY_TOOLS,
   ...AUDIT_TOOLS,
   ...SETTINGS_TOOLS,
+  ...SETUP_TOOLS,
   ...READ_CATALOG_TOOLS,
   ...READ_SALES_TOOLS,
   ...READ_CUSTOMER_TOOLS,

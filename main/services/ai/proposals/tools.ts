@@ -53,7 +53,7 @@ function modelView(change: AiProposalChange): Record<string, unknown> {
   return { ...base, after: isSensitiveKey(change.field) ? undefined : change.after };
 }
 
-function stage(ctx: AiToolExecutionContext, changes: AiProposalChange[]) {
+export function stage(ctx: AiToolExecutionContext, changes: AiProposalChange[]) {
   const proposalId = createOrStageProposal(ctx, changes);
   return {
     proposalId,
@@ -96,7 +96,7 @@ function createChanges(args: Args, spec: CreateSpec): AiProposalChange[] {
   });
 }
 
-function editChanges(
+export function editChanges(
   args: Args,
   spec: {
     tool: AiToolId;

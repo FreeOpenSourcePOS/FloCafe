@@ -3,6 +3,7 @@ import { getSettingValue } from '../../../db';
 import { getDatabase } from '../../../db';
 import { parsePhoneE164 } from '../../../lib/phone';
 import { isValidEmail } from '../../../routes/auth';
+import { validateCustomerAddress } from '../../../routes/orders-validation';
 import { AiError } from '../../ai-error';
 import { recordAudit } from '../../audit-log';
 import {
@@ -87,6 +88,17 @@ function normalizeEmail(raw: unknown): string | null {
   return email;
 }
 
+/** Applies the same length limit the customers screen enforces for a new address. */
+function normalizeAddress(raw: unknown): string | null {
+  const address = readText(raw, 'Customer address', MAX_ADDRESS);
+  try {
+    validateCustomerAddress(getDatabase(), address);
+  } catch (error: unknown) {
+    throw new AiError(400, error instanceof Error ? error.message : 'Invalid address');
+  }
+  return address;
+}
+
 function normalizeValue(field: string, raw: unknown, ownId: string | null): ProposalValue {
   if (raw !== undefined && raw !== null && !isPrimitiveOrNull(raw)) {
     throw new AiError(400, `Invalid after value for ${field}`);
@@ -99,7 +111,7 @@ function normalizeValue(field: string, raw: unknown, ownId: string | null): Prop
     case 'email':
       return normalizeEmail(raw);
     case 'address':
-      return readText(raw, 'Customer address', MAX_ADDRESS);
+      return normalizeAddress(raw);
     default:
       return readText(raw, 'Customer notes', MAX_NOTES);
   }
@@ -161,7 +173,15 @@ export const customerAdapter: ProposalAdapter = {
   write(change, value, ctx) {
     const db = getDatabase();
     fromInput(() =>
-      updateCustomerRecord(db, change.entityId, { [change.field]: value }, auditSource(ctx)),
+      updateCustomerRecord(
+        db,
+        change.entityId,
+        { [change.field]: value },
+        {
+          ...auditSource(ctx),
+          restore: ctx.operation === 'undo',
+        },
+      ),
     );
     // Every edit of one batch shares a version stamp, so the batch can be undone as a whole.
     db.prepare('UPDATE customers SET updated_at = ? WHERE id = ?').run(

@@ -445,6 +445,49 @@ async function main(): Promise<void> {
     `${STORED_EMAIL}/Stored Person`,
     'customer edits undone',
   );
+  // Undo restores a legacy phone and an over-long address byte for byte.
+  const LEGACY_PHONE = 'ext 98765 43210';
+  const LEGACY_ADDRESS = 'L'.repeat(450);
+  seedCustomer(db, 'cust-legacy', 'Legacy Person', '+919000000003');
+  db.prepare('UPDATE customers SET phone = ?, address = ? WHERE id = ?').run(
+    LEGACY_PHONE,
+    LEGACY_ADDRESS,
+    'cust-legacy',
+  );
+  const legacyEdit = stageOne(owner.userId, 'customers.update', {
+    changes: [
+      { customer_id: 'cust-legacy', field: 'phone', value: '+919000000004' },
+      { customer_id: 'cust-legacy', field: 'address', value: '5 Short Road' },
+    ],
+  });
+  const legacyBatch = proposals.applyProposal(owner.userId, legacyEdit);
+  proposals.undoBatch(owner.userId, legacyBatch);
+  assertEqualOrThrow(
+    `${customerRow('cust-legacy').phone}|${customerRow('cust-legacy').address}`,
+    `${LEGACY_PHONE}|${LEGACY_ADDRESS}`,
+    'undo restores legacy phone and address verbatim',
+  );
+  assertEqualOrThrow(
+    run(owner.userId, 'customers.update', {
+      changes: [{ customer_id: 'cust-legacy', field: 'address', value: 'A'.repeat(450) }],
+    }).ok,
+    false,
+    'a new over-long address is refused at proposal time',
+  );
+
+  // A category deactivated after staging is refused at apply.
+  seedCategory(db, 'cat-late', 'Late');
+  const lateMove = stageOne(owner.userId, 'catalog.product.update', {
+    changes: [{ product_id: 'prod-a', field: 'category_id', value: 'cat-late' }],
+  });
+  db.prepare('UPDATE categories SET is_active = 0 WHERE id = ?').run('cat-late');
+  assertEqualOrThrow(
+    statusOf(() => proposals.applyProposal(owner.userId, lateMove)),
+    400,
+    'a category deactivated after staging is refused at apply',
+  );
+  assertEqualOrThrow(productRow('prod-a').category_id, 'cat-a', 'refused move leaves the product');
+
   for (const field of ['loyalty_points', 'wallet_balance', 'credit']) {
     assertEqualOrThrow(
       run(owner.userId, 'customers.update', {

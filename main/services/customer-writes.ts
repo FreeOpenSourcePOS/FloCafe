@@ -30,6 +30,8 @@ export class CustomerInputError extends Error {
 export type CustomerWriteOptions = {
   audit?: Pick<Parameters<typeof recordAudit>[0], 'actor' | 'source'>;
   auditDetails?: Record<string, unknown>;
+  /** Put a previously stored phone/address back verbatim, without the new-value checks (AI undo). */
+  restore?: boolean;
 };
 
 function captureDiagnostic(failure: ReturnType<typeof serializeOperationFailure>): void {
@@ -211,6 +213,10 @@ export function updateCustomerRecord(
     if (phone === null || String(phone).trim() === '') {
       finalPhone = null;
       finalCountryCode = null;
+    } else if (options.restore) {
+      finalPhone = String(phone);
+      const parsed = parsePhoneE164(finalPhone.trim(), getSettingValue('country') || '');
+      if (parsed) finalCountryCode = parsed.countryCode;
     } else {
       const tenantCountry = getSettingValue('country') || '';
       const parsed = parsePhoneE164(String(phone).trim(), tenantCountry);
@@ -249,7 +255,7 @@ export function updateCustomerRecord(
 
   // Only a newly supplied address is checked, so a legacy long row stays
   // editable and printable.
-  if (address !== undefined) {
+  if (address !== undefined && !options.restore) {
     try {
       validateCustomerAddress(db, finalAddress);
     } catch (err: unknown) {

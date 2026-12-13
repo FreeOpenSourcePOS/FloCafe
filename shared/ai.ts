@@ -80,6 +80,8 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'reports_anomalies',
   'ops_drive_through_speed',
   'partners_costs',
+  'partners_mapping_candidates',
+  'partners_map_item',
   'marketing_draft',
   'setup_checklist',
   'setup_propose',

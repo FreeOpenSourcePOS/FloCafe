@@ -13,6 +13,11 @@ interface Product {
   name: string;
 }
 
+interface Suggestion {
+  external_id: string;
+  candidates: { product_id: string; name: string; variant_id: string | null }[];
+}
+
 /** One-screen fix-up: match each unmatched partner item to a product, then release the order. */
 export function PartnerMappingList({
   pending,
@@ -24,6 +29,8 @@ export function PartnerMappingList({
   const t = useTranslations('partners');
   const [products, setProducts] = useState<Product[]>([]);
   const [choice, setChoice] = useState<Record<string, string>>({});
+  const [variant, setVariant] = useState<Record<string, string>>({});
+  const [suggested, setSuggested] = useState<Record<string, Suggestion['candidates'][number]>>({});
 
   useEffect(() => {
     if (pending.length === 0) return;
@@ -31,6 +38,19 @@ export function PartnerMappingList({
       .get('/products')
       .then(({ data }) => setProducts(data.products ?? []))
       .catch(() => setProducts([]));
+    // Suggestions only pre-fill a choice the person can change before releasing the order.
+    api
+      .get('/partners/mappings/pending/suggestions')
+      .then(({ data }) =>
+        setSuggested(
+          Object.fromEntries(
+            ((data.suggestions ?? []) as Suggestion[])
+              .filter((s) => s.candidates.length > 0)
+              .map((s) => [s.external_id, s.candidates[0]]),
+          ),
+        ),
+      )
+      .catch(() => setSuggested({}));
   }, [pending.length]);
 
   if (pending.length === 0) return null;
@@ -42,6 +62,9 @@ export function PartnerMappingList({
         kind: 'item',
         external_id: ref.external_id,
         product_id: choice[`${order.id}:${ref.external_id}`],
+        ...(variant[`${order.id}:${ref.external_id}`]
+          ? { variant_id: variant[`${order.id}:${ref.external_id}`] }
+          : {}),
       }));
     try {
       await api.post(`/partners/mappings/pending/${order.id}/resolve`, { mappings });
@@ -69,9 +92,11 @@ export function PartnerMappingList({
                 className={INPUT_CLASS}
                 aria-label={ref.name}
                 value={choice[`${order.id}:${ref.external_id}`] ?? ''}
-                onChange={(e) =>
-                  setChoice({ ...choice, [`${order.id}:${ref.external_id}`]: e.target.value })
-                }
+                onChange={(e) => {
+                  const key = `${order.id}:${ref.external_id}`;
+                  setChoice({ ...choice, [key]: e.target.value });
+                  setVariant({ ...variant, [key]: '' });
+                }}
               >
                 <option value="">{t('chooseProduct')}</option>
                 {products.map((product) => (
@@ -80,6 +105,24 @@ export function PartnerMappingList({
                   </option>
                 ))}
               </select>
+              {ref.kind === 'item' &&
+                suggested[ref.external_id] &&
+                choice[`${order.id}:${ref.external_id}`] !==
+                  suggested[ref.external_id].product_id && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const key = `${order.id}:${ref.external_id}`;
+                      const pick = suggested[ref.external_id];
+                      setChoice({ ...choice, [key]: pick.product_id });
+                      setVariant({ ...variant, [key]: pick.variant_id ?? '' });
+                    }}
+                  >
+                    {t('useSuggestion', { product: suggested[ref.external_id].name })}
+                  </Button>
+                )}
             </label>
           ))}
           <Button onClick={() => release(order)}>{t('matchRelease')}</Button>

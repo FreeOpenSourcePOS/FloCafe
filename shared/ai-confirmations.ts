@@ -7,6 +7,7 @@ export const AI_CONFIRMED_TOOL_IDS = [
   'orders.set_status',
   'receipts.print',
   'invoices.export',
+  'partners.map_item',
   'actions.prepare',
 ] as const;
 export type AiConfirmedToolId = (typeof AI_CONFIRMED_TOOL_IDS)[number];
@@ -132,6 +133,15 @@ export type AiConfirmationPreview =
       orderNumber: string;
       from: string;
       to: AiOrderStatusTarget;
+    }
+  | {
+      kind: 'partners.map_item';
+      provider: string;
+      partnerItem: string;
+      productName: string;
+      variantName: string | null;
+      /** Other items of the same held order that still need a match. */
+      otherUnmapped: number;
     }
   | {
       kind: 'invoices.export';

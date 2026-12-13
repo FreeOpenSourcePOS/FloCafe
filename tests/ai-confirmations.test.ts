@@ -162,8 +162,8 @@ async function main(): Promise<void> {
     );
   }
   assertOrThrow(
-    settings.listSwitchableAiTools().filter((t: any) => t.tier === 2).length === 6,
-    'owner switches list all six tier 2 tools',
+    settings.listSwitchableAiTools().filter((t: any) => t.tier === 2).length === 7,
+    'owner switches list all seven tier 2 tools',
   );
 
   // Lifecycle: prepare does nothing, confirm runs the real route once.

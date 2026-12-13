@@ -52,8 +52,10 @@ and audit.
   recorded as a failed confirmation and never retried. Confirmed operations are chat only, offered
   only in the conversation kinds that fit them, never run by local MCP, and the model only learns that
   a confirmation is pending. The tier 2 tools are `inventory.adjust`, `inventory.propose` (new supplies and recipes, written by the existing inventory CSV import routes and so undoable as an import batch), `orders.create`,
-  `orders.set_status`, `receipts.print` and `invoices.export` (whose confirmation releases a download
-  the panel fetches from the existing export route); cancellation and voids are tier 3 (`actions.prepare`).
+  `orders.set_status`, `receipts.print`, `partners.map_item` (one held partner item matched to a
+  product through the existing mapping route, so a person accepts or edits suggestions one by one)
+  and `invoices.export` (whose confirmation releases a download the panel fetches from the existing
+  export route); cancellation and voids are tier 3 (`actions.prepare`).
 - The daily summary is a chat only read tool over the daily sales dataset, and its schedule and WhatsApp
   delivery are separate owner opt-ins, both off by default. Delivery goes to one owner-entered number
   through the report message kind, never to customers, and does not need a model.

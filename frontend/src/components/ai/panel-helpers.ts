@@ -1,4 +1,5 @@
 import type { AiProposalChange } from '@shared/ai';
+import type { AiAnswerTrace } from '@shared/ai-trace';
 import type { AiUiSpec } from '@shared/ai-ui';
 import type { AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
 import type { AiStreamContext } from '@/lib/ai-stream-client';
@@ -20,6 +21,8 @@ export type AiPanelMessage = {
   tools?: AiToolChip[];
   /** Rich-answer spec: built up from `ui` patches while streaming, or loaded from history. */
   ui?: AiUiSpec;
+  /** Tools, dates and unverified figures of an analytical answer. */
+  trace?: AiAnswerTrace;
   streaming?: boolean;
   /** The user pressed Stop; the partial text is shown but was not saved. */
   stopped?: boolean;

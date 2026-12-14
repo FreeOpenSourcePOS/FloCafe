@@ -1,4 +1,5 @@
 import type { AiConfirmationView } from '@shared/ai-confirmations';
+import type { AiAnswerTrace } from '@shared/ai-trace';
 import type { AiUiPatch, AiUiSpec } from '@shared/ai-ui';
 import type { AiContextKind } from '@/store/ai-page-context';
 /** Server-sent events parser and typed decoder for POST /api/ai/chat/stream. */
@@ -32,6 +33,7 @@ export type AiStreamDone = {
   toolsUsed?: string[];
   /** The validated rich-answer spec, when the reply has one. */
   ui?: AiUiSpec;
+  trace?: AiAnswerTrace;
   /** Cards for actions the assistant prepared; the person confirms or cancels them. */
   confirmations?: AiConfirmationView[];
 };

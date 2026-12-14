@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { MessagesSquare, Trash2, X } from 'lucide-react';
+import { ImagePlus, MessagesSquare, Trash2, X } from 'lucide-react';
+import type { AiGeneratedAssetView } from '@shared/ai-images';
 import { useLocale, useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
@@ -26,6 +27,7 @@ import { RouteStarterChips } from './RouteStarterChips';
 import { AiProposalSection } from './AiProposalSection';
 import { AiComposer } from './AiComposer';
 import { AiConversationList } from './AiConversationList';
+import { AiImageStudio } from './AiImageStudio';
 import { AiMessageBubble } from './AiMessageBubble';
 import { apiErrorMessage, isImeComposing } from './panel-helpers';
 import { useAiChat } from './useAiChat';
@@ -44,10 +46,13 @@ export default function AiAssistantPanel() {
   const tenant = useAuthStore((state) => state.currentTenant);
   const billLanguagePolicy = usePosSettingsStore((state) => state.billLanguagePolicy);
   const allowed = tenantCan(tenant, 'ai.use');
+  const canMakeImages = tenantCan(tenant, 'catalog.manage');
 
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [showList, setShowList] = useState(false);
+  const [showImages, setShowImages] = useState(false);
+  const [imageSeed, setImageSeed] = useState<AiGeneratedAssetView | null>(null);
   const [clearing, setClearing] = useState(false);
   const [composerKey, setComposerKey] = useState(0);
   const [kindChoice, setKindChoice] = useState<AiContextKind | null>(null);
@@ -219,6 +224,7 @@ export default function AiAssistantPanel() {
   const toggleList = () => {
     const next = !showList;
     setShowList(next);
+    if (next) setShowImages(false);
     if (next) void chat.refreshConversations();
   };
 
@@ -248,6 +254,23 @@ export default function AiAssistantPanel() {
               >
                 <MessagesSquare size={16} />
               </Button>
+              {canMakeImages && (
+                <Button
+                  type="button"
+                  variant={showImages ? 'secondary' : 'ghost'}
+                  size="icon"
+                  aria-pressed={showImages}
+                  aria-label={t('imagesTitle')}
+                  title={t('imagesTitle')}
+                  data-testid="ai-images-toggle"
+                  onClick={() => {
+                    setShowImages(!showImages);
+                    setShowList(false);
+                  }}
+                >
+                  <ImagePlus size={16} />
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -313,10 +336,18 @@ export default function AiAssistantPanel() {
               />
             ) : (
               <>
+                {showImages && canMakeImages && (
+                  <AiImageStudio
+                    active={open && showImages}
+                    seed={imageSeed}
+                    onProposed={() => void refreshProposals()}
+                  />
+                )}
                 {empty &&
                   proposalState.proposals.length === 0 &&
                   proposalState.batches.length === 0 &&
-                  confirmationState.items.length === 0 && (
+                  confirmationState.items.length === 0 &&
+                  !showImages && (
                     <div className="space-y-3">
                       <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
                       <RouteStarterChips
@@ -356,6 +387,11 @@ export default function AiAssistantPanel() {
                   replying={chat.busy}
                   onConfirm={(id) => void confirmationState.confirm(id)}
                   onCancel={(id) => void confirmationState.cancel(id)}
+                  onRegenerate={(asset) => {
+                    setImageSeed({ ...asset });
+                    setShowImages(true);
+                  }}
+                  onProposed={() => void refreshProposals()}
                 />
               </>
             )}

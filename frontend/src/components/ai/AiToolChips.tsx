@@ -62,6 +62,9 @@ const TOOL_LABEL_KEYS = {
   receipts_print: 'toolReceiptsPrint',
   invoices_export: 'toolInvoicesExport',
   actions_prepare: 'toolActionsPrepare',
+  images_generate: 'toolImagesGenerate',
+  images_edit: 'toolImagesEdit',
+  images_remove_background: 'toolImagesRemoveBackground',
 } as const;
 
 export function toolLabelKey(name: string) {

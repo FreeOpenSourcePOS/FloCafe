@@ -28,6 +28,7 @@ const FIELD_KEYS = {
   value: 'proposalFieldValue',
   order_types: 'proposalFieldOrderTypes',
   is_active: 'proposalFieldStatus',
+  image_url: 'proposalFieldImage',
 } as const;
 
 /** Order of the fields shown for a new record. */
@@ -72,6 +73,7 @@ function useValueFormatter(change: AiProposalChange) {
   const formatCurrency = useFormatCurrency();
   return (field: string, value: unknown): string => {
     if (value === null || value === undefined || value === '') return '—';
+    if (field === 'image_url') return '';
     if (field === 'is_available') {
       return Number(value) === 0 || value === false
         ? t('proposalUnavailable')
@@ -88,6 +90,17 @@ function useValueFormatter(change: AiProposalChange) {
     }
     return String(value);
   };
+}
+
+function ImageThumb({ value, label }: { value: unknown; label: string }) {
+  return typeof value === 'string' && value.startsWith('data:image/') ? (
+    // eslint-disable-next-line @next/next/no-img-element -- a stored data URI
+    <img src={value} alt="" className="size-16 rounded-lg border border-border object-cover" />
+  ) : (
+    <span className="flex size-16 items-center justify-center rounded-lg border border-dashed border-border text-center text-[10px]">
+      {label}
+    </span>
+  );
 }
 
 /** One reviewable change: a whole new record, or one edited field with before and after. */
@@ -137,9 +150,19 @@ export function ProposalChangeRow({ change }: { change: AiProposalChange }) {
           ? `${kind} · ${change.entityName ?? change.entityId} · ${fieldLabel(t, change.field)}`
           : formatChangeTarget(change)}
       </span>
-      <div className="text-muted-foreground">
-        {show(change.field, change.before)} → {show(change.field, change.after)}
-      </div>
+      {change.field === 'image_url' ? (
+        <div className="flex items-center gap-2 text-muted-foreground" data-testid="ai-image-diff">
+          <ImageThumb value={change.before} label={t('proposalNoImage')} />
+          <span aria-hidden className="rtl-flip">
+            →
+          </span>
+          <ImageThumb value={change.after} label={t('proposalNoImage')} />
+        </div>
+      ) : (
+        <div className="text-muted-foreground">
+          {show(change.field, change.before)} → {show(change.field, change.after)}
+        </div>
+      )}
       {change.entityType === 'customer' && (
         <p className="mt-1 text-[11px] text-muted-foreground">{t('proposalContactHint')}</p>
       )}

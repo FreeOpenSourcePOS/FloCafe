@@ -14,6 +14,8 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import type { AiGeneratedAssetView } from '@shared/ai-images';
+import { AiImageCard } from './AiImageCard';
 import { InventoryProposalBody } from './AiInventoryProposal';
 import { preparedScreenHref } from '@/lib/prepared-search';
 import { downloadInvoiceExport, invoiceExportRange } from './invoice-download';
@@ -25,6 +27,8 @@ type Props = {
   replying: boolean;
   onConfirm: (id: string) => void;
   onCancel: (id: string) => void;
+  onRegenerate?: (asset: AiGeneratedAssetView) => void;
+  onProposed: () => void;
 };
 
 const STATUS_KEYS = {
@@ -255,17 +259,17 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
               .filter(Boolean)
               .join(' · ')}
           </p>
-          {preview.estimatedCostMicros !== null && (
-            <p className="text-muted-foreground">
-              {t('costEstimated', {
-                cost: new Intl.NumberFormat(locale, {
-                  style: 'currency',
-                  currency: 'USD',
-                  maximumFractionDigits: 4,
-                }).format(preview.estimatedCostMicros / 1_000_000),
-              })}
-            </p>
-          )}
+          <p className="text-muted-foreground">
+            {preview.estimatedCostMicros !== null
+              ? t('costEstimated', {
+                  cost: new Intl.NumberFormat(locale, {
+                    style: 'currency',
+                    currency: 'USD',
+                    maximumFractionDigits: 4,
+                  }).format(preview.estimatedCostMicros / 1_000_000),
+                })
+              : t('imageCostUnknown')}
+          </p>
         </>
       );
     case 'receipts.print':
@@ -326,18 +330,28 @@ function resultText(
   }
 }
 
+function generatedAssetIds(view: AiConfirmationView): string[] {
+  if (view.status !== 'executed' || !view.toolId.startsWith('images.')) return [];
+  const ids = view.result?.assetIds;
+  return typeof ids === 'string' ? ids.split(',').filter(Boolean) : [];
+}
+
 function Card({
   view,
   busy,
   replying,
   onConfirm,
   onCancel,
+  onRegenerate,
+  onProposed,
 }: {
   view: AiConfirmationView;
   busy: boolean;
   replying: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  onRegenerate?: (asset: AiGeneratedAssetView) => void;
+  onProposed: () => void;
 }) {
   const t = useTranslations('ai');
   const tCommon = useTranslations('common');
@@ -398,6 +412,14 @@ function Card({
           </span>
         </p>
       )}
+      {generatedAssetIds(view).map((assetId) => (
+        <AiImageCard
+          key={assetId}
+          assetId={assetId}
+          onRegenerate={onRegenerate}
+          onProposed={onProposed}
+        />
+      ))}
       {invoiceExportRange(view) && (
         <Button
           type="button"
@@ -527,7 +549,15 @@ function Card({
   );
 }
 
-export function AiConfirmationCards({ items, busyId, replying, onConfirm, onCancel }: Props) {
+export function AiConfirmationCards({
+  items,
+  busyId,
+  replying,
+  onConfirm,
+  onCancel,
+  onRegenerate,
+  onProposed,
+}: Props) {
   return (
     <>
       {items.map((view) => (
@@ -538,6 +568,8 @@ export function AiConfirmationCards({ items, busyId, replying, onConfirm, onCanc
           replying={replying}
           onConfirm={() => onConfirm(view.id)}
           onCancel={() => onCancel(view.id)}
+          onRegenerate={onRegenerate}
+          onProposed={onProposed}
         />
       ))}
     </>

@@ -21,6 +21,7 @@ type Provider = {
 
 const NEEDS_ADDRESS: Kind[] = ['openai-compatible', 'local'];
 const HOSTED: Kind[] = ['openrouter', 'openai', 'gemini'];
+const NONE = { providerId: '', model: '' };
 const EMPTY = { kind: 'openrouter' as Kind, name: '', baseUrl: '', apiKey: '' };
 const INPUT = 'w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60';
 
@@ -40,17 +41,24 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
   const [modelsVersion, setModelsVersion] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
   const [saved, setSaved] = useState({ providerId: '', model: '' });
+  const [others, setOthers] = useState({ vision: NONE, image_generation: NONE });
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(
     () =>
       api.get('/ai/providers').then(({ data }) => {
         setProviders(Array.isArray(data?.providers) ? data.providers : []);
-        const assigned = data?.assignments?.find(
-          (item: { capability: string }) => item.capability === 'chat',
-        );
-        const next = { providerId: assigned?.providerId ?? '', model: assigned?.model ?? '' };
-        setSaved(next);
+        const assignedTo = (capability: string) => {
+          const found = data?.assignments?.find(
+            (item: { capability: string }) => item.capability === capability,
+          );
+          return { providerId: found?.providerId ?? '', model: found?.model ?? '' };
+        };
+        setSaved(assignedTo('chat'));
+        setOthers({
+          vision: assignedTo('vision'),
+          image_generation: assignedTo('image_generation'),
+        });
       }),
     [],
   );
@@ -271,6 +279,19 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
           refresh={refresh}
         />
       )}
+      {providers.length > 0 &&
+        (['vision', 'image_generation'] as const).map((capability) => (
+          <AiChatModelSection
+            key={`${capability}:${others[capability].providerId}:${others[capability].model}`}
+            capability={capability}
+            providers={providers}
+            saved={others[capability]}
+            busy={busy}
+            modelsVersion={modelsVersion}
+            run={run}
+            refresh={refresh}
+          />
+        ))}
     </SettingsSectionCard>
   );
 }

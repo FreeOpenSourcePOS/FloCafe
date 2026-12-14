@@ -4887,6 +4887,7 @@
     "searchConversations": "Cari percakapan",
     "noConversationMatches": "Tidak ada percakapan yang cocok dengan pencarian Anda.",
     "costEstimated": "Perkiraan biaya {cost}",
+    "costUnknown": "Biaya tidak diketahui: penyedia ini tidak menerbitkan harga untuk model ini, sehingga anggaran AI Anda tidak dapat membatasinya. Dengan mengonfirmasi, Anda menerimanya.",
     "errRequestBudget": "Balasan ini melebihi anggaran AI per permintaan dan tidak disimpan. Naikkan anggaran per permintaan di pengaturan AI atau ajukan pertanyaan yang lebih singkat.",
     "errCredentials": "Penyedia menolak kunci API. Periksa atau ganti kunci di pengaturan AI.",
     "errModel": "Belum ada model obrolan yang berfungsi, atau model yang dipilih tidak tersedia. Pilih model di pengaturan AI.",

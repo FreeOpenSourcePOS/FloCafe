@@ -4887,6 +4887,7 @@
     "searchConversations": "Nemo tattaunawa",
     "noConversationMatches": "Babu tattaunawar da ta dace da binciken ka.",
     "costEstimated": "Kimanin kuɗin da aka kashe {cost}",
+    "costUnknown": "Ba a san kuɗin ba: wannan mai bayarwa ba ya wallafa farashi na wannan samfurin, don haka kasafin kuɗin AI naka ba zai iya iyakance shi ba. Tabbatarwa na nufin ka yarda.",
     "errRequestBudget": "Wannan amsa ta wuce kasafin AI na kowace buƙata kuma ba a adana ta ba. Ƙara kasafin kowace buƙata a saitunan AI ko yi tambaya ƙarama.",
     "errCredentials": "Mai samarwa ya ƙi maɓallin API. Duba ko maye gurbin maɓallin a saitunan AI.",
     "errModel": "Ba a saita samfurin hira mai aiki ba, ko kuma samfurin da aka zaɓa babu shi. Zaɓi samfuri a saitunan AI.",

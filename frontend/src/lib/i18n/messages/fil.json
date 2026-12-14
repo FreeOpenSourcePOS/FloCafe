@@ -4887,6 +4887,7 @@
     "searchConversations": "Maghanap ng mga usapan",
     "noConversationMatches": "Walang usapang tumutugma sa iyong hinahanap.",
     "costEstimated": "Tinatayang gastos {cost}",
+    "costUnknown": "Hindi alam ang gastos: walang inilalathalang presyo ang provider na ito para sa modelong ito, kaya hindi ito malilimitahan ng iyong AI budget. Sa pagkumpirma, tinatanggap mo ito.",
     "errRequestBudget": "Lumampas ang sagot na ito sa badyet ng AI kada kahilingan at hindi ito na-save. Taasan ang badyet kada kahilingan sa mga setting ng AI o magtanong ng mas maikli.",
     "errCredentials": "Tinanggihan ng provider ang API key. Suriin o palitan ang key sa mga setting ng AI.",
     "errModel": "Walang gumaganang chat model na naitakda, o hindi available ang napiling model. Pumili ng model sa mga setting ng AI.",

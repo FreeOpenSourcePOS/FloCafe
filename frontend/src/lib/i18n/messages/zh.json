@@ -4887,6 +4887,7 @@
     "searchConversations": "搜索对话",
     "noConversationMatches": "没有符合搜索条件的对话。",
     "costEstimated": "预估费用 {cost}",
+    "costUnknown": "费用未知：该提供商未公布此模型的价格，因此 AI 预算无法限制它。确认即表示您接受这一点。",
     "errRequestBudget": "这条回复超出了每次请求的 AI 预算，因此未保存。请在 AI 设置中提高每次请求的预算，或改问更短的问题。",
     "errCredentials": "服务商拒绝了该 API 密钥。请在 AI 设置中检查或更换密钥。",
     "errModel": "尚未设置可用的聊天模型，或所选模型不可用。请在 AI 设置中选择模型。",

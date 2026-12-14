@@ -4887,6 +4887,7 @@
     "searchConversations": "Golek obrolan",
     "noConversationMatches": "Ora ana obrolan sing cocog karo panelusuranmu.",
     "costEstimated": "Prakiraan biaya {cost}",
+    "costUnknown": "Biaya ora dimangerteni: panyedhia iki ora nerbitake rega kanggo model iki, mula anggaran AI sampeyan ora bisa mbatesi. Yen dikonfirmasi, sampeyan nampa kuwi.",
     "errRequestBudget": "Wangsulan iki ngluwihi anggaran AI saben panjaluk lan ora disimpen. Munggahna anggaran saben panjaluk ing setelan AI utawa takon sing luwih cendhak.",
     "errCredentials": "Panyedhia nolak kunci API. Priksa utawa ganti kunci ing setelan AI.",
     "errModel": "Durung ana model obrolan sing bisa digunakake, utawa model sing dipilih ora kasedhiya. Pilih model ing setelan AI.",

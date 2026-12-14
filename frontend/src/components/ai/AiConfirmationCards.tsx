@@ -255,7 +255,9 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
               .filter(Boolean)
               .join(' · ')}
           </p>
-          {preview.estimatedCostMicros !== null && (
+          {preview.estimatedCostMicros === null ? (
+            <p className="text-amber-700 dark:text-amber-400">{t('costUnknown')}</p>
+          ) : (
             <p className="text-muted-foreground">
               {t('costEstimated', {
                 cost: new Intl.NumberFormat(locale, {

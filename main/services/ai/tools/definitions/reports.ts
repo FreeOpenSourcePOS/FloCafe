@@ -4,7 +4,19 @@ import {
   executeSalesSummary,
   executeShiftsSummary,
 } from '../../../ai-tools-reports';
-import type { AiTool } from '../types';
+import { applyPeriodArgs, withContract } from '../../reads/common';
+import type { AiTool, ToolContext } from '../types';
+import { MAJOR_UNITS, periodProperty } from './read-support';
+
+/** Accepts `period` and adds the shared period, as-of and basis fields to the result. */
+function contracted(
+  run: (ctx: ToolContext, args: Record<string, unknown>) => { data: Record<string, unknown> },
+) {
+  return (ctx: ToolContext, args: Record<string, unknown>) => {
+    const out = run(ctx, applyPeriodArgs(args));
+    return { ...out, data: withContract(out.data) };
+  };
+}
 
 export const REPORT_TOOLS: readonly AiTool[] = [
   {
@@ -14,11 +26,13 @@ export const REPORT_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'reports.view'],
     contexts: ['general', 'sales'],
     description:
-      'Read aggregated store sales metrics (revenue, order count, average ticket, discounts, refunds, taxes, payment method, channel, and daily/hourly breakdown) for a bounded business-date range up to 90 days. Contains no customer or staff PII.',
+      'Read aggregated store sales metrics (revenue, order count, average ticket, discounts, refunds, taxes, payment method, channel, and daily/hourly breakdown) for a bounded business-date range up to 90 days. Contains no customer or staff PII.' +
+      MAJOR_UNITS,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
+        period: periodProperty,
         start_date: {
           type: 'string',
           description: 'Inclusive store business date in YYYY-MM-DD format (defaults to today).',
@@ -35,7 +49,7 @@ export const REPORT_TOOLS: readonly AiTool[] = [
         },
       },
     },
-    run: executeSalesSummary,
+    run: contracted(executeSalesSummary as never),
   },
   {
     id: 'reports.menu_performance',
@@ -44,11 +58,13 @@ export const REPORT_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'reports.view'],
     contexts: ['general', 'sales', 'products'],
     description:
-      'Read menu performance over a bounded business-date range up to 90 days: top sellers, slow movers, zero-sale active items, and category totals (excluding cancelled orders and voided/refunded items).',
+      'Read menu performance over a bounded business-date range up to 90 days: top sellers, slow movers, zero-sale active items, and category totals (excluding cancelled orders and voided/refunded items). Revenue is item subtotals, not margin.' +
+      MAJOR_UNITS,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
+        period: periodProperty,
         start_date: {
           type: 'string',
           description: 'Inclusive store business date in YYYY-MM-DD format (defaults to today).',
@@ -74,7 +90,7 @@ export const REPORT_TOOLS: readonly AiTool[] = [
         },
       },
     },
-    run: executeMenuPerformance,
+    run: contracted(executeMenuPerformance as never),
   },
   {
     id: 'shifts.summary',
@@ -84,11 +100,13 @@ export const REPORT_TOOLS: readonly AiTool[] = [
     optionalPermissions: ['cash.shifts.view'],
     contexts: ['general', 'sales'],
     description:
-      'Read shift and day-close cash summaries: expected vs counted cash, variance, open sessions, and void/refund counts and totals over a bounded date range up to 90 days (no staff PII or PINs).',
+      'Read shift and day-close cash summaries: expected vs counted cash, variance, open sessions, and void/refund counts and totals over a bounded date range up to 90 days (no staff PII or PINs).' +
+      MAJOR_UNITS,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
+        period: periodProperty,
         start_date: {
           type: 'string',
           description: 'Inclusive business date in YYYY-MM-DD format (defaults to 7-day window).',
@@ -105,6 +123,6 @@ export const REPORT_TOOLS: readonly AiTool[] = [
         },
       },
     },
-    run: executeShiftsSummary,
+    run: contracted(executeShiftsSummary as never),
   },
 ];

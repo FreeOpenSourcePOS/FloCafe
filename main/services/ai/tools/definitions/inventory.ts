@@ -1,6 +1,7 @@
 import { AI_TOOL_MAX_ROWS } from '../../../../../shared/ai';
 import { executeInventoryStatus } from '../../../ai-tools-inventory';
-import type { AiTool } from '../types';
+import { withContract } from '../../reads/common';
+import type { AiTool, ToolContext } from '../types';
 
 export const INVENTORY_TOOLS: readonly AiTool[] = [
   {
@@ -33,6 +34,9 @@ export const INVENTORY_TOOLS: readonly AiTool[] = [
         },
       },
     },
-    run: executeInventoryStatus,
+    run: (ctx: ToolContext, args) => {
+      const out = executeInventoryStatus(ctx, args) as { data: Record<string, unknown> };
+      return { ...out, data: withContract(out.data) };
+    },
   },
 ];

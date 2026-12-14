@@ -4,7 +4,7 @@ import { buildDailySalesExportDataset } from '../../daily-sales-export';
 import { AiError } from '../../ai-error';
 import { executeSalesSummary } from '../../ai-tools-reports';
 import { currencyMeta, resolveBoundedDateRange, roundMoney } from '../../ai-tools-shared';
-import { parseIntArg, shiftDate, type ToolArgs } from './common';
+import { applyPeriodArgs, parseIntArg, shiftDate, withContract, type ToolArgs } from './common';
 import { listBills } from './orders';
 
 type DayRow = {
@@ -14,13 +14,13 @@ type DayRow = {
   netCollected: number;
 };
 
-function percentChange(from: number, to: number): number | null {
+export function percentChange(from: number, to: number): number | null {
   if (!Number.isFinite(from) || from === 0) return null;
   return Math.round(((to - from) / Math.abs(from)) * 10000) / 100;
 }
 
 /** Day rows for a bounded range, from the daily sales dataset the exports use. */
-function loadDays(args: ToolArgs, defaultLookbackDays = 0) {
+export function loadDays(args: ToolArgs, defaultLookbackDays = 0) {
   const db = getDatabase();
   const range = resolveBoundedDateRange(db, args, { defaultLookbackDays });
   const { currency, fractionDigits } = currencyMeta(db);
@@ -36,7 +36,7 @@ function loadDays(args: ToolArgs, defaultLookbackDays = 0) {
   return { range, currency, fractionDigits, dataset, days };
 }
 
-function totals(days: readonly DayRow[], digits: number) {
+export function totals(days: readonly DayRow[], digits: number) {
   const net = days.reduce((sum, day) => sum + day.netCollected, 0);
   const paid = days.reduce((sum, day) => sum + day.paidBillCount, 0);
   return {
@@ -54,8 +54,23 @@ export function salesRecords(_ctx: unknown, args: ToolArgs) {
 }
 
 export function salesComparePeriods(_ctx: unknown, args: ToolArgs) {
-  const first = loadDays({ start_date: args.a_start_date, end_date: args.a_end_date });
-  const second = loadDays({ start_date: args.b_start_date, end_date: args.b_end_date });
+  const side = (key: 'a' | 'b') =>
+    loadDays(
+      applyPeriodArgs({
+        period: args[`${key}_period`],
+        start_date: args[`${key}_start_date`],
+        end_date: args[`${key}_end_date`],
+      }),
+    );
+  for (const key of ['a', 'b']) {
+    const hasDates =
+      args[`${key}_start_date`] !== undefined && args[`${key}_end_date`] !== undefined;
+    if (!hasDates && args[`${key}_period`] === undefined) {
+      throw new AiError(400, `Give ${key}_period or both ${key}_start_date and ${key}_end_date`);
+    }
+  }
+  const first = side('a');
+  const second = side('b');
   const digits = first.fractionDigits;
   const a = totals(first.days, digits);
   const b = totals(second.days, digits);
@@ -63,20 +78,24 @@ export function salesComparePeriods(_ctx: unknown, args: ToolArgs) {
     change: roundMoney(b[key] - a[key], digits),
     changePercent: percentChange(a[key], b[key]),
   });
-  return {
-    data: {
-      currency: first.currency,
-      timezone: first.range.timezone,
-      periodA: { startDate: first.range.startDate, endDate: first.range.endDate, ...a },
-      periodB: { startDate: second.range.startDate, endDate: second.range.endDate, ...b },
-      bMinusA: {
-        orderCount: diff('orderCount'),
-        paidBillCount: diff('paidBillCount'),
-        netCollected: diff('netCollected'),
-        averagePaidTicket: diff('averagePaidTicket'),
-      },
-      note: 'Net collected is payments taken minus refunds issued in the period.',
+  const data = {
+    currency: first.currency,
+    timezone: first.range.timezone,
+    periodA: { startDate: first.range.startDate, endDate: first.range.endDate, ...a },
+    periodB: { startDate: second.range.startDate, endDate: second.range.endDate, ...b },
+    bMinusA: {
+      orderCount: diff('orderCount'),
+      paidBillCount: diff('paidBillCount'),
+      netCollected: diff('netCollected'),
+      averagePaidTicket: diff('averagePaidTicket'),
     },
+  };
+  return {
+    data: withContract(data, {
+      period: { from: second.range.startDate, to: second.range.endDate },
+      basisNote:
+        'The period field is period B. Net collected is payments taken minus refunds issued in the period.',
+    }),
   };
 }
 
@@ -168,7 +187,7 @@ export function salesBusiestPeriods(ctx: unknown, args: ToolArgs) {
         startDate: summary.startDate,
         endDate: summary.endDate,
         by,
-        basis: 'Orders by local clock hour of creation, excluding cancelled orders.',
+        basisNote: 'Orders by local clock hour of creation, excluding cancelled orders.',
         periods: top,
       },
     };
@@ -202,7 +221,7 @@ export function salesBusiestPeriods(ctx: unknown, args: ToolArgs) {
       startDate: range.startDate,
       endDate: range.endDate,
       by,
-      basis: 'Weekdays of store business dates, ranked by average net collected per day.',
+      basisNote: 'Weekdays of store business dates, ranked by average net collected per day.',
       periods,
     },
   };

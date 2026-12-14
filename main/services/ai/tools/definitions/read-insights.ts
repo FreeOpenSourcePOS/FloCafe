@@ -1,6 +1,6 @@
 import { cashStatus, partnerCosts, reportAnomalies, speedOfService } from '../../reads/insights';
 import type { AiTool } from '../types';
-import { dateRangeProperties, objectSchema, readTool } from './read-support';
+import { MAJOR_UNITS, dateRangeProperties, objectSchema, readTool } from './read-support';
 
 const KINDS = ['general', 'sales'] as const;
 
@@ -10,7 +10,8 @@ export const READ_INSIGHT_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'cash.shifts.view'],
     contexts: KINDS,
     description:
-      "The open cash shifts and why each one's expected cash is what it is: opening float, cash sales, pay-ins, pay-outs, safe drops and cash refunds, computed by the same code as the X report. A cashier sees only their own shift. Contains no staff names.",
+      "The open cash shifts and why each one's expected cash is what it is: opening float, cash sales, pay-ins, pay-outs, safe drops and cash refunds, computed by the same code as the X report. A cashier sees only their own shift. Contains no staff names." +
+      MAJOR_UNITS,
     inputSchema: objectSchema(),
     run: cashStatus,
   }),
@@ -37,7 +38,8 @@ export const READ_INSIGHT_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'reports.view'],
     contexts: KINDS,
     description:
-      'Sales, commission, delivery cost, rider cash returned, net and expected payout by order channel (including delivery partners) for a bounded range, from the amounts recorded on each order. Channels without recorded fees show zero cost.',
+      'Sales, commission, delivery cost, rider cash returned, net and expected payout by order channel (including delivery partners) for a bounded range, from the amounts recorded on each order. Channels without recorded fees show zero cost.' +
+      MAJOR_UNITS,
     inputSchema: objectSchema(dateRangeProperties),
     run: partnerCosts,
   }),

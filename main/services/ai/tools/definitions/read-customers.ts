@@ -6,7 +6,13 @@ import {
   customersSearch,
 } from '../../reads/customers';
 import type { AiTool } from '../types';
-import { dateRangeProperties, limitProperty, objectSchema, readTool } from './read-support';
+import {
+  MAJOR_UNITS,
+  dateRangeProperties,
+  limitProperty,
+  objectSchema,
+  readTool,
+} from './read-support';
 
 const KINDS = ['general', 'customers'] as const;
 const customerId = { type: 'string', description: 'Customer id (from customers.search).' } as const;
@@ -60,7 +66,7 @@ export const READ_CUSTOMER_TOOLS: readonly AiTool[] = [
     id: 'customers.lapsed',
     permissions: ['ai.use', 'customers.view'],
     contexts: KINDS,
-    description: `Customers who used to order but have not for a number of days, biggest spenders first. ${NO_CONTACT}`,
+    description: `Customers who used to order but have not for a number of days (default 30), biggest spenders first. By default only customers with at least 2 lifetime orders; pass min_visits 1 to include one-time customers. ${NO_CONTACT}${MAJOR_UNITS}`,
     inputSchema: objectSchema({
       days_inactive: {
         type: 'integer',

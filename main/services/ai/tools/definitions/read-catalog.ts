@@ -1,7 +1,8 @@
 import { catalogCategoriesList, catalogProductGet, catalogSearch } from '../../reads/catalog';
 import { inventoryHistory, suppliesList } from '../../reads/inventory';
+import { restockSuggestions } from '../../reads/restock';
 import type { AiTool } from '../types';
-import { limitProperty, objectSchema, readTool } from './read-support';
+import { MAJOR_UNITS, limitProperty, objectSchema, readTool } from './read-support';
 
 export const READ_CATALOG_TOOLS: readonly AiTool[] = [
   readTool({
@@ -56,6 +57,31 @@ export const READ_CATALOG_TOOLS: readonly AiTool[] = [
       limit: limitProperty(20),
     }),
     run: inventoryHistory,
+  }),
+  readTool({
+    id: 'inventory.restock',
+    permissions: ['ai.use', 'inventory.view'],
+    optionalPermissions: ['supplies.manage'],
+    contexts: ['general', 'inventory'],
+    description:
+      'What to restock: tracked products, and supplies for people who may manage them, that are out, at their low-stock threshold or about to run out at the recent usage rate, most urgent first, with days of cover and a suggested order quantity (an estimate from average daily use). Supply order cost is shown only where a unit cost is recorded.' +
+      MAJOR_UNITS,
+    inputSchema: objectSchema({
+      lookback_days: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 90,
+        description: 'Full business days before today to average usage over (default 14).',
+      },
+      cover_days: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 60,
+        description: 'Days of stock to order up to (default 7).',
+      },
+      limit: limitProperty(20),
+    }),
+    run: restockSuggestions,
   }),
   readTool({
     id: 'supplies.list',

@@ -7,7 +7,7 @@ import {
   staffDirectory,
 } from '../../reads/business';
 import type { AiTool } from '../types';
-import { limitProperty, objectSchema, readTool } from './read-support';
+import { MAJOR_UNITS, limitProperty, objectSchema, readTool } from './read-support';
 
 export const READ_BUSINESS_TOOLS: readonly AiTool[] = [
   readTool({
@@ -51,7 +51,8 @@ export const READ_BUSINESS_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'dashboard.view'],
     contexts: ['general', 'sales'],
     description:
-      'A snapshot of the store today: sales so far, orders by status, unpaid bills, tables in use, whether a cash shift is open, and low-stock counts.',
+      'A snapshot of the store today: sales so far, orders by status, unpaid bills, tables in use, whether a cash shift is open, and low-stock counts.' +
+      MAJOR_UNITS,
     inputSchema: objectSchema(),
     run: opsSummary,
   }),

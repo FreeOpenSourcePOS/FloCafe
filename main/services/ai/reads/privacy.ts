@@ -44,7 +44,11 @@ function keyTokens(key: string): string[] {
     .filter(Boolean);
 }
 
+/** Result-contract fields whose names contain a sensitive token but hold only a method description. */
+const CONTRACT_KEYS = new Set(['basisNote']);
+
 export function isSensitiveKey(key: string): boolean {
+  if (CONTRACT_KEYS.has(key)) return false;
   const tokens = keyTokens(key);
   if (tokens.some((token) => SENSITIVE_TOKENS.has(token))) return true;
   const joined = tokens.join('');

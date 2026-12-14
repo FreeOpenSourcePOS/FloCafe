@@ -83,6 +83,7 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'partners_mapping_candidates',
   'partners_map_item',
   'marketing_draft',
+  'menu_import_propose',
   'setup_checklist',
   'setup_propose',
   'catalog_product_create',
@@ -396,7 +397,12 @@ export type AiCapability = (typeof AI_CAPABILITIES)[number];
 
 export type AiProviderStatus = 'unconfigured' | 'connected' | 'failed';
 export type AiModelRef = { providerId: string; model: string };
-export type AiUnavailableReason = 'unassigned' | 'disabled' | 'provider_missing' | 'no_key';
+export type AiUnavailableReason =
+  | 'unassigned'
+  | 'disabled'
+  | 'provider_missing'
+  | 'no_key'
+  | 'incompatible';
 
 export type AiProviderSummary = {
   id: string;

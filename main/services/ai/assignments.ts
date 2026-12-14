@@ -14,13 +14,21 @@ import { getAiProviderConfig } from './registry';
 const NEEDS_KEY = new Set(['openrouter', 'openai', 'gemini']);
 const MAX_FALLBACKS = 3;
 
+const UNAVAILABLE_TEXT: Record<AiUnavailableReason, string> = {
+  unassigned: 'No model is assigned to it in the AI assistant settings.',
+  disabled: 'Its assignment is turned off in the AI assistant settings.',
+  provider_missing: 'The provider assigned to it was removed.',
+  no_key: 'The provider assigned to it has no API key.',
+  incompatible: 'The assigned model does not support it.',
+};
+
 export class CapabilityUnavailableError extends AiError {
   readonly code = 'capability_unavailable';
   constructor(
     public readonly capability: AiCapability,
     public readonly reason: AiUnavailableReason,
   ) {
-    super(409, `capability_unavailable: ${capability} (${reason})`);
+    super(409, `capability_unavailable: ${capability} (${reason}). ${UNAVAILABLE_TEXT[reason]}`);
   }
 }
 

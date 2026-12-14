@@ -265,6 +265,9 @@ export function adoptLegacyAiProvider(): AiProviderSummary | null {
       );
       for (const capability of ['chat', 'reasoning'])
         assign.run(capability, provider.id, model, stamp);
+      // A vision model the owner already chose keeps serving image turns.
+      const vision = getSettingValue('ai_vision_model');
+      if (vision) assign.run('vision', provider.id, vision, stamp);
       const save = db.prepare(
         `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,

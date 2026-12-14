@@ -3,6 +3,7 @@ import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from '../services/ai-error';
 import { requirePermission } from '../services/authorization';
+import { CapabilityUnavailableError } from '../services/ai/assignments';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
 import { OutboundUrlError } from '../security/outbound-url';
 
@@ -41,6 +42,7 @@ export function toAiStreamError(err: unknown): AiStreamError {
       retryable,
       status: err.statusCode,
     });
+    if (err instanceof CapabilityUnavailableError) return make('capability_unavailable', false);
     if (err.statusCode === 499) return make('cancelled', true);
     if (err.statusCode === 504) return make('timeout', true);
     if (err.statusCode === 403) return make('forbidden', false);

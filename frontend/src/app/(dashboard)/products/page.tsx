@@ -42,6 +42,7 @@ import TagBadge, { tagLabel } from '@/components/pos/DietaryBadge';
 import { parseDbTimestamp } from '@/lib/utils';
 import ImageUploader from '@/components/products/ImageUploader';
 import { MenuCsvFilePicker, useCsvFileCheck } from '@/components/products/MenuCsvFilePicker';
+import { useAiMenuDraft } from '@/components/products/useAiMenuDraft';
 import MenuImportReviewPanel, { MenuImportIssues } from '@/components/products/MenuImportReview';
 import type { MenuCategoryChange, MenuImportReview } from '@shared/menu-import';
 import { menuImportChangedReview, menuImportFailureMessage } from '@/lib/menu-import-errors';
@@ -366,11 +367,12 @@ export default function ProductsPage() {
     setMenuReviewChanged(false);
   };
 
-  const openCsvModal = (type: 'categories' | 'products' | 'addons') => {
+  const openCsvModal = (type: 'categories' | 'products' | 'addons', file: File | null = null) => {
     setCsvType(type);
-    selectCsvFile(null);
+    selectCsvFile(file);
     setShowCsvModal(true);
   };
+  useAiMenuDraft((file) => openCsvModal('products', file));
 
   const downloadCsv = async (path: string, filename: string) => {
     try {

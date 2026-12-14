@@ -4,6 +4,7 @@ import { AiError } from '../ai-error';
 import { createAiProvider, type AiProvider } from '../ai-provider';
 import { CapabilityUnavailableError, resolveAiCapability } from './assignments';
 import { AI_PROVIDERS_ADOPTED_SETTING_KEY } from './registry';
+import { getStoredAiModel } from './models';
 import { readAiSecret } from './vault';
 
 /** Once saved providers exist, the older single-provider settings no longer drive chat. */
@@ -21,6 +22,20 @@ export type AiChatTarget = {
 
 export function transportFor(kind: AiRegistryProviderKind): AiProviderKind {
   return kind === 'openai' || kind === 'gemini' ? 'openai-compatible' : kind;
+}
+
+/** Image turns need the `vision` assignment; a model known not to see is never used for them. */
+export function resolveAiVisionTarget(): AiChatTarget {
+  const { provider, model } = resolveAiCapability('vision');
+  if (getStoredAiModel(provider.id, model)?.capabilities.vision === 'unsupported') {
+    throw new CapabilityUnavailableError('vision', 'incompatible');
+  }
+  return { config: provider, transport: transportFor(provider.kind), model };
+}
+
+/** The target for a turn: vision when images are attached, otherwise chat. */
+export function resolveAiTurnTarget(hasImages: boolean): AiChatTarget {
+  return hasImages ? resolveAiVisionTarget() : resolveAiChatTarget();
 }
 
 export function resolveAiChatTarget(): AiChatTarget {

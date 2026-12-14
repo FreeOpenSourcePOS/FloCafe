@@ -55,6 +55,7 @@ import {
   withBudgetLock,
 } from '../services/ai/chat-support';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
+import { CapabilityUnavailableError } from '../services/ai/assignments';
 import { resolveAiChatTarget } from '../services/ai/chat-target';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
@@ -84,7 +85,10 @@ const limiter = expressRateLimit({
 
 function handleError(res: Response, err: unknown): void {
   if (err instanceof AiError) {
-    res.status(err.statusCode).json({ error: sanitizeLogTail(err.message) });
+    res.status(err.statusCode).json({
+      error: sanitizeLogTail(err.message),
+      ...(err instanceof CapabilityUnavailableError ? { code: err.code } : {}),
+    });
     return;
   }
   if (err instanceof OutboundUrlError) {

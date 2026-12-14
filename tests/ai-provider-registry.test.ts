@@ -339,7 +339,7 @@ async function main(): Promise<void> {
   });
   assertEqualOrThrow(
     seen.join(),
-    'https://openrouter.ai/api/v1/key,https://openrouter.ai/api/v1/models',
+    'https://openrouter.ai/api/v1/key,https://openrouter.ai/api/v1/models?output_modalities=all',
     'key is checked before the list',
   );
   assertEqualOrThrow(models[0].capabilities.vision, 'unsupported', 'name is not evidence');

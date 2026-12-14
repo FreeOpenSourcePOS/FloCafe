@@ -2,7 +2,7 @@
 
 import { Check, CircleAlert, ExternalLink, Printer, ShieldCheck, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import type {
   AiConfirmationPreview,
   AiConfirmationResult,
@@ -113,6 +113,7 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
   const money = useFormatCurrency();
   const number = useFormatNumber();
   const statusLabel = useStatusLabel();
+  const locale = useLocale();
   const { formatDate } = useFormatDate();
   const formatDay = (day: string) => formatDate(`${day} 12:00:00`);
   switch (preview.kind) {
@@ -224,6 +225,30 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
           })}
         </p>
       );
+    case 'images.generate':
+      return (
+        <>
+          <p className="font-medium" dir="auto">
+            {preview.prompt}
+          </p>
+          <p className="text-muted-foreground" dir="auto">
+            {[preview.productName, `${preview.provider} · ${preview.model}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          {preview.estimatedCostMicros !== null && (
+            <p className="text-muted-foreground">
+              {t('costEstimated', {
+                cost: new Intl.NumberFormat(locale, {
+                  style: 'currency',
+                  currency: 'USD',
+                  maximumFractionDigits: 4,
+                }).format(preview.estimatedCostMicros / 1_000_000),
+              })}
+            </p>
+          )}
+        </>
+      );
     case 'receipts.print':
       return (
         <>
@@ -251,6 +276,9 @@ function resultText(
 ): string {
   switch (view.toolId) {
     case 'actions.prepare':
+    case 'images.generate':
+    case 'images.edit':
+    case 'images.remove_background':
       return '';
     case 'invoices.export':
       return t('resultInvoices');

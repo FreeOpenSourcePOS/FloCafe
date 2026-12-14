@@ -39,6 +39,7 @@ import { aiDailySummaryRoutes } from './ai-daily-summary';
 import { aiConversationRoutes } from './ai-conversations';
 import { aiStreamRoutes } from './ai-stream';
 import { aiConfirmationRoutes } from './ai-confirmations';
+import { aiImageRoutes } from './ai-images';
 import {
   assertConsentGranted,
   assertNetworkAllowed,
@@ -66,6 +67,7 @@ router.use(aiDailySummaryRoutes);
 router.use(aiConversationRoutes);
 router.use(aiStreamRoutes);
 router.use(aiConfirmationRoutes);
+router.use('/images', aiImageRoutes);
 
 const SETTING_KEYS = Object.keys(DEFAULT_AI_SETTINGS) as (keyof typeof DEFAULT_AI_SETTINGS)[];
 

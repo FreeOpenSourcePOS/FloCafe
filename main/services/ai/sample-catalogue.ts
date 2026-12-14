@@ -8,12 +8,13 @@ const row = (
   completion: string,
   input: string[],
   params: string[],
+  output: string[] = ['text'],
 ) => ({
   id,
   name,
   context_length: context,
   pricing: { prompt, completion },
-  architecture: { input_modalities: input, output_modalities: ['text'] },
+  architecture: { input_modalities: input, output_modalities: output },
   supported_parameters: params,
 });
 
@@ -33,5 +34,6 @@ export const sampleAiCatalogue = () =>
         ['tools', 'structured_outputs'],
       ),
       row('demo/plain-talk', 'Plain Talk', 16000, '0.0000001', '0.0000002', ['text'], []),
+      row('demo/flo-image', 'Flo Image', 4000, '0', '0', ['text', 'image'], [], ['image']),
     ],
   });

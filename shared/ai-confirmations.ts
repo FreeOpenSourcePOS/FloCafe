@@ -9,6 +9,9 @@ export const AI_CONFIRMED_TOOL_IDS = [
   'invoices.export',
   'partners.map_item',
   'actions.prepare',
+  'images.generate',
+  'images.edit',
+  'images.remove_background',
 ] as const;
 export type AiConfirmedToolId = (typeof AI_CONFIRMED_TOOL_IDS)[number];
 
@@ -150,6 +153,19 @@ export type AiConfirmationPreview =
       invoiceCount: number;
       grossSales: number;
       currency: string;
+    }
+  | {
+      kind: 'images.generate';
+      operation: 'generate' | 'edit' | 'remove_background';
+      prompt: string;
+      count: number;
+      aspect: string | null;
+      /** The product whose photo is changed, or whose facts the prompt was checked against. */
+      productName: string | null;
+      provider: string;
+      model: string;
+      /** Millionths of USD, an estimate; null when the provider publishes no image price. */
+      estimatedCostMicros: number | null;
     }
   | {
       kind: 'receipts.print';

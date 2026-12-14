@@ -197,6 +197,54 @@ service (`main/services/ai/chat-turn.ts`) as `POST /api/ai/chat` and adds server
 OpenAI-compatible provider streams with `stream: true` under the same URL rules, size cap, timeout,
 offline abort and no-redirect behaviour; a provider that ignores streaming still works.
 
+## Image generation
+
+Images run on the `image_generation` assignment only, never through the chat model.
+`main/services/ai/image-service.ts` resolves the assignment (`capability_unavailable`, with the
+reason `unassigned`, `disabled`, `provider_missing`, `no_key`, `unsupported_model` or
+`unsupported_provider`, when it cannot run), checks the provider's own consent, Offline mode and the
+budgets, and calls the adapters in `image-providers.ts`. A model whose stored `image_generation`
+status is `unsupported` is refused; an `unverified` one runs only because the owner acknowledged it
+when assigning it.
+
+| Provider type       | Endpoint                                                                    | Operations     | Aspects                             |
+| ------------------- | --------------------------------------------------------------------------- | -------------- | ----------------------------------- |
+| `openai`            | `images/generations`, `images/edits` (JSON, base64 reply)                   | generate, edit | 1:1, 3:2, 2:3 (sizes)               |
+| `openai-compatible` | `images/generations` with `response_format: b64_json`                       | generate       | 1:1, 3:2, 2:3                       |
+| `openrouter`        | `images` (then `images/generations` on a 404), `input_references` for edits | generate, edit | 1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16 |
+| `gemini`            | `interactions` (one call per image), image parts for edits                  | generate, edit | 1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16 |
+| `mock` and demo     | built-in PNG, no network                                                    | all three      | all                                 |
+
+`local` providers are text servers and answer `capability_unavailable`. No provider documents
+background removal as a feature, so `remove_background` is refused with `unsupported_operation`
+(only the demo provider runs it) instead of being faked with a prompt. Every request goes through
+the outbound URL rules, the Offline abort signal, a 180 s timeout and the caller's abort signal.
+Replies are accepted only when the bytes sniff as PNG, JPEG or WebP and stay under 10 MB.
+
+- **Estimate.** `POST /api/ai/images/estimate` returns `{ label: 'estimated', costMicros, basis }`.
+  The price is `AiModelInfo.imagePrice` (OpenRouter's `pricing.image_output`, per image) times the
+  count; with no published price `costMicros` is `null` and `basis` is `unknown`. No price is
+  hardcoded. A request whose estimate exceeds the per-request budget is refused before sending.
+- **Confirmation.** `POST /api/ai/images/generate` refuses a body without `confirmed: true`
+  (`confirmation_required`). The chat tools `images.generate`, `images.edit` and
+  `images.remove_background` are tier 2 chat-only confirmed operations: the model only prepares a
+  card (`images.generate` preview with prompt, count, provider, model and the estimate), and the
+  job runs when the person confirms.
+- **Usage and budget.** A successful job writes one `ai_usage` row with `capability`
+  `image_generation` and `image_count` (migration 156). `cost_micros` is the provider's reported
+  cost, else the estimate, else 0; each asset keeps both figures. The job reserves against the
+  monthly and per-request budgets under the same lock as chat.
+- **Claims.** The prompt is marketing text, so it passes `containsUnsupportedClaim` against the
+  linked product's facts (none when no product is linked) before anything is reserved or sent
+  (`claim_unsupported`).
+- **Storage.** `ai_generated_assets` (migration 156) keeps the image bytes in SQLite, the same
+  store product images use (a data URI in `products.image_url`, which is capped near 37 KB), with
+  prompt, operation, provider, model, source and cost figures. Only the newest 60 are kept. The
+  table is in `AI_ERASE_TABLES`, so export and import skip it and backups, pre-restore copies and
+  database replacement erase it. Nothing is attached automatically; a person attaches a picture
+  through `images.propose`, which keeps `product_image_versions` and `ai_generated_image`.
+  Categories have no image field, so category artwork is download-only.
+
 ## Semantic tool-calling boundary
 
 Tools live in a registry under `main/services/ai/tools/`: one definition file per domain in
@@ -240,6 +288,7 @@ that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` a
 | `receipts_print` (`receipts.print`)                     | confirm, chat only      | `ai.use`, `printing.execute`                                         | Prints an order's receipt on the default receipt printer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `partners_map_item` (`partners.map_item`)               | confirm, chat only      | `ai.use`, `orders.read`, `orders.status.update`                      | One held partner item matched to a product (and variant); the preview names the partner item, the product and whether it releases the held order                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `invoices_export` (`invoices.export`)                   | confirm, chat only      | `ai.use`, `reports.daily-sales.export`                               | The compiled daily invoices export for a business-date range of at most 366 days; the panel downloads it after confirmation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `images_generate`, `images_edit`, `images_remove_background` (`images.*`) | confirm, chat only | `ai.use`, `catalog.manage` | Prepares an image job on the `image_generation` model with its cost estimate; see [Image generation](#image-generation) |
 | `actions_prepare` (`actions.prepare`)                   | prepare only, chat only | `ai.use` plus the permission of the screen that completes the action | A card for a refund, order or item cancel or void, discount, price change, or deleting a product, category or customer; never executes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 `catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
@@ -396,7 +445,7 @@ instant, and `businessDate` is the store's business day.
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
   gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
-  the six chat-only catalogue and customer write tools, the six confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
+  the six chat-only catalogue and customer write tools, the nine confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
 - **Rate limits:** each person may call each tool a limited number of times over a sliding minute:
@@ -713,6 +762,7 @@ npm run test:ai-rich-answers
 npm run test:ai-semantic-tools
 npm run test:ai-daily-summary
 npm run test:ai-tool-registry
+npm run test:ai-images
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp
 npm run lint
@@ -720,3 +770,8 @@ npm run build
 npm run build:frontend
 npm run i18n:check
 ```
+
+`npm run live:ai-images` is an opt-in live check against real providers. It reads keys from the
+untracked `.env.ai-live.local` (template: `tests/ai-images-live.env.example`), skips cleanly
+without them, needs `FLO_LIVE_CONFIRM_COST=1` because it bills real images, and is not part of
+`npm test` or CI.

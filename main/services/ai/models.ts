@@ -16,6 +16,11 @@ const perMillion = (value: unknown): number | null =>
     ? null
     : Math.round(Number(value) * 1e12) / 1e6;
 
+const perImage = (value: unknown): number | null =>
+  value === undefined || value === null || value === '' || !(Number(value) > 0)
+    ? null
+    : Number(value);
+
 const unverified = () =>
   Object.fromEntries(AI_CAPABILITIES.map((name) => [name, 'unverified'])) as Record<
     (typeof AI_CAPABILITIES)[number],
@@ -30,6 +35,7 @@ function bare(id: string, name: string | null): AiModelInfo {
     contextLength: null,
     inputPrice: null,
     outputPrice: null,
+    imagePrice: null,
     capabilities: unverified(),
     tools: 'unverified',
     structuredOutput: 'unverified',
@@ -45,6 +51,7 @@ function openRouterModel(raw: Raw): AiModelInfo | null {
   model.contextLength = count(raw.context_length);
   model.inputPrice = perMillion(record(raw.pricing).prompt);
   model.outputPrice = perMillion(record(raw.pricing).completion);
+  model.imagePrice = perImage(record(raw.pricing).image_output);
   const input = list(record(raw.architecture).input_modalities);
   const output = list(record(raw.architecture).output_modalities);
   if (input.length === 0 || output.length === 0) return model;

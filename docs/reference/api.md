@@ -1767,6 +1767,36 @@ edit, or `{ id, tool, entityType, operation: 'create', field: 'record', record }
 (`name`, optional `description`, `parent_id`) or `customer` (`name`, optional `phone`, `email`,
 `address`, `notes`).
 
+## AI images
+
+Router: `main/routes/ai-images.ts`, under `/api/ai/images`. Every route needs `ai.use` and
+`catalog.manage`. Reads are limited to 60 per minute per user and `POST /generate` to 6. Failures
+answer `{ error, code, retryable }`; `code` is one of `capability_unavailable` (plus `reason`),
+`unsupported_operation`, `unsupported_aspect`, `confirmation_required`, `claim_unsupported`,
+`content_blocked`, `invalid_credentials`, `model_unavailable`, `rate_limited`, `timeout`,
+`provider_unreachable`, `offline`, `consent_required`, `budget_exceeded`, `request_budget_exceeded`,
+`insufficient_credits`, `provider_error` or `invalid_request`.
+
+| Route                      | Purpose                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `GET /options`             | `{ available, provider, model, operations, aspects, styles, allAspects }`, or `{ available: false, reason }` |
+| `POST /estimate`           | `{ estimate: { label: 'estimated', provider, model, count, costMicros, basis, operations, aspects } }`       |
+| `POST /generate`           | Runs the job; needs `confirmed: true`; `201` `{ assets, estimate, usage }`                                   |
+| `GET /?limit=&offset=`     | `{ assets }`, newest first, no image bytes                                                                   |
+| `GET /:id`                 | `{ asset }`                                                                                                  |
+| `GET /:id/file?download=1` | The image bytes with their type (`nosniff`, no cache); fetch with the bearer token, then use a blob URL      |
+| `DELETE /:id`              | Removes one asset                                                                                            |
+
+Job body (`estimate` and `generate`): `operation` (`generate`, `edit` or `remove_background`,
+default `generate`), `prompt` (at most 2000 characters; optional for `remove_background`), `count`
+(1 to 4), `aspect` (`1:1`, `3:2`, `2:3`, `4:3`, `3:4`, `16:9`, `9:16`), `style` (`product`, `poster`,
+`banner`, `social`, `artwork`), `productId` (facts for the claim check, or the photo to change), and
+for edits one of `assetId`, `sourceImage` (a PNG, JPEG or WebP data URI of at most 4 MB) or the
+product's own photo. `costMicros` is millionths of USD and `null` when unknown. An asset is `{ id,
+operation, prompt, providerKind, model, mimeType, byteSize, aspect, sourceAssetId, sourceProductId,
+revisedPrompt, estimatedCostMicros, reportedCostMicros, createdAt, createdBy }`. Attaching a
+picture to a product goes through the `images.propose` proposal, never this router.
+
 ## AI chat streaming
 
 Router: `main/routes/ai-stream.ts`. `POST /api/ai/chat/stream` needs `ai.use`, shares the admission,
@@ -1811,7 +1841,8 @@ An error before the first event is a normal HTTP error with the JSON body
 Router: `main/routes/ai-confirmations.ts`, under `/api/ai`. Every route needs `ai.use`, is scoped to
 the signed-in user (another user's confirmation answers `404`) and is limited to 30 requests per
 minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `inventory.propose`, `orders.create`,
-`orders.set_status`, `receipts.print`, `partners.map_item` or `invoices.export`. A card of `actions.prepare` (tier 3) is prepare-only. Cards
+`orders.set_status`, `receipts.print`, `partners.map_item`, `invoices.export`, `images.generate`,
+`images.edit` or `images.remove_background`. A card of `actions.prepare` (tier 3) is prepare-only. Cards
 are created by the assistant, never by a client.
 
 | Route                                             | Purpose                                                                                 |

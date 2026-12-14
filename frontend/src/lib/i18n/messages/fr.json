@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Aucune limite",
     "addonMaxQuantityInvalid": "Le maximum par supplément doit être un entier supérieur ou égal à 1, ou rester vide pour aucune limite.",
     "addonQuantityOn": "Quantité activée",
-    "addonQuantityOff": "Quantité désactivée"
+    "addonQuantityOff": "Quantité désactivée",
+    "aiMenuDraftLoaded": "Le brouillon de menu de l'assistant est chargé. Vérifiez-le, puis confirmez l'import.",
+    "aiMenuDraftGone": "Ce brouillon de menu n'est plus disponible. Redemandez-le à l'assistant."
   },
   "productAnalytics": {
     "title": "Aidez-nous à décider quoi construire ensuite",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "L'article du partenaire est associé et la commande en attente a été libérée.",
     "resultInvoices": "Les factures sont prêtes. Utilisez le bouton pour les télécharger.",
     "toolMarketingDraft": "Vérifier un brouillon de message marketing",
-    "toolSetupChecklist": "Vérifier la configuration initiale"
+    "toolSetupChecklist": "Vérifier la configuration initiale",
+    "toolMenuImportPropose": "Préparer un import de menu à vérifier",
+    "menuImportTitle": "Brouillon d'import de menu ({count})",
+    "menuImportMissingPrice": "{count} sans prix lisible seront signalés et ignorés lors de la vérification.",
+    "menuImportHint": "Rien n'a encore été importé. Vérifiez d'abord chaque ligne sur l'écran Produits.",
+    "menuImportOpen": "Vérifier l'import"
   },
   "tour": {
     "startTour": "Démarrer la visite",

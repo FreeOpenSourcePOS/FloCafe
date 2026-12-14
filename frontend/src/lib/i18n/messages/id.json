@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Tanpa batas",
     "addonMaxQuantityInvalid": "Maksimum per item harus bilangan bulat 1 atau lebih, atau kosongkan jika tanpa batas.",
     "addonQuantityOn": "Jumlah aktif",
-    "addonQuantityOff": "Jumlah nonaktif"
+    "addonQuantityOff": "Jumlah nonaktif",
+    "aiMenuDraftLoaded": "Draf menu dari asisten sudah dimuat. Tinjau, lalu konfirmasi impor.",
+    "aiMenuDraftGone": "Draf menu itu sudah tidak tersedia. Minta asisten sekali lagi."
   },
   "productAnalytics": {
     "title": "Bantu kami memutuskan apa yang dibuat berikutnya",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Item mitra sudah dicocokkan dan pesanan tertahan telah dilepas.",
     "resultInvoices": "Faktur sudah siap. Gunakan tombol untuk mengunduhnya.",
     "toolMarketingDraft": "Periksa draf pesan pemasaran",
-    "toolSetupChecklist": "Periksa pengaturan awal"
+    "toolSetupChecklist": "Periksa pengaturan awal",
+    "toolMenuImportPropose": "Siapkan impor menu untuk ditinjau",
+    "menuImportTitle": "Draf impor menu ({count})",
+    "menuImportMissingPrice": "{count} item tanpa harga yang terbaca akan ditandai dan dilewati saat peninjauan.",
+    "menuImportHint": "Belum ada yang diimpor. Tinjau dulu setiap baris di layar Produk.",
+    "menuImportOpen": "Tinjau impor"
   },
   "tour": {
     "startTour": "Mulai tur",

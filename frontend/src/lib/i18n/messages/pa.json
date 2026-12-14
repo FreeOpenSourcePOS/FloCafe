@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "ਕੋਈ ਹੱਦ ਨਹੀਂ",
     "addonMaxQuantityInvalid": "ਹਰੇਕ ਦੀ ਵੱਧ ਤੋਂ ਵੱਧ ਗਿਣਤੀ 1 ਜਾਂ ਵੱਧ ਪੂਰਨ ਅੰਕ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ, ਜਾਂ ਸੀਮਾ ਨਾ ਹੋਵੇ ਤਾਂ ਖਾਲੀ ਛੱਡੋ।",
     "addonQuantityOn": "ਮਾਤਰਾ ਚਾਲੂ",
-    "addonQuantityOff": "ਮਾਤਰਾ ਬੰਦ"
+    "addonQuantityOff": "ਮਾਤਰਾ ਬੰਦ",
+    "aiMenuDraftLoaded": "ਸਹਾਇਕ ਦਾ ਮੀਨੂ ਡਰਾਫ਼ਟ ਲੋਡ ਹੋ ਗਿਆ ਹੈ। ਇਸਦੀ ਸਮੀਖਿਆ ਕਰੋ, ਫਿਰ ਇੰਪੋਰਟ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ।",
+    "aiMenuDraftGone": "ਉਹ ਮੀਨੂ ਡਰਾਫ਼ਟ ਹੁਣ ਉਪਲਬਧ ਨਹੀਂ ਹੈ। ਸਹਾਇਕ ਨੂੰ ਦੁਬਾਰਾ ਕਹੋ।"
   },
   "productAnalytics": {
     "title": "ਅੱਗੇ ਕੀ ਬਣਾਉਣਾ ਹੈ, ਇਹ ਤੈਅ ਕਰਨ ਵਿੱਚ ਸਾਡੀ ਮਦਦ ਕਰੋ",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "ਪਾਰਟਨਰ ਆਈਟਮ ਮਿਲਾ ਦਿੱਤੀ ਗਈ ਅਤੇ ਰੁਕਿਆ ਹੋਇਆ ਆਰਡਰ ਛੱਡ ਦਿੱਤਾ ਗਿਆ।",
     "resultInvoices": "ਇਨਵੌਇਸ ਤਿਆਰ ਹਨ। ਡਾਊਨਲੋਡ ਕਰਨ ਲਈ ਬਟਨ ਵਰਤੋ।",
     "toolMarketingDraft": "ਮਾਰਕੀਟਿੰਗ ਸੁਨੇਹੇ ਦਾ ਖਰੜਾ ਜਾਂਚੋ",
-    "toolSetupChecklist": "ਸ਼ੁਰੂਆਤੀ ਸੈੱਟਅੱਪ ਜਾਂਚੋ"
+    "toolSetupChecklist": "ਸ਼ੁਰੂਆਤੀ ਸੈੱਟਅੱਪ ਜਾਂਚੋ",
+    "toolMenuImportPropose": "ਸਮੀਖਿਆ ਲਈ ਮੀਨੂ ਇੰਪੋਰਟ ਤਿਆਰ ਕਰੋ",
+    "menuImportTitle": "ਮੀਨੂ ਇੰਪੋਰਟ ਡਰਾਫ਼ਟ ({count})",
+    "menuImportMissingPrice": "ਪੜ੍ਹਨ ਯੋਗ ਕੀਮਤ ਤੋਂ ਬਿਨਾਂ {count} ਆਈਟਮ ਸਮੀਖਿਆ ਵਿੱਚ ਨਿਸ਼ਾਨਬੱਧ ਹੋਣਗੇ ਅਤੇ ਛੱਡ ਦਿੱਤੇ ਜਾਣਗੇ।",
+    "menuImportHint": "ਹਾਲੇ ਕੁਝ ਵੀ ਇੰਪੋਰਟ ਨਹੀਂ ਹੋਇਆ। ਪਹਿਲਾਂ ਉਤਪਾਦ ਸਕ੍ਰੀਨ ਉੱਤੇ ਹਰ ਕਤਾਰ ਦੇਖੋ।",
+    "menuImportOpen": "ਇੰਪੋਰਟ ਦੀ ਸਮੀਖਿਆ ਕਰੋ"
   },
   "tour": {
     "startTour": "ਟੂਰ ਸ਼ੁਰੂ ਕਰੋ",

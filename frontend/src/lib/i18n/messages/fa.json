@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "بدون محدودیت",
     "addonMaxQuantityInvalid": "حداکثر برای هر مورد باید عددی صحیح و ۱ یا بیشتر باشد، یا برای نداشتن محدودیت خالی بماند.",
     "addonQuantityOn": "تعداد فعال",
-    "addonQuantityOff": "تعداد غیرفعال"
+    "addonQuantityOff": "تعداد غیرفعال",
+    "aiMenuDraftLoaded": "پیشنویس منوی دستیار بارگذاری شد. آن را بررسی کنید و سپس درونریزی را تأیید کنید.",
+    "aiMenuDraftGone": "این پیشنویس منو دیگر در دسترس نیست. دوباره از دستیار بخواهید."
   },
   "productAnalytics": {
     "title": "کمک کنید تصمیم بگیریم بعداً چه بسازیم",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "قلم شریک تطبیق داده شد و سفارش در انتظار آزاد شد.",
     "resultInvoices": "فاکتورها آماده است. برای دانلود از دکمه استفاده کنید.",
     "toolMarketingDraft": "بررسی پیش نویس پیام بازاریابی",
-    "toolSetupChecklist": "بررسی راه اندازی اولیه"
+    "toolSetupChecklist": "بررسی راه اندازی اولیه",
+    "toolMenuImportPropose": "آمادهسازی درونریزی منو برای بررسی",
+    "menuImportTitle": "پیشنویس درونریزی منو ({count})",
+    "menuImportMissingPrice": "{count} مورد بدون قیمت خوانا در بررسی علامتگذاری شده و نادیده گرفته میشود.",
+    "menuImportHint": "هنوز چیزی درونریزی نشده است. ابتدا هر ردیف را در صفحه محصولات بررسی کنید.",
+    "menuImportOpen": "بررسی درونریزی"
   },
   "tour": {
     "startTour": "شروع تور",

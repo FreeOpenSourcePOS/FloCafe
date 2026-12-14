@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Nessun limite",
     "addonMaxQuantityInvalid": "Il massimo per extra deve essere un numero intero pari o superiore a 1, oppure vuoto per nessun limite.",
     "addonQuantityOn": "Quantità attiva",
-    "addonQuantityOff": "Quantità disattiva"
+    "addonQuantityOff": "Quantità disattiva",
+    "aiMenuDraftLoaded": "La bozza del menu dell'assistente è caricata. Rivedila, poi conferma l'importazione.",
+    "aiMenuDraftGone": "Quella bozza del menu non è più disponibile. Chiedila di nuovo all'assistente."
   },
   "productAnalytics": {
     "title": "Aiutaci a decidere cosa costruire dopo",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "L'articolo del partner è stato abbinato e l'ordine in attesa è stato rilasciato.",
     "resultInvoices": "Le fatture sono pronte. Usa il pulsante per scaricarle.",
     "toolMarketingDraft": "Controllare la bozza di un messaggio di marketing",
-    "toolSetupChecklist": "Controllare la configurazione iniziale"
+    "toolSetupChecklist": "Controllare la configurazione iniziale",
+    "toolMenuImportPropose": "Prepara un'importazione del menu da rivedere",
+    "menuImportTitle": "Bozza di importazione del menu ({count})",
+    "menuImportMissingPrice": "{count} senza un prezzo leggibile verranno segnalati e saltati nella revisione.",
+    "menuImportHint": "Non è ancora stato importato nulla. Controlla prima ogni riga nella schermata Prodotti.",
+    "menuImportOpen": "Rivedi importazione"
   },
   "tour": {
     "startTour": "Avvia il tour",

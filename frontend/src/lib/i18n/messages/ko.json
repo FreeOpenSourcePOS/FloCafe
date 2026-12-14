@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "제한 없음",
     "addonMaxQuantityInvalid": "항목별 최대 수량은 1 이상의 정수여야 하며, 제한이 없으면 비워 두세요.",
     "addonQuantityOn": "수량 켜짐",
-    "addonQuantityOff": "수량 꺼짐"
+    "addonQuantityOff": "수량 꺼짐",
+    "aiMenuDraftLoaded": "어시스턴트의 메뉴 초안을 불러왔습니다. 검토한 뒤 가져오기를 확정하세요.",
+    "aiMenuDraftGone": "해당 메뉴 초안은 더 이상 사용할 수 없습니다. 어시스턴트에게 다시 요청하세요."
   },
   "productAnalytics": {
     "title": "다음에 무엇을 만들지 함께 정해 주세요",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "파트너 항목이 매칭되었고 보류된 주문이 해제되었습니다.",
     "resultInvoices": "청구서가 준비되었습니다. 버튼을 눌러 다운로드하세요.",
     "toolMarketingDraft": "마케팅 메시지 초안 확인",
-    "toolSetupChecklist": "초기 설정 확인"
+    "toolSetupChecklist": "초기 설정 확인",
+    "toolMenuImportPropose": "검토용 메뉴 가져오기 준비",
+    "menuImportTitle": "메뉴 가져오기 초안({count})",
+    "menuImportMissingPrice": "읽을 수 있는 가격이 없는 {count}개 항목은 검토에서 표시되고 건너뜁니다.",
+    "menuImportHint": "아직 아무것도 가져오지 않았습니다. 먼저 상품 화면에서 모든 행을 검토하세요.",
+    "menuImportOpen": "가져오기 검토"
   },
   "tour": {
     "startTour": "둘러보기 시작",

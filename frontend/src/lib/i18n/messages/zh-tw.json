@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "不限",
     "addonMaxQuantityInvalid": "每項的最大數量必須是不小於 1 的整數，或留空表示不限制。",
     "addonQuantityOn": "數量已開啟",
-    "addonQuantityOff": "數量已關閉"
+    "addonQuantityOff": "數量已關閉",
+    "aiMenuDraftLoaded": "已載入助理的菜單草稿。請先檢視，再確認匯入。",
+    "aiMenuDraftGone": "該菜單草稿已無法使用。請再向助理要求一次。"
   },
   "productAnalytics": {
     "title": "幫我們決定下一步要做什麼",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "合作夥伴品項已配對，暫扣訂單已釋出。",
     "resultInvoices": "發票已準備好。請使用按鈕下載。",
     "toolMarketingDraft": "檢查行銷訊息草稿",
-    "toolSetupChecklist": "檢查初始設定"
+    "toolSetupChecklist": "檢查初始設定",
+    "toolMenuImportPropose": "準備菜單匯入以供檢視",
+    "menuImportTitle": "菜單匯入草稿（{count}）",
+    "menuImportMissingPrice": "{count} 個沒有可辨識價格的項目會在檢視時被標記並略過。",
+    "menuImportHint": "尚未匯入任何內容。請先在「商品」畫面檢視每一列。",
+    "menuImportOpen": "檢視匯入"
   },
   "tour": {
     "startTour": "開始導覽",

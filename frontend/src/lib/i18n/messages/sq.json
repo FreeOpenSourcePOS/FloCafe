@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Pa kufi",
     "addonMaxQuantityInvalid": "Maksimumi për secilin duhet të jetë numër i plotë 1 ose më shumë, ose lëreni bosh për pa kufi.",
     "addonQuantityOn": "Sasia aktive",
-    "addonQuantityOff": "Sasia joaktive"
+    "addonQuantityOff": "Sasia joaktive",
+    "aiMenuDraftLoaded": "Drafti i menusë nga asistenti u ngarkua. Shqyrtoje, pastaj konfirmo importin.",
+    "aiMenuDraftGone": "Ai draft menuje nuk është më i disponueshëm. Kërkoja përsëri asistentit."
   },
   "productAnalytics": {
     "title": "Na ndihmoni të vendosim çfarë të ndërtojmë më pas",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Artikulli i partnerit u përputh dhe porosia në pritje u lëshua.",
     "resultInvoices": "Faturat janë gati. Përdor butonin për t'i shkarkuar.",
     "toolMarketingDraft": "Kontrollo draftin e një mesazhi marketingu",
-    "toolSetupChecklist": "Kontrollo konfigurimin fillestar"
+    "toolSetupChecklist": "Kontrollo konfigurimin fillestar",
+    "toolMenuImportPropose": "Përgatit një import menuje për shqyrtim",
+    "menuImportTitle": "Draft i importit të menusë ({count})",
+    "menuImportMissingPrice": "{count} pa çmim të lexueshëm do të shënohen dhe do të anashkalohen gjatë shqyrtimit.",
+    "menuImportHint": "Ende nuk është importuar asgjë. Shqyrto më parë çdo rresht te ekrani Produktet.",
+    "menuImportOpen": "Shqyrto importin"
   },
   "tour": {
     "startTour": "Nis turin",

@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Sem limite",
     "addonMaxQuantityInvalid": "O máximo por adicional deve ser um número inteiro igual ou superior a 1, ou ficar vazio para não haver limite.",
     "addonQuantityOn": "Quantidade ativada",
-    "addonQuantityOff": "Quantidade desativada"
+    "addonQuantityOff": "Quantidade desativada",
+    "aiMenuDraftLoaded": "O rascunho de cardápio do assistente foi carregado. Revise-o e depois confirme a importação.",
+    "aiMenuDraftGone": "Esse rascunho de cardápio não está mais disponível. Peça novamente ao assistente."
   },
   "productAnalytics": {
     "title": "Ajude-nos a decidir o que construir a seguir",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "O item do parceiro foi associado e o pedido retido foi liberado.",
     "resultInvoices": "As faturas estão prontas. Use o botão para baixá-las.",
     "toolMarketingDraft": "Verificar o rascunho de uma mensagem de marketing",
-    "toolSetupChecklist": "Verificar a configuração inicial"
+    "toolSetupChecklist": "Verificar a configuração inicial",
+    "toolMenuImportPropose": "Preparar uma importação de cardápio para revisão",
+    "menuImportTitle": "Rascunho de importação de cardápio ({count})",
+    "menuImportMissingPrice": "{count} sem preço legível serão sinalizados e ignorados na revisão.",
+    "menuImportHint": "Nada foi importado ainda. Revise primeiro cada linha na tela Produtos.",
+    "menuImportOpen": "Revisar importação"
   },
   "tour": {
     "startTour": "Iniciar tour",

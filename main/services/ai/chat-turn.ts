@@ -6,6 +6,7 @@ import { isDemoMode } from '../../demo/runtime';
 import { getHttpRequestSignal } from '../../shutdown';
 import { sanitizeAttachments } from '../ai-attachments';
 import { countAiAttachments } from '../usage-counters';
+import { extractDocumentText } from './document-text';
 import {
   createDemoMenuProposal,
   persistAiChatTurn,
@@ -46,7 +47,7 @@ import type { AiConfirmationView } from '../../../shared/ai-confirmations';
 import { bindRunToConversation } from './confirmations/store';
 import { confirmationHistoryNote, confirmationViews } from './confirmations/service';
 import { acquireTurnSlot } from './tools/turn-limit';
-import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
+import { assertAiProviderConsent, createAiChatProvider, resolveAiTurnTarget } from './chat-target';
 import {
   buildContextSystemMessage,
   buildPageContextText,
@@ -58,6 +59,9 @@ import {
 } from './page-context';
 
 const MAX_HISTORY_TURNS = 20;
+
+const hasImageAttachment = (items: readonly AiProviderAttachment[]) =>
+  items.some((item) => item.mimeType.startsWith('image/'));
 
 export type ParsedChatRequest = {
   prompt: string;
@@ -170,7 +174,7 @@ export function parseChatRequest(
   const model = requestedModel || setting('ai_chat_model', defaultModel).slice(0, 120);
   let previewTarget = { provider: previewProvider as string, model };
   if (previewOnly && usesSavedProviders()) {
-    const target = resolveAiChatTarget();
+    const target = resolveAiTurnTarget(hasImageAttachment(attachments));
     previewTarget = { provider: target.config.name, model: requestedModel || target.model };
   }
   if (requestedConversationId && !retry && !previewOnly) {
@@ -245,15 +249,8 @@ async function runAiChatTurnInner(input: {
   events?: AiChatLoopEvents;
 }): Promise<AiChatTurnResult> {
   const { actorId, parsed, signal: combinedSignal, events } = input;
-  const {
-    prompt,
-    attachments,
-    requestedModel,
-    requestedConversationId,
-    sentPreview,
-    retry,
-    pageContext,
-  } = parsed;
+  const { prompt, requestedModel, requestedConversationId, sentPreview, retry, pageContext } =
+    parsed;
 
   // Hold the lock ONLY for synchronous admission + budget reservation, never across network I/O.
   const admission = await withBudgetLock('__store_budget__', () => {
@@ -263,7 +260,8 @@ async function runAiChatTurnInner(input: {
     if (!hasPermission(actorId, 'ai.use')) {
       throw new AiError(403, 'Insufficient permissions');
     }
-    const target = usesSavedProviders() ? resolveAiChatTarget() : null;
+    const hasImages = hasImageAttachment(parsed.attachments);
+    const target = usesSavedProviders() ? resolveAiTurnTarget(hasImages) : null;
     const liveProviderKind = target ? target.transport : resolveEffectiveProviderKind();
     assertNetworkAllowed(liveProviderKind);
     if (target) assertAiProviderConsent(target.config);
@@ -275,8 +273,9 @@ async function runAiChatTurnInner(input: {
     const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
     const liveDefaultModel =
       liveProviderKind === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
-    const liveModel =
-      requestedModel || target?.model || setting('ai_chat_model', liveDefaultModel).slice(0, 120);
+    const legacyModel =
+      (hasImages && setting('ai_vision_model', '')) || setting('ai_chat_model', liveDefaultModel);
+    const liveModel = requestedModel || target?.model || legacyModel.slice(0, 120);
     const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
     return {
       providerKind: liveProviderKind,
@@ -312,6 +311,8 @@ async function runAiChatTurnInner(input: {
   let storedContextKind: string | undefined;
 
   try {
+    // Documents are parsed only once admission, permission and the turn slot have passed.
+    const attachments = await extractDocumentText(parsed.attachments);
     let priorMessages: { role: string; content: string }[] = [];
     if (requestedConversationId) {
       priorMessages = (

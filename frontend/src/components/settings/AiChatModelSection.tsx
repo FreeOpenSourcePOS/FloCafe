@@ -12,7 +12,14 @@ import { suggestReplacement } from './ai-model-catalogue';
 const INPUT = 'w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60';
 
 type Assignment = { providerId: string; model: string };
+export type AssignableCapability = 'chat' | 'vision' | 'image_generation';
+const COPY = {
+  vision: { title: 'capabilityVisionTitle', hint: 'capabilityVisionHint' },
+  image_generation: { title: 'capabilityImageTitle', hint: 'capabilityImageHint' },
+} as const;
 type Props = {
+  /** Which job the model is for; chat is the default and the only one with a connection test. */
+  capability?: AssignableCapability;
   providers: { id: string; name: string }[];
   saved: Assignment;
   busy: boolean;
@@ -22,7 +29,15 @@ type Props = {
   refresh: (providerId: string) => Promise<AiModelInfo[] | null>;
 };
 
-export function AiChatModelSection({ providers, saved, busy, modelsVersion, run, refresh }: Props) {
+export function AiChatModelSection({
+  capability = 'chat',
+  providers,
+  saved,
+  busy,
+  modelsVersion,
+  run,
+  refresh,
+}: Props) {
   const t = useTranslations('ai');
   const tCommon = useTranslations('common');
   const [chat, setChat] = useState<Assignment>(saved);
@@ -53,7 +68,8 @@ export function AiChatModelSection({ providers, saved, busy, modelsVersion, run,
   const model = chat.model.trim();
   const picked = models.find((item) => item.id === model);
   const isSaved = chat.providerId === saved.providerId && model === saved.model;
-  const unconfirmed = Boolean(model) && !isSaved && picked?.capabilities.chat !== 'supported';
+  const unconfirmed =
+    Boolean(model) && !isSaved && picked?.capabilities[capability] !== 'supported';
   const vanished = Boolean(model) && isSaved && models.length > 0 && !picked;
   const replacement = vanished ? suggestReplacement(models, model) : null;
   const choose = (id: string) => {
@@ -68,9 +84,20 @@ export function AiChatModelSection({ providers, saved, busy, modelsVersion, run,
   };
 
   return (
-    <div className="space-y-3 border-t border-border pt-4">
+    <div
+      className="space-y-3 border-t border-border pt-4"
+      data-testid={`ai-assignment-${capability}`}
+    >
+      {capability !== 'chat' && (
+        <div>
+          <h3 className="text-sm font-semibold">{t(COPY[capability].title)}</h3>
+          <p className="text-xs text-muted-foreground">{t(COPY[capability].hint)}</p>
+        </div>
+      )}
       <label className="block text-sm">
-        <span className="mb-1 block font-medium">{t('chatProvider')}</span>
+        <span className="mb-1 block font-medium">
+          {capability === 'chat' ? t('chatProvider') : t('capabilityProvider')}
+        </span>
         <select
           disabled={busy}
           className={INPUT}
@@ -123,7 +150,9 @@ export function AiChatModelSection({ providers, saved, busy, modelsVersion, run,
           )}
           {(manual || models.length === 0) && (
             <label className="block">
-              <span className="mb-1 block font-medium">{t('chatModel')}</span>
+              <span className="mb-1 block font-medium">
+                {capability === 'chat' ? t('chatModel') : t('capabilityModel')}
+              </span>
               <input
                 disabled={busy}
                 className={INPUT}
@@ -167,19 +196,29 @@ export function AiChatModelSection({ providers, saved, busy, modelsVersion, run,
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
           />
-          <span>{t('useUnverified')}</span>
+          <span>{capability === 'chat' ? t('useUnverified') : t('useUnverifiedCapability')}</span>
         </label>
       )}
       <Button
         type="button"
         disabled={busy || !chat.providerId || !model || (unconfirmed && !acknowledged)}
         onClick={() =>
-          void run(() => api.put('/ai/assignments/chat', { ...chat, model, acknowledged }))
+          void run(() => api.put(`/ai/assignments/${capability}`, { ...chat, model, acknowledged }))
         }
       >
         {tCommon('save')}
       </Button>
-      {isSaved && saved.providerId && saved.model && (
+      {capability !== 'chat' && saved.providerId && saved.model && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void run(() => api.delete(`/ai/assignments/${capability}`))}
+        >
+          {t('capabilityRemove')}
+        </Button>
+      )}
+      {capability === 'chat' && isSaved && saved.providerId && saved.model && (
         <AiModelTest providerId={saved.providerId} model={saved.model} />
       )}
     </div>

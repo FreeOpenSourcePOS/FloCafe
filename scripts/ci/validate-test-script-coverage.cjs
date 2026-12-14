@@ -26,6 +26,8 @@ const TEST_EXCLUSIONS = {
 const TEST_FILE_EXCLUSIONS = {
   'tests/db-audit.test.ts':
     'Run by the dedicated `npm run audit:db` command, not by the default suite.',
+  'tests/ai-images-live.test.ts':
+    'Opt-in `npm run live:ai-images`: spends real money on provider keys, so it never runs in CI.',
 };
 
 // Splits on top-level `&&`, `||`, and `;`, leaving text inside '...' or "..."

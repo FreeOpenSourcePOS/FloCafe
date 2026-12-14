@@ -39,6 +39,7 @@ import { aiDailySummaryRoutes } from './ai-daily-summary';
 import { aiConversationRoutes } from './ai-conversations';
 import { aiStreamRoutes } from './ai-stream';
 import { aiConfirmationRoutes } from './ai-confirmations';
+import { aiImageRoutes } from './ai-images';
 import {
   assertConsentGranted,
   assertNetworkAllowed,
@@ -55,6 +56,7 @@ import {
   withBudgetLock,
 } from '../services/ai/chat-support';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
+import { CapabilityUnavailableError } from '../services/ai/assignments';
 import { resolveAiChatTarget } from '../services/ai/chat-target';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
@@ -66,6 +68,7 @@ router.use(aiDailySummaryRoutes);
 router.use(aiConversationRoutes);
 router.use(aiStreamRoutes);
 router.use(aiConfirmationRoutes);
+router.use('/images', aiImageRoutes);
 
 const SETTING_KEYS = Object.keys(DEFAULT_AI_SETTINGS) as (keyof typeof DEFAULT_AI_SETTINGS)[];
 
@@ -84,7 +87,10 @@ const limiter = expressRateLimit({
 
 function handleError(res: Response, err: unknown): void {
   if (err instanceof AiError) {
-    res.status(err.statusCode).json({ error: sanitizeLogTail(err.message) });
+    res.status(err.statusCode).json({
+      error: sanitizeLogTail(err.message),
+      ...(err instanceof CapabilityUnavailableError ? { code: err.code } : {}),
+    });
     return;
   }
   if (err instanceof OutboundUrlError) {

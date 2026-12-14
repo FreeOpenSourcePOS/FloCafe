@@ -53,6 +53,8 @@ export function aiCatalogueRequest(provider: AiProviderSummary) {
   const url = new URL(base.toString());
   url.pathname = `${base.pathname.replace(/\/+$/, '')}/models`;
   if (provider.kind === 'gemini') url.searchParams.set('pageSize', '1000');
+  // OpenRouter lists text-output models only unless asked, which would hide every image model.
+  if (provider.kind === 'openrouter') url.searchParams.set('output_modalities', 'all');
   const lookup = local
     ? createLocalLookup(base.protocol === 'http:')
     : isLocalDevelopmentUrl(base, !app.isPackaged)
@@ -101,6 +103,7 @@ export async function refreshAiModels(
     if (provider.kind === 'openrouter' && provider.hasKey) {
       const keyUrl = new URL(request.url);
       keyUrl.pathname = keyUrl.pathname.replace(/models$/, 'key');
+      keyUrl.search = '';
       await fetch(keyUrl, request.headers, request.lookup);
     }
     const body = await fetch(request.url, request.headers, request.lookup);

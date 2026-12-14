@@ -83,6 +83,7 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'partners_mapping_candidates',
   'partners_map_item',
   'marketing_draft',
+  'menu_import_propose',
   'setup_checklist',
   'setup_propose',
   'catalog_product_create',
@@ -98,6 +99,9 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'receipts_print',
   'invoices_export',
   'actions_prepare',
+  'images_generate',
+  'images_edit',
+  'images_remove_background',
 ] as const;
 export type AiSemanticToolName = (typeof AI_SEMANTIC_TOOL_NAMES)[number];
 
@@ -396,7 +400,14 @@ export type AiCapability = (typeof AI_CAPABILITIES)[number];
 
 export type AiProviderStatus = 'unconfigured' | 'connected' | 'failed';
 export type AiModelRef = { providerId: string; model: string };
-export type AiUnavailableReason = 'unassigned' | 'disabled' | 'provider_missing' | 'no_key';
+export type AiUnavailableReason =
+  | 'unassigned'
+  | 'disabled'
+  | 'provider_missing'
+  | 'no_key'
+  | 'unsupported_model'
+  | 'unsupported_provider'
+  | 'incompatible';
 
 export type AiProviderSummary = {
   id: string;
@@ -434,6 +445,8 @@ export type AiModelInfo = {
   /** USD per million tokens. */
   inputPrice: number | null;
   outputPrice: number | null;
+  /** USD per generated image, when the provider publishes one; absent or null means unknown. */
+  imagePrice?: number | null;
   capabilities: Record<AiCapability, AiSupport>;
   tools: AiSupport;
   structuredOutput: AiSupport;

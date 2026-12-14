@@ -46,7 +46,10 @@ test('owner adds a provider, consents, picks a chat model, and removes it', asyn
     await card.getByLabel('Chat model').fill('house-model');
     await card.getByLabel(/not confirmed to work for chat/).check();
     const saved = page.waitForResponse((res) => res.url().includes('/ai/assignments/chat'));
-    await card.getByRole('button', { name: 'Save', exact: true }).last().click();
+    await card
+      .getByTestId('ai-assignment-chat')
+      .getByRole('button', { name: 'Save', exact: true })
+      .click();
     expect((await saved).status()).toBe(200);
 
     await page.reload();

@@ -2,7 +2,7 @@
 
 import { Check, CircleAlert, ExternalLink, Printer, ShieldCheck, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import type {
   AiConfirmationPreview,
   AiConfirmationResult,
@@ -14,6 +14,8 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import type { AiGeneratedAssetView } from '@shared/ai-images';
+import { AiImageCard } from './AiImageCard';
 import { InventoryProposalBody } from './AiInventoryProposal';
 import { preparedScreenHref } from '@/lib/prepared-search';
 import { downloadInvoiceExport, invoiceExportRange } from './invoice-download';
@@ -25,6 +27,8 @@ type Props = {
   replying: boolean;
   onConfirm: (id: string) => void;
   onCancel: (id: string) => void;
+  onRegenerate?: (asset: AiGeneratedAssetView) => void;
+  onProposed: () => void;
 };
 
 const STATUS_KEYS = {
@@ -113,11 +117,31 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
   const money = useFormatCurrency();
   const number = useFormatNumber();
   const statusLabel = useStatusLabel();
+  const locale = useLocale();
   const { formatDate } = useFormatDate();
   const formatDay = (day: string) => formatDate(`${day} 12:00:00`);
   switch (preview.kind) {
     case 'action.prepared':
       return <PreparedBody preview={preview} />;
+    case 'menu.import':
+      return (
+        <>
+          <p className="font-medium">{t('menuImportTitle', { count: preview.itemCount })}</p>
+          <ul className="list-disc ps-4">
+            {preview.items.map((item, index) => (
+              <li key={`${item.name}-${index}`}>
+                {item.name}
+                {item.price !== null && ` · ${money(item.price)}`}
+              </li>
+            ))}
+          </ul>
+          {preview.missingPrice > 0 && (
+            <p className="text-destructive">
+              {t('menuImportMissingPrice', { count: preview.missingPrice })}
+            </p>
+          )}
+        </>
+      );
     case 'inventory.adjust': {
       const item = preview.variantName
         ? `${preview.itemName} (${preview.variantName})`
@@ -224,6 +248,32 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
           })}
         </p>
       );
+    case 'images.generate':
+      return (
+        <>
+          <p className="font-medium" dir="auto">
+            {preview.prompt}
+          </p>
+          <p className="text-muted-foreground" dir="auto">
+            {[preview.productName, `${preview.provider} · ${preview.model}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          {preview.estimatedCostMicros === null ? (
+            <p className="text-amber-700 dark:text-amber-400">{t('costUnknown')}</p>
+          ) : (
+            <p className="text-muted-foreground">
+              {t('costEstimated', {
+                cost: new Intl.NumberFormat(locale, {
+                  style: 'currency',
+                  currency: 'USD',
+                  maximumFractionDigits: 4,
+                }).format(preview.estimatedCostMicros / 1_000_000),
+              })}
+            </p>
+          )}
+        </>
+      );
     case 'receipts.print':
       return (
         <>
@@ -251,6 +301,10 @@ function resultText(
 ): string {
   switch (view.toolId) {
     case 'actions.prepare':
+    case 'images.generate':
+    case 'images.edit':
+    case 'images.remove_background':
+    case 'menu.import.propose':
       return '';
     case 'invoices.export':
       return t('resultInvoices');
@@ -278,18 +332,28 @@ function resultText(
   }
 }
 
+function generatedAssetIds(view: AiConfirmationView): string[] {
+  if (view.status !== 'executed' || !view.toolId.startsWith('images.')) return [];
+  const ids = view.result?.assetIds;
+  return typeof ids === 'string' ? ids.split(',').filter(Boolean) : [];
+}
+
 function Card({
   view,
   busy,
   replying,
   onConfirm,
   onCancel,
+  onRegenerate,
+  onProposed,
 }: {
   view: AiConfirmationView;
   busy: boolean;
   replying: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  onRegenerate?: (asset: AiGeneratedAssetView) => void;
+  onProposed: () => void;
 }) {
   const t = useTranslations('ai');
   const tCommon = useTranslations('common');
@@ -350,6 +414,14 @@ function Card({
           </span>
         </p>
       )}
+      {generatedAssetIds(view).map((assetId) => (
+        <AiImageCard
+          key={assetId}
+          assetId={assetId}
+          onRegenerate={onRegenerate}
+          onProposed={onProposed}
+        />
+      ))}
       {invoiceExportRange(view) && (
         <Button
           type="button"
@@ -415,6 +487,34 @@ function Card({
           </div>
         </>
       )}
+      {pending && view.prepareOnly && view.preview?.kind === 'menu.import' && (
+        <>
+          <p className="text-muted-foreground">{t('menuImportHint')}</p>
+          <div className="flex gap-2 pt-1">
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy || !view.available}
+              onClick={() => router.push(`/products?aiMenuDraft=${encodeURIComponent(view.id)}`)}
+              data-testid="ai-menu-import-open"
+            >
+              <ExternalLink size={14} className="me-1 rtl-flip" aria-hidden />
+              {t('menuImportOpen')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onCancel}
+              data-testid="ai-confirmation-cancel"
+            >
+              <X size={14} className="me-1" aria-hidden />
+              {tSettings('cancel')}
+            </Button>
+          </div>
+        </>
+      )}
       {pending && !view.prepareOnly && (
         <>
           <p className="text-muted-foreground">
@@ -451,7 +551,15 @@ function Card({
   );
 }
 
-export function AiConfirmationCards({ items, busyId, replying, onConfirm, onCancel }: Props) {
+export function AiConfirmationCards({
+  items,
+  busyId,
+  replying,
+  onConfirm,
+  onCancel,
+  onRegenerate,
+  onProposed,
+}: Props) {
   return (
     <>
       {items.map((view) => (
@@ -462,6 +570,8 @@ export function AiConfirmationCards({ items, busyId, replying, onConfirm, onCanc
           replying={replying}
           onConfirm={() => onConfirm(view.id)}
           onCancel={() => onCancel(view.id)}
+          onRegenerate={onRegenerate}
+          onProposed={onProposed}
         />
       ))}
     </>

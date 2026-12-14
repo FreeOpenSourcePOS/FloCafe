@@ -3,6 +3,8 @@ import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from '../services/ai-error';
 import { requirePermission } from '../services/authorization';
+import { buildMenuDraftCsv } from '../services/ai/confirmations/menu-import';
+import { getConfirmationRow, sweepConfirmations } from '../services/ai/confirmations/store';
 import {
   cancelConfirmation,
   confirmConfirmation,
@@ -55,6 +57,30 @@ router.get('/confirmations', requirePermission('ai.use'), limiter, (req, res) =>
     handleError(res, err);
   }
 });
+
+/** The draft CSV behind a menu import card, for the products import review; read-only. */
+router.get(
+  '/confirmations/:id/menu-draft',
+  requirePermission('ai.use'),
+  requirePermission('catalog.import-export'),
+  limiter,
+  (req, res) => {
+    try {
+      sweepConfirmations(userId(req));
+      const row = getConfirmationRow(idParam(req));
+      if (!row || row.user_id !== userId(req) || row.tool_id !== 'menu.import.propose') {
+        throw new AiError(404, 'Menu import draft not found');
+      }
+      if (row.status !== 'pending') throw new AiError(409, `This draft is ${row.status}`);
+      res.json({
+        csv: buildMenuDraftCsv(JSON.parse(row.args_json)),
+        filename: 'ai-menu-draft.csv',
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  },
+);
 
 router.post(
   '/confirmations/:id/confirm',

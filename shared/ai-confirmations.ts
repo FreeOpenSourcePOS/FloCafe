@@ -9,6 +9,10 @@ export const AI_CONFIRMED_TOOL_IDS = [
   'invoices.export',
   'partners.map_item',
   'actions.prepare',
+  'images.generate',
+  'images.edit',
+  'images.remove_background',
+  'menu.import.propose',
 ] as const;
 export type AiConfirmedToolId = (typeof AI_CONFIRMED_TOOL_IDS)[number];
 
@@ -18,6 +22,8 @@ export const AI_CONFIRMATION_TTL_MS = 10 * 60 * 1000;
 export const AI_CONFIRMATION_EXECUTION_STALE_MS = 2 * 60 * 1000;
 /** Order lines in one `orders.create` confirmation. */
 export const AI_ORDER_MAX_LINES = 25;
+/** Items in one `menu.import.propose` draft; the draft CSV must stay under the import body limit. */
+export const AI_MENU_IMPORT_MAX_ITEMS = 120;
 /** Supplies, recipes and lines per recipe in one `inventory.propose` confirmation. */
 export const AI_INVENTORY_PROPOSE_MAX = 25;
 
@@ -129,6 +135,15 @@ export type AiConfirmationPreview =
       notes: string | null;
     }
   | {
+      kind: 'menu.import';
+      /** First items of the draft, as read from the source; a null price was unreadable. */
+      items: { name: string; category: string; price: number | null }[];
+      itemCount: number;
+      categories: string[];
+      /** Items with no readable price: the import review skips them. */
+      missingPrice: number;
+    }
+  | {
       kind: 'orders.set_status';
       orderNumber: string;
       from: string;
@@ -150,6 +165,19 @@ export type AiConfirmationPreview =
       invoiceCount: number;
       grossSales: number;
       currency: string;
+    }
+  | {
+      kind: 'images.generate';
+      operation: 'generate' | 'edit' | 'remove_background';
+      prompt: string;
+      count: number;
+      aspect: string | null;
+      /** The product whose photo is changed, or whose facts the prompt was checked against. */
+      productName: string | null;
+      provider: string;
+      model: string;
+      /** Millionths of USD, an estimate; null when the provider publishes no image price. */
+      estimatedCostMicros: number | null;
     }
   | {
       kind: 'receipts.print';

@@ -263,6 +263,7 @@ export function migration149(getDb: () => Database.Database): Entry[] {
 
 /** AI tables wiped from backups and skipped by export and import, children first. */
 export const AI_ERASE_TABLES = [
+  'ai_generated_assets',
   'ai_capability_assignments',
   'ai_provider_models',
   'ai_providers',
@@ -445,5 +446,46 @@ export function migration150To155(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To154(getDb),
     { version: 155, name: 'add_ai_message_usage', up: () => aiMessageUsage(getDb()) },
+  ];
+}
+
+/** Migration 156: generated image assets (bytes kept in the table) and image counts on usage rows. */
+export function aiGeneratedAssets(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_generated_assets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK (operation IN ('generate','edit','remove_background')),
+      prompt TEXT NOT NULL,
+      provider_kind TEXT NOT NULL,
+      model TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+      data BLOB NOT NULL,
+      aspect TEXT,
+      source_asset_id TEXT,
+      source_product_id TEXT,
+      revised_prompt TEXT,
+      estimated_cost_micros INTEGER,
+      reported_cost_micros INTEGER,
+      usage_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_generated_assets_created
+      ON ai_generated_assets(created_at DESC);
+  `);
+  const columns = new Set(
+    (db.prepare('PRAGMA table_info(ai_usage)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!columns.has('image_count')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN image_count INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!columns.has('capability')) db.exec('ALTER TABLE ai_usage ADD COLUMN capability TEXT');
+}
+
+export function migration150To156(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To155(getDb),
+    { version: 156, name: 'add_ai_generated_assets', up: () => aiGeneratedAssets(getDb()) },
   ];
 }

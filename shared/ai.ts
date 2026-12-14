@@ -4,12 +4,17 @@ export const AI_ATTACHMENT_MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 export const AI_ATTACHMENT_MAX_TEXT_CHARS = 200_000;
 export const AI_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 export const AI_PROPOSAL_MAX_CHANGES = 200;
+/** Distinct records one proposal may touch; larger changes need a different, confirmed path. */
+export const AI_PROPOSAL_MAX_RECORDS = 25;
 export const AI_VOICE_MAX_SECONDS = 60;
-export const AI_TOOL_MAX_ROUNDS = 5;
+export const AI_TOOL_MAX_ROUNDS = 8;
 export const AI_TOOL_MAX_CALLS_PER_TURN = 12;
 export const AI_TOOL_MAX_CALL_ARGS_BYTES = 16 * 1024;
 export const AI_TOOL_RESULT_MAX_BYTES = 32 * 1024;
 export const AI_TOOL_MAX_RANGE_DAYS = 90;
+/** Per person and per tool, over a sliding minute, by tool tier (read, proposal, confirmed, prepare-only). */
+export const AI_TOOL_RATE_LIMIT_WINDOW_MS = 60_000;
+export const AI_TOOL_RATE_LIMITS_PER_MINUTE = { 0: 40, 1: 15, 2: 8, 3: 6 } as const;
 export const AI_TOOL_MAX_ROWS = 50;
 
 export const AI_CONFIGURABLE_PROVIDERS = ['openrouter', 'openai-compatible', 'local'] as const;
@@ -28,12 +33,19 @@ export const AI_TOOL_IDS = [
   'reports.read',
   'audit.filter',
   'settings.text.propose',
+  'catalog.product.create',
+  'catalog.product.update',
+  'catalog.category.create',
+  'catalog.category.update',
+  'customers.create',
+  'customers.update',
 ] as const;
 export type AiToolId = (typeof AI_TOOL_IDS)[number];
 
 export const AI_SEMANTIC_TOOL_NAMES = [
   'reports_sales_summary',
   'reports_menu_performance',
+  'reports_daily_summary',
   'shifts_summary',
   'catalog_inspect',
   'inventory_status',
@@ -41,6 +53,51 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'catalog_describe',
   'catalog_propose',
   'settings_text_propose',
+  'catalog_search',
+  'catalog_product_get',
+  'catalog_categories_list',
+  'inventory_history',
+  'supplies_list',
+  'sales_records',
+  'sales_transaction_get',
+  'sales_compare_periods',
+  'sales_trend',
+  'sales_busiest_periods',
+  'customers_search',
+  'customers_get',
+  'customers_purchase_history',
+  'customers_activity',
+  'customers_lapsed',
+  'orders_list',
+  'orders_get',
+  'bills_get',
+  'payments_get',
+  'business_info',
+  'settings_get',
+  'staff_directory',
+  'ops_summary',
+  'shifts_cash_status',
+  'reports_anomalies',
+  'ops_drive_through_speed',
+  'partners_costs',
+  'partners_mapping_candidates',
+  'partners_map_item',
+  'marketing_draft',
+  'setup_checklist',
+  'setup_propose',
+  'catalog_product_create',
+  'catalog_product_update',
+  'catalog_category_create',
+  'catalog_category_update',
+  'customers_create',
+  'customers_update',
+  'inventory_adjust',
+  'inventory_propose',
+  'orders_create',
+  'orders_set_status',
+  'receipts_print',
+  'invoices_export',
+  'actions_prepare',
 ] as const;
 export type AiSemanticToolName = (typeof AI_SEMANTIC_TOOL_NAMES)[number];
 
@@ -71,15 +128,44 @@ export const AI_DENIED_TOOL_FAMILIES = [
   'audit.write',
 ] as const;
 
+export type AiProposalEntityType = 'product' | 'setting' | 'category' | 'customer' | 'charge';
+export type AiProposalField =
+  | 'name'
+  | 'description'
+  | 'is_available'
+  | 'image_url'
+  | 'receipt_footer'
+  | 'qr_card_text'
+  | 'category_id'
+  | 'phone'
+  | 'email'
+  | 'address'
+  | 'notes'
+  | 'value'
+  | 'is_active'
+  | 'record';
+/** Values of a record a proposal creates; the reviewer sees them all. */
+export type AiProposalRecord = Record<string, string | number | boolean | null>;
+
+/**
+ * One reviewable change. A field edit has `field` set and `before`/`after`. A create has
+ * `operation: 'create'`, `field: 'record'` and the whole new record in `record`, applied or
+ * skipped as one. `operation: 'archive'` only appears in the stored inverse of a create.
+ */
 export type AiProposalChange = {
   id: string;
   tool: AiToolId;
-  entityType: 'product' | 'setting';
+  entityType: AiProposalEntityType;
+  /** Empty for a record that does not exist yet. */
   entityId: string;
   entityName?: string;
-  field: 'name' | 'description' | 'is_available' | 'image_url' | 'receipt_footer' | 'qr_card_text';
+  operation?: 'create' | 'archive';
+  field: AiProposalField;
   before: string | number | null;
   after: string | number | null;
+  record?: AiProposalRecord;
+  /** Display only, added when listing: category id to its current name. Never stored. */
+  labels?: Record<string, string>;
   expectedUpdatedAt: string | null;
 };
 

@@ -1,3 +1,4 @@
+import type { AiConfirmationView } from '@shared/ai-confirmations';
 import type { AiUiPatch, AiUiSpec } from '@shared/ai-ui';
 import type { AiContextKind } from '@/store/ai-page-context';
 /** Server-sent events parser and typed decoder for POST /api/ai/chat/stream. */
@@ -31,6 +32,8 @@ export type AiStreamDone = {
   toolsUsed?: string[];
   /** The validated rich-answer spec, when the reply has one. */
   ui?: AiUiSpec;
+  /** Cards for actions the assistant prepared; the person confirms or cancels them. */
+  confirmations?: AiConfirmationView[];
 };
 
 export type AiStreamEvent =
@@ -38,6 +41,7 @@ export type AiStreamEvent =
   | { type: 'tool.start'; id: string; name: string }
   | { type: 'tool.result'; id: string; name: string; ok: boolean; error?: string }
   | { type: 'ui'; patch: AiUiPatch }
+  | { type: 'confirmation.required'; confirmation: AiConfirmationView }
   | { type: 'usage'; inputTokens: number; outputTokens: number; costMicros: number; model: string }
   | { type: 'done'; done: AiStreamDone }
   | { type: 'error'; error: AiStreamErrorInfo };
@@ -138,6 +142,10 @@ export function decodeAiStreamFrame(frame: SseFrame): AiStreamEvent | null {
     case 'ui':
       return (data.op === 'replace' || data.op === 'add') && typeof data.path === 'string'
         ? { type: 'ui', patch: data as unknown as AiUiPatch }
+        : null;
+    case 'confirmation.required':
+      return typeof data.id === 'string' && typeof data.toolId === 'string'
+        ? { type: 'confirmation.required', confirmation: data as unknown as AiConfirmationView }
         : null;
     case 'usage':
       return {

@@ -343,3 +343,32 @@ export function callOutNameFor(db: Db, orderId: unknown): string {
     .get(orderId) as { n: string | null } | undefined;
   return row?.n ?? '';
 }
+
+/** Orders and average seconds to hand-off per lane for orders created in [from, to), plus cars still waiting. */
+export function driveThroughStats(db: Db, from: string, to: string) {
+  const lanes = db
+    .prepare(
+      `SELECT COALESCE(d.lane, '') AS lane, COUNT(*) AS orders,
+              SUM(CASE WHEN d.handed_off_at IS NOT NULL THEN 1 ELSE 0 END) AS handed_off,
+              AVG(CASE WHEN d.handed_off_at IS NOT NULL
+                       THEN (julianday(d.handed_off_at) - julianday(o.created_at)) * 86400 END) AS avg_seconds_to_handoff
+       FROM order_drive_through d JOIN orders o ON o.id = d.order_id
+       WHERE o.created_at >= ? AND o.created_at < ? AND o.status != 'cancelled'
+       GROUP BY COALESCE(d.lane, '')`,
+    )
+    .all(from, to) as {
+    lane: string;
+    orders: number;
+    handed_off: number;
+    avg_seconds_to_handoff: number | null;
+  }[];
+  const waiting = db
+    .prepare(
+      `SELECT o.id AS order_id, o.order_number, d.lane, d.arrived_at, o.created_at
+       FROM order_drive_through d JOIN orders o ON o.id = d.order_id
+       WHERE d.handed_off_at IS NULL AND o.status NOT IN ('cancelled', 'completed')
+       ORDER BY o.created_at`,
+    )
+    .all();
+  return { lanes, waiting };
+}

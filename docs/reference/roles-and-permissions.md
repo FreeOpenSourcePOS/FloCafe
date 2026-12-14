@@ -153,6 +153,24 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
+AI proposals never widen what a role can do. The assistant prepares menu product and category
+changes with `catalog.manage`, new customers with `customers.create` and customer edits with
+`customers.edit` and `customers.view`, always on top of `ai.use`, and each is checked again when the
+proposal is listed, applied and undone. Customer proposals are listed only to someone who still holds
+those permissions.
+
+Confirmed AI operations never widen a role either. `inventory.adjust` needs `inventory.manage` (and
+`supplies.manage` for a supply), `inventory.propose` needs `catalog.import-export`, `orders.create` needs `orders.create`, `orders.set_status` needs
+`orders.status.update`, `partners.map_item` needs `orders.read` and `orders.status.update`, `receipts.print` needs `printing.execute` and `invoices.export` needs
+`reports.daily-sales.export`, always on top of `ai.use`. They
+are checked when the assistant prepares the action and again when the person confirms it, and the
+route they run applies its own rules (kitchen stage and station limits, shift and cash gates,
+scheduled-order locks, no approval PIN). Orders are not ownership gated. Cancelling, voiding,
+refunding, discounts, price changes and deletions are never executed by the assistant: it can leave
+a card that opens the normal screen, and `actions.prepare` needs the permission of that screen
+(`refunds.initiate`, `orders.status.update`, `orders.item.cancel`, `orders.item.void`,
+`orders.discount.apply`, `catalog.manage` or the entity's removal permission) on top of `ai.use`.
+
 The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
 editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and
 can be overridden per role or per user.

@@ -35,8 +35,10 @@ import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
+import { aiDailySummaryRoutes } from './ai-daily-summary';
 import { aiConversationRoutes } from './ai-conversations';
 import { aiStreamRoutes } from './ai-stream';
+import { aiConfirmationRoutes } from './ai-confirmations';
 import {
   assertConsentGranted,
   assertNetworkAllowed,
@@ -60,8 +62,10 @@ import { parseStoredUiSpec } from '../services/ai/ui-spec';
 
 const router = Router();
 router.use(aiProviderRoutes);
+router.use(aiDailySummaryRoutes);
 router.use(aiConversationRoutes);
 router.use(aiStreamRoutes);
+router.use(aiConfirmationRoutes);
 
 const SETTING_KEYS = Object.keys(DEFAULT_AI_SETTINGS) as (keyof typeof DEFAULT_AI_SETTINGS)[];
 
@@ -423,7 +427,7 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
     const messages = (
       getDatabase()
         .prepare(
-          'SELECT id,role,content,model_id,created_at,ui_spec FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
+          'SELECT id,role,content,model_id,created_at,ui_spec,input_tokens,output_tokens,cost_micros FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
         )
         .all(conv.id) as {
         id: string;
@@ -432,13 +436,29 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
         model_id: string | null;
         created_at: string;
         ui_spec: string | null;
+        input_tokens: number | null;
+        output_tokens: number | null;
+        cost_micros: number | null;
       }[]
     )
       .reverse()
-      .map(({ ui_spec: uiSpec, ...message }) => {
-        const ui = message.role === 'assistant' ? parseStoredUiSpec(uiSpec) : null;
-        return ui ? { ...message, ui } : message;
-      });
+      .map(
+        ({
+          ui_spec: uiSpec,
+          input_tokens: inTok,
+          output_tokens: outTok,
+          cost_micros: cost,
+          ...message
+        }) => {
+          if (message.role !== 'assistant') return message;
+          const ui = parseStoredUiSpec(uiSpec);
+          const usage =
+            inTok === null && outTok === null
+              ? null
+              : { inputTokens: inTok ?? 0, outputTokens: outTok ?? 0, costMicros: cost ?? 0 };
+          return { ...message, ...(ui ? { ui } : {}), ...(usage ? { usage } : {}) };
+        },
+      );
     res.json({ conversation: conv, messages });
   } catch (err) {
     handleError(res, err);

@@ -271,6 +271,8 @@ export const AI_ERASE_TABLES = [
   'ai_proposals',
   'ai_conversations',
   'ai_usage',
+  'ai_tool_calls',
+  'ai_confirmations',
 ];
 
 /** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
@@ -360,5 +362,88 @@ export function migration150To152(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To151(getDb),
     { version: 152, name: 'add_ai_rich_answers', up: () => aiRichAnswers(getDb()) },
+  ];
+}
+
+/** Migration 153: one audit row per AI tool call (redacted arguments, never prompts). */
+export function aiToolCalls(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_tool_calls (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      run_id TEXT,
+      tool_id TEXT NOT NULL,
+      arguments_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL CHECK (status IN ('ok','error','denied','invalid','disabled','timeout')),
+      error_code TEXT,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      confirmation_id TEXT,
+      model_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_tool_calls_user_created
+      ON ai_tool_calls(user_id, created_at);
+  `);
+}
+
+export function migration150To153(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To152(getDb),
+    { version: 153, name: 'add_ai_tool_calls', up: () => aiToolCalls(getDb()) },
+  ];
+}
+
+/** Migration 154: single-use confirmations for AI tier 2 operations (preview, binding, outcome). */
+export function aiConfirmations(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_confirmations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      conversation_id TEXT,
+      message_id TEXT,
+      run_id TEXT,
+      tool_id TEXT NOT NULL,
+      args_json TEXT NOT NULL,
+      args_hash TEXT NOT NULL,
+      preview_json TEXT NOT NULL,
+      state_hash TEXT NOT NULL,
+      customer_id TEXT,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','executing','executed','failed','cancelled','expired')),
+      result_json TEXT,
+      error_code TEXT,
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_confirmations_user_status
+      ON ai_confirmations(user_id, status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ai_confirmations_conversation
+      ON ai_confirmations(conversation_id);
+  `);
+}
+
+export function migration150To154(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To153(getDb),
+    { version: 154, name: 'add_ai_confirmations', up: () => aiConfirmations(getDb()) },
+  ];
+}
+
+/** Migration 155: per-reply token and provider-reported cost on assistant messages (NULL = unknown). */
+export function aiMessageUsage(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_messages)').all() as { name: string }[]).map((c) => c.name),
+  );
+  for (const name of ['input_tokens', 'output_tokens', 'cost_micros']) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ai_messages ADD COLUMN ${name} INTEGER`);
+  }
+}
+
+export function migration150To155(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To154(getDb),
+    { version: 155, name: 'add_ai_message_usage', up: () => aiMessageUsage(getDb()) },
   ];
 }

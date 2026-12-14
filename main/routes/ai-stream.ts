@@ -57,6 +57,7 @@ export function toAiStreamError(err: unknown): AiStreamError {
     if (err.statusCode === 409 && /Choose a provider/.test(err.message)) {
       return make('capability_unavailable', false);
     }
+    if (/per-request budget/i.test(err.message)) return make('request_budget_exceeded', false);
     if (/budget/i.test(err.message)) return make('budget_exceeded', false);
     if (/consent/i.test(err.message)) return make('consent_required', false);
     if (/Offline mode|Optional network/i.test(err.message)) return make('offline', true);
@@ -113,6 +114,7 @@ router.post('/chat/stream', requirePermission('ai.use'), limiter, async (req, re
         onToolStart: (call) => send('tool.start', call),
         onToolResult: (outcome) => send('tool.result', outcome),
         onUi: (patch) => send('ui', patch),
+        onConfirmation: (view) => send('confirmation.required', view),
       },
     });
     send('usage', { ...result.usage, model: result.model });

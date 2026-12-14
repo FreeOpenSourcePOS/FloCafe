@@ -4,9 +4,10 @@ import BirthdayPerkSetting from '@/components/customers/BirthdayPerkSetting';
 import BirthdaysThisWeek from '@/components/customers/BirthdaysThisWeek';
 import CustomerProfileSection from '@/components/pos/CustomerProfileSection';
 import { useCustomerProfileForm } from '@/hooks/use-customer-profile-form';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
+import { SearchParamSync } from '@/components/ai/SearchParamSync';
 import { useDeclareAiPageContext, customersPageContext } from '@/store/ai-page-context';
 import { Button } from '@/components/ui/button';
 
@@ -257,6 +258,9 @@ export default function CustomersPage() {
 
   return (
     <div className="dashboard-scroll-shell flex h-full min-h-0 flex-col">
+      <Suspense fallback={null}>
+        <SearchParamSync onSearch={setSearch} />
+      </Suspense>
       <BirthdayPerkSetting />
       <BirthdaysThisWeek />
       <div className="mb-6 flex shrink-0 flex-wrap items-center justify-between gap-3">

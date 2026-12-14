@@ -4,6 +4,7 @@ import { requireAnyPermission, requirePermission } from '../services/authorizati
 import {
   DriveThroughError,
   getDriveThroughConfig,
+  driveThroughStats,
   getOrderDriveThrough,
   saveDriveThroughConfig,
   markDriveThroughStage,
@@ -59,29 +60,9 @@ for (const [path, stage] of [
 
 /** Cars waiting (arrived or placed, not handed off) plus speed of service by lane. */
 router.get('/stats', guard, (req: Request, res: Response) => {
-  const db = getDatabase();
   const from = typeof req.query.from === 'string' ? req.query.from : '0000-01-01';
   const to = typeof req.query.to === 'string' ? req.query.to : '9999-12-31';
-  const lanes = db
-    .prepare(
-      `SELECT COALESCE(d.lane, '') AS lane, COUNT(*) AS orders,
-              SUM(CASE WHEN d.handed_off_at IS NOT NULL THEN 1 ELSE 0 END) AS handed_off,
-              AVG(CASE WHEN d.handed_off_at IS NOT NULL
-                       THEN (julianday(d.handed_off_at) - julianday(o.created_at)) * 86400 END) AS avg_seconds_to_handoff
-       FROM order_drive_through d JOIN orders o ON o.id = d.order_id
-       WHERE o.created_at >= ? AND o.created_at < ? AND o.status != 'cancelled'
-       GROUP BY COALESCE(d.lane, '')`,
-    )
-    .all(from, to);
-  const waiting = db
-    .prepare(
-      `SELECT o.id AS order_id, o.order_number, d.lane, d.arrived_at, o.created_at
-       FROM order_drive_through d JOIN orders o ON o.id = d.order_id
-       WHERE d.handed_off_at IS NULL AND o.status NOT IN ('cancelled', 'completed')
-       ORDER BY o.created_at`,
-    )
-    .all();
-  res.json({ lanes, waiting });
+  res.json(driveThroughStats(getDatabase(), from, to));
 });
 
 export { router as driveThroughRoutes };

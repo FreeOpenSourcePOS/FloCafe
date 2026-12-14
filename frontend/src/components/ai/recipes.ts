@@ -310,6 +310,10 @@ function buildRouteStarters(
 const CONSEQUENTIAL_PROPOSAL_TOOLS: ReadonlySet<AiToolId> = new Set([
   'catalog.describe',
   'catalog.propose',
+  'catalog.product.create',
+  'catalog.product.update',
+  'catalog.category.create',
+  'catalog.category.update',
   'menu.import.propose',
   'images.propose',
   'inventory.propose',

@@ -1,3 +1,4 @@
+import { cancelPendingForTools } from '../services/ai/confirmations/store';
 import { Router, type Request, type Response } from 'express';
 import { withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
@@ -14,6 +15,11 @@ import {
   updateAiProviderConfig,
 } from '../services/ai/registry';
 import { sendAiTestMessage } from '../services/ai/test-message';
+import {
+  getAiToolSettings,
+  listSwitchableAiTools,
+  saveAiToolSettings,
+} from '../services/ai/tools/settings';
 
 const router = Router();
 const manage = requirePermission('ai.manage');
@@ -130,6 +136,26 @@ router.delete(
     clearAiAssignment(req.params.capability);
     audit(String(req.params.capability), 'unassigned');
     res.json({ ok: true });
+  }),
+);
+
+router.get(
+  '/tool-settings',
+  manage,
+  handle((_req, res) => {
+    res.json({ ...getAiToolSettings(), tools: listSwitchableAiTools() });
+  }),
+);
+
+router.put(
+  '/tool-settings',
+  manage,
+  handle((req, res) => {
+    const saved = saveAiToolSettings(req.body);
+    // A tool the owner turned off stops, including actions already waiting for a click.
+    cancelPendingForTools(saved.enabled ? saved.disabledReadTools : undefined);
+    audit('ai_tools', saved.enabled ? 'tools on' : 'tools off');
+    res.json({ ...saved, tools: listSwitchableAiTools() });
   }),
 );
 

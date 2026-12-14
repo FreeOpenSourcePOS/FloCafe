@@ -7,8 +7,10 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 import { SettingsTabShell } from './SettingsTabShell';
+import { AiDailySummaryCard } from './AiDailySummaryCard';
 import { AiMcpSettingsCard } from './AiMcpSettingsCard';
 import { AiProvidersCard } from './AiProvidersCard';
+import { AiToolsCard } from './AiToolsCard';
 
 type AiSettingsForm = {
   ai_monthly_budget_micros: string;
@@ -150,6 +152,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   return (
     <SettingsTabShell>
       <AiProvidersCard isActive={isActive} />
+      <AiToolsCard isActive={isActive} />
 
       <SettingsSectionCard
         as="section"
@@ -235,6 +238,8 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           </div>
         )}
       </SettingsSectionCard>
+
+      <AiDailySummaryCard isActive={isActive} />
 
       <AiMcpSettingsCard isActive={isActive} />
     </SettingsTabShell>

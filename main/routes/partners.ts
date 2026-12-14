@@ -25,6 +25,7 @@ import {
   partnerOrderMetaFor,
   resolvePendingOrder,
 } from '../services/partners/inbound';
+import { suggestItemMappings } from '../services/partners/mapping-suggestions';
 import { partnerOrderMoneyFor, setPartnerOrderMoney } from '../services/partners/money';
 import { startPartnerStatusPush } from '../services/partners/status-push';
 import { startPartnerStockSync } from '../services/partners/stock-sync';
@@ -217,6 +218,16 @@ router.get(
     res.json({
       pending: listPendingMappings(getDatabase(), req.query.provider as string | undefined),
     });
+  }),
+);
+
+router.get(
+  '/mappings/pending/suggestions',
+  requirePermission('orders.read'),
+  handle((req, res) => {
+    res.json(
+      suggestItemMappings(getDatabase(), { provider: req.query.provider as string | undefined }),
+    );
   }),
 );
 

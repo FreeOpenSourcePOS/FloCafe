@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { AiConversationSummary } from './panel-helpers';
+import { filterConversationsByTitle, type AiConversationSummary } from './panel-helpers';
 
 type Props = {
   conversations: readonly AiConversationSummary[];
@@ -33,6 +33,8 @@ export function AiConversationList({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const visible = filterConversationsByTitle(conversations, query);
 
   const commitRename = async (id: string, original: string) => {
     const title = draft.trim().slice(0, TITLE_MAX);
@@ -47,11 +49,33 @@ export function AiConversationList({
         <Plus size={14} className="me-1" />
         {t('newConversation')}
       </Button>
+      {conversations.length > 0 && (
+        <div className="relative">
+          <Search
+            size={14}
+            aria-hidden="true"
+            className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            type="search"
+            value={query}
+            data-testid="ai-conversation-search"
+            aria-label={t('searchConversations')}
+            placeholder={t('searchConversations')}
+            className="w-full rounded-md border border-border bg-background py-1.5 ps-7 pe-2 text-sm"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      )}
       {conversations.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('noConversations')}</p>
+      ) : visible.length === 0 ? (
+        <p className="text-sm text-muted-foreground" data-testid="ai-conversation-no-match">
+          {t('noConversationMatches')}
+        </p>
       ) : (
         <ul className="space-y-1" aria-label={t('conversations')}>
-          {conversations.map((conversation) => {
+          {visible.map((conversation) => {
             const title = conversation.title || t('untitledConversation');
             const active = conversation.id === activeId;
             return (

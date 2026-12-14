@@ -195,17 +195,17 @@ function OrdersTableQuerySync({
 }: {
   onFiltersChange: React.Dispatch<React.SetStateAction<Filters>>;
 }) {
-  const tableParam = useSearchParams()?.get('table')?.trim() || '';
-
+  const params = useSearchParams();
+  const tableParam = params?.get('table')?.trim() || '';
+  const searchParam = params?.get('search')?.trim() || '';
   useEffect(() => {
     onFiltersChange((prev) => {
-      const nextType =
-        tableParam !== '' && prev.type !== '' && prev.type !== 'dine_in' ? '' : prev.type;
-      if (prev.table === tableParam && prev.type === nextType) return prev;
-      return { ...prev, table: tableParam, type: nextType };
+      const type = tableParam && prev.type !== 'dine_in' ? '' : prev.type;
+      const search = searchParam || prev.search;
+      if (prev.table === tableParam && prev.type === type && prev.search === search) return prev;
+      return { ...prev, table: tableParam, type, search };
     });
-  }, [tableParam, onFiltersChange]);
-
+  }, [tableParam, searchParam, params, onFiltersChange]);
   return null;
 }
 

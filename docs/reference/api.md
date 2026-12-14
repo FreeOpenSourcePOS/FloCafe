@@ -1692,7 +1692,7 @@ a route added after this page was last checked will not appear until someone add
 
 Settings routes (`settings.manage`) under `/api/partners`: `GET /` lists partners offered for the store country with connection state and masked credentials; `POST /:provider/connect` saves credentials (encrypted file in the user-data folder, never the database) and tests the connection; `PUT /:provider/capabilities` turns on capabilities the partner declares; `DELETE /:provider` disconnects and clears credentials. `POST /mock/simulate-order` and `POST /:provider/poll` ingest inbound orders.
 
-Inbound partner orders enter the channel-order inbox with source `partner:<provider>`. An order with an unmapped item or modifier is held (`GET /mappings/pending`) until `POST /mappings/pending/:id/resolve` saves mappings; mappings are remembered per partner. Accept and reject decisions are pushed back when the partner supports status push. A failed status or availability push is kept in a retry queue (`partner_push_queue`, one entry per partner and order or product) and retried with exponential backoff from 30 seconds up to one hour, for at most 8 attempts; the latest error shows as `last_error` on the connection and clears once the queue for that partner drains. Retries are silent when the POS is offline. `GET /queue` lists each partner's waiting updates (`pending`), updates past the attempt cap (`gave_up`) and the latest error; `POST /queue/:provider/retry` retries the waiting updates now and `DELETE /queue/:provider` clears the ones given up on. Settings → Integrations shows the same state on each partner's card.
+Inbound partner orders enter the channel-order inbox with source `partner:<provider>`. An order with an unmapped item or modifier is held (`GET /mappings/pending`, `orders.read`; `GET /mappings/pending/suggestions` ranks up to three product names per unmapped item by name similarity, writes nothing and is what the fix-up screen offers as "Use ...") until `POST /mappings/pending/:id/resolve` saves mappings; mappings are remembered per partner. Accept and reject decisions are pushed back when the partner supports status push. A failed status or availability push is kept in a retry queue (`partner_push_queue`, one entry per partner and order or product) and retried with exponential backoff from 30 seconds up to one hour, for at most 8 attempts; the latest error shows as `last_error` on the connection and clears once the queue for that partner drains. Retries are silent when the POS is offline. `GET /queue` lists each partner's waiting updates (`pending`), updates past the attempt cap (`gave_up`) and the latest error; `POST /queue/:provider/retry` retries the waiting updates now and `DELETE /queue/:provider` clears the ones given up on. Settings → Integrations shows the same state on each partner's card.
 
 Partners with menu sync receive the catalog as a partner-neutral snapshot built from the same public menu the ordering page uses: categories, one line per product or product variant (prices in minor units, `available` from stock), and modifier groups with their add-ons. `POST /api/partners/:provider/menu/sync` (`settings.manage`, partner must have `menuSync` enabled) pushes the full menu and returns the number of mapped items and modifiers (`502 push_failed` and a queued retry when the partner rejects it). The external ids the partner assigns are stored in `partner_menu_mappings`, so inbound orders for pushed items map without the fix-up screen. Catalog changes (products, categories, add-on groups) trigger one debounced push per burst of edits to every partner with menu sync. Pausing or resuming online ordering (`channel_ordering_paused`) is pushed to partners with availability sync as open or closed; failed menu and store pushes use the same retry queue, one entry per partner.
 
@@ -1730,6 +1730,8 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 | `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |
 | `GET` | `/providers/:id/models` | Cached model list and `updatedAt` |
 | `POST` | `/providers/:id/test` | Send one fixed short message to `model`; needs consent, refuses offline |
+| `GET` | `/tool-settings` | `{ enabled, disabledReadTools, tools }`: the master switch, the tool ids turned off, and the tools that can be switched (every read tool and the chat-only catalogue and customer write tools; `tier` tells them apart) |
+| `PUT` | `/tool-settings` | Body `enabled` (boolean) and/or `disabledReadTools` (switchable tool ids); unknown fields or ids are `400`. A switched-off tool is not offered and is refused when called |
 | `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
 | `DELETE` | `/assignments/:capability` | Clear an assignment |
 
@@ -1746,6 +1748,24 @@ Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the sign
 | `DELETE` | `/history` | Delete all of the caller's conversations |
 
 `contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Proposals carry no conversation link: deleting one conversation leaves them, and clearing all history removes the pending ones. Applied proposals and batches stay, so applied changes remain undoable.
+
+## AI proposals
+
+Routes under `/api/ai` that need `ai.use`. Proposals and batches belong to the signed-in user.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/proposals` | `{ proposals, batches }`: the caller's pending proposals and undoable batches. Customer changes are listed only while the caller holds the customer permissions. A change may carry display-only `labels` |
+| `POST` | `/proposals` | Body `{ changes }`; answers `201` `{ proposalId }`. Validated exactly like a tool's changes: unknown targets, fields or record keys are `400`, a target the caller may not change is `403`, more than 25 distinct records is `400`, and `operation: 'archive'` is never accepted |
+| `POST` | `/proposals/:id/apply` | Optional body `selectedIds`; applies the selected changes as one atomic audited batch and answers `{ batchId }`. A changed record is `409` |
+| `POST` | `/proposals/:id/discard` | Discards a pending proposal |
+| `POST` | `/batches/:id/undo` | Reverses a batch. A created record that changed or is now referenced answers `409` |
+
+A change is `{ id, tool, entityType, entityId, field, before, after, expectedUpdatedAt }` for an
+edit, or `{ id, tool, entityType, operation: 'create', field: 'record', record }` for a new
+`product` (`name`, `price`, optional `description`, `category_id`, `is_available`), `category`
+(`name`, optional `description`, `parent_id`) or `customer` (`name`, optional `phone`, `email`,
+`address`, `notes`).
 
 ## AI chat streaming
 
@@ -1775,10 +1795,42 @@ Each event is `event: <name>` and `data: <JSON>`:
 | `usage`                             | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                       |
 | `error`                             | `{ code, message, retryable, status }`; discard the text streamed so far, no `done` follows |
 | `done`                              | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                |
-| `confirmation.required`, `fallback` | Reserved; not sent yet                                                                      |
+| `confirmation.required`             | A confirmation card (see [AI confirmations](#ai-confirmations)); the model sees only that one is pending |
+| `fallback`                          | Reserved; not sent yet                                                                      |
+
+`done` also carries `confirmations`, the cards prepared in the turn.
 
 An error before the first event is a normal HTTP error with the JSON body
 `{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
 `model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
 `context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
 `forbidden`, `cancelled`, `invalid_request` or `internal`.
+
+## AI confirmations
+
+Router: `main/routes/ai-confirmations.ts`, under `/api/ai`. Every route needs `ai.use`, is scoped to
+the signed-in user (another user's confirmation answers `404`) and is limited to 30 requests per
+minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `inventory.propose`, `orders.create`,
+`orders.set_status`, `receipts.print`, `partners.map_item` or `invoices.export`. A card of `actions.prepare` (tier 3) is prepare-only. Cards
+are created by the assistant, never by a client.
+
+| Route                                             | Purpose                                                                                 |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /confirmations?conversationId=&pending=true` | Up to 50 of the caller's cards, newest first, only those bound to a stored conversation |
+| `POST /confirmations/:id/confirm`                 | Rechecks and runs the operation once; answers `{ confirmation }`                        |
+| `POST /confirmations/:id/cancel`                  | Cancels a pending card; answers `{ confirmation }`                                      |
+
+A card is `{ id, toolId, status, conversationId, messageId, createdAt, expiresAt, decidedAt, preview,
+prepareOnly, available, result, error }`. `status` is `pending`, `executing`, `executed`, `failed`, `cancelled` or
+`expired`. `preview` is built by the server (`kind` plus real names, quantities, prices, tax and
+totals in major currency units) and holds no phone, e-mail, address or payment data. `available` is
+false while the owner has the tool off or the caller lost a permission it needs.
+
+`confirm` answers `409` with a `code` when the card was already used (`executed`, `failed`,
+`cancelled`, `expired`), when the data changed since the preview (`stale`), when the owner turned the
+tool off (`disabled`), when its conversation is gone (`conversation_gone`) or when its arguments no
+longer match (`invalid`); `403` `forbidden` when a permission was removed, and `403` `prepare_only`
+for a tier 3 card, which only opens a screen and is never claimed. When the underlying route
+refuses (for example an order that needs a manager PIN to complete), the call answers `200` with a
+`failed` card whose `error` holds the route's code and message, and the card cannot be confirmed
+again. Execution is attributed to the confirming user with audit source `ai`.

@@ -42,6 +42,10 @@ import {
   validateAiUiSpec,
   type AiUiToolResult,
 } from './ui-spec';
+import type { AiConfirmationView } from '../../../shared/ai-confirmations';
+import { bindRunToConversation } from './confirmations/store';
+import { confirmationHistoryNote, confirmationViews } from './confirmations/service';
+import { acquireTurnSlot } from './tools/turn-limit';
 import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
 import {
   buildContextSystemMessage,
@@ -226,13 +230,15 @@ export type AiChatTurnResult = {
   toolsUsed?: { name: string; ok: boolean }[];
   /** The validated rich-answer spec, when the model produced a valid one. */
   ui?: AiUiSpec;
+  /** Confirmation cards prepared this turn; the person confirms or cancels them in the panel. */
+  confirmations?: AiConfirmationView[];
 };
 
 /**
  * One chat turn: admission, consent, permissions, budget reservation, the tool loop, usage,
  * persistence and proposals. Both the JSON and the streaming route run exactly this.
  */
-export async function runAiChatTurn(input: {
+async function runAiChatTurnInner(input: {
   actorId: string;
   parsed: ParsedChatRequest;
   signal: AbortSignal;
@@ -296,6 +302,7 @@ export async function runAiChatTurn(input: {
     hitRoundLimit: false,
     toolsUsed: [] as { name: string; ok: boolean }[],
     toolResults: [] as AiUiToolResult[],
+    confirmationIds: [] as string[],
   };
   let usageId: string | null = null;
   const stagedProposals: PreparedAiProposal[] = [];
@@ -336,8 +343,11 @@ export async function runAiChatTurn(input: {
       ? buildPageContextText({ userId: actorId, modelId: 'page-context', runId }, pageContext)
       : null;
     const contextMessage = buildContextSystemMessage(contextKind, pageText);
-    if (contextMessage)
-      priorMessages = [{ role: 'system', content: contextMessage }, ...priorMessages];
+    const historyNote = requestedConversationId
+      ? confirmationHistoryNote(actorId, requestedConversationId)
+      : null;
+    const systemNote = [contextMessage, historyNote].filter(Boolean).join('\n');
+    if (systemNote) priorMessages = [{ role: 'system', content: systemNote }, ...priorMessages];
 
     // Counted only here: a preview, a refused request or a retry is not a new message sent.
     if (!retry) countAiAttachments(attachments);
@@ -353,6 +363,7 @@ export async function runAiChatTurn(input: {
       requestCap: admission.requestCap,
       monthlyCap: admission.monthlyCap,
       runId,
+      contextKind,
       stagedProposals,
       usageState,
       events,
@@ -449,9 +460,12 @@ export async function runAiChatTurn(input: {
     }
   }
 
+  const confirmationIds = loopResult.confirmationIds;
   const proposalIds = stagedProposals.map((staged) => staged.id);
   if (!finalText.trim()) {
-    if (proposalIds.length > 0) {
+    if (confirmationIds.length > 0) {
+      finalText = 'I prepared an action for you to confirm.';
+    } else if (proposalIds.length > 0) {
       finalText = 'I prepared a change proposal for your review.';
     } else if (hitRoundLimit) {
       finalText =
@@ -468,10 +482,14 @@ export async function runAiChatTurn(input: {
     stagedProposals,
     historyLimit: Number(setting('ai_history_limit', '30')) || 30,
     uiSpec: ui,
+    ...(usageState.anyRoundCompleted ? { usage: totalUsage } : {}),
     ...(retry
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
       : {}),
   });
+
+  bindRunToConversation(runId, conversationId, assistantMessageId, retry?.assistantMessageId);
+  const confirmations = confirmationViews(actorId, confirmationIds);
 
   if (uiStatus && usageId) {
     getDatabase().prepare('UPDATE ai_usage SET ui_status = ? WHERE id = ?').run(uiStatus, usageId);
@@ -516,5 +534,18 @@ export async function runAiChatTurn(input: {
     ...(proposalIds.length > 0 ? { proposalIds } : {}),
     ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
     ...(ui ? { ui } : {}),
+    ...(confirmations.length > 0 ? { confirmations } : {}),
   };
+}
+
+/** Limits each user to a few concurrent turns, then runs the turn. */
+export async function runAiChatTurn(
+  input: Parameters<typeof runAiChatTurnInner>[0],
+): Promise<AiChatTurnResult> {
+  const release = acquireTurnSlot(input.actorId);
+  try {
+    return await runAiChatTurnInner(input);
+  } finally {
+    release();
+  }
 }

@@ -4,6 +4,7 @@ import {
   type AiAnswerTrace,
   type AiTraceCall,
 } from '../../../shared/ai-trace';
+import { isSensitiveKey } from './reads/privacy';
 import { collectToolNumbers, extractFigures, type AiUiToolResult } from './ui-spec';
 
 const L = AI_TRACE_LIMITS;
@@ -15,6 +16,8 @@ const ANALYTICAL_NAMES = new Set([
   'customers_activity',
   'supplies_list',
   'inventory_status',
+  'inventory_restock',
+  'products_margins',
 ]);
 const LOOKUP_NAMES = new Set(['sales_transaction_get']);
 
@@ -41,6 +44,12 @@ function stripNonFigures(text: string): string {
       .replace(/^[ \t]*\d{1,3}[.)](?=\s)/gm, ' ')
       .replace(/^[ \t]*\|[ \t]*\d{1,3}[ \t]*\|/gm, '|')
       .replace(/#\d+/g, ' ')
+      // Limits and windows the reader asked for or the tool applied: "top 5", "last 30 days".
+      .replace(/\b(?:top|best|worst|bottom)[ -]\d+\b/gi, ' ')
+      .replace(
+        /\b(?:last|past|previous|prior|next)\s+\d+\s+(?:business\s+)?(?:days?|weeks?|months?|hours?)\b/gi,
+        ' ',
+      )
       // Ordinals and dates.
       .replace(/\b\d+(?:st|nd|rd|th)\b/gi, ' ')
       .replace(new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?\\b`, 'gi'), ' ')
@@ -99,6 +108,8 @@ export function findUnverifiedFigures(
     numbersIn(r.data, known);
   }
   known.push(...extractFigures(userText), ...extractFigures(normalizeNumberFormats(userText)));
+  // "fell 12%" quotes a stored -12: the reply writes the direction in words.
+  for (const n of [...known]) if (n < 0) known.push(-n);
 
   const cleaned = normalizeNumberFormats(stripNonFigures(reply));
   const out: string[] = [];
@@ -130,11 +141,33 @@ export const ANALYSIS_GUIDANCE =
 
 const cleanText = (v: unknown, max: number = L.maxText): string => String(v).slice(0, max);
 
+const FREE_TEXT_KEY_RE =
+  /^(search|query|q|name|text|keyword|term|filter)$|name$|phone|email|address/i;
+const TOKEN_RE = /^[\w.:+-]{1,64}$/;
+
+/**
+ * The trace is stored with the message and outlives the data it describes, so it keeps only
+ * numbers, flags and id-, date- or enum-shaped strings: no free text a person typed (a customer
+ * name in a search box) and no phone-like digit runs.
+ */
+export function safeTraceParams(params: unknown): Record<string, unknown> {
+  if (!isRecord(params)) return {};
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(params).slice(0, 20)) {
+    if (FREE_TEXT_KEY_RE.test(key) || isSensitiveKey(key)) continue;
+    if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
+    else if (typeof value === 'boolean') out[key] = value;
+    else if (typeof value === 'string' && TOKEN_RE.test(value) && !/^\+?\d{8,}$/.test(value)) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 function traceCall(result: AiUiToolResult): AiTraceCall {
   const data = isRecord(result.data) ? result.data : {};
   const period = isRecord(data.period) ? data.period : null;
-  const params = result.params && JSON.stringify(result.params).length <= 1000 ? result.params : {};
-  const call: AiTraceCall = { tool: result.name, params };
+  const call: AiTraceCall = { tool: result.name, params: safeTraceParams(result.params) };
   if (period && typeof period.from === 'string' && typeof period.to === 'string') {
     call.period = {
       from: cleanText(period.from, 10),
@@ -176,7 +209,7 @@ export function parseStoredTrace(json: unknown): AiAnswerTrace | null {
       .map((c) => {
         const call: AiTraceCall = {
           tool: cleanText(c.tool, 64),
-          params: isRecord(c.params) ? c.params : {},
+          params: safeTraceParams(c.params),
         };
         if (
           isRecord(c.period) &&

@@ -67,7 +67,14 @@ export function readTool(definition: ReadToolDefinition): AiTool {
         ctx,
         applyPeriodArgs(args),
       );
-      const data = scrubOutput(out.data) as Record<string, unknown>;
+      // basisNote is the tool's own method text; it is set aside so the sensitive-key scrub
+      // (which drops "note") applies everywhere else, then masked like any other string.
+      const raw = out.data as Record<string, unknown>;
+      const basisNote = typeof raw?.basisNote === 'string' ? raw.basisNote : undefined;
+      const data = scrubOutput(
+        basisNote === undefined ? raw : { ...raw, basisNote: undefined },
+      ) as Record<string, unknown>;
+      if (basisNote !== undefined) data.basisNote = scrubOutput(basisNote);
       const dated = 'startDate' in data || 'businessDate' in data;
       return { ...out, data: dated ? withContract(data) : data };
     },

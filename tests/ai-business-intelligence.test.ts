@@ -638,6 +638,93 @@ async function main(): Promise<void> {
       'a manager sees orders the owner created',
     );
 
+    // A reply that quotes each new tool's real result is not flagged as unverified.
+    const { findUnverifiedFigures, buildAnswerTrace } = require('../main/services/ai/grounding');
+    const toResult = (name: string, args: Record<string, unknown>) => {
+      const r = run(name, args);
+      assertEqualOrThrow(r.ok, true, `${name} runs for grounding`);
+      return { id: name, name, data: r.data, params: r.source.params, asOf: r.source.asOf };
+    };
+    const money = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+    const gMargins = toResult('products_margins', { period: 'this_month' });
+    const m = gMargins.data.soldProducts[0];
+    const gRestock = toResult('inventory_restock', {});
+    const r0 = gRestock.data.items[0];
+    const gUnusual = toResult('sales_unusual_days', {
+      start_date: '2026-01-05',
+      end_date: '2026-01-31',
+    });
+    const u = gUnusual.data.flags[0];
+    const gPerf = toResult('reports_performance_summary', { period: 'last_30_days' });
+    const replies: [string, unknown, string][] = [
+      [
+        'margins',
+        gMargins,
+        `**${m.name}** has the highest margin at ${m.marginPercent}% (profit ${money(m.profit)} on ${money(m.netRevenue)} net revenue, ${m.quantitySold} sold). Overall the costed items return ${gMargins.data.totals.marginPercent}%. Recommendation: price ${gMargins.data.missingCost[0]?.name ?? 'the rest'} once costs are in.`,
+      ],
+      [
+        'restock',
+        gRestock,
+        `${gRestock.data.totalItems} items need attention. Most urgent: ${r0.name} with ${r0.stock} left, about ${r0.daysOfCover ?? 0} days of cover at ${r0.averageDailyUse} a day. Order ${r0.suggestedOrderQuantity} to reach ${gRestock.data.coverDays} days.`,
+      ],
+      [
+        'unusual days',
+        gUnusual,
+        `${u.date} (${u.weekday}) was ${u.direction.replace('_', ' ')}: ${money(u.netCollected)} against a usual ${money(u.usualNetCollected)}, a change of ${u.changePercent}%.`,
+      ],
+      [
+        'performance',
+        gPerf,
+        `Over the last 30 days you took ${money(gPerf.data.totals.netCollected)} from ${gPerf.data.totals.orderCount} orders, ${gPerf.data.previousPeriod.netCollectedChangePercent ?? 0}% against the previous 30 days. Top 5 sellers are below; the best day was ${gPerf.data.bestDay?.date}.`,
+      ],
+    ];
+    for (const [label, result, reply] of replies) {
+      const found = findUnverifiedFigures(reply, [result], 'how are we doing?');
+      assertEqualOrThrow(found.checked, true, `${label} turn is grounding-checked`);
+      assertEqualOrThrow(
+        JSON.stringify(found.unverified),
+        '[]',
+        `${label} reply has no false flags`,
+      );
+      const trace = buildAnswerTrace([result], [], TIMEZONE);
+      assertEqualOrThrow(trace?.calls[0].tool, result.name, `${label} is traced`);
+      const basis = result.name === 'reports_performance_summary' ? 'actual' : 'estimate';
+      assertEqualOrThrow(trace?.calls[0].basis, basis, `${label} trace carries the basis`);
+      assertEqualOrThrow(!!trace?.calls[0].basisNote, basis === 'estimate', `${label} trace note`);
+    }
+    assertOrThrow(
+      findUnverifiedFigures('Margin is 99.9%', [gMargins], '').unverified.includes('99.9'),
+      'an invented margin is still flagged',
+    );
+
+    // basisNote survives only as the tool's own top-level method text; nested notes are scrubbed.
+    const { readTool } = require('../main/services/ai/tools/definitions/read-support');
+    const probe = readTool({
+      id: 'probe.note',
+      permissions: ['ai.use'],
+      contexts: ['general'],
+      description: 'probe',
+      inputSchema: { type: 'object', properties: {} },
+      run: () => ({
+        data: {
+          startDate: '2026-03-18',
+          endDate: '2026-03-18',
+          basisNote: 'Method text, mail me at boss@example.com',
+          rows: [{ basisNote: 'Call 9876543210', note: 'free text', name: 'x' }],
+        },
+      }),
+    }).run({}, {});
+    assertEqualOrThrow(
+      probe.data.basisNote,
+      'Method text, mail me at [removed]',
+      'top-level basisNote kept and masked',
+    );
+    assertEqualOrThrow(
+      JSON.stringify(probe.data.rows),
+      JSON.stringify([{ name: 'x' }]),
+      'nested basisNote and notes dropped',
+    );
+
     // Each question fits the chat loop with no date-lookup round first.
     const plans: Record<string, [string, Record<string, unknown>][]> = {
       'today and yesterday': [

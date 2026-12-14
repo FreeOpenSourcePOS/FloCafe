@@ -125,4 +125,53 @@ assert.deepEqual(hostile.calls[0].params, {});
 assert.equal(hostile.unverified.length, 1);
 assert.equal(hostile.unverified[0].length <= 30, true);
 
+// A stored negative change is quoted by direction; "top 5" and "last 30 days" are not figures.
+const falling: AiUiToolResult = {
+  id: 'c9',
+  name: 'reports_performance_summary',
+  data: { previousPeriod: { netCollectedChangePercent: -92.06, orderCountChangePercent: -40 } },
+};
+assert.deepEqual(check('Sales fell 92.06% and orders dropped 40%.', '', [falling]).unverified, []);
+assert.deepEqual(
+  check('Top 5 sellers over the last 30 days are below.', '', [falling]).unverified,
+  [],
+);
+assert.deepEqual(check('Sales fell 91%.', '', [falling]).unverified, ['91']);
+
+// The two analytical tools without a shared prefix are checked and traced.
+assert.equal(isAnalyticalTool('products_margins'), true);
+assert.equal(isAnalyticalTool('inventory_restock'), true);
+
+// The persisted trace keeps ids, dates, enums and numbers only: no typed text, no phone-like runs.
+const personal: AiUiToolResult = {
+  id: 'c10',
+  name: 'customers_activity',
+  params: {
+    customer_id: 'c-123',
+    start_date: '2026-03-01',
+    limit: 5,
+    search: 'Lena',
+    customer_name: 'Lena Lapsed',
+    note: 'x',
+    ref: '9876543210',
+    nested: { a: 1 },
+    text: 'hello world',
+  },
+  data: { period: { from: '2026-03-01', to: '2026-03-18' }, orders: 2 },
+};
+const personalTrace = buildAnswerTrace([personal], [], 'UTC');
+assert.deepEqual(personalTrace?.calls[0].params, {
+  customer_id: 'c-123',
+  start_date: '2026-03-01',
+  limit: 5,
+});
+const reread = parseStoredTrace(
+  JSON.stringify({
+    timezone: 'UTC',
+    unverified: [],
+    calls: [{ tool: 'x', params: { search: 'Lena', limit: 3, email: 'a@b.co' } }],
+  }),
+);
+assert.deepEqual(reread?.calls[0].params, { limit: 3 }, 'stored params are re-filtered');
+
 console.log('✓ AI grounding');

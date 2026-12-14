@@ -1,11 +1,12 @@
 import { Router, type Request, type Response } from 'express';
 import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { AI_IMAGE_ASPECTS, AI_IMAGE_STYLES } from '../../shared/ai-images';
-import { withTxn } from '../db';
+import { getDatabase, withTxn } from '../db';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { OutboundUrlError } from '../security/outbound-url';
 import { getHttpRequestSignal } from '../shutdown';
 import { AiError } from '../services/ai-error';
+import { createProposal } from '../services/ai-proposals';
 import { recordAudit } from '../services/audit-log';
 import { requirePermission } from '../services/authorization';
 import { CapabilityUnavailableError } from '../services/ai/assignments';
@@ -136,6 +137,44 @@ router.get('/:id/file', ...access, readLimit, (req, res) => {
       );
     }
     res.send(stored.data);
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+/**
+ * Turns a generated image into a reviewable product-image proposal. The renderer sends the
+ * downscaled picture; the current image and version are read here so the proposal's conflict
+ * check matches what is stored. Nothing is written to the product until the proposal is applied.
+ */
+router.post('/:id/attach', ...access, readLimit, (req, res) => {
+  try {
+    const asset = getGeneratedAsset(idParam(req));
+    if (!asset) throw new AiImageError(404, 'invalid_request', 'Image not found');
+    const productId = typeof req.body?.productId === 'string' ? req.body.productId.trim() : '';
+    const image = req.body?.image;
+    if (!productId || productId.length > 128 || typeof image !== 'string') {
+      throw new AiImageError(400, 'invalid_request', 'Choose a product and an image');
+    }
+    const product = getDatabase()
+      .prepare('SELECT image_url, updated_at FROM products WHERE id = ? AND deleted_at IS NULL')
+      .get(productId) as { image_url: string | null; updated_at: string | null } | undefined;
+    if (!product) throw new AiImageError(404, 'invalid_request', 'Product not found');
+    const proposalId = createProposal(userId(req), {
+      modelId: asset.model,
+      changes: [
+        {
+          tool: 'images.propose',
+          entityType: 'product',
+          entityId: productId,
+          field: 'image_url',
+          before: product.image_url ?? null,
+          after: image,
+          expectedUpdatedAt: product.updated_at,
+        },
+      ],
+    });
+    res.status(201).json({ proposalId });
   } catch (error) {
     fail(res, error);
   }

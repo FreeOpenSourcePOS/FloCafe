@@ -554,6 +554,37 @@ async function main(): Promise<void> {
   );
   assertOrThrow(!refused.ok, 'removing a background needs a source');
 
+  // Attaching is a reviewable proposal with undo; the product is untouched until it is applied.
+  const proposals = require('../main/services/ai-proposals');
+  const savedAsset = assets.listGeneratedAssets(1)[0];
+  const small = `data:image/png;base64,${png}`;
+  const attachUrl = `/api/ai/images/${savedAsset.id}/attach`;
+  userId = owner.userId;
+  const asProduct = (id: string) =>
+    db.prepare('SELECT image_url, ai_generated_image FROM products WHERE id = ?').get(id);
+  assertEqualOrThrow(
+    (
+      await request(app)
+        .post(attachUrl)
+        .send({ productId: 'prod-1', image: 'https://x.test/a.png' })
+    ).status,
+    400,
+    'only a data URI image is accepted',
+  );
+  assertEqualOrThrow(
+    (await request(app).post(attachUrl).send({ productId: 'nope', image: small })).status,
+    404,
+    'an unknown product is refused',
+  );
+  const attached = await request(app).post(attachUrl).send({ productId: 'prod-1', image: small });
+  assertEqualOrThrow(attached.status, 201, `attach proposal: ${JSON.stringify(attached.body)}`);
+  assertEqualOrThrow(asProduct('prod-1').image_url, null, 'proposing changes nothing');
+  const batchId = proposals.applyProposal(owner.userId, attached.body.proposalId);
+  assertEqualOrThrow(asProduct('prod-1').image_url, small, 'applying saves the image');
+  assertEqualOrThrow(asProduct('prod-1').ai_generated_image, 1, 'the image is flagged as AI made');
+  proposals.undoBatch(owner.userId, batchId);
+  assertEqualOrThrow(asProduct('prod-1').image_url, null, 'undo restores the previous image');
+
   // Retention and erasure.
   for (let i = 0; i < 65; i += 1) {
     assets.saveGeneratedAssets([

@@ -42,6 +42,8 @@ export type AiToolExecutionResult =
       truncated?: boolean;
       asOf?: string;
       businessDate?: string;
+      /** The redacted arguments the tool ran with. */
+      params?: Record<string, unknown>;
       proposalId?: string;
       confirmationId?: string;
     }

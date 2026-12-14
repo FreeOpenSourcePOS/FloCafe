@@ -60,6 +60,7 @@ import { CapabilityUnavailableError } from '../services/ai/assignments';
 import { resolveAiChatTarget } from '../services/ai/chat-target';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
+import { parseStoredTrace } from '../services/ai/grounding';
 import { parseStoredUiSpec } from '../services/ai/ui-spec';
 
 const router = Router();
@@ -433,7 +434,7 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
     const messages = (
       getDatabase()
         .prepare(
-          'SELECT id,role,content,model_id,created_at,ui_spec,input_tokens,output_tokens,cost_micros FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
+          'SELECT id,role,content,model_id,created_at,ui_spec,trace,input_tokens,output_tokens,cost_micros FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
         )
         .all(conv.id) as {
         id: string;
@@ -442,6 +443,7 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
         model_id: string | null;
         created_at: string;
         ui_spec: string | null;
+        trace: string | null;
         input_tokens: number | null;
         output_tokens: number | null;
         cost_micros: number | null;
@@ -451,6 +453,7 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
       .map(
         ({
           ui_spec: uiSpec,
+          trace: storedTrace,
           input_tokens: inTok,
           output_tokens: outTok,
           cost_micros: cost,
@@ -458,11 +461,17 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
         }) => {
           if (message.role !== 'assistant') return message;
           const ui = parseStoredUiSpec(uiSpec);
+          const trace = parseStoredTrace(storedTrace);
           const usage =
             inTok === null && outTok === null
               ? null
               : { inputTokens: inTok ?? 0, outputTokens: outTok ?? 0, costMicros: cost ?? 0 };
-          return { ...message, ...(ui ? { ui } : {}), ...(usage ? { usage } : {}) };
+          return {
+            ...message,
+            ...(ui ? { ui } : {}),
+            ...(trace ? { trace } : {}),
+            ...(usage ? { usage } : {}),
+          };
         },
       );
     res.json({ conversation: conv, messages });

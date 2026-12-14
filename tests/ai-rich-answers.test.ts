@@ -442,6 +442,56 @@ async function main(): Promise<void> {
     'usage flagged invalid',
   );
 
+  // Grounding: an analytical reply is annotated, never changed, and the annotation is persisted.
+  assertOrThrow(cols('ai_messages').includes('trace'), 'ai_messages.trace exists');
+  require('../main/db-extra-migrations').aiMessageTrace(db);
+  assertOrThrow(
+    require('../main/db').MIGRATIONS.some((m: any) => m.version === 157),
+    'migration 157 registered',
+  );
+  const groundedReply = 'Net sales were 4,321.00 across 0 orders on 2026-12-14, the 2nd shift.';
+  script.push((_req, res) => toolRound(res), answer(groundedReply));
+  const grounded = parseSse((await stream({ message: 'Sales yesterday?' })).body).at(-1)!.data;
+  assertEqualOrThrow(grounded.message, groundedReply, 'the reply is not altered');
+  assertEqualOrThrow(
+    JSON.stringify(grounded.trace.unverified),
+    JSON.stringify(['4321']),
+    'only the untraced figure is flagged',
+  );
+  assertEqualOrThrow(grounded.trace.calls[0].tool, 'reports_sales_summary', 'trace names the tool');
+  assertOrThrow(
+    typeof grounded.trace.calls[0].asOf === 'string' && grounded.trace.timezone,
+    'trace carries as-of time and store timezone',
+  );
+  const reopened = await request(app).get(`/api/ai/history/${grounded.conversationId}`);
+  const reopenedReply = reopened.body.messages.find(
+    (m: any) => m.id === grounded.assistantMessageId,
+  );
+  assertEqualOrThrow(
+    JSON.stringify(reopenedReply.trace),
+    JSON.stringify(grounded.trace),
+    'the trace survives reopening the conversation',
+  );
+  assertEqualOrThrow('trace' in reopened.body.messages[0], false, 'user messages carry no trace');
+  db.prepare('UPDATE ai_messages SET trace = ? WHERE id = ?').run(
+    '{"calls":7}',
+    grounded.assistantMessageId,
+  );
+  const brokenTrace = await request(app).get(`/api/ai/history/${grounded.conversationId}`);
+  assertEqualOrThrow(
+    brokenTrace.body.messages.find((m: any) => m.id === grounded.assistantMessageId).trace,
+    undefined,
+    'a malformed stored trace is dropped',
+  );
+
+  script.push((_req, res) => toolRound(res), answer('Net sales were 0 across 0 orders.'));
+  const clean = parseSse((await stream({ message: 'Sales yesterday?' })).body).at(-1)!.data;
+  assertEqualOrThrow(clean.trace.unverified.length, 0, 'traced figures are not flagged');
+
+  script.push(answer('Hello, 4,321 is a number I made up.'));
+  const chatty = parseSse((await stream({ message: 'Hi' })).body).at(-1)!.data;
+  assertEqualOrThrow(chatty.trace, undefined, 'a turn without analytical tools is not checked');
+
   // Erasing history erases the specs with it.
   const withSpec = () =>
     db.prepare('SELECT COUNT(*) c FROM ai_messages WHERE ui_spec IS NOT NULL').get().c;

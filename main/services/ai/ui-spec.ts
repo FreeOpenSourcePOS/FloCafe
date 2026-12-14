@@ -15,7 +15,14 @@ import {
 } from '../../../shared/ai-ui';
 
 /** A successful tool call of the current turn: the only source a figure may be bound to. */
-export type AiUiToolResult = { id: string; name: string; data: unknown };
+export type AiUiToolResult = {
+  id: string;
+  name: string;
+  data: unknown;
+  /** Redacted arguments the call ran with. */
+  params?: Record<string, unknown>;
+  asOf?: string;
+};
 
 export type AiUiValidation =
   | { ok: true; spec: AiUiSpec; unverified: number }

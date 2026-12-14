@@ -129,6 +129,35 @@ a type-to-component registry. The wire types and limits live in `shared/ai-ui.ts
 - **Demo mode.** The mock provider answers prompts containing "chart", "table" or "rich" with a
   sample spec bound to built-in sample figures.
 
+### Grounding and traceability
+
+A turn that ran an analytical tool (`reports_*`, `sales_*` except `sales_transaction_get`,
+`shifts_*`, `ops_*`, `partners_costs`, `customers_lapsed`, `customers_activity`, `supplies_list`,
+`inventory_status`; see `main/services/ai/grounding.ts`) gets an `AiAnswerTrace`
+(`shared/ai-trace.ts`) built by the app from the tool calls, never from the reply text.
+
+- **Grounding check.** After the reply is final, `findUnverifiedFigures` lists the numbers in the
+  prose that no tool result of the turn contains. It reuses `extractFigures` and
+  `collectToolNumbers` from `ui-spec.ts`, and accepts figures that match a tool number at the
+  precision written (`1.8k`, `12.5%` for a stored ratio, locale grouping and decimal marks), a list
+  length, a call argument, or a number the user typed. Dates, clock times, years, ordinals, list
+  and rank numbers, `#` ids, URLs and code are ignored. The check only annotates: it never blocks,
+  edits or retries a reply, a failure in it is logged and skipped, and each flagged turn logs
+  `[AI] Unverified figures in reply`.
+- **Trace.** `trace.calls` lists, per analytical call, the tool, its redacted `params`, the
+  `period` (`from`, `to`, store timezone) and `basis` (`actual` or `estimate`, with `basisNote` for
+  an estimate) when the result carries them, and `asOf` (the result's own `asOf`, else the time the
+  tool ran). `trace.timezone` is the store timezone and `trace.unverified` the flagged figures.
+- **Panel.** `AiAnswerTrace.tsx` shows the calls under the answer: tool label, parameters, dates
+  and as-of time in store time, and the actual or estimate label. Flagged figures appear in a
+  warning above them.
+- **Persistence.** The trace is saved in `ai_messages.trace` (migration 157) and returned by
+  `GET /api/ai/history/:id` as `trace` after re-validation, so the flag survives reopening the
+  conversation. It is erased with the conversation.
+- **Labelling.** The system prompt asks the model to quote figures exactly as returned, to say
+  whether each is an actual or an estimate and how it was derived, and to label its own judgement
+  as a "Recommendation:".
+
 ### Page context and conversation kinds
 
 Screens declare what they show through `useDeclareAiPageContext`
@@ -834,6 +863,7 @@ advertised) at `POST http://127.0.0.1:<port>/mcp` that wraps the read-only subse
 npm run test:ai-assistant
 npm run test:ai-page-context
 npm run test:ai-rich-answers
+npm run test:ai-grounding
 npm run test:ai-semantic-tools
 npm run test:ai-daily-summary
 npm run test:ai-tool-registry

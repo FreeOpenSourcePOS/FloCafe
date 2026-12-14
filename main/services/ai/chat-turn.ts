@@ -34,7 +34,10 @@ import {
   usesSavedProviders,
   withBudgetLock,
 } from './chat-support';
+import type { AiAnswerTrace } from '../../../shared/ai-trace';
 import type { AiUiSpec } from '../../../shared/ai-ui';
+import { resolveStoreTimezone } from '../scheduled-orders';
+import { buildAnswerTrace, findUnverifiedFigures } from './grounding';
 import { DEMO_RICH_PROMPT, DEMO_RICH_REPLY, DEMO_TOOL_RESULT } from './ui-spec-demo';
 import {
   extractUiFence,
@@ -234,6 +237,8 @@ export type AiChatTurnResult = {
   toolsUsed?: { name: string; ok: boolean }[];
   /** The validated rich-answer spec, when the model produced a valid one. */
   ui?: AiUiSpec;
+  /** Tools, dates and unverified figures of an analytical answer. */
+  trace?: AiAnswerTrace;
   /** Confirmation cards prepared this turn; the person confirms or cancels them in the panel. */
   confirmations?: AiConfirmationView[];
 };
@@ -461,6 +466,24 @@ async function runAiChatTurnInner(input: {
     }
   }
 
+  // The grounding check only annotates: it never blocks or changes the reply.
+  let trace: AiAnswerTrace | null = null;
+  try {
+    const grounding = findUnverifiedFigures(finalText, toolResults, prompt);
+    trace = buildAnswerTrace(
+      toolResults,
+      grounding.unverified,
+      resolveStoreTimezone(getDatabase()),
+    );
+    if (trace && grounding.unverified.length > 0) {
+      console.warn(
+        `[AI] Unverified figures in reply (run ${runId}): ${grounding.unverified.join(', ')}`,
+      );
+    }
+  } catch (err) {
+    console.error('[AI] Grounding check failed:', err instanceof Error ? err.message : err);
+  }
+
   const confirmationIds = loopResult.confirmationIds;
   const proposalIds = stagedProposals.map((staged) => staged.id);
   if (!finalText.trim()) {
@@ -483,6 +506,7 @@ async function runAiChatTurnInner(input: {
     stagedProposals,
     historyLimit: Number(setting('ai_history_limit', '30')) || 30,
     uiSpec: ui,
+    trace,
     ...(usageState.anyRoundCompleted ? { usage: totalUsage } : {}),
     ...(retry
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
@@ -535,6 +559,7 @@ async function runAiChatTurnInner(input: {
     ...(proposalIds.length > 0 ? { proposalIds } : {}),
     ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
     ...(ui ? { ui } : {}),
+    ...(trace ? { trace } : {}),
     ...(confirmations.length > 0 ? { confirmations } : {}),
   };
 }

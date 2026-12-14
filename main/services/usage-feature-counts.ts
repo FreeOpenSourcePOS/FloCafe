@@ -9,14 +9,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { getBackupDir, getDatabase, isRestoreSafetyCopyName } from '../db';
-import { AI_REGISTRY_PROVIDER_KINDS } from '../../shared/ai';
+import { getBackupDir, getDatabase, getSettingValue, isRestoreSafetyCopyName } from '../db';
+import { AI_CONFIGURABLE_PROVIDERS, AI_REGISTRY_PROVIDER_KINDS } from '../../shared/ai';
+import { isDemoMode } from '../demo/runtime';
+import { AI_CREDENTIAL_ID_SETTING_KEY, readAiCredential } from './ai-credentials';
 import { resolveAiCapability } from './ai/assignments';
-import {
-  resolveEffectiveProviderKind,
-  resolveProviderForRequest,
-  usesSavedProviders,
-} from './ai/chat-support';
+import { aiRegistryActive } from './ai/chat-target';
 import { readGatewaySettings } from './gateway/settings';
 import { readConnectSettings } from './connect/settings';
 import { getLocalBackupDir, listLocalBackups, parseLocalBackupTime } from './local-backup';
@@ -98,16 +96,29 @@ function countRecentRestores(): number {
   }
 }
 
-/** The AI setup chat would use: saved providers once the registry is active, else the old settings. */
+/**
+ * The AI setup chat would use: the provider assigned to chat once saved providers exist, else the
+ * single-provider settings, where only OpenRouter refuses to run without a readable key.
+ * shortcut: mirrors `ai/chat-support` because importing it loads the KDS and auth routes.
+ */
 function aiChatSetup(): { configured: boolean; kind?: string } {
   try {
+    if (isDemoMode()) return { configured: false };
     let kind: string;
-    if (usesSavedProviders()) {
+    if (aiRegistryActive()) {
       kind = resolveAiCapability('chat').provider.kind;
     } else {
-      const legacy = resolveEffectiveProviderKind();
-      resolveProviderForRequest(legacy); // Throws as chat does, e.g. OpenRouter with no readable key.
-      kind = legacy;
+      const raw = getSettingValue('ai_provider');
+      const stored = raw?.trim() ? raw : 'openrouter';
+      kind = (AI_CONFIGURABLE_PROVIDERS as readonly string[]).includes(stored)
+        ? stored
+        : 'openrouter';
+      const credential = readAiCredential({
+        provider: kind,
+        baseUrl: getSettingValue('ai_base_url') ?? '',
+        credentialId: getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
+      });
+      if (kind === 'openrouter' && !credential?.apiKey.trim()) return { configured: false };
     }
     // Only an id this build knows travels, never a key or a URL; the demo provider is not AI.
     return kind !== 'mock' && (AI_REGISTRY_PROVIDER_KINDS as readonly string[]).includes(kind)

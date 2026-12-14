@@ -259,17 +259,19 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
               .filter(Boolean)
               .join(' · ')}
           </p>
-          <p className="text-muted-foreground">
-            {preview.estimatedCostMicros !== null
-              ? t('costEstimated', {
-                  cost: new Intl.NumberFormat(locale, {
-                    style: 'currency',
-                    currency: 'USD',
-                    maximumFractionDigits: 4,
-                  }).format(preview.estimatedCostMicros / 1_000_000),
-                })
-              : t('imageCostUnknown')}
-          </p>
+          {preview.estimatedCostMicros === null ? (
+            <p className="text-amber-700 dark:text-amber-400">{t('costUnknown')}</p>
+          ) : (
+            <p className="text-muted-foreground">
+              {t('costEstimated', {
+                cost: new Intl.NumberFormat(locale, {
+                  style: 'currency',
+                  currency: 'USD',
+                  maximumFractionDigits: 4,
+                }).format(preview.estimatedCostMicros / 1_000_000),
+              })}
+            </p>
+          )}
         </>
       );
     case 'receipts.print':

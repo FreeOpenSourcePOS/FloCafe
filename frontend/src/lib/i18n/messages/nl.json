@@ -4887,6 +4887,7 @@
     "searchConversations": "Gesprekken zoeken",
     "noConversationMatches": "Geen gesprekken komen overeen met je zoekopdracht.",
     "costEstimated": "Geschatte kosten {cost}",
+    "costUnknown": "Kosten onbekend: deze aanbieder publiceert geen prijs voor dit model, dus je AI-budget kan ze niet begrenzen. Door te bevestigen ga je hiermee akkoord.",
     "errRequestBudget": "Dit antwoord overschreed het AI-budget per verzoek en is niet bewaard. Verhoog het budget per verzoek in de AI-instellingen of stel een kortere vraag.",
     "errCredentials": "De aanbieder heeft de API-sleutel geweigerd. Controleer of vervang de sleutel in de AI-instellingen.",
     "errModel": "Er is geen werkend chatmodel ingesteld of het gekozen model is niet beschikbaar. Kies een model in de AI-instellingen.",

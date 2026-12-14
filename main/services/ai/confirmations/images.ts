@@ -40,7 +40,8 @@ export function imageOperation(
     async execute({ userId }, args) {
       const result = await runImageJob(
         userId,
-        toJob(operation, args),
+        // Confirming a card that states the unknown cost is the acknowledgement.
+        { ...toJob(operation, args), acknowledgeUnknownCost: true },
         AbortSignal.timeout(200_000),
       );
       return {

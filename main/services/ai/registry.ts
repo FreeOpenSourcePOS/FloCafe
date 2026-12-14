@@ -19,6 +19,7 @@ import {
 } from '../ai-credentials';
 import { AiError } from '../ai-error';
 import { validateLocalEndpointUrl, validateRemoteProviderUrl } from '../ai-provider';
+import { getStoredAiModel } from './models';
 import { aiSecretSummary, removeAiSecret, saveAiSecret } from './vault';
 
 export const AI_PROVIDERS_ADOPTED_SETTING_KEY = 'ai_providers_adopted';
@@ -265,9 +266,12 @@ export function adoptLegacyAiProvider(): AiProviderSummary | null {
       );
       for (const capability of ['chat', 'reasoning'])
         assign.run(capability, provider.id, model, stamp);
-      // A vision model the owner already chose keeps serving image turns.
+      // Image turns keep working: the chosen vision model, else the chat model unless it cannot see.
       const vision = getSettingValue('ai_vision_model');
       if (vision) assign.run('vision', provider.id, vision, stamp);
+      else if (getStoredAiModel(provider.id, model)?.capabilities.vision !== 'unsupported') {
+        assign.run('vision', provider.id, model, stamp);
+      }
       const save = db.prepare(
         `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,

@@ -4887,6 +4887,7 @@
     "searchConversations": "Sohbetlerde ara",
     "noConversationMatches": "Aramanızla eşleşen sohbet yok.",
     "costEstimated": "Tahmini maliyet {cost}",
+    "costUnknown": "Maliyet bilinmiyor: bu sağlayıcı bu model için fiyat yayımlamıyor, bu yüzden yapay zekâ bütçeniz onu sınırlayamaz. Onaylamak bunu kabul etmek anlamına gelir.",
     "errRequestBudget": "Bu yanıt istek başına yapay zekâ bütçesini aştı ve kaydedilmedi. Yapay zekâ ayarlarında istek başına bütçeyi artırın veya daha kısa bir soru sorun.",
     "errCredentials": "Sağlayıcı API anahtarını reddetti. Anahtarı yapay zekâ ayarlarında kontrol edin veya değiştirin.",
     "errModel": "Çalışan bir sohbet modeli ayarlanmamış ya da seçilen model kullanılamıyor. Yapay zekâ ayarlarından bir model seçin.",

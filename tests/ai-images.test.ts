@@ -436,6 +436,121 @@ async function main(): Promise<void> {
   );
   setSetting('ai_monthly_budget_micros', '0');
 
+  // Unknown price, remaining budget and paid output that must not be lost.
+  const imageModel = (id: string, imagePrice: number | null) => ({
+    id,
+    name: id,
+    description: null,
+    contextLength: null,
+    inputPrice: null,
+    outputPrice: null,
+    imagePrice,
+    capabilities: {
+      chat: 'unsupported',
+      reasoning: 'unsupported',
+      vision: 'unsupported',
+      image_generation: 'supported',
+      embedding: 'unsupported',
+    },
+    tools: 'unsupported',
+    structuredOutput: 'unsupported',
+    evidence: 'metadata',
+  });
+  const unknownPrice = registry.createAiProviderConfig({
+    name: 'OpenAI unpriced',
+    kind: 'openai',
+    baseUrl: `${openai.base}/v1`,
+    apiKey: 'sk-test-0123456789abcdef0123',
+    consent: true,
+  });
+  models.saveAiModels(unknownPrice.id, [imageModel('img-x', null)]);
+  assignments.setAiAssignment('image_generation', { providerId: unknownPrice.id, model: 'img-x' });
+  const sentBefore = openai.seen.length;
+  const usageRows = () => db.prepare('SELECT COUNT(*) n FROM ai_usage').get().n;
+  setSetting('ai_monthly_budget_micros', '5000000');
+  setSetting('ai_request_budget_micros', '500000');
+  const blind = await post('/generate', { prompt: 'a latte', confirmed: true });
+  assertEqualOrThrow(blind.status, 400, 'an unknown price under a cap needs an acknowledgement');
+  assertEqualOrThrow(blind.body.code, 'unknown_cost_unacknowledged', 'with its own code');
+  assertEqualOrThrow(openai.seen.length, sentBefore, 'nothing is sent without it');
+  const usageBefore = usageRows();
+  const acked = await post('/generate', {
+    prompt: 'a latte',
+    confirmed: true,
+    acknowledgeUnknownCost: true,
+  });
+  assertEqualOrThrow(acked.status, 201, `acknowledged: ${acked.body.error ?? ''}`);
+  assertEqualOrThrow(acked.body.usage.reportedCostMicros, null, 'no price is invented');
+  assertEqualOrThrow(usageRows(), usageBefore + 1, 'the usage is still recorded');
+  setSetting('ai_monthly_budget_micros', '0');
+  setSetting('ai_request_budget_micros', '0');
+  assertEqualOrThrow(
+    (await post('/generate', { prompt: 'a latte', confirmed: true })).status,
+    201,
+    'with no cap an unknown price runs as before',
+  );
+  const card = require('../main/services/ai/confirmations/images').imageOperation('generate');
+  assertEqualOrThrow(
+    card.prepare({ prompt: 'a latte' }).preview.estimatedCostMicros,
+    null,
+    'the confirmation card carries the unknown cost',
+  );
+  setSetting('ai_monthly_budget_micros', '5000000');
+  const capped = await card.execute({ userId: owner.userId }, { prompt: 'a latte' });
+  assertEqualOrThrow(capped.count, 1, 'confirming the card counts as the acknowledgement');
+  setSetting('ai_monthly_budget_micros', '0');
+
+  assignments.setAiAssignment('image_generation', { providerId: provider.id, model: 'img-1' });
+  db.prepare(
+    "INSERT INTO ai_usage (id, user_id, provider, model_id, cost_micros, input_tokens, output_tokens, created_at) VALUES ('spent-1', ?, 'openai', 'm', 990000, 0, 0, ?)",
+  ).run(owner.userId, now());
+  setSetting('ai_monthly_budget_micros', '1000000');
+  const tight = await post('/generate', { prompt: 'a latte', confirmed: true });
+  assertEqualOrThrow(tight.status, 400, 'an estimate above what is left is refused');
+  assertOrThrow(/budget/i.test(tight.body.error), 'and says it is the budget');
+  setSetting('ai_monthly_budget_micros', '0');
+  db.prepare("DELETE FROM ai_usage WHERE id = 'spent-1'").run();
+
+  // A failure while saving must not lose the usage row.
+  db.exec(
+    "CREATE TRIGGER fail_asset BEFORE INSERT ON ai_generated_assets BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  );
+  const paidBefore = usageRows();
+  const lost = await post('/generate', { prompt: 'a latte', confirmed: true });
+  assertOrThrow(lost.status >= 400, 'the save failure is reported');
+  assertEqualOrThrow(usageRows(), paidBefore + 1, 'the usage of the paid call is kept');
+  db.exec('DROP TRIGGER fail_asset');
+
+  // A Gemini loop that fails part way keeps the images already paid for.
+  let geminiCalls = 0;
+  const flaky = await stub((_e, res) => {
+    geminiCalls += 1;
+    if (geminiCalls % 2 === 0) {
+      res.statusCode = 500;
+      return res.end('{}');
+    }
+    res.end(
+      JSON.stringify({
+        steps: [{ type: 'model_output', content: [{ type: 'image', data: png }] }],
+      }),
+    );
+  });
+  const gem = registry.createAiProviderConfig({
+    name: 'Gemini',
+    kind: 'gemini',
+    baseUrl: `${flaky.base}/v1beta`,
+    apiKey: 'AIza-test-0123456789abcdef0123',
+    consent: true,
+  });
+  models.saveAiModels(gem.id, [imageModel('gem-img', null)]);
+  assignments.setAiAssignment('image_generation', { providerId: gem.id, model: 'gem-img' });
+  const part = await post('/generate', { prompt: 'a latte', count: 3, confirmed: true });
+  assertEqualOrThrow(part.status, 201, `partial output is kept: ${part.body.error ?? ''}`);
+  assertEqualOrThrow(part.body.assets.length, 1, 'the finished image is saved');
+  assertEqualOrThrow(part.body.usage.imageCount, 1, 'usage counts what was made');
+  assertOrThrow(part.body.incomplete, 'the response says the job is incomplete');
+  await flaky.close();
+
   // OpenAI-compatible, OpenRouter and Gemini adapter shapes.
   const compat = await stub((_e, res) => res.end(JSON.stringify({ data: [{ b64_json: png }] })));
   const sig = new AbortController().signal;

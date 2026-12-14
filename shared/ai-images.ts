@@ -26,6 +26,7 @@ export type AiImageErrorCode =
   | 'unsupported_operation'
   | 'unsupported_aspect'
   | 'confirmation_required'
+  | 'unknown_cost_unacknowledged'
   | 'claim_unsupported'
   | 'content_blocked'
   | 'provider_error'

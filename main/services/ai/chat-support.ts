@@ -102,13 +102,20 @@ export function assertConsentGranted(): void {
   }
 }
 
-export function reserveMonthlyBudget(monthlyCap: number, requestCap: number): number {
+export function reserveMonthlyBudget(
+  monthlyCap: number,
+  requestCap: number,
+  knownCostMicros: number | null = null,
+): number {
   if (monthlyCap <= 0) return 0;
   const spent = currentMonthSpendMicros();
   if (spent + budgetState.inFlightReservedMicros >= monthlyCap) {
     throw new AiError(400, 'The monthly AI budget has been reached');
   }
   const remaining = Math.max(1, monthlyCap - spent - budgetState.inFlightReservedMicros);
+  if (knownCostMicros !== null && knownCostMicros > remaining) {
+    throw new AiError(400, 'The estimated cost is above what remains of the monthly AI budget');
+  }
   const reserved = requestCap > 0 ? Math.min(requestCap, remaining) : remaining;
   budgetState.inFlightReservedMicros += reserved;
   return reserved;

@@ -4887,6 +4887,7 @@
     "searchConversations": "Buscar conversaciones",
     "noConversationMatches": "Ninguna conversación coincide con tu búsqueda.",
     "costEstimated": "Costo estimado {cost}",
+    "costUnknown": "Costo desconocido: este proveedor no publica un precio para este modelo, por lo que tu presupuesto de IA no puede limitarlo. Al confirmar lo aceptas.",
     "errRequestBudget": "Esta respuesta superó el presupuesto de IA por solicitud y no se guardó. Sube el presupuesto por solicitud en los ajustes de IA o haz una pregunta más corta.",
     "errCredentials": "El proveedor rechazó la clave de API. Revisa o sustituye la clave en los ajustes de IA.",
     "errModel": "No hay un modelo de chat que funcione o el modelo elegido no está disponible. Elige un modelo en los ajustes de IA.",

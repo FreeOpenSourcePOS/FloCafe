@@ -4887,6 +4887,7 @@
     "searchConversations": "Kërko biseda",
     "noConversationMatches": "Asnjë bisedë nuk përputhet me kërkimin tuaj.",
     "costEstimated": "Kostoja e vlerësuar {cost}",
+    "costUnknown": "Kostoja është e panjohur: ky ofrues nuk publikon çmim për këtë model, prandaj buxheti juaj i IA-së nuk mund ta kufizojë. Me konfirmimin e pranoni këtë.",
     "errRequestBudget": "Ky përgjigje e tejkaloi buxhetin e AI-së për kërkesë dhe nuk u ruajt. Rrit buxhetin për kërkesë te cilësimet e AI-së ose bëj një pyetje më të shkurtër.",
     "errCredentials": "Ofruesi e refuzoi çelësin API. Kontrolloje ose zëvendësoje çelësin te cilësimet e AI.",
     "errModel": "Nuk është caktuar asnjë model bisede që funksionon, ose modeli i zgjedhur nuk është i disponueshëm. Zgjidh një model te cilësimet e AI.",

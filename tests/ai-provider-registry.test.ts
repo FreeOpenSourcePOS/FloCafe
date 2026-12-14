@@ -204,19 +204,19 @@ async function main(): Promise<void> {
       .map((a: any) => a.capability)
       .sort()
       .join(),
-    'chat,reasoning',
-    'only chat and reasoning are assigned',
+    'chat,reasoning,vision',
+    'vision follows the chat model so image attachments keep working',
+  );
+  assertEqualOrThrow(
+    assignments.resolveAiCapability('vision').model,
+    'vendor/model-a',
+    'the chat model serves images when no vision model was chosen',
   );
   assertEqualOrThrow(registry.adoptLegacyAiProvider(), null, 'adoption runs once');
   assertEqualOrThrow(
     assignments.resolveAiCapability('chat').model,
     'vendor/model-a',
     'chat keeps its model',
-  );
-  throws(
-    () => assignments.resolveAiCapability('vision'),
-    /vision \(unassigned\)/,
-    'a chat model is never reused for vision',
   );
 
   // Secrets stay out of the database and the vault file is not plain text.

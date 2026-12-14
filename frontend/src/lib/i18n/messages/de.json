@@ -4887,6 +4887,7 @@
     "searchConversations": "Unterhaltungen durchsuchen",
     "noConversationMatches": "Keine Unterhaltung passt zu deiner Suche.",
     "costEstimated": "Geschätzte Kosten {cost}",
+    "costUnknown": "Kosten unbekannt: Dieser Anbieter veröffentlicht keinen Preis für dieses Modell, daher kann Ihr KI-Budget ihn nicht begrenzen. Mit der Bestätigung akzeptieren Sie das.",
     "errRequestBudget": "Diese Antwort hat das KI-Budget pro Anfrage überschritten und wurde nicht gespeichert. Erhöhe das Budget pro Anfrage in den KI-Einstellungen oder stelle eine kürzere Frage.",
     "errCredentials": "Der Anbieter hat den API-Schlüssel abgelehnt. Prüfe oder ersetze den Schlüssel in den KI-Einstellungen.",
     "errModel": "Es ist kein funktionierendes Chat-Modell festgelegt oder das gewählte Modell ist nicht verfügbar. Wähle in den KI-Einstellungen ein Modell.",

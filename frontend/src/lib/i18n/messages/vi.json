@@ -4887,6 +4887,7 @@
     "searchConversations": "Tìm cuộc trò chuyện",
     "noConversationMatches": "Không có cuộc trò chuyện nào khớp với tìm kiếm của bạn.",
     "costEstimated": "Chi phí ước tính {cost}",
+    "costUnknown": "Chi phí không xác định: nhà cung cấp này không công bố giá cho mô hình này nên ngân sách AI của bạn không thể giới hạn nó. Xác nhận nghĩa là bạn chấp nhận điều đó.",
     "errRequestBudget": "Câu trả lời này vượt quá ngân sách AI cho mỗi yêu cầu nên không được lưu. Hãy tăng ngân sách mỗi yêu cầu trong cài đặt AI hoặc hỏi ngắn hơn.",
     "errCredentials": "Nhà cung cấp đã từ chối khóa API. Hãy kiểm tra hoặc thay khóa trong cài đặt AI.",
     "errModel": "Chưa đặt mô hình trò chuyện hoạt động, hoặc mô hình đã chọn không khả dụng. Hãy chọn một mô hình trong cài đặt AI.",

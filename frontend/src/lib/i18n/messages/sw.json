@@ -4887,6 +4887,7 @@
     "searchConversations": "Tafuta mazungumzo",
     "noConversationMatches": "Hakuna mazungumzo yanayolingana na utafutaji wako.",
     "costEstimated": "Gharama inayokadiriwa {cost}",
+    "costUnknown": "Gharama haijulikani: mtoa huduma huyu hachapishi bei ya modeli hii, kwa hivyo bajeti yako ya AI haiwezi kuidhibiti. Kuthibitisha kunamaanisha unakubali hilo.",
     "errRequestBudget": "Jibu hili lilizidi bajeti ya AI kwa kila ombi na halikuhifadhiwa. Ongeza bajeti kwa kila ombi katika mipangilio ya AI au uliza swali fupi zaidi.",
     "errCredentials": "Mtoa huduma amekataa ufunguo wa API. Angalia au ubadilishe ufunguo katika mipangilio ya AI.",
     "errModel": "Hakuna modeli ya gumzo inayofanya kazi iliyowekwa, au modeli iliyochaguliwa haipatikani. Chagua modeli katika mipangilio ya AI.",

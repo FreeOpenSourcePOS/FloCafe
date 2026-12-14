@@ -32,6 +32,8 @@ function failureKey(failure: ImageFailure) {
     case 'unsupported_operation':
     case 'unsupported_aspect':
       return 'imageErrUnsupported';
+    case 'unknown_cost_unacknowledged':
+      return 'imageUnknownAckNeeded';
     case 'content_blocked':
       return 'imageErrBlocked';
     case 'claim_unsupported':
@@ -80,6 +82,7 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
   const needsPhoto = form.operation !== 'generate';
   const hasSource = Boolean(form.upload || form.assetId || form.productId);
   const cost = estimate ? formatEstimateUsd(estimate.costMicros, locale) : null;
+  const unknownOk = !estimate || estimate.costMicros !== null || studio.unknownAcknowledged;
   const batchOk = form.count === 1 || studio.batchConfirmed;
   const canGenerate =
     !busy &&
@@ -87,7 +90,8 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
     form.prompt.trim().length > 0 &&
     supports(form.operation) &&
     (!needsPhoto || hasSource) &&
-    batchOk;
+    batchOk &&
+    unknownOk;
 
   return (
     <div className="space-y-3" data-testid="ai-image-studio">
@@ -249,6 +253,18 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
         )}
       </div>
 
+      {estimate && estimate.costMicros === null && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={studio.unknownAcknowledged}
+            onChange={(event) => studio.setUnknownAcknowledged(event.target.checked)}
+          />
+          <span>{t('imageUnknownAck')}</span>
+        </label>
+      )}
+
       {form.count > 1 && (
         <label htmlFor={batchId} className="flex items-start gap-2 text-sm">
           <input
@@ -287,6 +303,16 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
         <p role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />
           {t('imageGenerating')}
+        </p>
+      )}
+
+      {studio.incomplete && (
+        <p
+          role="status"
+          data-testid="ai-image-incomplete"
+          className="text-sm text-amber-700 dark:text-amber-400"
+        >
+          {t('imageIncomplete', studio.incomplete)}
         </p>
       )}
 

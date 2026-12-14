@@ -251,6 +251,17 @@ Replies are accepted only when the bytes sniff as PNG, JPEG or WebP and stay und
   database replacement erase it. Nothing is attached automatically; a person attaches a picture
   through `images.propose`, which keeps `product_image_versions` and `ai_generated_image`.
   Categories have no image field, so category artwork is download-only.
+- **Panel.** The Images button (`catalog.manage`) opens `AiImageStudio`: operation, prompt, aspect,
+  style, count and, for edits, an uploaded photo; operations the assigned model does not support are
+  disabled with an explanation. The estimate follows the inputs and Generate stays off until it
+  matches them; an unknown price ("unknown", never 0) needs a ticked acknowledgement, and only then
+  does the call send `acknowledgeUnknownCost: true`. `unknown_cost_unacknowledged` clears the tick
+  and asks again, and a partial result (`incomplete`) says how many images were made. Regenerate
+  refills the form from an image and shows a new estimate first. Image cards (also under executed
+  chat confirmations, which reload with the conversation) fetch the bytes with the bearer token and
+  show them as data URIs, because the CSP blocks `blob:` images. Attach to product downscales to the
+  product-picture limit with the product form's encoder and calls `POST /api/ai/images/:id/attach`,
+  which files a pending `images.propose` proposal that is applied and undone like any other.
 
 ## Semantic tool-calling boundary
 

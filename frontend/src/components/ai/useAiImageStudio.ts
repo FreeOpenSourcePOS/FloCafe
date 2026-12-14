@@ -94,6 +94,9 @@ export function useAiImageStudio(active: boolean) {
   const [results, setResults] = useState<AiGeneratedAssetView[]>([]);
   const [recent, setRecent] = useState<AiGeneratedAssetView[]>([]);
   const [batchConfirmed, setBatchConfirmed] = useState(false);
+  // The unknown-cost acknowledgement belongs to one input set; changing anything clears it.
+  const [ackKey, setAckKey] = useState<string | null>(null);
+  const [incomplete, setIncomplete] = useState<{ made: number; count: number } | null>(null);
   const [uploadError, setUploadError] = useState<'type' | 'size' | 'read' | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -148,6 +151,7 @@ export function useAiImageStudio(active: boolean) {
 
   const patch = useCallback((next: Partial<ImageForm>) => {
     setFailure(null);
+    setIncomplete(null);
     if ('count' in next) setBatchConfirmed(false);
     setForm((prev) => ({ ...prev, ...next }));
   }, []);
@@ -173,6 +177,8 @@ export function useAiImageStudio(active: boolean) {
 
   const generate = useCallback(async () => {
     if (busy || estimate?.key !== key) return;
+    const unknownCost = estimate.estimate.costMicros === null;
+    if (unknownCost && ackKey !== key) return;
     const abort = new AbortController();
     abortRef.current = abort;
     setBusy(true);
@@ -180,18 +186,33 @@ export function useAiImageStudio(active: boolean) {
     try {
       const { data } = await api.post(
         '/ai/images/generate',
-        { ...JSON.parse(key), confirmed: true },
+        {
+          ...JSON.parse(key),
+          confirmed: true,
+          ...(unknownCost ? { acknowledgeUnknownCost: true } : {}),
+        },
         { signal: abort.signal, timeout: 200_000 },
       );
-      setResults((prev) => [...(data.assets as AiGeneratedAssetView[]), ...prev]);
+      const made = data.assets as AiGeneratedAssetView[];
+      setResults((prev) => [...made, ...prev]);
+      setIncomplete(
+        typeof data.incomplete === 'string' && made.length < form.count
+          ? { made: made.length, count: form.count }
+          : null,
+      );
       void loadRecent();
     } catch (error: unknown) {
-      if (!isCanceledError(error)) setFailure(toFailure(error));
+      if (!isCanceledError(error)) {
+        const next = toFailure(error);
+        // The server wants the acknowledgement: show the notice and ask again.
+        if (next.code === 'unknown_cost_unacknowledged') setAckKey(null);
+        setFailure(next);
+      }
     } finally {
       abortRef.current = null;
       setBusy(false);
     }
-  }, [busy, estimate, key, loadRecent]);
+  }, [ackKey, busy, estimate, form.count, key, loadRecent]);
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -223,6 +244,9 @@ export function useAiImageStudio(active: boolean) {
     uploadError,
     batchConfirmed,
     setBatchConfirmed,
+    unknownAcknowledged: ackKey === key,
+    setUnknownAcknowledged: (on: boolean) => setAckKey(on ? key : null),
+    incomplete,
     pickUpload,
     generate,
     stop,

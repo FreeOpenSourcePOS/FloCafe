@@ -37,6 +37,16 @@ export function saveBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** The page's CSP allows data: but not blob: images, so previews and resizing use data URIs. */
+export function blobToDataUri(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('image could not be read'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -51,9 +61,8 @@ function loadImage(url: string): Promise<HTMLImageElement> {
  * product form's own encoder, centre-cropped to a square. Null when it cannot be made small enough.
  */
 export async function downscaleForProduct(blob: Blob): Promise<string | null> {
-  const url = URL.createObjectURL(blob);
   try {
-    const image = await loadImage(url);
+    const image = await loadImage(await blobToDataUri(blob));
     const side = Math.min(image.naturalWidth, image.naturalHeight);
     if (!side) return null;
     return compressCroppedImage(image, {
@@ -64,8 +73,6 @@ export async function downscaleForProduct(blob: Blob): Promise<string | null> {
     });
   } catch {
     return null;
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 

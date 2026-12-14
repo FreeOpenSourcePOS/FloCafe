@@ -39,6 +39,8 @@ export type ImageResult = {
   images: GeneratedImage[];
   revisedPrompt: string | null;
   usage: { inputTokens: number; outputTokens: number; costMicros: number | null };
+  /** Set when a multi-call job stopped early; the images already made are still returned. */
+  incomplete?: string;
 };
 
 const TIMEOUT_MS = 180_000;
@@ -222,28 +224,36 @@ async function geminiStyle(provider: AiProviderSummary, req: ImageRequest, signa
         ]
       : req.prompt;
   const images: GeneratedImage[] = [];
-  // One image per call; the count is a loop.
+  // One image per call; the count is a loop. Images already paid for survive a later failure.
+  let incomplete: string | undefined;
   for (let i = 0; i < req.count; i += 1) {
-    const body = {
-      model: req.model,
-      input,
-      response_format: { type: 'image', ...(req.aspect ? { aspect_ratio: req.aspect } : {}) },
-    };
-    const json = await post(url, body, headers, lookup, signals);
-    const steps = Array.isArray(json.steps) ? json.steps : [];
-    const found = steps
-      .filter((step) => record(step).type === 'model_output')
-      .flatMap((step) =>
-        Array.isArray(record(step).content) ? (record(step).content as unknown[]) : [],
-      )
-      .map(record)
-      .find((part) => part.type === 'image');
-    images.push(decodeImage(found?.data));
+    try {
+      const body = {
+        model: req.model,
+        input,
+        response_format: { type: 'image', ...(req.aspect ? { aspect_ratio: req.aspect } : {}) },
+      };
+      const json = await post(url, body, headers, lookup, signals);
+      const steps = Array.isArray(json.steps) ? json.steps : [];
+      const found = steps
+        .filter((step) => record(step).type === 'model_output')
+        .flatMap((step) =>
+          Array.isArray(record(step).content) ? (record(step).content as unknown[]) : [],
+        )
+        .map(record)
+        .find((part) => part.type === 'image');
+      images.push(decodeImage(found?.data));
+    } catch (error) {
+      if (images.length === 0) throw error;
+      incomplete = error instanceof Error ? error.message : 'The provider stopped early';
+      break;
+    }
   }
   return {
     images,
     revisedPrompt: null,
     usage: { inputTokens: 0, outputTokens: 0, costMicros: null },
+    ...(incomplete ? { incomplete } : {}),
   };
 }
 

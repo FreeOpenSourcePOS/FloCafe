@@ -52,6 +52,8 @@ export type ImageJobInput = {
   assetId?: unknown;
   /** A data URI of an uploaded photo. */
   sourceImage?: unknown;
+  /** The person accepts that a budget cannot limit a job whose price is unknown. */
+  acknowledgeUnknownCost?: unknown;
 };
 
 type CleanJob = {
@@ -289,6 +291,8 @@ export type ImageJobResult = {
   assets: AiGeneratedAssetView[];
   estimate: AiImageEstimate;
   usage: { imageCount: number; reportedCostMicros: number | null; costMicros: number };
+  /** Why fewer images than requested were made; the ones made are saved and recorded. */
+  incomplete: string | null;
 };
 
 /**
@@ -319,8 +323,17 @@ export async function runImageJob(
   if (requestCap > 0 && estimate.costMicros !== null && estimate.costMicros > requestCap) {
     throw new AiError(400, 'The estimated cost is above the per-request budget');
   }
+  if (estimate.costMicros === null && (requestCap > 0 || monthlyCap > 0) && !demo) {
+    if (input.acknowledgeUnknownCost !== true) {
+      throw new AiImageError(
+        400,
+        'unknown_cost_unacknowledged',
+        'This model has no published price, so the AI budget cannot limit it. Acknowledge the unknown cost to continue',
+      );
+    }
+  }
   const reserved = await withBudgetLock('__store_budget__', () =>
-    reserveMonthlyBudget(monthlyCap, requestCap),
+    reserveMonthlyBudget(monthlyCap, requestCap, estimate.costMicros),
   );
   let result: Awaited<ReturnType<typeof runImageRequest>> | null = null;
   try {
@@ -338,10 +351,14 @@ export async function runImageJob(
   }
   const ready = result;
   const reported = ready.usage.costMicros;
-  const costMicros = reported ?? estimate.costMicros ?? 0;
+  const made = ready.images.length;
+  // Only a price the provider reported or the catalogue published is recorded, never a guess.
+  const costMicros =
+    reported ??
+    (estimate.costMicros === null ? 0 : Math.round((estimate.costMicros / job.count) * made));
   return withBudgetLock('__store_budget__', () => {
+    let usageId: string | null = randomUUID();
     try {
-      const usageId = randomUUID();
       getDatabase()
         .prepare(
           `INSERT INTO ai_usage (id, user_id, provider, model_id, cost_micros, input_tokens,
@@ -357,8 +374,17 @@ export async function runImageJob(
           ready.usage.inputTokens,
           ready.usage.outputTokens,
           now(),
-          ready.images.length,
+          made,
         );
+    } catch (error) {
+      // The images were paid for; keep them even when the usage row cannot be written.
+      usageId = null;
+      console.error(
+        'Failed to record image usage:',
+        error instanceof Error ? error.message : error,
+      );
+    }
+    try {
       const assets = saveGeneratedAssets(
         ready.images.map((image) => ({
           userId: actorId,
@@ -374,14 +400,15 @@ export async function runImageJob(
           revisedPrompt: ready.revisedPrompt,
           estimatedCostMicros:
             estimate.costMicros === null ? null : Math.round(estimate.costMicros / job.count),
-          reportedCostMicros: reported === null ? null : Math.round(reported / ready.images.length),
+          reportedCostMicros: reported === null ? null : Math.round(reported / made),
           usageId,
         })),
       );
       return {
         assets,
         estimate,
-        usage: { imageCount: ready.images.length, reportedCostMicros: reported, costMicros },
+        usage: { imageCount: made, reportedCostMicros: reported, costMicros },
+        incomplete: ready.incomplete ?? null,
       };
     } finally {
       releaseBudgetReservation(reserved);

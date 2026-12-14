@@ -22,6 +22,7 @@ import {
   Hourglass,
   LayoutGrid,
   Lock,
+  LockOpen,
   MessageCircle,
   Minus,
   ReceiptText,
@@ -36,6 +37,7 @@ import {
 import { useTranslations, useLocale, type AppConfig } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { CashCloseModal } from '@/components/dashboard/CashCloseModal';
+import { ShiftQuickAction } from '@/components/dashboard/ShiftQuickAction';
 import { useCashClose } from '@/hooks/useCashClose';
 import toast from 'react-hot-toast';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -270,6 +272,7 @@ export default function DashboardPage() {
     tenantCan(currentTenant, 'reports.daily-sales.export') &&
     tenantCan(currentTenant, 'whatsapp.use');
   const canViewSettings = tenantCan(currentTenant, 'settings.view');
+  const canUseShift = tenantCan(currentTenant, 'cash.shifts.view');
   const fmt = useFormatCurrency();
   // Financial figures require `reports.financial.view`, independently of `dashboard.view`;
   // mask them instead of showing a misleading zero when that permission isn't granted.
@@ -892,6 +895,23 @@ export default function DashboardPage() {
 
           <span className="mx-1 hidden h-7 w-px bg-border xl:block" aria-hidden="true" />
 
+          {canUseShift && (
+            <ShiftQuickAction>
+              {(trigger, shift) => (
+                <Button
+                  type="button"
+                  data-testid="dashboard-shift-action"
+                  variant="outline"
+                  onClick={() => void trigger()}
+                  disabled={shift.loading}
+                  className="h-10 rounded-xl bg-card px-4 shadow-sm"
+                >
+                  {shift.session ? <Lock size={14} /> : <LockOpen size={14} />}
+                  {shift.session ? t('closeShiftSession') : t('openShift')}
+                </Button>
+              )}
+            </ShiftQuickAction>
+          )}
           <Button
             type="button"
             data-tour="dashboard-close-shift"

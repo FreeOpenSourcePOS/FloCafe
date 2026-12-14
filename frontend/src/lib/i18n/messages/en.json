@@ -5065,6 +5065,7 @@
     "imageCount": "How many",
     "imageEstimating": "Estimating the cost…",
     "imageEstimateWaiting": "Describe the image to see the estimated cost.",
+    "imageEstimateNeedsPhoto": "Choose a photo to see the estimated cost.",
     "imageCostUnknown": "Estimated cost: unknown",
     "imageBatchConfirm": "I understand this creates {count} images and may cost more.",
     "imageUnknownAck": "I understand the price of this image is unknown, so my AI budget cannot limit it.",

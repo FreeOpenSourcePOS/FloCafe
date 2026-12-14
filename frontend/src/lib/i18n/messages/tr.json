@@ -5065,6 +5065,7 @@
     "imageCount": "Kaç tane",
     "imageEstimating": "Maliyet tahmin ediliyor…",
     "imageEstimateWaiting": "Tahmini maliyeti görmek için görseli anlatın.",
+    "imageEstimateNeedsPhoto": "Tahmini maliyeti görmek için bir fotoğraf seçin.",
     "imageCostUnknown": "Tahmini maliyet: bilinmiyor",
     "imageBatchConfirm": "Bunun {count} görsel oluşturduğunu ve daha pahalı olabileceğini anlıyorum.",
     "imageUnknownAck": "Bu görselin fiyatının bilinmediğini ve yapay zekâ bütçemin onu sınırlayamayacağını anlıyorum.",

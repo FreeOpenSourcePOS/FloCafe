@@ -5065,6 +5065,7 @@
     "imageCount": "Số lượng",
     "imageEstimating": "Đang ước tính chi phí…",
     "imageEstimateWaiting": "Mô tả hình ảnh để xem chi phí ước tính.",
+    "imageEstimateNeedsPhoto": "Chọn một ảnh để xem chi phí ước tính.",
     "imageCostUnknown": "Chi phí ước tính: chưa rõ",
     "imageBatchConfirm": "Tôi hiểu việc này tạo {count} hình ảnh và có thể tốn thêm chi phí.",
     "imageUnknownAck": "Tôi hiểu rằng giá của ảnh này không rõ, nên ngân sách AI của tôi không thể giới hạn nó.",

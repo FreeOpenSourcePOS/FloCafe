@@ -5065,6 +5065,7 @@
     "imageCount": "Ngapi",
     "imageEstimating": "Inakadiria gharama…",
     "imageEstimateWaiting": "Eleza picha ili uone gharama inayokadiriwa.",
+    "imageEstimateNeedsPhoto": "Chagua picha ili uone makadirio ya gharama.",
     "imageCostUnknown": "Gharama inayokadiriwa: haijulikani",
     "imageBatchConfirm": "Ninaelewa hii itatengeneza picha {count} na gharama inaweza kuwa kubwa zaidi.",
     "imageUnknownAck": "Naelewa kuwa bei ya picha hii haijulikani, kwa hivyo bajeti yangu ya AI haiwezi kuidhibiti.",

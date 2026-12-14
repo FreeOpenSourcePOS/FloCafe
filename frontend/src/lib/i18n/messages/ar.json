@@ -5065,6 +5065,7 @@
     "imageCount": "العدد",
     "imageEstimating": "جارٍ تقدير التكلفة…",
     "imageEstimateWaiting": "صِف الصورة لعرض التكلفة التقديرية.",
+    "imageEstimateNeedsPhoto": "اختر صورة لعرض التكلفة التقديرية.",
     "imageCostUnknown": "التكلفة التقديرية: غير معروفة",
     "imageBatchConfirm": "أفهم أن هذا ينشئ {count} صور وقد يكلّف أكثر.",
     "imageUnknownAck": "أدرك أن سعر هذه الصورة غير معروف، لذا لا تستطيع ميزانية الذكاء الاصطناعي الخاصة بي تقييده.",

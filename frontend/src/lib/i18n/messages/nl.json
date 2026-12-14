@@ -5065,6 +5065,7 @@
     "imageCount": "Hoeveel",
     "imageEstimating": "Kosten worden geschat…",
     "imageEstimateWaiting": "Beschrijf de afbeelding om de geschatte kosten te zien.",
+    "imageEstimateNeedsPhoto": "Kies een foto om de geschatte kosten te zien.",
     "imageCostUnknown": "Geschatte kosten: onbekend",
     "imageBatchConfirm": "Ik begrijp dat dit {count} afbeeldingen maakt en meer kan kosten.",
     "imageUnknownAck": "Ik begrijp dat de prijs van deze afbeelding onbekend is, dus mijn AI-budget kan die niet begrenzen.",

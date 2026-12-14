@@ -1770,7 +1770,8 @@ edit, or `{ id, tool, entityType, operation: 'create', field: 'record', record }
 ## AI images
 
 Router: `main/routes/ai-images.ts`, under `/api/ai/images`. Every route needs `ai.use` and
-`catalog.manage`. Reads are limited to 60 per minute per user and `POST /generate` to 6. Failures
+`catalog.manage`. Reads are limited to 60 per minute per user, `GET /:id` and `GET /:id/file` to 300 (every image
+card loads both), and `POST /generate` to 6. Failures
 answer `{ error, code, retryable }`; `code` is one of `capability_unavailable` (plus `reason`),
 `unsupported_operation`, `unsupported_aspect`, `confirmation_required`, `claim_unsupported`,
 `content_blocked`, `invalid_credentials`, `model_unavailable`, `rate_limited`, `timeout`,
@@ -1793,7 +1794,7 @@ default `generate`), `prompt` (at most 2000 characters; optional for `remove_bac
 (1 to 4), `aspect` (`1:1`, `3:2`, `2:3`, `4:3`, `3:4`, `16:9`, `9:16`), `style` (`product`, `poster`,
 `banner`, `social`, `artwork`), `productId` (facts for the claim check, or the photo to change), and
 for edits one of `assetId`, `sourceImage` (a PNG, JPEG or WebP data URI of at most 4 MB) or the
-product's own photo. `costMicros` is millionths of USD and `null` when unknown. An asset is `{ id,
+product's own photo; `estimate` only checks that a source was chosen and never reads the photo. `costMicros` is millionths of USD and `null` when unknown. An asset is `{ id,
 operation, prompt, providerKind, model, mimeType, byteSize, aspect, sourceAssetId, sourceProductId,
 revisedPrompt, estimatedCostMicros, reportedCostMicros, createdAt, createdBy }`. Attaching a
 picture to a product goes through the `images.propose` proposal, never this router.

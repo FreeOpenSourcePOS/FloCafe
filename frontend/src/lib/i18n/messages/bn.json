@@ -5065,6 +5065,7 @@
     "imageCount": "কতগুলো",
     "imageEstimating": "খরচের আনুমানিক হিসাব চলছে…",
     "imageEstimateWaiting": "আনুমানিক খরচ দেখতে ছবিটি বর্ণনা করুন।",
+    "imageEstimateNeedsPhoto": "আনুমানিক খরচ দেখতে একটি ছবি বেছে নিন।",
     "imageCostUnknown": "আনুমানিক খরচ: অজানা",
     "imageBatchConfirm": "আমি বুঝেছি এতে {count}টি ছবি তৈরি হবে এবং খরচ বেশি হতে পারে।",
     "imageUnknownAck": "আমি বুঝতে পারছি এই ছবির দাম অজানা, তাই আমার এআই বাজেট এটি সীমিত করতে পারবে না।",

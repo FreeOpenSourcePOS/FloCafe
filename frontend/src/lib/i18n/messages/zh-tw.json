@@ -5065,6 +5065,7 @@
     "imageCount": "數量",
     "imageEstimating": "正在估算費用…",
     "imageEstimateWaiting": "描述圖片即可查看估算費用。",
+    "imageEstimateNeedsPhoto": "選擇一張照片即可查看預估費用。",
     "imageCostUnknown": "估算費用：未知",
     "imageBatchConfirm": "我了解這將產生 {count} 張圖片，費用可能更高。",
     "imageUnknownAck": "我了解此圖片的價格未知，因此我的 AI 預算無法對其設限。",

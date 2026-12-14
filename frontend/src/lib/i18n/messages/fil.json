@@ -5065,6 +5065,7 @@
     "imageCount": "Ilan",
     "imageEstimating": "Tinatantya ang gastos…",
     "imageEstimateWaiting": "Ilarawan ang larawan para makita ang tinatayang gastos.",
+    "imageEstimateNeedsPhoto": "Pumili ng larawan para makita ang tinatayang gastos.",
     "imageCostUnknown": "Tinatayang gastos: hindi alam",
     "imageBatchConfirm": "Naiintindihan kong gagawa ito ng {count} larawan at maaaring mas malaki ang gastos.",
     "imageUnknownAck": "Naiintindihan kong hindi alam ang presyo ng larawang ito, kaya hindi ito malilimitahan ng AI budget ko.",

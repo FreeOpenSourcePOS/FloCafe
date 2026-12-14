@@ -5065,6 +5065,7 @@
     "imageCount": "개수",
     "imageEstimating": "비용을 추정하는 중…",
     "imageEstimateWaiting": "이미지를 설명하면 예상 비용이 표시됩니다.",
+    "imageEstimateNeedsPhoto": "사진을 선택하면 예상 비용이 표시됩니다.",
     "imageCostUnknown": "예상 비용: 알 수 없음",
     "imageBatchConfirm": "이미지 {count}장이 만들어지며 비용이 더 들 수 있음을 이해합니다.",
     "imageUnknownAck": "이 이미지의 가격을 알 수 없어 AI 예산으로 제한할 수 없다는 점을 이해합니다.",

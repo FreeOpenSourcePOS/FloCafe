@@ -265,6 +265,7 @@ export default function AiAssistantPanel() {
                   data-testid="ai-images-toggle"
                   onClick={() => {
                     setShowImages(!showImages);
+                    setImageSeed(null);
                     setShowList(false);
                   }}
                 >

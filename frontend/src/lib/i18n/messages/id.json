@@ -5065,6 +5065,7 @@
     "imageCount": "Jumlah",
     "imageEstimating": "Memperkirakan biaya…",
     "imageEstimateWaiting": "Jelaskan gambar untuk melihat perkiraan biaya.",
+    "imageEstimateNeedsPhoto": "Pilih foto untuk melihat perkiraan biaya.",
     "imageCostUnknown": "Perkiraan biaya: tidak diketahui",
     "imageBatchConfirm": "Saya mengerti ini membuat {count} gambar dan biayanya bisa lebih besar.",
     "imageUnknownAck": "Saya memahami bahwa harga gambar ini tidak diketahui, sehingga anggaran AI saya tidak dapat membatasinya.",

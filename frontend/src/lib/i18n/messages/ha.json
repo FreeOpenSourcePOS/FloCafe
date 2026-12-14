@@ -5065,6 +5065,7 @@
     "imageCount": "Nawa",
     "imageEstimating": "Ana ƙiyasta kuɗin…",
     "imageEstimateWaiting": "Bayyana hoton don ganin kuɗin da aka ƙiyasta.",
+    "imageEstimateNeedsPhoto": "Zaɓi hoto don ganin kimanin kuɗin.",
     "imageCostUnknown": "Kuɗin da aka ƙiyasta: ba a sani ba",
     "imageBatchConfirm": "Na fahimci wannan zai ƙirƙiri hotuna {count} kuma kuɗin na iya ƙaruwa.",
     "imageUnknownAck": "Na fahimci cewa ba a san farashin wannan hoton ba, don haka kasafin kuɗin AI na ba zai iya iyakance shi ba.",

@@ -72,6 +72,12 @@ function requestBody(form: ImageForm) {
 }
 
 const formKey = (form: ImageForm) => JSON.stringify(requestBody(form));
+/** The price does not depend on the photo, so a multi-megabyte upload is not re-sent to estimate. */
+function estimateBody(key: string) {
+  const body = JSON.parse(key) as Record<string, unknown>;
+  // The server only checks that a source was chosen.
+  return body.sourceImage ? { ...body, sourceImage: 'attached' } : body;
+}
 const toFailure = (error: unknown): ImageFailure => {
   const data = (
     error as { response?: { data?: { code?: string; error?: string; retryable?: boolean } } }
@@ -127,14 +133,16 @@ export function useAiImageStudio(active: boolean) {
 
   // The estimate follows the inputs; a stale one never enables Generate.
   const key = formKey(form);
-  const ready = form.prompt.trim().length > 0 && options?.available === true;
+  const hasSource =
+    form.operation === 'generate' || Boolean(form.upload || form.assetId || form.productId);
+  const ready = form.prompt.trim().length > 0 && options?.available === true && hasSource;
   useEffect(() => {
     if (!ready) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
       setEstimateFailed(false);
       api
-        .post('/ai/images/estimate', JSON.parse(key), { signal: abort.signal })
+        .post('/ai/images/estimate', estimateBody(key), { signal: abort.signal })
         .then(({ data }) => setEstimate({ key, estimate: data.estimate as AiImageEstimate }))
         .catch((error: unknown) => {
           if (isCanceledError(error)) return;
@@ -220,7 +228,10 @@ export function useAiImageStudio(active: boolean) {
   /** Refill the form from an earlier image; a new estimate is shown before anything is spent. */
   const seedFrom = useCallback((asset: AiGeneratedAssetView) => {
     setFailure(null);
-    setEstimate(null);
+    setIncomplete(null);
+    setAckKey(null);
+    setBatchConfirmed(false);
+    // The estimate is kept: it is matched to the inputs by key, and the same inputs need no refetch.
     setForm({
       ...EMPTY_IMAGE_FORM,
       operation: asset.operation,

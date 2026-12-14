@@ -270,6 +270,8 @@ test('image cards come back when a conversation is reopened', async ({ page, req
     await expect(cards.nth(1).locator('img')).toBeVisible();
     await expect(cards.first()).toContainText('A reopened teapot');
   } finally {
+    // Later specs open the latest conversation, so none may be left behind.
+    await request.delete(`${BASE}/api/ai/history`, { headers });
     await removeProviders(request, headers);
   }
 });

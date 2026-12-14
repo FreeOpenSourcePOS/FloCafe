@@ -375,8 +375,8 @@ onto another terminal brings its seed, so both terminals share a device id.
   whether chat has a provider it can use (`ai_configured`), and that provider's kind
   (`ai_provider_kind`, sent only with `ai_configured`: the id only, and only when this build knows
   it, so never a key or a URL). Chat uses the provider assigned to it once saved providers exist,
-  else the single-provider settings. A provider that needs a key counts only when its key reads
-  back, and the demo provider never counts. Then come
+  else the single-provider settings, so `openai` and `gemini` appear only with saved providers. A
+  provider that needs a key counts only when its key reads back, and the demo provider never counts. Then come
   `ai_messages_24h` (rows: one user row and one assistant row per exchange),
   `ai_conversations_count`, `ai_proposals_applied_24h`, and
   `ai_proposals_rejected_24h` (the database word for a rejected proposal is `discarded`, and it

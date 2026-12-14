@@ -323,6 +323,7 @@
     "test:ai-page-context": "node tests/run-electron-node-test.cjs tests/ai-page-context.test.ts",
     "test:ai-confirmations": "node tests/run-electron-node-test.cjs tests/ai-confirmations.test.ts",
     "test:ai-images": "node tests/run-electron-node-test.cjs tests/ai-images.test.ts",
+    "live:ai-images": "node tests/run-electron-node-test.cjs tests/ai-images-live.test.ts",
     "test:ai-inventory-propose": "node tests/run-electron-node-test.cjs tests/ai-inventory-propose.test.ts",
     "test:ai-prepared-actions": "node tests/run-electron-node-test.cjs tests/ai-prepared-actions.test.ts",
     "test:ai-context-reads": "node tests/run-electron-node-test.cjs tests/ai-context-reads.test.ts",

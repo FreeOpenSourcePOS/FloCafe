@@ -9,9 +9,14 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { getBackupDir, getDatabase, getSettingValue, isRestoreSafetyCopyName } from '../db';
-import { AI_CONFIGURABLE_PROVIDERS } from '../../shared/ai';
-import { AI_CREDENTIAL_ID_SETTING_KEY } from './ai-credentials';
+import { getBackupDir, getDatabase, isRestoreSafetyCopyName } from '../db';
+import { AI_REGISTRY_PROVIDER_KINDS } from '../../shared/ai';
+import { resolveAiCapability } from './ai/assignments';
+import {
+  resolveEffectiveProviderKind,
+  resolveProviderForRequest,
+  usesSavedProviders,
+} from './ai/chat-support';
 import { readGatewaySettings } from './gateway/settings';
 import { readConnectSettings } from './connect/settings';
 import { getLocalBackupDir, listLocalBackups, parseLocalBackupTime } from './local-backup';
@@ -93,10 +98,24 @@ function countRecentRestores(): number {
   }
 }
 
-/** The provider id only, and only when it is one this build knows. Never a key or a URL. */
-function aiProviderKind(): string | undefined {
-  const stored = (getSettingValue('ai_provider') ?? '').trim();
-  return (AI_CONFIGURABLE_PROVIDERS as readonly string[]).includes(stored) ? stored : undefined;
+/** The AI setup chat would use: saved providers once the registry is active, else the old settings. */
+function aiChatSetup(): { configured: boolean; kind?: string } {
+  try {
+    let kind: string;
+    if (usesSavedProviders()) {
+      kind = resolveAiCapability('chat').provider.kind;
+    } else {
+      const legacy = resolveEffectiveProviderKind();
+      resolveProviderForRequest(legacy); // Throws as chat does, e.g. OpenRouter with no readable key.
+      kind = legacy;
+    }
+    // Only an id this build knows travels, never a key or a URL; the demo provider is not AI.
+    return kind !== 'mock' && (AI_REGISTRY_PROVIDER_KINDS as readonly string[]).includes(kind)
+      ? { configured: true, kind }
+      : { configured: false };
+  } catch {
+    return { configured: false };
+  }
 }
 
 /**
@@ -105,6 +124,7 @@ function aiProviderKind(): string | undefined {
  */
 export function readUsageFeatureCounts(): UsageFeatureCounts {
   const counters = readUsageCounters();
+  const ai = aiChatSetup();
   const counts: Record<string, number | boolean | string | undefined> = {
     // Orders, bills, and setup.
     ...orderCounts(),
@@ -133,12 +153,16 @@ export function readUsageFeatureCounts(): UsageFeatureCounts {
       `SELECT COUNT(*) AS n FROM inventory_movements WHERE created_at >= ${DAY} AND movement_type = 'adjustment'`,
     ),
     // The AI assistant.
-    ai_configured: (getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY) ?? '').trim() !== '',
-    ai_provider_kind: aiProviderKind(),
+    ai_configured: ai.configured,
+    ai_provider_kind: ai.kind,
     ai_messages_24h: count(`SELECT COUNT(*) AS n FROM ai_messages WHERE created_at >= ${DAY}`),
     ai_conversations_count: count('SELECT COUNT(*) AS n FROM ai_conversations'),
     ai_image_messages_24h: counters.ai_image_messages,
     ai_file_messages_24h: counters.ai_file_messages,
+    ai_tool_calls_24h: count(`SELECT COUNT(*) AS n FROM ai_tool_calls WHERE created_at >= ${DAY}`),
+    ai_tool_calls_failed_24h: count(
+      `SELECT COUNT(*) AS n FROM ai_tool_calls WHERE created_at >= ${DAY} AND status IN ('error', 'timeout', 'invalid')`,
+    ),
     // The only local trace of a paired device: the audit row the approval writes.
     connect_pairings_count: count(
       `SELECT COUNT(*) AS n FROM audit_log WHERE action = 'connect.device_paired'`,

@@ -343,8 +343,11 @@ onto another terminal brings its seed, so both terminals share a device id.
   (`restores_24h`, 0 or 1, read from the pre-restore snapshot a successful restore keeps),
   expenses (`expenses_written_24h`), and stock adjustments (`inventory_adjustments_24h`). It
   counts the big features the same way. The AI assistant:
-  whether a credential is saved (`ai_configured`), which provider is chosen (`ai_provider_kind`,
-  the provider id only, and only when this build knows it, so never a key or a URL),
+  whether chat has a provider it can use (`ai_configured`), and that provider's kind
+  (`ai_provider_kind`, sent only with `ai_configured`: the id only, and only when this build knows
+  it, so never a key or a URL). Chat uses the provider assigned to it once saved providers exist,
+  else the single-provider settings. A provider that needs a key counts only when its key reads
+  back, and the demo provider never counts. Then come
   `ai_messages_24h` (rows: one user row and one assistant row per exchange),
   `ai_conversations_count`, `ai_proposals_applied_24h`, and
   `ai_proposals_rejected_24h` (the database word for a rejected proposal is `discarded`, and it
@@ -352,7 +355,9 @@ onto another terminal brings its seed, so both terminals share a device id.
   `ai_image_messages_24h` and `ai_file_messages_24h`. Those two count a message with a photo or
   with a file of any other kind, as an in-memory counter from the moment the message is
   accepted for sending, so a provider that then fails still counts the intent, and a restart
-  inside the window loses what it held. The
+  inside the window loses what it held. `ai_tool_calls_24h` and `ai_tool_calls_failed_24h`
+  (`error`, `timeout`, or `invalid`; a `denied` or `disabled` call is a refusal) read
+  `ai_tool_calls`; a build without that table leaves both out. The
   online ordering gateway: `gateway_enabled` when a gateway address is saved, `qr_codes_count`
   (enabled table codes), and `channel_orders_24h` (orders that arrived from outside the till).
   Online payments: `online_payments_ok_24h` and `online_payments_failed_24h`. The partner hub:

@@ -224,6 +224,23 @@ async function main(): Promise<void> {
     'a corrupt spreadsheet is refused at the sniff step',
   );
 
+  // Admission comes first: a refused turn never parses the document.
+  registry.updateAiProviderConfig(chatProvider.id, { consent: false });
+  const broken = Buffer.from(sheet, 'base64');
+  const centralStart = broken.readUInt32LE(
+    broken.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1')) + 16,
+  );
+  broken.fill(0xab, 60, centralStart);
+  const refusedFirst = await send({
+    attachments: [{ name: 'x.xlsx', dataBase64: broken.toString('base64') }],
+  });
+  assertOrThrow(
+    /consent/i.test(refusedFirst.body.error ?? '') &&
+      !/spreadsheet/i.test(refusedFirst.body.error ?? ''),
+    `consent is checked before the document is read: ${refusedFirst.body.error}`,
+  );
+  registry.updateAiProviderConfig(chatProvider.id, { consent: true });
+
   // Menu import draft: a card that only opens the import review; nothing is written.
   const executor = require('../main/services/ai/tools/executor');
   const productsBefore = JSON.stringify(db.prepare('SELECT * FROM products').all());

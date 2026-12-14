@@ -249,7 +249,6 @@ async function runAiChatTurnInner(input: {
   events?: AiChatLoopEvents;
 }): Promise<AiChatTurnResult> {
   const { actorId, parsed, signal: combinedSignal, events } = input;
-  const attachments = await extractDocumentText(parsed.attachments);
   const { prompt, requestedModel, requestedConversationId, sentPreview, retry, pageContext } =
     parsed;
 
@@ -261,7 +260,7 @@ async function runAiChatTurnInner(input: {
     if (!hasPermission(actorId, 'ai.use')) {
       throw new AiError(403, 'Insufficient permissions');
     }
-    const hasImages = hasImageAttachment(attachments);
+    const hasImages = hasImageAttachment(parsed.attachments);
     const target = usesSavedProviders() ? resolveAiTurnTarget(hasImages) : null;
     const liveProviderKind = target ? target.transport : resolveEffectiveProviderKind();
     assertNetworkAllowed(liveProviderKind);
@@ -312,6 +311,8 @@ async function runAiChatTurnInner(input: {
   let storedContextKind: string | undefined;
 
   try {
+    // Documents are parsed only once admission, permission and the turn slot have passed.
+    const attachments = await extractDocumentText(parsed.attachments);
     let priorMessages: { role: string; content: string }[] = [];
     if (requestedConversationId) {
       priorMessages = (

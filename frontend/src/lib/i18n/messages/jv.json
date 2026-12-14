@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Tanpa watesan",
     "addonMaxQuantityInvalid": "Maksimum saben item kudu angka wutuh 1 utawa luwih, utawa kosongke yen tanpa watesan.",
     "addonQuantityOn": "Jumlah urip",
-    "addonQuantityOff": "Jumlah mati"
+    "addonQuantityOff": "Jumlah mati",
+    "aiMenuDraftLoaded": "Rancangan menu saka asisten wis dimuat. Priksa, banjur konfirmasi impor.",
+    "aiMenuDraftGone": "Rancangan menu kuwi wis ora kasedhiya. Njaluk maneh marang asisten."
   },
   "productAnalytics": {
     "title": "Bantu kita nemtokake apa sing digawe sabanjure",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Item mitra wis dicocokake lan pesenan sing ditahan wis dibukak.",
     "resultInvoices": "Faktur wis siyap. Gunakake tombol kanggo ngunduh.",
     "toolMarketingDraft": "Priksa draf pesen marketing",
-    "toolSetupChecklist": "Priksa pangaturan wiwitan"
+    "toolSetupChecklist": "Priksa pangaturan wiwitan",
+    "toolMenuImportPropose": "Siapna impor menu kanggo dipriksa",
+    "menuImportTitle": "Rancangan impor menu ({count})",
+    "menuImportMissingPrice": "{count} item tanpa rega sing kawaca bakal ditandhani lan dilewati nalika mriksa.",
+    "menuImportHint": "Durung ana sing diimpor. Priksa saben baris ing layar Produk dhisik.",
+    "menuImportOpen": "Priksa impor"
   },
   "tour": {
     "startTour": "Miwiti tur",

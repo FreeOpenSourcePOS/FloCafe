@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Không giới hạn",
     "addonMaxQuantityInvalid": "Số lượng tối đa mỗi mục phải là số nguyên từ 1 trở lên, hoặc để trống nếu không giới hạn.",
     "addonQuantityOn": "Bật số lượng",
-    "addonQuantityOff": "Tắt số lượng"
+    "addonQuantityOff": "Tắt số lượng",
+    "aiMenuDraftLoaded": "Đã tải bản nháp thực đơn của trợ lý. Hãy xem lại rồi xác nhận nhập.",
+    "aiMenuDraftGone": "Bản nháp thực đơn đó không còn nữa. Hãy nhờ trợ lý làm lại."
   },
   "productAnalytics": {
     "title": "Giúp chúng tôi quyết định nên làm gì tiếp theo",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Đã ghép món của đối tác và đơn đang giữ đã được chuyển đi.",
     "resultInvoices": "Hóa đơn đã sẵn sàng. Dùng nút để tải xuống.",
     "toolMarketingDraft": "Kiểm tra bản nháp tin nhắn tiếp thị",
-    "toolSetupChecklist": "Kiểm tra thiết lập ban đầu"
+    "toolSetupChecklist": "Kiểm tra thiết lập ban đầu",
+    "toolMenuImportPropose": "Chuẩn bị nhập thực đơn để xem xét",
+    "menuImportTitle": "Bản nháp nhập thực đơn ({count})",
+    "menuImportMissingPrice": "{count} mục không có giá đọc được sẽ bị đánh dấu và bỏ qua khi xem xét.",
+    "menuImportHint": "Chưa nhập gì cả. Hãy xem từng dòng trên màn hình Sản phẩm trước.",
+    "menuImportOpen": "Xem lại việc nhập"
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

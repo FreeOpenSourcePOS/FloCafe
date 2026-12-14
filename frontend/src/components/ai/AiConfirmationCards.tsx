@@ -119,6 +119,25 @@ function PreviewBody({ preview }: { preview: AiConfirmationPreview }) {
   switch (preview.kind) {
     case 'action.prepared':
       return <PreparedBody preview={preview} />;
+    case 'menu.import':
+      return (
+        <>
+          <p className="font-medium">{t('menuImportTitle', { count: preview.itemCount })}</p>
+          <ul className="list-disc ps-4">
+            {preview.items.map((item, index) => (
+              <li key={`${item.name}-${index}`}>
+                {item.name}
+                {item.price !== null && ` · ${money(item.price)}`}
+              </li>
+            ))}
+          </ul>
+          {preview.missingPrice > 0 && (
+            <p className="text-destructive">
+              {t('menuImportMissingPrice', { count: preview.missingPrice })}
+            </p>
+          )}
+        </>
+      );
     case 'inventory.adjust': {
       const item = preview.variantName
         ? `${preview.itemName} (${preview.variantName})`
@@ -279,6 +298,7 @@ function resultText(
     case 'images.generate':
     case 'images.edit':
     case 'images.remove_background':
+    case 'menu.import.propose':
       return '';
     case 'invoices.export':
       return t('resultInvoices');
@@ -428,6 +448,34 @@ function Card({
                       : 'products',
                 ),
               })}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onCancel}
+              data-testid="ai-confirmation-cancel"
+            >
+              <X size={14} className="me-1" aria-hidden />
+              {tSettings('cancel')}
+            </Button>
+          </div>
+        </>
+      )}
+      {pending && view.prepareOnly && view.preview?.kind === 'menu.import' && (
+        <>
+          <p className="text-muted-foreground">{t('menuImportHint')}</p>
+          <div className="flex gap-2 pt-1">
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy || !view.available}
+              onClick={() => router.push(`/products?aiMenuDraft=${encodeURIComponent(view.id)}`)}
+              data-testid="ai-menu-import-open"
+            >
+              <ExternalLink size={14} className="me-1 rtl-flip" aria-hidden />
+              {t('menuImportOpen')}
             </Button>
             <Button
               type="button"

@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "No limit",
     "addonMaxQuantityInvalid": "Maximum each must be a whole number of 1 or more, or left empty for no limit.",
     "addonQuantityOn": "Quantity on",
-    "addonQuantityOff": "Quantity off"
+    "addonQuantityOff": "Quantity off",
+    "aiMenuDraftLoaded": "The assistant's menu draft is loaded. Review it, then confirm the import.",
+    "aiMenuDraftGone": "That menu draft is no longer available. Ask the assistant again."
   },
   "productAnalytics": {
     "title": "Help us decide what to build next",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "The partner item is matched and the held order was released.",
     "resultInvoices": "The invoices are ready. Use the button to download them.",
     "toolMarketingDraft": "Check a marketing message draft",
-    "toolSetupChecklist": "Check the first-run setup"
+    "toolSetupChecklist": "Check the first-run setup",
+    "toolMenuImportPropose": "Prepare a menu import for review",
+    "menuImportTitle": "Menu import draft ({count})",
+    "menuImportMissingPrice": "{count} without a readable price will be flagged and skipped in the review.",
+    "menuImportHint": "Nothing is imported yet. Review every row on the Products screen first.",
+    "menuImportOpen": "Review import"
   },
   "tour": {
     "startTour": "Start tour",

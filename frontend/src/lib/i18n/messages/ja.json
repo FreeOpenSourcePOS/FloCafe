@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "上限なし",
     "addonMaxQuantityInvalid": "各アドオンの上限は1以上の整数にするか、上限なしの場合は空欄にしてください。",
     "addonQuantityOn": "数量指定オン",
-    "addonQuantityOff": "数量指定オフ"
+    "addonQuantityOff": "数量指定オフ",
+    "aiMenuDraftLoaded": "アシスタントのメニュー下書きを読み込みました。内容を確認してから、インポートを確定してください。",
+    "aiMenuDraftGone": "そのメニュー下書きは利用できなくなりました。アシスタントにもう一度依頼してください。"
   },
   "productAnalytics": {
     "title": "次に何を作るか、一緒に決めてください",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "パートナー商品を対応付け、保留中の注文を解放しました。",
     "resultInvoices": "請求書の準備ができました。ボタンでダウンロードしてください。",
     "toolMarketingDraft": "マーケティングメッセージの下書きを確認",
-    "toolSetupChecklist": "初期設定を確認"
+    "toolSetupChecklist": "初期設定を確認",
+    "toolMenuImportPropose": "メニューのインポートを確認用に準備",
+    "menuImportTitle": "メニューインポートの下書き（{count}）",
+    "menuImportMissingPrice": "価格を読み取れない{count}件は、確認画面で警告され、スキップされます。",
+    "menuImportHint": "まだ何もインポートされていません。まず商品画面ですべての行を確認してください。",
+    "menuImportOpen": "インポートを確認"
   },
   "tour": {
     "startTour": "ツアーを開始",

@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Sin límite",
     "addonMaxQuantityInvalid": "El máximo por complemento debe ser un número entero de 1 o más, o dejarse vacío para no tener límite.",
     "addonQuantityOn": "Cantidad activada",
-    "addonQuantityOff": "Cantidad desactivada"
+    "addonQuantityOff": "Cantidad desactivada",
+    "aiMenuDraftLoaded": "Se cargó el borrador de menú del asistente. Revísalo y luego confirma la importación.",
+    "aiMenuDraftGone": "Ese borrador de menú ya no está disponible. Pídeselo de nuevo al asistente."
   },
   "productAnalytics": {
     "title": "Ayúdanos a decidir qué construir después",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "El artículo del socio quedó asociado y el pedido retenido fue liberado.",
     "resultInvoices": "Las facturas están listas. Usa el botón para descargarlas.",
     "toolMarketingDraft": "Revisar el borrador de un mensaje de marketing",
-    "toolSetupChecklist": "Revisar la configuración inicial"
+    "toolSetupChecklist": "Revisar la configuración inicial",
+    "toolMenuImportPropose": "Preparar una importación de menú para revisar",
+    "menuImportTitle": "Borrador de importación de menú ({count})",
+    "menuImportMissingPrice": "{count} sin un precio legible se marcarán y se omitirán en la revisión.",
+    "menuImportHint": "Todavía no se ha importado nada. Revisa primero cada fila en la pantalla Productos.",
+    "menuImportOpen": "Revisar importación"
   },
   "tour": {
     "startTour": "Iniciar recorrido",

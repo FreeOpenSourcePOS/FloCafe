@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "不限",
     "addonMaxQuantityInvalid": "每项的最大数量必须是不小于 1 的整数，或留空表示不限制。",
     "addonQuantityOn": "数量已开启",
-    "addonQuantityOff": "数量已关闭"
+    "addonQuantityOff": "数量已关闭",
+    "aiMenuDraftLoaded": "已加载助手的菜单草稿。请先检查，再确认导入。",
+    "aiMenuDraftGone": "该菜单草稿已不可用。请再向助手要求一次。"
   },
   "productAnalytics": {
     "title": "帮我们决定下一步做什么",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "合作伙伴商品已匹配，暂扣订单已释放。",
     "resultInvoices": "发票已准备好。请使用按钮下载。",
     "toolMarketingDraft": "检查营销消息草稿",
-    "toolSetupChecklist": "检查初始设置"
+    "toolSetupChecklist": "检查初始设置",
+    "toolMenuImportPropose": "准备菜单导入以供检查",
+    "menuImportTitle": "菜单导入草稿（{count}）",
+    "menuImportMissingPrice": "{count} 个没有可识别价格的项目会在检查时被标记并跳过。",
+    "menuImportHint": "尚未导入任何内容。请先在“商品”页面检查每一行。",
+    "menuImportOpen": "检查导入"
   },
   "tour": {
     "startTour": "开始导览",

@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Sınır yok",
     "addonMaxQuantityInvalid": "Her biri için en yüksek adet 1 veya daha büyük bir tam sayı olmalı; sınır istemiyorsanız boş bırakın.",
     "addonQuantityOn": "Miktar açık",
-    "addonQuantityOff": "Miktar kapalı"
+    "addonQuantityOff": "Miktar kapalı",
+    "aiMenuDraftLoaded": "Asistanın menü taslağı yüklendi. İnceleyin, ardından içe aktarmayı onaylayın.",
+    "aiMenuDraftGone": "Bu menü taslağı artık mevcut değil. Asistandan yeniden isteyin."
   },
   "productAnalytics": {
     "title": "Sırada ne yapacağımıza karar vermemize yardım edin",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Ortak ürünü eşleştirildi ve bekleyen sipariş serbest bırakıldı.",
     "resultInvoices": "Faturalar hazır. İndirmek için düğmeyi kullanın.",
     "toolMarketingDraft": "Pazarlama mesajı taslağını kontrol et",
-    "toolSetupChecklist": "İlk kurulumu kontrol et"
+    "toolSetupChecklist": "İlk kurulumu kontrol et",
+    "toolMenuImportPropose": "İnceleme için menü içe aktarımını hazırla",
+    "menuImportTitle": "Menü içe aktarma taslağı ({count})",
+    "menuImportMissingPrice": "Okunabilir fiyatı olmayan {count} öğe incelemede işaretlenir ve atlanır.",
+    "menuImportHint": "Henüz hiçbir şey içe aktarılmadı. Önce Ürünler ekranında her satırı inceleyin.",
+    "menuImportOpen": "İçe aktarmayı incele"
   },
   "tour": {
     "startTour": "Turu başlat",

@@ -1834,7 +1834,7 @@ An error before the first event is a normal HTTP error with the JSON body
 `{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
 `model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
 `context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
-`forbidden`, `cancelled`, `invalid_request` or `internal`.
+`forbidden`, `cancelled`, `invalid_request` or `internal`. An image attachment needs the `vision` assignment: without a usable one the turn fails with `409` `capability_unavailable` (the JSON error of `POST /api/ai/chat` carries the same `code`) and the message names the reason.
 
 ## AI confirmations
 
@@ -1842,12 +1842,13 @@ Router: `main/routes/ai-confirmations.ts`, under `/api/ai`. Every route needs `a
 the signed-in user (another user's confirmation answers `404`) and is limited to 30 requests per
 minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `inventory.propose`, `orders.create`,
 `orders.set_status`, `receipts.print`, `partners.map_item`, `invoices.export`, `images.generate`,
-`images.edit` or `images.remove_background`. A card of `actions.prepare` (tier 3) is prepare-only. Cards
+`images.edit` or `images.remove_background`. A card of `actions.prepare` or `menu.import.propose` (tier 3) is prepare-only. Cards
 are created by the assistant, never by a client.
 
 | Route                                             | Purpose                                                                                 |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `GET /confirmations?conversationId=&pending=true` | Up to 50 of the caller's cards, newest first, only those bound to a stored conversation |
+| `GET /confirmations/:id/menu-draft`               | Needs `catalog.import-export`; the products CSV of a pending `menu.import.propose` card, `{ csv, filename }` |
 | `POST /confirmations/:id/confirm`                 | Rechecks and runs the operation once; answers `{ confirmation }`                        |
 | `POST /confirmations/:id/cancel`                  | Cancels a pending card; answers `{ confirmation }`                                      |
 

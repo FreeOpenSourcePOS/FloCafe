@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Kein Limit",
     "addonMaxQuantityInvalid": "Das Maximum pro Zusatz muss eine ganze Zahl ab 1 sein oder leer bleiben, wenn es kein Limit geben soll.",
     "addonQuantityOn": "Menge an",
-    "addonQuantityOff": "Menge aus"
+    "addonQuantityOff": "Menge aus",
+    "aiMenuDraftLoaded": "Der Menüentwurf des Assistenten ist geladen. Prüfe ihn und bestätige dann den Import.",
+    "aiMenuDraftGone": "Dieser Menüentwurf ist nicht mehr verfügbar. Frag den Assistenten erneut."
   },
   "productAnalytics": {
     "title": "Hilf uns zu entscheiden, was wir als Nächstes bauen",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Der Partner-Artikel ist zugeordnet und die wartende Bestellung wurde freigegeben.",
     "resultInvoices": "Die Rechnungen sind bereit. Mit der Schaltfläche herunterladen.",
     "toolMarketingDraft": "Entwurf einer Marketingnachricht prüfen",
-    "toolSetupChecklist": "Ersteinrichtung prüfen"
+    "toolSetupChecklist": "Ersteinrichtung prüfen",
+    "toolMenuImportPropose": "Menüimport zur Prüfung vorbereiten",
+    "menuImportTitle": "Entwurf für Menüimport ({count})",
+    "menuImportMissingPrice": "{count} ohne lesbaren Preis werden in der Prüfung markiert und übersprungen.",
+    "menuImportHint": "Es wurde noch nichts importiert. Prüfe zuerst jede Zeile im Bereich Produkte.",
+    "menuImportOpen": "Import prüfen"
   },
   "tour": {
     "startTour": "Rundgang starten",

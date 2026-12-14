@@ -83,6 +83,7 @@ export const AI_SEMANTIC_TOOL_NAMES = [
   'partners_mapping_candidates',
   'partners_map_item',
   'marketing_draft',
+  'menu_import_propose',
   'setup_checklist',
   'setup_propose',
   'catalog_product_create',
@@ -405,7 +406,8 @@ export type AiUnavailableReason =
   | 'provider_missing'
   | 'no_key'
   | 'unsupported_model'
-  | 'unsupported_provider';
+  | 'unsupported_provider'
+  | 'incompatible';
 
 export type AiProviderSummary = {
   id: string;

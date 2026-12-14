@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Walang limitasyon",
     "addonMaxQuantityInvalid": "Ang maximum bawat isa ay dapat buong numero na 1 o higit pa, o iwanang blangko para walang limitasyon.",
     "addonQuantityOn": "Naka-on ang dami",
-    "addonQuantityOff": "Naka-off ang dami"
+    "addonQuantityOff": "Naka-off ang dami",
+    "aiMenuDraftLoaded": "Na-load na ang draft ng menu ng assistant. I-review ito, saka kumpirmahin ang import.",
+    "aiMenuDraftGone": "Hindi na available ang draft ng menu na iyon. Hilingin ulit sa assistant."
   },
   "productAnalytics": {
     "title": "Tulungan kaming magpasya kung ano ang susunod naming gagawin",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Naitugma na ang item ng partner at nailabas ang naka-hold na order.",
     "resultInvoices": "Handa na ang mga invoice. Gamitin ang button para i-download.",
     "toolMarketingDraft": "Suriin ang draft ng mensahe sa marketing",
-    "toolSetupChecklist": "Suriin ang unang setup"
+    "toolSetupChecklist": "Suriin ang unang setup",
+    "toolMenuImportPropose": "Ihanda ang menu import para ma-review",
+    "menuImportTitle": "Draft ng menu import ({count})",
+    "menuImportMissingPrice": "Ang {count} na walang mabasang presyo ay mamarkahan at lalaktawan sa review.",
+    "menuImportHint": "Wala pang na-import. Suriin muna ang bawat row sa screen ng Mga Produkto.",
+    "menuImportOpen": "I-review ang import"
   },
   "tour": {
     "startTour": "Simulan ang tour",

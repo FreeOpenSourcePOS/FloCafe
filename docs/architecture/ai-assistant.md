@@ -290,6 +290,7 @@ that opens the normal screen. A tier 2 tool also declares `confirm` (`prepare` a
 | `invoices_export` (`invoices.export`)                   | confirm, chat only      | `ai.use`, `reports.daily-sales.export`                               | The compiled daily invoices export for a business-date range of at most 366 days; the panel downloads it after confirmation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `images_generate`, `images_edit`, `images_remove_background` (`images.*`) | confirm, chat only | `ai.use`, `catalog.manage` | Prepares an image job on the `image_generation` model with its cost estimate; see [Image generation](#image-generation) |
 | `actions_prepare` (`actions.prepare`)                   | prepare only, chat only | `ai.use` plus the permission of the screen that completes the action | A card for a refund, order or item cancel or void, discount, price change, or deleting a product, category or customer; never executes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `menu_import_propose` (`menu.import.propose`)           | prepare only, chat only | `ai.use`, `catalog.import-export`                                    | A draft of up to 120 menu items read from an attachment, as a card that opens the products import review; writes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 `catalog_describe` and `catalog_propose` still run by name and keep their stored proposals, but are
 not offered to the model: `catalog_product_update` does the same job. The six write tools above are
@@ -445,7 +446,7 @@ instant, and `businessDate` is the store's business day.
   grant a tool the user lacks, and a hidden tool called anyway returns `not_in_context`.
 - **Owner switches:** `ai_tools_enabled` turns every tool off (chat and local MCP; the model then
   gets no tools) and `ai_tools_disabled` lists the tools turned off one by one: every read tool and
-  the six chat-only catalogue and customer write tools, the nine confirmed operations and `actions.prepare` (`switchable`). Other proposal tools follow the
+  the six chat-only catalogue and customer write tools, the nine confirmed operations, `actions.prepare` and `menu.import.propose` (`switchable`). Other proposal tools follow the
   master switch only; a switched-off tool is not offered and returns `disabled` if called. They are managed in the AI settings tab and through
   `GET/PUT /api/ai/tool-settings`.
 - **Rate limits:** each person may call each tool a limited number of times over a sliding minute:
@@ -547,7 +548,7 @@ today's text without storing or sending it.
 
 ### Prepared actions
 
-`actions.prepare` is the only tier 3 tool. Its `action` is one of `refund`, `cancel_order`,
+`actions.prepare` and `menu.import.propose` are the tier 3 tools. The `action` of `actions.prepare` is one of `refund`, `cancel_order`,
 `cancel_item`, `void_item`, `discount`, `price_change`, `delete_product`, `delete_category` or
 `delete_customer`. It stores an `ai_confirmations` row like a tier 2 tool, but the row can never be
 claimed: `POST /api/ai/confirmations/:id/confirm` refuses it with `403` `prepare_only` before any
@@ -566,6 +567,31 @@ those screens read into their search box; the person then uses the normal flow a
 Approval PIN. The assistant never asks for, accepts or sees a PIN, and the argument schema rejects
 unknown fields such as `pin`. Customer-related cards are erased with the customer like other
 confirmations.
+
+### Live vision check
+
+`npm run live:ai-vision` sends a generated image to a real vision model and fails unless the reply
+names its colour. It reads `FLO_LIVE_AI_PROVIDER`, `FLO_LIVE_AI_API_KEY`, `FLO_LIVE_AI_VISION_MODEL`
+and, for `openai-compatible` or `local`, `FLO_LIVE_AI_BASE_URL` from the untracked
+`.env.ai-live.local` file or the environment, and skips with a message when they are absent. It is
+not part of `npm test` or CI.
+
+### Menu import drafts
+
+`menu.import.propose` turns a menu photo, PDF, spreadsheet or text the user attached into a draft of up
+to 120 items (`name`, and when legible `category`, `category_parent`, `price`, `description`, `tags`).
+It is a tier 3 tool: it stores an `ai_confirmations` row that can never be claimed, with a
+`kind: 'menu.import'` preview (the first twelve items, the item count, the categories and how many
+items have no readable price). The model receives only `{ status: 'draft_ready_for_review' }`.
+
+The card's Review import button opens `/products?aiMenuDraft=<confirmation id>`. The products page
+reads `GET /api/ai/confirmations/:id/menu-draft` (owner only, `catalog.import-export`, only while the
+card is pending), which rebuilds the products CSV from the stored arguments with the store's number
+format and `quote-v1` text encoding so item text cannot become a spreadsheet formula, and loads it into
+the existing CSV import dialog. From there the normal preview, category review and confirm steps of
+`POST /api/menu-csv/import/products` are the only way anything is written. An unreadable price stays
+blank, so the review reports that row as invalid and skips it; nothing is defaulted or guessed. The
+card expires with every other confirmation after ten minutes.
 
 ## Provider boundary
 
@@ -620,6 +646,35 @@ extension, strips JPEG EXIF/IPTC/comment segments (handling `0xFF` fill bytes an
 malformed segments), PNG metadata chunks, and WebP EXIF/XMP chunks. Attachments are not persisted.
 Provider prompts wrap text attachments in per-request cryptographic nonce delimiters
 (`<untrusted_attachment_<nonce>>`) so file content cannot break out of the untrusted framing.
+
+### Vision and documents
+
+A turn with an image attachment runs on the `vision` assignment instead of `chat`, through
+`resolveAiTurnTarget` (`main/services/ai/chat-target.ts`). The turn keeps its tools, so the same
+model also drafts from what it reads. An unassigned, disabled, keyless or removed `vision`
+assignment, or a model whose stored metadata says it cannot take images, fails with
+`capability_unavailable` (HTTP `409`, and the `code` of the JSON error and the stream `error` event)
+and a sentence naming the reason (`unassigned`, `disabled`, `provider_missing`, `no_key` or
+`incompatible`); the panel links to the AI settings. No image is ever sent to the chat model instead.
+Text-only turns are unaffected. An install still on the single-provider settings sends images through
+that provider, using `ai_vision_model` when it is set; adopting those settings into saved providers
+also assigns `vision` when `ai_vision_model` was set, so no existing owner loses chat or image input
+by upgrading.
+
+Spreadsheets (XLSX) are read in the main process with `exceljs` and sent as CSV text inside the same
+nonce-delimited untrusted framing as other text files, within the shared 200,000-character budget
+(at most eight sheets and 2,000 rows each; archives that would inflate past 60 MB are refused). PDFs
+are passed to the provider as a document part: FloCafe ships no PDF text extractor and no page
+renderer, so it does not extract text locally and cannot rasterise a scanned PDF. A provider that
+cannot read PDFs rejects them, and the owner should photograph the pages instead.
+
+When any attachment is present the system prompt adds extraction rules: transcribe only what is
+legible, leave unreadable or absent fields blank, never infer prices, quantities, units, dates or
+totals, and say which fields could not be read. Extractions only ever become drafts a person reviews:
+a product label becomes a `catalog.product.create` proposal (the price is asked for when the label has
+none), a supplier invoice becomes new supplies through `inventory.propose` and received quantities
+through `inventory.adjust` with mode `increase`, each a confirmation card, and a menu becomes a
+[menu import draft](#menu-import-drafts).
 
 Voice capture is offered only when the active provider advertises `audioInput`, is audio-only, and
 is limited to 60 seconds and 10 MB with an editable transcript kept separate from voice error

@@ -4,6 +4,7 @@ import { CATALOG_TOOLS } from './definitions/catalog';
 import { CATALOG_WRITE_TOOLS } from './definitions/catalog-writes';
 import { CUSTOMER_WRITE_TOOLS } from './definitions/customer-writes';
 import { IMAGE_TOOLS } from './definitions/images';
+import { MENU_IMPORT_TOOLS } from './definitions/menu-import';
 import { OPERATION_TOOLS } from './definitions/operations';
 import { PARTNER_MAPPING_TOOLS } from './definitions/partner-mapping';
 import { PREPARED_ACTION_TOOLS } from './definitions/prepared-actions';
@@ -33,6 +34,7 @@ const TOOLS: readonly AiTool[] = [
   ...IMAGE_TOOLS,
   ...PARTNER_MAPPING_TOOLS,
   ...PREPARED_ACTION_TOOLS,
+  ...MENU_IMPORT_TOOLS,
   ...INVENTORY_TOOLS,
   ...AUDIT_TOOLS,
   ...SETTINGS_TOOLS,

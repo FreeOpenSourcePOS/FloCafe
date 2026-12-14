@@ -1838,7 +1838,9 @@
     "addonNoMaximum": "Hakuna kikomo",
     "addonMaxQuantityInvalid": "Kiwango cha juu kwa kila kimoja lazima kiwe nambari kamili 1 au zaidi, au kiachwe wazi kama hakuna kikomo.",
     "addonQuantityOn": "Idadi imewashwa",
-    "addonQuantityOff": "Idadi imezimwa"
+    "addonQuantityOff": "Idadi imezimwa",
+    "aiMenuDraftLoaded": "Rasimu ya menyu ya msaidizi imepakiwa. Ikague, kisha thibitisha uingizaji.",
+    "aiMenuDraftGone": "Rasimu hiyo ya menyu haipatikani tena. Mwombe msaidizi tena."
   },
   "productAnalytics": {
     "title": "Tusaidie kuamua cha kujenga kinachofuata",
@@ -5008,7 +5010,12 @@
     "resultMapReleased": "Bidhaa ya mshirika imelinganishwa na oda iliyoshikiliwa imetolewa.",
     "resultInvoices": "Ankara ziko tayari. Tumia kitufe kuzipakua.",
     "toolMarketingDraft": "Kagua rasimu ya ujumbe wa uuzaji",
-    "toolSetupChecklist": "Kagua usanidi wa awali"
+    "toolSetupChecklist": "Kagua usanidi wa awali",
+    "toolMenuImportPropose": "Andaa uingizaji wa menyu kwa ukaguzi",
+    "menuImportTitle": "Rasimu ya uingizaji wa menyu ({count})",
+    "menuImportMissingPrice": "Bidhaa {count} zisizo na bei inayosomeka zitatiwa alama na kurukwa wakati wa ukaguzi.",
+    "menuImportHint": "Hakuna kilichoingizwa bado. Kagua kwanza kila safu kwenye skrini ya Bidhaa.",
+    "menuImportOpen": "Kagua uingizaji"
   },
   "tour": {
     "startTour": "Anza ziara",

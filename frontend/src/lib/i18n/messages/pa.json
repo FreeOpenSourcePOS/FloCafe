@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "ਆਈਟਮਾਂ ਅਤੇ ਉਨ੍ਹਾਂ ਦੀਆਂ ਸ਼੍ਰੇਣੀਆਂ ਇੱਕੋ CSV ਵਿੱਚ ਅੱਪਲੋਡ ਕਰੋ। ਉਪਸ਼੍ਰੇਣੀਆਂ ਲਈ category_parent ਵਰਤੋ। ਆਯਾਤ ਤੋਂ ਪਹਿਲਾਂ ਨਵੀਆਂ ਸ਼੍ਰੇਣੀਆਂ ਦੀ ਸਮੀਖਿਆ ਕਰੋ।",
     "csvProductsHelp": "ਕਾਲਮ: id (ਨਵੀਆਂ ਆਈਟਮਾਂ ਲਈ ਖਾਲੀ ਛੱਡੋ), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no)। ਬਿਨਾਂ ਟੈਕਸ ਲਈ tax_category ਖਾਲੀ ਛੱਡੋ - ਆਈਟਮ ID ਪ੍ਰਾਪਤ ਕਰਨ ਲਈ \"ਮੌਜੂਦਾ ਡਾਟਾ\" ਡਾਊਨਲੋਡ ਕਰੋ, ਸੋਧੋ, ਫਿਰ ਮੌਜੂਦਾ ਆਈਟਮਾਂ ਨੂੰ ਅੱਪਡੇਟ ਕਰਨ ਲਈ ਦੁਬਾਰਾ ਅੱਪਲੋਡ ਕਰੋ",
     "csvSkippedErrors": "ਗਲਤੀਆਂ ਕਾਰਨ ਛੱਡੀਆਂ ਗਈਆਂ ਕਤਾਰਾਂ",
+    "csvSkippedExisting": "ਪਹਿਲਾਂ ਹੀ ਤੁਹਾਡੇ ਮੀਨੂ ਵਿੱਚ, ਛੱਡੀਆਂ ਗਈਆਂ: {count, number}",
+    "csvNothingToImport": "ਆਯਾਤ ਕਰਨ ਲਈ ਕੁਝ ਨਵਾਂ ਨਹੀਂ ਹੈ: ਹਰ ਕਤਾਰ ਪਹਿਲਾਂ ਹੀ ਤੁਹਾਡੇ ਮੀਨੂ ਵਿੱਚ ਹੈ ਜਾਂ ਉਸ ਵਿੱਚ ਗਲਤੀ ਹੈ।",
     "defaultCategoryTag": "{name} (ਡਿਫੌਲਟ)",
     "download": "ਡਾਊਨਲੋਡ ਕਰੋ",
     "editAddonGroupTitle": "ਐਡ-ਆਨ ਗਰੁੱਪ ਸੋਧੋ",

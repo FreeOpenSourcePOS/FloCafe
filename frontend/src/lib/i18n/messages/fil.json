@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "I-upload ang mga item at kategorya sa iisang CSV. Gamitin ang category_parent para sa mga subcategory. Suriin ang mga bagong kategorya bago mag-import.",
     "csvProductsHelp": "Mga Column: id, sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags, is_active",
     "csvSkippedErrors": "Mga row na nilaktawan dahil sa mga error",
+    "csvSkippedExisting": "Nasa menu mo na, nilaktawan: {count, number}",
+    "csvNothingToImport": "Walang bagong ii-import: bawat hilera ay nasa menu mo na o may error.",
     "defaultCategoryTag": "{name} (default)",
     "download": "I-download",
     "editAddonGroupTitle": "I-edit ang Grupo ng Addon",

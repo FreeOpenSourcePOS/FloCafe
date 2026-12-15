@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "আইটেম ও তাদের বিভাগ একটি CSV ফাইলে আপলোড করুন। উপবিভাগের জন্য category_parent ব্যবহার করুন। আমদানির আগে নতুন বিভাগ পর্যালোচনা করুন।",
     "csvProductsHelp": "কলাম: id (নতুন আইটেমের জন্য ফাঁকা রাখুন), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no)। কর না থাকলে tax_category ফাঁকা রাখুন - আইটেম আইডি পেতে \"বর্তমান ডেটা\" ডাউনলোড করে সম্পাদনা করুন, তারপর বিদ্যমান আইটেম আপডেট করতে পুনরায় আপলোড করুন।",
     "csvSkippedErrors": "ত্রুটির কারণে সারিগুলি এড়িয়ে গেছে।",
+    "csvSkippedExisting": "আগে থেকেই মেনুতে আছে, বাদ দেওয়া হয়েছে: {count, number}",
+    "csvNothingToImport": "আমদানি করার মতো নতুন কিছু নেই: প্রতিটি সারি আগে থেকেই আপনার মেনুতে আছে বা তাতে ত্রুটি আছে।",
     "defaultCategoryTag": "{name}(ডিফল্ট)",
     "download": "ডাউনলোড করুন",
     "editAddonGroupTitle": "অ্যাড-অন গ্রুপ সম্পাদনা করুন",

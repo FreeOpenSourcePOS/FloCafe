@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Ürünleri ve kategorilerini tek bir CSV dosyasında yükleyin. Alt kategoriler için category_parent kullanın. İçe aktarmadan önce yeni kategorileri inceleyin.",
     "csvProductsHelp": "Sütunlar: id, sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags, is_active",
     "csvSkippedErrors": "Hatalar nedeniyle atlanan satırlar",
+    "csvSkippedExisting": "Zaten menünüzde, atlandı: {count, number}",
+    "csvNothingToImport": "İçe aktarılacak yeni bir şey yok: her satır zaten menünüzde veya bir hata içeriyor.",
     "defaultCategoryTag": "{name} (varsayılan)",
     "download": "İndir",
     "editAddonGroupTitle": "Eklenti Grubunu Düzenle",

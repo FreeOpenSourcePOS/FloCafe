@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Loda kayayyaki da rukunansu a fayil ɗin CSV guda. Yi amfani da category_parent ga ƙananan rukunai. Duba sabbin rukunai kafin shigo da su.",
     "csvProductsHelp": "Ginshiƙai: id (bar shi fanko don sabbin kayayyaki), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Bar tax_category fanko idan babu haraji — sauke \"Bayanan yanzu\" don samun ID na kayayyaki, gyara, sannan ka sake lodawa don sabunta kayayyakin da ke nan",
     "csvSkippedErrors": "An tsallake layuka saboda kurakurai",
+    "csvSkippedExisting": "Yana cikin menu ɗinka tuni, an tsallake: {count, number}",
+    "csvNothingToImport": "Babu sabon abin da za a shigo da shi: kowane layi yana cikin menu ɗinka tuni ko yana da kuskure.",
     "defaultCategoryTag": "{name} (na farko)",
     "download": "Sauke",
     "editAddonGroupTitle": "Gyara Rukunin Ƙarin Abu",

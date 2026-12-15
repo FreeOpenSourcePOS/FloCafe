@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Pakia bidhaa na aina zake katika CSV moja. Tumia category_parent kwa aina ndogo. Kagua aina mpya kabla ya kuingiza.",
     "csvProductsHelp": "Safu wima: id (acha tupu kwa bidhaa mpya), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Acha tax_category tupu ikiwa hakuna kodi — pakua \"Data ya sasa\" ili kupata vitambulisho vya bidhaa, hariri, kisha upakie tena ili kusasisha bidhaa zilizopo",
     "csvSkippedErrors": "Mistari iliyorukwa kutokana na hitilafu",
+    "csvSkippedExisting": "Tayari ziko kwenye menyu yako, zimerukwa: {count, number}",
+    "csvNothingToImport": "Hakuna kipya cha kuingiza: kila safu tayari iko kwenye menyu yako au ina hitilafu.",
     "defaultCategoryTag": "{name} (chaguomsingi)",
     "download": "Pakua",
     "editAddonGroupTitle": "Hariri Kikundi cha Viongezeo",

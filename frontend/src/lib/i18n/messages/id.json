@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Unggah item dan kategorinya dalam satu CSV. Gunakan category_parent untuk subkategori. Tinjau kategori baru sebelum mengimpor.",
     "csvProductsHelp": "Kolom: id (kosongkan untuk item baru), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Kosongkan tax_category agar tanpa pajak — unduh \"Data saat ini\" untuk mendapatkan ID item, edit, lalu unggah ulang untuk memperbarui item yang ada",
     "csvSkippedErrors": "Baris dilewati karena kesalahan",
+    "csvSkippedExisting": "Sudah ada di menu Anda, dilewati: {count, number}",
+    "csvNothingToImport": "Tidak ada yang baru untuk diimpor: setiap baris sudah ada di menu Anda atau memiliki kesalahan.",
     "defaultCategoryTag": "{name} (bawaan)",
     "download": "Unduh",
     "editAddonGroupTitle": "Ubah Grup Tambahan",

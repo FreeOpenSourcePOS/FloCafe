@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "ఐటెమ్లను, వాటి వర్గాలను ఒకే CSVలో అప్లోడ్ చేయండి. ఉపవర్గాలకు category_parent ఉపయోగించండి. దిగుమతికి ముందు కొత్త వర్గాలను సమీక్షించండి.",
     "csvProductsHelp": "నిలువు వరుసలు: id (కొత్త ఐటెమ్ల కోసం ఖాళీగా ఉంచండి), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). పన్ను లేకపోతే tax_category ఖాళీగా ఉంచండి — ఐటెమ్ ఐడిలు పొందడానికి \"ప్రస్తుత డేటా\" డౌన్లోడ్ చేసి, సవరించి, ఉన్న ఐటెమ్లను అప్డేట్ చేయడానికి మళ్లీ అప్లోడ్ చేయండి",
     "csvSkippedErrors": "లోపాల కారణంగా దాటవేయబడిన వరుసలు",
+    "csvSkippedExisting": "ఇప్పటికే మీ మెనూలో ఉన్నందున దాటవేయబడినవి: {count, number}",
+    "csvNothingToImport": "దిగుమతి చేయడానికి కొత్తది ఏమీ లేదు: ప్రతి వరుస ఇప్పటికే మీ మెనూలో ఉంది లేదా దానిలో లోపం ఉంది.",
     "defaultCategoryTag": "{name} (డిఫాల్ట్)",
     "download": "డౌన్లోడ్",
     "editAddonGroupTitle": "యాడ్-ఆన్ గ్రూప్ సవరించు",

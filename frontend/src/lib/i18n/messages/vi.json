@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Tải món và danh mục lên trong một tệp CSV. Dùng category_parent cho danh mục con. Xem lại các danh mục mới trước khi nhập.",
     "csvProductsHelp": "Cột: id (để trống với món mới), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Để trống tax_category nếu không thuế - tải \"Dữ liệu hiện tại\" để lấy mã món, chỉnh sửa rồi tải lên lại để cập nhật món hiện có",
     "csvSkippedErrors": "Các dòng bị bỏ qua do lỗi",
+    "csvSkippedExisting": "Đã có trong thực đơn của bạn, bỏ qua: {count, number}",
+    "csvNothingToImport": "Không có gì mới để nhập: mọi dòng đều đã có trong thực đơn của bạn hoặc có lỗi.",
     "defaultCategoryTag": "{name} (mặc định)",
     "download": "Tải xuống",
     "editAddonGroupTitle": "Chỉnh sửa nhóm tuỳ chọn",

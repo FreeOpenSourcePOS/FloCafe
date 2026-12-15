@@ -4784,7 +4784,7 @@ export function restoreCompatibleBackupForDowngrade(
           freshDb.prepare('DELETE FROM customer_display_tokens').run();
         }
         if (existingTables.has('settings')) {
-          freshDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
+          clearAiPrivateDataForBackup(freshDb);
         }
         invalidateIntegrationCredentials(freshDb);
         clearGoogleDriveRestoreBinding(freshDb);
@@ -6686,7 +6686,7 @@ export function restoreBackup(
           .run(nextTokensValidAfterTimestamp(), credentialTimestamp);
         freshDb.prepare('DELETE FROM kds_pairing_tokens').run();
         freshDb.prepare('DELETE FROM customer_display_tokens').run();
-        freshDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
+        clearAiPrivateDataForBackup(freshDb);
         invalidateIntegrationCredentials(freshDb);
         freshDb
           .prepare("DELETE FROM settings WHERE key LIKE 'mobile\\_pairing\\_code%' ESCAPE '\\'")

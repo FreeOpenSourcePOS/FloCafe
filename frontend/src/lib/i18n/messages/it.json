@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "Carica articoli e categorie in un singolo CSV. Usa category_parent per le sottocategorie. Verifica le nuove categorie prima di importare.",
     "csvProductsHelp": "Colonne: id (lascia vuoto per nuovi articoli), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Lascia tax_category vuoto per nessuna imposta — scarica \"Dati attuali\" per ottenere gli ID degli articoli, modificali, poi ricarica per aggiornare gli articoli esistenti",
     "csvSkippedErrors": "Righe saltate per errori",
-    "csvSkippedExisting": "Già nel tuo menu, saltati: {count, number}",
+    "csvSkippedDuplicates": "Duplicati di un articolo del tuo menu o di una riga precedente del file, saltati: {count, number}",
     "csvNothingToImport": "Niente di nuovo da importare: ogni riga è già nel tuo menu o contiene un errore.",
     "defaultCategoryTag": "{name} (predefinita)",
     "download": "Scarica",

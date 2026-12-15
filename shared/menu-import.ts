@@ -24,7 +24,7 @@ export type MenuImportReview = {
   updated: number;
   reactivated: number;
   skipped: number;
-  /** Rows left out because a product with the same name already exists in the target category. */
+  /** Rows whose name already exists in the category, on the menu or earlier in the file. */
   skippedRows: MenuImportIssue['rows'];
   failed: number;
   categoriesCreated: number;

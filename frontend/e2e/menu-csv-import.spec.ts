@@ -61,7 +61,9 @@ test('reviews and imports items with a new category from one CSV', async ({ page
     });
     await dialog.getByRole('button', { name: 'Review import' }).click();
     await expect(dialog.getByText('Nothing new to import')).toBeVisible();
-    await dialog.getByText('Already on your menu, skipped: 2').click();
+    await dialog
+      .getByText('Duplicates of an item on your menu or earlier in the file, skipped: 2')
+      .click();
     await expect(dialog.getByText(`2. ${firstItem}`)).toBeVisible();
     await expect(dialog.getByText(`3. ${secondItem}`)).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Confirm import' })).toBeDisabled();

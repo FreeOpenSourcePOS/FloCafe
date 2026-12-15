@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "Upload artikelen en hun categorieën in één CSV-bestand. Gebruik category_parent voor subcategorieën. Controleer nieuwe categorieën vóór het importeren.",
     "csvProductsHelp": "Kolommen: id (leeg laten voor nieuwe artikelen), sku, naam, categorie, prijs, beschrijving, kosten, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (ja/nee). Laat tax_category leeg voor geen belasting. Download 'Huidige gegevens' om artikel-ID's op te halen, bewerk ze en upload ze vervolgens opnieuw om bestaande artikelen bij te werken",
     "csvSkippedErrors": "Rijen overgeslagen vanwege fouten",
-    "csvSkippedExisting": "Al op je menu, overgeslagen: {count, number}",
+    "csvSkippedDuplicates": "Duplicaten van een item op je menu of eerder in het bestand, overgeslagen: {count, number}",
     "csvNothingToImport": "Niets nieuws om te importeren: elke rij staat al op je menu of bevat een fout.",
     "defaultCategoryTag": "{name} (standaard)",
     "download": "Downloaden",

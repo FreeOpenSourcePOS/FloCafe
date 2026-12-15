@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "Завантажте позиції та їх категорії в одному файлі CSV. Для підкатегорій використовуйте category_parent. Перевірте нові категорії перед імпортом.",
     "csvProductsHelp": "Стовпці: id (залиште порожнім для нових позицій), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Залиште tax_category порожнім для відсутності податку — завантажте «Поточні дані», щоб отримати ID позицій, відредагуйте та завантажте повторно для оновлення наявних позицій",
     "csvSkippedErrors": "Рядки пропущено через помилки",
-    "csvSkippedExisting": "Уже є у вашому меню, пропущено: {count, number}",
+    "csvSkippedDuplicates": "Дублікати позиції з вашого меню або з рядка вище у файлі, пропущено: {count, number}",
     "csvNothingToImport": "Нічого нового для імпорту: кожен рядок уже є у вашому меню або містить помилку.",
     "defaultCategoryTag": "{name} (за замовчуванням)",
     "download": "Завантажити",

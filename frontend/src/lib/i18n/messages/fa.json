@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "اقلام و دسته‌هایشان را در یک فایل CSV بارگذاری کنید. برای زیردسته‌ها از category_parent استفاده کنید. دسته‌های جدید را پیش از ورود بررسی کنید.",
     "csvProductsHelp": "ستون‌ها: id (برای کالاهای تازه خالی بگذارید)، sku، name، category، price، description، cost، tax_category، tax_behavior، cashback_percent، tags (veg/non_veg/...) و is_active (بله/خیر). برای بدون مالیات، tax_category را خالی بگذارید — برای به‌روزرسانی کالاهای موجود، «داده‌های کنونی» را دریافت کنید تا شناسه کالاها را بگیرید، ویرایش کنید و دوباره بارگذاری کنید",
     "csvSkippedErrors": "ردیف‌هایی که به دلیل خطا نادیده گرفته شدند",
-    "csvSkippedExisting": "از قبل در منوی شما هست، رد شد: {count, number}",
+    "csvSkippedDuplicates": "تکراری‌های یک آیتم موجود در منوی شما یا ردیف‌های قبلی فایل، رد شد: {count, number}",
     "csvNothingToImport": "چیز جدیدی برای وارد کردن وجود ندارد: هر ردیف از قبل در منوی شما هست یا خطا دارد.",
     "defaultCategoryTag": "{name} (پیش‌گزیده)",
     "download": "دریافت",

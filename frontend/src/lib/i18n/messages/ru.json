@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "Загрузите позиции и их категории в одном CSV-файле. Используйте category_parent для подкатегорий. Проверьте новые категории перед импортом.",
     "csvProductsHelp": "Столбцы: id (оставьте пустым для новых товаров), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (да/нет). Оставьте поле tax_category пустым, чтобы налог не взимался. Загрузите «Текущие данные», чтобы получить идентификаторы товаров, отредактируйте их, а затем повторно загрузите, чтобы обновить существующие элементы.",
     "csvSkippedErrors": "Строки пропущены из-за ошибок",
-    "csvSkippedExisting": "Уже есть в вашем меню, пропущено: {count, number}",
+    "csvSkippedDuplicates": "Дубликаты позиции из вашего меню или из строки выше в файле, пропущено: {count, number}",
     "csvNothingToImport": "Нечего импортировать: каждая строка уже есть в вашем меню или содержит ошибку.",
     "defaultCategoryTag": "{name} (по умолчанию)",
     "download": "Скачать",

@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "पदार्थ आणि त्यांच्या श्रेणी एकाच CSV मध्ये अपलोड करा. उपश्रेणींसाठी category_parent वापरा. आयातीपूर्वी नवीन श्रेणी तपासा.",
     "csvProductsHelp": "कॉलम्स: id (नवीन आयटमसाठी रिकामे ठेवा), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). कर नसल्यास tax_category रिकामे ठेवा — आयटम ID मिळवण्यासाठी \"सध्याचा डेटा\" डाउनलोड करा, संपादित करा आणि सध्याचे आयटम अपडेट करण्यासाठी पुन्हा अपलोड करा",
     "csvSkippedErrors": "त्रुटींमुळे वगळलेल्या ओळी",
-    "csvSkippedExisting": "आधीच तुमच्या मेनूमध्ये, वगळले: {count, number}",
+    "csvSkippedDuplicates": "तुमच्या मेनूमधील किंवा फाइलमध्ये आधी आलेल्या आयटमची पुनरावृत्ती, वगळले: {count, number}",
     "csvNothingToImport": "आयात करण्यासाठी नवीन काहीही नाही: प्रत्येक ओळ आधीच तुमच्या मेनूमध्ये आहे किंवा तिच्यात त्रुटी आहे.",
     "defaultCategoryTag": "{name} (डिफॉल्ट)",
     "download": "डाउनलोड करा",

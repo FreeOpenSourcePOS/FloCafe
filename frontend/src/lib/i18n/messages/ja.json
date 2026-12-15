@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "商品とカテゴリを1つのCSVにまとめてアップロードします。サブカテゴリにはcategory_parentを使います。インポート前に新しいカテゴリを確認してください。",
     "csvProductsHelp": "列：id（新規項目は空欄）、sku、name、category、price、description、cost、tax_category、tax_behavior、cashback_percent、tags（veg/non_veg/...）、is_active（yes/no）。税なしの場合はtax_categoryを空欄にします。「現在のデータ」をダウンロードして商品IDを取得・編集し、再アップロードすると既存商品を更新できます",
     "csvSkippedErrors": "エラーのためスキップした行",
-    "csvSkippedExisting": "すでにメニューにあるためスキップ: {count, number}",
+    "csvSkippedDuplicates": "メニューにある品目、またはファイル内の前の行と重複するためスキップ: {count, number}",
     "csvNothingToImport": "新しくインポートするものはありません。すべての行がすでにメニューにあるか、エラーがあります。",
     "defaultCategoryTag": "{name}（既定）",
     "download": "ダウンロード",

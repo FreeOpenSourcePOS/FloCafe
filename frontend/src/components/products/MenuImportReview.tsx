@@ -176,7 +176,7 @@ export default function MenuImportReviewPanel({
       {review.skippedRows.length > 0 && (
         <details className="rounded-lg border border-border p-3 text-sm">
           <summary className="cursor-pointer break-words font-medium">
-            {t('csvSkippedExisting', { count: review.skippedRows.length })}
+            {t('csvSkippedDuplicates', { count: review.skippedRows.length })}
           </summary>
           <ul className="ms-4 mt-1 break-words text-muted-foreground">
             {review.skippedRows.map(({ row, item }) => (

@@ -1686,7 +1686,7 @@
     "csvMenuHelp": "Upload items and their categories in one CSV. Use category_parent for subcategories. Review new categories before importing.",
     "csvProductsHelp": "Columns: id (leave blank for new items), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Leave tax_category blank for no tax — download \"Current data\" to get item IDs, edit, then re-upload to update existing items",
     "csvSkippedErrors": "Rows skipped due to errors",
-    "csvSkippedExisting": "Already on your menu, skipped: {count, number}",
+    "csvSkippedDuplicates": "Duplicates of an item on your menu or earlier in the file, skipped: {count, number}",
     "csvNothingToImport": "Nothing new to import: every row is already on your menu or has an error.",
     "defaultCategoryTag": "{name} (default)",
     "download": "Download",

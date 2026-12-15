@@ -2633,7 +2633,7 @@ async function main() {
     assertEqualOrThrow(
       JSON.stringify(review.data.skippedRows),
       JSON.stringify([{ row: 4, item: 'Review Pizza Two' }]),
-      'preview names the skipped duplicate row',
+      'preview names a row that repeats an earlier row of the file',
     );
     assertEqualOrThrow(review.data.failed, 4, 'invalid and blocked rows are counted');
     assertEqualOrThrow(review.data.categoriesCreated, 5, 'preview counts shared parent once');

@@ -247,7 +247,7 @@ are written by `recordUsage` (`main/services/ai/usage.ts`) under the store budge
 | Column                                           | Meaning                                                                                                                                                                                                                                                                               |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `provider`, `model_id`                           | The provider kind and model that answered; for a fallback, the fallback's                                                                                                                                                                                                             |
-| `capability`, `source`                           | What was asked (`vision` when an image was attached) and `byok` (credits are not built)                                                                                                                                                                                               |
+| `capability`, `source`                           | What was asked (`vision` when an image was attached) and `byok` or `credits`                                                                                                                                                                                                          |
 | `input_tokens`, `output_tokens`, `cached_tokens` | What the provider reported. `tokens_reported = 0` means it sent none; the token columns then hold 0 and reports leave the row out of token sums and count it in `requestsWithoutTokens`                                                                                               |
 | `reported_cost_micros`                           | The cost the provider's own response carried (OpenRouter), else NULL                                                                                                                                                                                                                  |
 | `estimated_cost_micros`                          | Tokens or images times a stored price, else NULL when no price covers the request                                                                                                                                                                                                     |
@@ -771,6 +771,39 @@ Demo mode always selects the deterministic mock provider. It refuses API key mod
 read, snapshot, or clear a credential, and makes no network requests, including when optional
 network calls are disabled.
 
+## Flo Credits
+
+`flo-credits` is a built-in provider with no key and no editable fields (`system: true` in the provider
+list; only its consent can change). Its code is `main/services/ai/credits/`: `availability.ts` decides
+whether it is usable, `client.ts` signs and sends calls with the shared signer and the FloAdmin
+identity (`api_key` and POS hash), `provider.ts` serves chat (streaming `/v1/ai/chat`), embeddings and
+transcription, `image-providers.ts` serves images, and `state.ts` caches the last server balance,
+catalogue and enabled or update-required flag in settings. The wire contract is
+[AI credits protocol](../reference/credits-protocol.md).
+
+- **Visibility.** The provider is listed and resolvable only when cloud services are registered and on,
+  the POS is not in Offline mode and demo mode is off. If the server reports credits disabled, or a
+  `min_protocol` newer than the app speaks, it is hidden and `GET /api/ai/credits` reports the reason
+  (`disabled`, `update_required`). An existing assignment to a hidden Flo Credits fails at call time with
+  `credits_unavailable`, `credits_disabled`, `credits_update_required` or `offline`, and a fallback chain
+  moves on exactly as for any other provider. Demo mode keeps the mock provider and contacts nothing.
+- **Capabilities.** It can be assigned to any capability, mixed with own-key providers, and used as a
+  fallback. The model list is the gateway catalogue.
+- **Consent.** Chat reaches it only after the owner consents to the `flo-credits` provider: the
+  request passes through Flo's service to an upstream model provider.
+- **Balance.** The server is the authority. The POS shows the cached balance with `asOf` and never
+  blocks on it; a charge reported by the server in a final event updates the cache. An aborted stream
+  settles only what the server reports. A retry of the same request reuses one idempotency key.
+- **Usage and budget.** Each call writes an `ai_usage` row with `source = 'credits'` and
+  `credits_charged_micro` (the dollar columns stay empty). `ai_monthly_credits_budget_micro` caps a
+  month's credits (0 is no cap) and is enforced before a call with `budget_exceeded`
+  (`details.unit = 'credits'`), beside the dollar budget. Image estimates use the catalogue price and
+  return `basis: 'credits'` with `creditsMicro`.
+- **Store builds.** For `mac_app_store` and `ms_store` installs `purchasesAllowed` is false: checkout is
+  refused and no packages or prices are returned; balances and free grants keep working.
+- **Boundary.** No order, billing, KDS or print path calls it; a test fails if code outside the AI
+  modules imports the credits client.
+
 ## Errors, retries and fallbacks
 
 Every AI failure leaves the server as `{ error, code, message, retryable, status, provider?, details? }`.
@@ -781,20 +814,21 @@ summary and images. The message is a fixed plain sentence, never the provider's 
 `Retry-After` are raised where they happen (`ai-provider.ts`, `ai-provider-stream.ts`) as typed
 errors, so classification does not parse message text for them.
 
-| Code                                                    | Cause                                                                     | Retryable | Next step the panel offers                              |
-| ------------------------------------------------------- | ------------------------------------------------------------------------- | --------- | ------------------------------------------------------- |
-| `invalid_credentials`                                   | Provider answered 401 or 403                                              | no        | Open the AI settings                                    |
-| `insufficient_credits`                                  | Provider answered 402                                                     | no        | Open the AI settings                                    |
-| `model_unavailable`                                     | 404, or a 400 saying the model does not exist                             | no        | Pick another model; a fallback is used first            |
-| `tool_calling_unsupported`                              | 400 or 422 about tools, after the no-tools retry                          | no        | Choose a compatible model                               |
-| `rate_limited`                                          | 429; `details.retryAfterMs` carries `Retry-After`                         | yes       | Try again, with the wait shown                          |
-| `timeout`, `provider_unreachable`                       | Timeout, refused or dropped connection, 5xx                               | yes       | Try again; a fallback is used first                     |
-| `context_limit`                                         | 413, or a 400 about context length                                        | no        | Start a new conversation, after one summarise-and-retry |
-| `content_blocked`                                       | 400 naming a content or safety policy                                     | no        | Rephrase the request                                    |
-| `capability_unavailable`                                | No usable model for the capability; `details` is `{ capability, reason }` | no        | Open the AI settings                                    |
-| `budget_exceeded`, `request_budget_exceeded`            | Monthly or per-request budget                                             | no        | Open the AI settings                                    |
-| `consent_required`, `offline`                           | No owner consent, or Offline mode                                         | no, yes   | Open the AI settings, or leave Offline mode             |
-| `forbidden`, `cancelled`, `invalid_request`, `internal` | Role, Stop, validation, unexpected                                        | no        | none                                                    |
+| Code                                                                                      | Cause                                                                                                                    | Retryable | Next step the panel offers                              |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------- | ------------------------------------------------------- |
+| `invalid_credentials`                                                                     | Provider answered 401 or 403                                                                                             | no        | Open the AI settings                                    |
+| `insufficient_credits`                                                                    | Provider answered 402, or the Flo Credits balance cannot cover the request                                               | no        | Top up or switch provider in the AI settings            |
+| `account_suspended`, `credits_disabled`, `credits_update_required`, `credits_unavailable` | Flo Credits refused: account suspended, turned off by the server, protocol too old, or not usable now (`details.reason`) | no        | Open the AI settings                                    |
+| `model_unavailable`                                                                       | 404, or a 400 saying the model does not exist                                                                            | no        | Pick another model; a fallback is used first            |
+| `tool_calling_unsupported`                                                                | 400 or 422 about tools, after the no-tools retry                                                                         | no        | Choose a compatible model                               |
+| `rate_limited`                                                                            | 429; `details.retryAfterMs` carries `Retry-After`                                                                        | yes       | Try again, with the wait shown                          |
+| `timeout`, `provider_unreachable`                                                         | Timeout, refused or dropped connection, 5xx                                                                              | yes       | Try again; a fallback is used first                     |
+| `context_limit`                                                                           | 413, or a 400 about context length                                                                                       | no        | Start a new conversation, after one summarise-and-retry |
+| `content_blocked`                                                                         | 400 naming a content or safety policy                                                                                    | no        | Rephrase the request                                    |
+| `capability_unavailable`                                                                  | No usable model for the capability; `details` is `{ capability, reason }`                                                | no        | Open the AI settings                                    |
+| `budget_exceeded`, `request_budget_exceeded`                                              | Monthly or per-request budget                                                                                            | no        | Open the AI settings                                    |
+| `consent_required`, `offline`                                                             | No owner consent, or Offline mode                                                                                        | no, yes   | Open the AI settings, or leave Offline mode             |
+| `forbidden`, `cancelled`, `invalid_request`, `internal`                                   | Role, Stop, validation, unexpected                                                                                       | no        | none                                                    |
 
 `chatWithResilience` (`main/services/ai/resilient-chat.ts`) wraps every provider call of the tool loop:
 

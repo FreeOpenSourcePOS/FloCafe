@@ -1653,7 +1653,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     fallbackTitleKey: 'tabAi',
     hintKey: 'ai:settingsHint',
     fallbackHintKey: 'tabAi',
-    extraKeys: ['ai:provider', 'ai:chatModel', 'ai:monthlyBudget', 'ai:consent'],
+    extraKeys: ['ai:provider', 'ai:chatModel', 'ai:monthlyBudget', 'ai:consent', 'ai:usageTitle'],
     keywords: [
       'ai',
       'ai assistant',

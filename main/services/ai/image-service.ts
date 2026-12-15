@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { containsUnsupportedClaim } from '../../../shared/ai';
 import {
   AI_IMAGE_MAX_COUNT,
@@ -13,7 +12,7 @@ import {
   type AiImageOperation,
   type AiImageStyle,
 } from '../../../shared/ai-images';
-import { getDatabase, now } from '../../db';
+import { getDatabase } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { tagAiProvider } from './errors';
 import { retryBeforeWork } from './resilient-chat';

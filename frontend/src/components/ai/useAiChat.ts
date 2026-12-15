@@ -7,7 +7,7 @@ import type { AiAnswerTrace } from '@shared/ai-trace';
 import type { AiUiSpec } from '@shared/ai-ui';
 import api from '@/lib/api';
 import { streamAiChat, type AiStreamBody, type AiStreamContext } from '@/lib/ai-stream-client';
-import type { AiStreamEvent } from '@/lib/ai-sse';
+import type { AiFallbackNotice, AiStreamEvent } from '@/lib/ai-sse';
 import { applyUiPatch } from '@/lib/ai-ui-spec';
 import {
   apiErrorMessage,
@@ -46,6 +46,7 @@ function loadMessages(data: unknown): AiPanelMessage[] {
       content: string;
       ui?: AiUiSpec;
       trace?: AiAnswerTrace;
+      fallback?: AiFallbackNotice;
       usage?: unknown;
     }) => ({
       id: typeof m.id === 'string' && m.id ? m.id : undefined,
@@ -53,6 +54,9 @@ function loadMessages(data: unknown): AiPanelMessage[] {
       content: m.content,
       ...(m.role === 'assistant' && m.ui && typeof m.ui.root === 'string' ? { ui: m.ui } : {}),
       ...(m.role === 'assistant' && Array.isArray(m.trace?.calls) ? { trace: m.trace } : {}),
+      ...(m.role === 'assistant' && typeof m.fallback?.model === 'string'
+        ? { fallback: m.fallback }
+        : {}),
       ...(m.role === 'assistant' && usageFromHistory(m.usage)
         ? { usage: usageFromHistory(m.usage) }
         : {}),
@@ -178,6 +182,9 @@ export function useAiChat({ onTurnDone, onConfirmation, failedText, saveFailedTe
             break;
           case 'confirmation.required':
             onConfirmation(event.confirmation);
+            break;
+          case 'fallback':
+            patchBot((m) => ({ ...m, fallback: event.notice }));
             break;
           case 'usage':
             patchBot((m) => ({

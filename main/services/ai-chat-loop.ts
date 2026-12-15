@@ -9,12 +9,21 @@ import {
 import { isDemoMode } from '../demo/runtime';
 import { getDatabase, now } from '../db';
 import { AiError } from './ai-error';
+import { summariseHistory } from './ai/context-recovery';
+import { compactToolResults } from './ai/history-budget';
+import { classifyAiError } from './ai/errors';
+import {
+  chatWithResilience,
+  type AiChatEndpoint,
+  type AiFallbackNotice,
+} from './ai/resilient-chat';
 import { hasPermission } from './authorization';
 import { createProposal, insertPreparedProposal, type PreparedAiProposal } from './ai-proposals';
 import type { AiChatMessage, AiChatResult, AiProvider, AiProviderAttachment } from './ai-provider';
 import type { AiConfirmationView } from '../../shared/ai-confirmations';
 import { confirmationViews } from './ai/confirmations/service';
 import { ANALYSIS_GUIDANCE } from './ai/grounding';
+import { recordUsage, type UsageRecord } from './ai/usage';
 import { buildUiSpecPrompt, type AiUiToolResult } from './ai/ui-spec';
 import type { AiAnswerTrace } from '../../shared/ai-trace';
 import type { AiUiPatch, AiUiSpec } from '../../shared/ai-ui';
@@ -28,7 +37,16 @@ import {
 export type AiChatUsageAccumulator = {
   anyRoundCompleted: boolean;
   lastModel: string;
-  totalUsage: { inputTokens: number; outputTokens: number; costMicros: number };
+  /** Provider kind of the endpoint that answered last, when it is not the assigned one. */
+  servedKind?: string;
+  /** The assigned model, once a fallback model answered in its place. */
+  fallbackFrom?: string;
+  totalUsage: {
+    inputTokens: number;
+    outputTokens: number;
+    costMicros: number;
+    cachedTokens?: number;
+  };
 };
 
 /** Optional progress callbacks; the streaming route turns them into server-sent events. */
@@ -40,6 +58,8 @@ export type AiChatLoopEvents = {
   onUi?: (patch: AiUiPatch) => void;
   /** A tier 2 tool prepared an action; the card shows the server preview, not model text. */
   onConfirmation?: (view: AiConfirmationView) => void;
+  /** Another model answered because the assigned one failed; shown as a notice in the reply. */
+  onFallback?: (notice: AiFallbackNotice) => void;
 };
 
 export type AiChatLoopInput = {
@@ -47,6 +67,10 @@ export type AiChatLoopInput = {
   provider: AiProvider;
   providerKind: AiProviderKind;
   model: string;
+  /** Name of the assigned provider, for failure messages and the fallback notice. */
+  providerLabel?: string;
+  /** Models of the same capability tried after a provider failure, already consent-checked. */
+  fallbacks?: AiChatEndpoint[];
   prompt: string;
   priorMessages: AiChatMessage[];
   attachments: AiProviderAttachment[];
@@ -73,6 +97,10 @@ export type AiChatLoopResult = {
   toolResults: AiUiToolResult[];
   /** Confirmations prepared this turn, for the card and for binding to the conversation. */
   confirmationIds: string[];
+  /** Set when a fallback model produced part or all of the reply. */
+  fallback?: AiFallbackNotice;
+  /** True when older turns were condensed to fit the model's context. */
+  summarised?: boolean;
 };
 
 /** How to read photos and documents; they only ever become drafts a person reviews. */
@@ -114,6 +142,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     provider,
     providerKind,
     model,
+    providerLabel,
+    fallbacks = [],
     prompt,
     priorMessages,
     attachments,
@@ -175,12 +205,41 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     return nextPermitted;
   };
 
+  let active: AiChatEndpoint = {
+    label: providerLabel ?? providerKind,
+    model,
+    provider: () => provider,
+  };
+  let fallbackNotice: AiFallbackNotice | undefined;
+  let summarised = false;
+  let priorSpan = priorMessages.length;
+  // Older turns become one short summary; context notes (system messages) are kept as they are.
+  const condenseHistory = async (): Promise<boolean> => {
+    const span = loopMessages.slice(1, 1 + priorSpan);
+    const older = span.filter((message) => message.role !== 'system');
+    if (older.length < 2) return false;
+    const summary = await summariseHistory(active.provider(), active.model, older, signal);
+    usageState.anyRoundCompleted = true;
+    usageState.lastModel = summary.model || usageState.lastModel;
+    usageState.totalUsage.inputTokens += summary.usage.inputTokens;
+    usageState.totalUsage.outputTokens += summary.usage.outputTokens;
+    usageState.totalUsage.costMicros += summary.usage.costMicros;
+    const notes = span.filter((message) => message.role === 'system');
+    loopMessages.splice(1, priorSpan, ...notes, {
+      role: 'system',
+      content: `Summary of the earlier conversation, condensed because it grew too long: ${summary.text}`,
+    });
+    priorSpan = notes.length + 1;
+    return true;
+  };
+
   for (let round = 0; round < AI_TOOL_MAX_ROUNDS; round += 1) {
     if (signal.aborted) {
       throw new AiError(499, 'The AI request was cancelled');
     }
     // Re-verify actor permissions and previously executed tool scopes before every round (including round 0).
     permittedTools = assertActivePermissions();
+    compactToolResults(loopMessages);
     const isFinalRound = round === AI_TOOL_MAX_ROUNDS - 1;
     const allowToolOffer =
       !isFinalRound &&
@@ -199,15 +258,48 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
 
     let roundResult: AiChatResult;
     try {
-      roundResult = await provider.chat({
-        messages: loopMessages,
-        attachments,
-        tools: sendTools,
-        toolChoice,
-        model,
-        signal,
-        ...(events?.onDelta ? { onDelta: events.onDelta } : {}),
-      });
+      let streamed = false;
+      const run = () =>
+        chatWithResilience({
+          primary: active,
+          fallbacks,
+          signal,
+          streamedText: () => streamed,
+          call: (endpoint, endpointProvider) =>
+            endpointProvider.chat({
+              messages: loopMessages,
+              attachments,
+              tools: sendTools,
+              toolChoice,
+              model: endpoint.model,
+              signal,
+              ...(events?.onDelta
+                ? {
+                    onDelta: (text: string) => {
+                      streamed = true;
+                      events.onDelta?.(text);
+                    },
+                  }
+                : {}),
+            }),
+        });
+      let served: Awaited<ReturnType<typeof run>>;
+      try {
+        served = await run();
+      } catch (err) {
+        if (summarised || streamed || classifyAiError(err).code !== 'context_limit') throw err;
+        if (!(await condenseHistory())) throw err;
+        summarised = true;
+        served = await run();
+      }
+      roundResult = served.result;
+      active = served.served;
+      if (served.served.kind) usageState.servedKind = served.served.kind;
+      if (served.fallback) {
+        usageState.fallbackFrom ??= model;
+        fallbackNotice ??= served.fallback;
+        events?.onFallback?.(served.fallback);
+      }
     } catch (err) {
       if (
         err instanceof AiError &&
@@ -229,6 +321,10 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     usageState.totalUsage.inputTokens += roundResult.usage.inputTokens;
     usageState.totalUsage.outputTokens += roundResult.usage.outputTokens;
     usageState.totalUsage.costMicros += roundResult.usage.costMicros;
+    if (roundResult.usage.cachedTokens) {
+      usageState.totalUsage.cachedTokens =
+        (usageState.totalUsage.cachedTokens ?? 0) + roundResult.usage.cachedTokens;
+    }
 
     if (requestCap > 0 && usageState.totalUsage.costMicros > requestCap) {
       exceededRequestCap = true;
@@ -354,6 +450,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     toolsUsed,
     toolResults,
     confirmationIds,
+    ...(fallbackNotice ? { fallback: fallbackNotice } : {}),
+    ...(summarised ? { summarised } : {}),
   };
 }
 
@@ -371,6 +469,8 @@ export function persistAiChatTurn(input: {
   trace?: AiAnswerTrace | null;
   /** Tokens and provider-reported cost for this reply; cost 0 is stored as unknown. */
   usage?: { inputTokens: number; outputTokens: number; costMicros: number };
+  /** The fallback notice, kept so a reopened conversation still says which model answered. */
+  fallback?: AiFallbackNotice | null;
   /** A retry replaces the last user/assistant pair instead of adding a second one. */
   replaceMessageIds?: readonly [string, string];
 }): { conversationId: string; assistantMessageId: string } {
@@ -411,7 +511,7 @@ export function persistAiChatTurn(input: {
       'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
     ).run(randomUUID(), conversationId, 'user', input.prompt, null, ts);
     db.prepare(
-      'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at,ui_spec,input_tokens,output_tokens,cost_micros,trace) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at,ui_spec,input_tokens,output_tokens,cost_micros,trace,fallback) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
     ).run(
       assistantMessageId,
       conversationId,
@@ -424,6 +524,7 @@ export function persistAiChatTurn(input: {
       input.usage ? input.usage.outputTokens : null,
       input.usage && input.usage.costMicros > 0 ? input.usage.costMicros : null,
       input.trace ? JSON.stringify(input.trace) : null,
+      input.fallback ? JSON.stringify(input.fallback) : null,
     );
     for (const staged of input.stagedProposals) {
       insertPreparedProposal(db, staged, ts);
@@ -436,28 +537,31 @@ export function persistAiChatTurn(input: {
   return { conversationId, assistantMessageId };
 }
 
+/** Records one conversation request; counts the provider sent as zero are stored as not reported. */
 export function recordAiUsage(
   actorId: string,
-  providerKind: AiProviderKind,
+  providerKind: string,
   model: string,
-  usage: { costMicros: number; inputTokens: number; outputTokens: number },
+  usage: { costMicros: number; inputTokens: number; outputTokens: number; cachedTokens?: number },
+  extra: Partial<
+    Pick<
+      UsageRecord,
+      'durationMs' | 'toolCallCount' | 'status' | 'errorCode' | 'capability' | 'fallbackFrom'
+    >
+  > = {},
 ): string {
-  const id = randomUUID();
-  getDatabase()
-    .prepare(
-      'INSERT INTO ai_usage (id,user_id,provider,model_id,cost_micros,input_tokens,output_tokens,created_at) VALUES (?,?,?,?,?,?,?,?)',
-    )
-    .run(
-      id,
-      actorId,
-      providerKind,
-      model.slice(0, 120),
-      usage.costMicros,
-      usage.inputTokens,
-      usage.outputTokens,
-      now(),
-    );
-  return id;
+  const tokens = usage.inputTokens + usage.outputTokens > 0;
+  return recordUsage({
+    userId: actorId,
+    provider: providerKind,
+    model,
+    capability: 'chat',
+    inputTokens: tokens ? usage.inputTokens : null,
+    outputTokens: tokens ? usage.outputTokens : null,
+    cachedTokens: usage.cachedTokens ?? null,
+    reportedCostMicros: usage.costMicros > 0 ? usage.costMicros : null,
+    ...extra,
+  });
 }
 
 export function createDemoMenuProposal(actorId: string): string | null {

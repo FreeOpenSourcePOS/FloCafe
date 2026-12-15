@@ -1723,6 +1723,17 @@ Both routes answer `409` `not_enabled` until the matching capability (`inboundOr
 
 All routes are under `/api/ai` and need `ai.manage`. Responses never contain keys or header values.
 
+Every failure of an AI route (providers, assignments, chat, streaming, daily summary, images) answers
+`{ error, code, message, retryable, status, provider?, details? }`, with the HTTP status in `status`.
+`code` is one of `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
+`tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`, `context_limit`,
+`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `offline`, `consent_required`,
+`content_blocked`, `forbidden`, `cancelled`, `invalid_request` or `internal`; the image routes add the
+codes listed under [AI images](#ai-images). `provider` is the name of the saved provider that failed,
+and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
+`{ capability, reason }` for `capability_unavailable`. See
+[Errors, retries and fallbacks](../architecture/ai-assistant.md#errors-retries-and-fallbacks).
+
 | Method   | Path                            | Purpose                                                                                                                                                                                                                 |
 | -------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/providers`                    | Saved providers and capability assignments                                                                                                                                                                              |
@@ -1737,17 +1748,29 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 | `PUT`    | `/assignments/:capability`      | Assign `providerId` and `model`; `acknowledged` for unconfirmed support                                                                                                                                                 |
 | `DELETE` | `/assignments/:capability`      | Clear an assignment                                                                                                                                                                                                     |
 
+### AI usage and pricing
+
+Under `/api/ai`, `ai.manage`, 60 requests per minute per user. Costs are millionths of a US dollar;
+`null` or a zero total means not reported, and neither figure is a provider bill.
+
+| Method   | Path       | Purpose                                                                                                                                                                                                                                                                                                               |
+| -------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/usage`   | `?days=` 1 to 366 (default 30). Returns `AiUsageReport` (`shared/ai-usage.ts`): `totals`, `byProvider`, `byModel`, `byCapability`, `byUser`, `byDay`, `failures` (50 newest, with `errorCode`), `fallbacks` (50 newest, `model` and `assignedModel`), `tools` (100 newest), `monthlyBudgetMicros`, `monthSpentMicros` |
+| `GET`    | `/pricing` | `{ prices }`: every `catalogue` and `manual` price row with `updatedAt`                                                                                                                                                                                                                                               |
+| `PUT`    | `/pricing` | Save a manual price: `providerKind`, `modelId` and at least one of `inputPerMillion`, `outputPerMillion`, `cachedInputPerMillion`, `imagePrice` (US dollars). Returns `{ price }`; audited                                                                                                                            |
+| `DELETE` | `/pricing` | `?providerKind=&modelId=` removes the manual price only; `404` when there is none; audited                                                                                                                                                                                                                            |
+
 ## AI conversations
 
 Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the signed-in user; another user's conversation answers `404`. Mutations are limited to 60 per minute.
 
-| Method   | Path           | Purpose                                                                                                                |
-| -------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/history`     | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at`                        |
-| `GET`    | `/history/:id` | One conversation with its messages                                                                                     |
-| `PATCH`  | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order |
-| `DELETE` | `/history/:id` | Delete one conversation and its messages                                                                               |
-| `DELETE` | `/history`     | Delete all of the caller's conversations                                                                               |
+| Method   | Path           | Purpose                                                                                                                           |
+| -------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/history`     | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at`                                   |
+| `GET`    | `/history/:id` | One conversation with its messages; an assistant message carries `usage`, `trace` and, when a fallback model answered, `fallback` |
+| `PATCH`  | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order            |
+| `DELETE` | `/history/:id` | Delete one conversation and its messages                                                                                          |
+| `DELETE` | `/history`     | Delete all of the caller's conversations                                                                                          |
 
 `contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Proposals carry no conversation link: deleting one conversation leaves them, and clearing all history removes the pending ones. Applied proposals and batches stay, so applied changes remain undoable.
 
@@ -1774,11 +1797,13 @@ edit, or `{ id, tool, entityType, operation: 'create', field: 'record', record }
 Router: `main/routes/ai-images.ts`, under `/api/ai/images`. Every route needs `ai.use` and
 `catalog.manage`. Reads are limited to 60 per minute per user, `GET /:id` and `GET /:id/file` to 300 (every image
 card loads both), and `POST /generate` to 6. Failures
-answer `{ error, code, retryable }`; `code` is one of `capability_unavailable` (plus `reason`),
-`unsupported_operation`, `unsupported_aspect`, `confirmation_required`, `claim_unsupported`,
-`content_blocked`, `invalid_credentials`, `model_unavailable`, `rate_limited`, `timeout`,
-`provider_unreachable`, `offline`, `consent_required`, `budget_exceeded`, `request_budget_exceeded`,
-`insufficient_credits`, `unknown_cost_unacknowledged`, `provider_error` or `invalid_request`.
+answer the shared error body described under [AI providers](#ai-providers); `code` is one of
+`capability_unavailable` (plus `details.reason`), `unsupported_operation`, `unsupported_aspect`,
+`confirmation_required`, `claim_unsupported`, `content_blocked`, `invalid_credentials`,
+`model_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`, `offline`, `consent_required`,
+`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `unknown_cost_unacknowledged` or
+`invalid_request`. A rate limit, 5xx or refused connection is retried once before it is reported
+(a timeout is not), and a retryable failure keeps the request valid to send again.
 
 | Route                      | Purpose                                                                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1827,18 +1852,18 @@ Each event is `event: <name>` and `data: <JSON>`:
 | `tool.start`            | `{ id, name }`                                                                                           |
 | `tool.result`           | `{ id, name, ok, error? }`; tool output is not sent to the client                                        |
 | `usage`                 | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                                    |
-| `error`                 | `{ code, message, retryable, status }`; discard the text streamed so far, no `done` follows              |
+| `error`                 | The shared error body; discard the text streamed so far, no `done` follows                               |
 | `done`                  | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                             |
 | `confirmation.required` | A confirmation card (see [AI confirmations](#ai-confirmations)); the model sees only that one is pending |
-| `fallback`              | Reserved; not sent yet                                                                                   |
+| `fallback`              | `{ from, to, model, code }`: the assigned model failed and a fallback model is answering                 |
 
-`done` also carries `confirmations`, the cards prepared in the turn.
+`done` also carries `confirmations`, the cards prepared in the turn, `fallback` when a fallback model answered, and `summarised: true` when older turns were condensed to fit the model.
 
-An error before the first event is a normal HTTP error with the JSON body
-`{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
-`model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
-`context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
-`forbidden`, `cancelled`, `invalid_request` or `internal`. An image attachment needs the `vision` assignment: without a usable one the turn fails with `409` `capability_unavailable` (the JSON error of `POST /api/ai/chat` carries the same `code`) and the message names the reason.
+An error before the first event is a normal HTTP error with the shared error body described under
+[AI providers](#ai-providers). `code` is one of `invalid_credentials`, `model_unavailable`,
+`capability_unavailable`, `tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`,
+`context_limit`, `content_blocked`, `budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`,
+`consent_required`, `offline`, `forbidden`, `cancelled`, `invalid_request` or `internal`. An image attachment needs the `vision` assignment: without a usable one the turn fails with `409` `capability_unavailable` (the JSON error of `POST /api/ai/chat` carries the same `code`) and the message names the reason.
 
 ## AI confirmations
 

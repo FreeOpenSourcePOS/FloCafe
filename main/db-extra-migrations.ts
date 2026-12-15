@@ -274,6 +274,7 @@ export const AI_ERASE_TABLES = [
   'ai_usage',
   'ai_tool_calls',
   'ai_confirmations',
+  'ai_model_pricing',
 ];
 
 /** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
@@ -502,5 +503,70 @@ export function migration150To157(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To156(getDb),
     { version: 157, name: 'add_ai_message_trace', up: () => aiMessageTrace(getDb()) },
+  ];
+}
+
+const AI_USAGE_COLUMNS: [string, string][] = [
+  ['cached_tokens', 'INTEGER'],
+  ['tokens_reported', 'INTEGER'],
+  ['estimated_cost_micros', 'INTEGER'],
+  ['reported_cost_micros', 'INTEGER'],
+  ['duration_ms', 'INTEGER'],
+  ['status', "TEXT NOT NULL DEFAULT 'ok'"],
+  ['error_code', 'TEXT'],
+  ['tool_call_count', 'INTEGER NOT NULL DEFAULT 0'],
+  ['source', "TEXT NOT NULL DEFAULT 'byok'"],
+];
+
+/** Migration 158: full usage rows (NULL = not reported) and model prices with their source. */
+export function aiUsageAndPricing(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_usage)').all() as { name: string }[]).map((c) => c.name),
+  );
+  for (const [name, type] of AI_USAGE_COLUMNS) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ai_usage ADD COLUMN ${name} ${type}`);
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_created ON ai_usage(created_at);
+    CREATE TABLE IF NOT EXISTS ai_model_pricing (
+      provider_kind TEXT NOT NULL,
+      model_id TEXT NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('catalogue','manual')),
+      input_per_million REAL CHECK (input_per_million IS NULL OR input_per_million >= 0),
+      output_per_million REAL CHECK (output_per_million IS NULL OR output_per_million >= 0),
+      cached_input_per_million REAL
+        CHECK (cached_input_per_million IS NULL OR cached_input_per_million >= 0),
+      image_price REAL CHECK (image_price IS NULL OR image_price >= 0),
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (provider_kind, model_id, source)
+    );
+  `);
+}
+
+export function migration150To158(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To157(getDb),
+    { version: 158, name: 'add_ai_usage_and_pricing', up: () => aiUsageAndPricing(getDb()) },
+  ];
+}
+
+/** Migration 159: which model a fallback replaced, on the usage row and on the reply it answered. */
+export function aiFallbackFlag(db: Database.Database): void {
+  const columns = (table: string) =>
+    new Set(
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name),
+    );
+  if (!columns('ai_usage').has('fallback_from')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN fallback_from TEXT');
+  }
+  if (!columns('ai_messages').has('fallback')) {
+    db.exec('ALTER TABLE ai_messages ADD COLUMN fallback TEXT');
+  }
+}
+
+export function migration150To159(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To158(getDb),
+    { version: 159, name: 'add_ai_fallback_flag', up: () => aiFallbackFlag(getDb()) },
   ];
 }

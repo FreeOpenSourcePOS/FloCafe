@@ -122,7 +122,7 @@ async function main(): Promise<void> {
   const unassigned = await send(image);
   assertEqualOrThrow(unassigned.status, 409, 'an unassigned vision capability is refused');
   assertEqualOrThrow(unassigned.body.code, 'capability_unavailable', 'with the typed code');
-  assertOrThrow(/vision \(unassigned\)/.test(unassigned.body.error), 'and the reason');
+  assertEqualOrThrow(unassigned.body.details?.reason, 'unassigned', 'and the reason');
   assertOrThrow(/settings/i.test(unassigned.body.error), 'that points at the settings');
   assertEqualOrThrow(chatServer.seen.length, 0, 'the chat model never sees the image');
   const streamed = await request(app)
@@ -166,7 +166,7 @@ async function main(): Promise<void> {
   saveAiModels(visionProvider.id, [model('blind-model', 'unsupported')]);
   const incompatible = await send(image);
   assertEqualOrThrow(incompatible.body.code, 'capability_unavailable', 'incompatible is typed');
-  assertOrThrow(/incompatible/.test(incompatible.body.error), 'and says why');
+  assertEqualOrThrow(incompatible.body.details?.reason, 'incompatible', 'and says why');
   assertEqualOrThrow(visionServer.seen.length, 0, 'a model that cannot see gets nothing');
 
   assignments.setAiAssignment('vision', {

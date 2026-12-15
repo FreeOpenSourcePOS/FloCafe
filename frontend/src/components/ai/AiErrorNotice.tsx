@@ -18,8 +18,13 @@ export function AiErrorNotice({ error, canRetry, onTryAgain, onNewConversation }
   const router = useRouter();
   const presentation = aiErrorPresentation(error.code);
   if (!presentation.messageKey) return null;
+  const retryAfterMs = Number(error.details?.retryAfterMs);
   const text =
-    presentation.useServerMessage && error.message ? error.message : t(presentation.messageKey);
+    presentation.useServerMessage && error.message
+      ? error.message
+      : error.code === 'rate_limited' && retryAfterMs > 0
+        ? t('errRateLimitedIn', { seconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) })
+        : t(presentation.messageKey);
   return (
     <div role="alert" data-testid="ai-error" data-code={error.code} className="space-y-2">
       <p className="text-destructive">{text}</p>

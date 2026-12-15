@@ -5,6 +5,7 @@ import { CircleAlert, ImagePlus, Loader2, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'use-intl';
 import { AI_IMAGE_OPERATIONS, type AiGeneratedAssetView } from '@shared/ai-images';
 import { Button } from '@/components/ui/button';
+import { aiErrorPresentation } from './ai-errors';
 import { AiImageCard } from './AiImageCard';
 import { formatEstimateUsd } from './image-helpers';
 import { useAiImageStudio, type ImageFailure } from './useAiImageStudio';
@@ -39,7 +40,7 @@ function failureKey(failure: ImageFailure) {
     case 'claim_unsupported':
       return 'imageErrClaim';
     default:
-      return 'imageErrGeneric';
+      return aiErrorPresentation(failure.code).messageKey ?? 'imageErrGeneric';
   }
 }
 

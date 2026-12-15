@@ -16,8 +16,9 @@ exposes the AI tab and settings search entry only with `ai.manage`.
 - `ai.use` is configurable and ships to owners and managers. It permits chat, per-user history, and
   proposal review operations.
 - `ai.manage` is owner-only and not configurable. It permits provider, model, consent, history
-  limit, budget, and local MCP server settings, write-only credential changes, and MCP token
-  rotation.
+  limit, budget, and local MCP server settings, write-only credential changes, MCP token
+  rotation, and the usage dashboard and model price book (every route of
+  `main/routes/ai-usage.ts`, limited to 60 requests per minute per user).
 
 Only explicitly bound write tools have allowed `(entityType, field)` targets, declared by the
 per-entity adapters under `main/services/ai/proposals/` (`product`, `setting`, `category`,
@@ -62,10 +63,15 @@ available for non-streaming callers.
   the old pair. After an `error` event or a stop nothing was saved, so **Try again** resends the
   original message.
 - **Errors.** `components/ai/ai-errors.ts` maps each error code to a translated message and its next
-  step: settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
-  `budget_exceeded`, `insufficient_credits` and `consent_required`; a new conversation for
-  `context_limit`; **Try again** when the event is `retryable`. Validation and unknown codes show
-  the server's message.
+  step: the AI settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`
+  (which shows the server's sentence, because it names the reason), `tool_calling_unsupported`,
+  `budget_exceeded`, `request_budget_exceeded`, `insufficient_credits` and `consent_required`; a new
+  conversation for `context_limit`; **Try again** when the event is `retryable`. `rate_limited` states
+  the wait when the provider gave one. Validation and unknown codes show the server's message.
+  The image studio uses the same table, keeps the prompt and form on failure, and turns Generate into
+  **Retry** when the failure is retryable.
+- **Fallback notice.** When a fallback model answered, the reply carries a line naming the provider
+  that failed and the model that answered (the `fallback` stream event).
 - **Tool chips** show each `tool.start` and `tool.result` as running, done or failed, labelled with
   a translated plain name (unknown tools read "Store lookup"); tool output is never sent to the
   browser.
@@ -196,8 +202,10 @@ per capability (`chat`, `reasoning`, `vision`, `image_generation`, `embedding`).
 headers live in the encrypted `ai-provider-vault.enc`, bound to the provider kind and web address they
 were entered for, so changing either drops them. `Authorization`, `Host` and `Content-Length` cannot be
 set as custom headers. `resolveAiCapability` never borrows another capability's model: an unassigned,
-disabled or keyless capability fails with `capability_unavailable`. These tables are erased from
-backups and skipped by export and import.
+disabled or keyless capability fails with `capability_unavailable` and `details.reason`. A fallback
+list (at most three models per capability) is read tolerantly: a damaged list means no fallbacks.
+These tables are erased from backups and skipped by export and import ([Data
+lifecycle](#data-lifecycle)).
 
 Model lists are fetched only when an owner asks, through the outbound URL rules, and cached in
 `ai_provider_models`. Capability support (`supported`, `unsupported`, `unverified`) comes from provider
@@ -229,6 +237,56 @@ saved provider use the single-provider settings. Transcription always does.
 service (`main/services/ai/chat-turn.ts`) as `POST /api/ai/chat` and adds server-sent events. The
 OpenAI-compatible provider streams with `stream: true` under the same URL rules, size cap, timeout,
 offline abort and no-redirect behaviour; a provider that ignores streaming still works.
+
+## Usage, pricing and cost
+
+Every request that reaches a provider writes one `ai_usage` row, whatever the capability (`chat`,
+`vision`, `image_generation`) and however many rounds, retries or fallback attempts it took. Rows
+are written by `recordUsage` (`main/services/ai/usage.ts`) under the store budget lock.
+
+| Column                                           | Meaning                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider`, `model_id`                           | The provider kind and model that answered; for a fallback, the fallback's                                                                                                                                                                                                             |
+| `capability`, `source`                           | What was asked (`vision` when an image was attached) and `byok` (credits are not built)                                                                                                                                                                                               |
+| `input_tokens`, `output_tokens`, `cached_tokens` | What the provider reported. `tokens_reported = 0` means it sent none; the token columns then hold 0 and reports leave the row out of token sums and count it in `requestsWithoutTokens`                                                                                               |
+| `reported_cost_micros`                           | The cost the provider's own response carried (OpenRouter), else NULL                                                                                                                                                                                                                  |
+| `estimated_cost_micros`                          | Tokens or images times a stored price, else NULL when no price covers the request                                                                                                                                                                                                     |
+| `cost_micros`                                    | What the budget counts: reported, else estimated, else 0                                                                                                                                                                                                                              |
+| `image_count`, `tool_call_count`, `duration_ms`  | Images made, tools run and wall time                                                                                                                                                                                                                                                  |
+| `status`, `error_code`                           | `ok` or `error`, and the code from `usageErrorCode`, which is the structured error code (`rate_limited`, `provider_unreachable`, ...). A Stop is not a failure and writes no error row; a request refused before the provider path (consent, offline, budget, no model) writes no row |
+| `fallback_from`                                  | The assigned model, set only when a fallback model answered                                                                                                                                                                                                                           |
+
+Costs are millionths of a US dollar. **No figure is a bill.** A reported cost is the provider's
+number for that response and an estimate is this app's arithmetic; the dashboard keeps them in
+separate columns, labels the estimate "Estimated cost", and shows "Not reported" instead of zero
+when a figure is unknown. A reported cost of exactly 0 is stored as not reported. Rows from before
+migration 158 have no token flag: their tokens count when above zero and their `cost_micros` is
+treated as reported.
+
+**Price book.** `ai_model_pricing` holds USD per million tokens (input, output, cached input) and a
+price per image, keyed by provider kind, model and `source`. No price is hardcoded. `catalogue` rows
+are filled from a provider's own model list when it publishes prices (OpenRouter), refreshed each
+time the list is refreshed. `manual` rows are entered by the owner and win over a catalogue row for
+the same model; each row carries `updated_at`. An estimate uses the answering model's price; cached
+tokens use the cached price when one is set. OpenAI and Gemini lists carry no prices, so their
+estimates stay empty until the owner enters one. The table is an AI table: it is not exported and
+is erased on backup, restore and factory reset like the other `ai_*` tables, so manual prices are
+entered again after a restore.
+
+**Budget.** The monthly cap sums `cost_micros` of every row of the store-local month, so chat,
+vision and image rows count together, and the in-flight reservation covers the whole request
+including retries. Inside one request the per-round check uses the provider-reported cost only;
+an estimate joins the month total when the row is written.
+
+**Dashboard.** Settings, AI, Usage (`AiUsageCard`) shows, for the last 7, 30 or 90 days: requests,
+failures, tokens, estimated and reported cost, month spend against the budget, a table grouped by
+provider, model, capability, user or day (store timezone), the last 50 failed requests with their
+error codes, the last 50 requests a fallback model answered (answering model next to the assigned
+one), the last 100 tool executions from `ai_tool_calls`, and the price table with a manual editor.
+A report reads at most 100,000 rows of the period.
+
+A fallback answer is also stored with the reply (`ai_messages.fallback`, the same notice the panel
+shows live), so a reopened conversation still says which model answered.
 
 ## Image generation
 
@@ -713,6 +771,93 @@ Demo mode always selects the deterministic mock provider. It refuses API key mod
 read, snapshot, or clear a credential, and makes no network requests, including when optional
 network calls are disabled.
 
+## Errors, retries and fallbacks
+
+Every AI failure leaves the server as `{ error, code, message, retryable, status, provider?, details? }`.
+`classifyAiError` (`main/services/ai/errors.ts`) is the only place that maps a failure to a code, and
+every AI route answers through `respondAiError`: chat, streaming, providers, assignments, the daily
+summary and images. The message is a fixed plain sentence, never the provider's body, a header value or a key.
+`provider` names the saved provider that failed. Transport errors, timeouts, rate limits and
+`Retry-After` are raised where they happen (`ai-provider.ts`, `ai-provider-stream.ts`) as typed
+errors, so classification does not parse message text for them.
+
+| Code                                                    | Cause                                                                     | Retryable | Next step the panel offers                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------------- | --------- | ------------------------------------------------------- |
+| `invalid_credentials`                                   | Provider answered 401 or 403                                              | no        | Open the AI settings                                    |
+| `insufficient_credits`                                  | Provider answered 402                                                     | no        | Open the AI settings                                    |
+| `model_unavailable`                                     | 404, or a 400 saying the model does not exist                             | no        | Pick another model; a fallback is used first            |
+| `tool_calling_unsupported`                              | 400 or 422 about tools, after the no-tools retry                          | no        | Choose a compatible model                               |
+| `rate_limited`                                          | 429; `details.retryAfterMs` carries `Retry-After`                         | yes       | Try again, with the wait shown                          |
+| `timeout`, `provider_unreachable`                       | Timeout, refused or dropped connection, 5xx                               | yes       | Try again; a fallback is used first                     |
+| `context_limit`                                         | 413, or a 400 about context length                                        | no        | Start a new conversation, after one summarise-and-retry |
+| `content_blocked`                                       | 400 naming a content or safety policy                                     | no        | Rephrase the request                                    |
+| `capability_unavailable`                                | No usable model for the capability; `details` is `{ capability, reason }` | no        | Open the AI settings                                    |
+| `budget_exceeded`, `request_budget_exceeded`            | Monthly or per-request budget                                             | no        | Open the AI settings                                    |
+| `consent_required`, `offline`                           | No owner consent, or Offline mode                                         | no, yes   | Open the AI settings, or leave Offline mode             |
+| `forbidden`, `cancelled`, `invalid_request`, `internal` | Role, Stop, validation, unexpected                                        | no        | none                                                    |
+
+`chatWithResilience` (`main/services/ai/resilient-chat.ts`) wraps every provider call of the tool loop:
+
+1. A transient failure (429, 408, 500, 502, 503, 504, 529, a timeout, or a refused or dropped
+   connection, with no usage billed) is retried once on the same model after about 0.6 to 0.85 seconds.
+   A `Retry-After` of at most 5 seconds sets that pause; a longer one skips the retry.
+2. If the retry fails, or the model is unavailable, each fallback of the assignment is tried once, in
+   order. A fallback runs only when its provider has the owner's consent and the model is not stored as
+   unsupported for the capability (for chat, also not as unsupported for tool calling). Credentials,
+   budget, consent, context and content errors never fall back. The reply carries the `fallback`
+   notice (`{ from, to, model, code }`); later rounds of the same turn stay on the fallback model.
+3. Nothing is retried or rerouted once reply text has reached the client, or after Stop.
+4. On `context_limit` with at least two earlier turns, one call summarises them
+   (`context-recovery.ts`), the summary replaces them for this turn, and the turn is retried once. A
+   second overflow, or a conversation with nothing to summarise, ends in `context_limit`. The summary
+   call is counted in the turn's usage.
+
+Image generation retries once only for a failure that happened before the provider could have worked
+(rate limit, 5xx, refused connection), never after a timeout, and has no fallback: the cost shown to
+the person belongs to the assigned model. A failed image keeps its prompt in the studio and offers
+Retry. Vision turns use the chat path and its mapping.
+
+## Degraded operation
+
+The POS never imports the assistant: orders, billing, the KDS and printing run the same whether the
+provider is unreachable, AI is disabled, Offline mode is on, or the AI data is damaged. The assistant
+itself explains the state instead of failing:
+
+- An unreachable provider answers `provider_unreachable`; withdrawn consent, a disabled assignment,
+  Offline mode and a missing key answer `consent_required`, `capability_unavailable` (with the
+  reason) and `offline`.
+- A damaged `fallbacks_json` reads as no fallbacks, and an unreadable vault reads as no key, so the
+  provider shows `no_key` instead of an error page. AI settings, providers and status endpoints keep
+  loading, and the application starts with any of these rows or settings corrupted.
+
+## Data lifecycle
+
+`AI_ERASE_TABLES` in `main/db-extra-migrations.ts` lists every `ai_*` table, children before the
+tables they reference. A new AI table must be added there; `tests/ai-data-lifecycle.test.ts` fails
+when a table in a fresh database is missing from the list. The list drives:
+
+- database export (the tables are left out and named in `redacted_fields`) and import (the tables
+  are never written);
+- `clearAiPrivateDataForBackup`, which deletes the rows and `ai_*` settings with `secure_delete` and
+  vacuums, for backups, the automatic pre-migration copy, and the retained pre-restore copy;
+- restore, which runs the same clearing on the restored database, so a file that still carries AI
+  rows cannot bring them back, and factory reset, which starts from an empty database.
+
+`ai_model_pricing` is on the list, so catalogue and manual prices are removed with the rest.
+
+Restore, import and factory reset also delete the key vault `ai-provider-vault.enc` through
+`tryClearAiCredential`. Keys never exist in the database.
+
+## Request size
+
+Each request carries the offered tool definitions, which are the largest part of it, the system
+prompt, the history, and the tool outputs of earlier rounds. The history sent is bounded without
+changing the stored conversation (`history-budget.ts`): each message is cut to 6,000 characters, the
+oldest messages are dropped past 40,000 characters in total, and system notes are kept. Tool outputs
+resent on later rounds are replaced by a short stub, oldest first, once they pass 120,000
+characters; the figures of the answer stay bound to the full results. Listing the tools the user may
+use resolves the effective permissions once per call and still reads them live on every round.
+
 ## Requests, attachments, and voice
 
 Before a network request (chat or transcription), the owner must record consent. The preview form
@@ -908,6 +1053,11 @@ npm run test:ai-tool-registry
 npm run test:ai-images
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp
+npm run test:ai-usage
+npm run test:ai-usage-merge
+npm run test:ai-resilience
+npm run test:ai-degraded-mode
+npm run test:ai-data-lifecycle
 npm run lint
 npm run build
 npm run build:frontend

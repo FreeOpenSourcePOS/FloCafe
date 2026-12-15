@@ -43,7 +43,7 @@ How the system is put together and why its boundaries sit where they do.
 | [cloud-integrations.md](architecture/cloud-integrations.md) | The optional network features, including the integration API and webhooks, what each talks to, and how each degrades offline. |
 | [online-payments.md](architecture/online-payments.md) | Hosted-checkout boundaries, provider verification, credentials, money representation and settings. |
 | [demo-mode.md](architecture/demo-mode.md) | The training environment: how it is selected, what it switches off, its data, and its marking. |
-| [ai-assistant.md](architecture/ai-assistant.md) | Provider isolation, permissions, semantic tools, proposals, attachments, voice, history, local MCP server, and backup exclusions for the optional assistant. |
+| [ai-assistant.md](architecture/ai-assistant.md) | Provider isolation, permissions, semantic tools, proposals, attachments, voice, history, local MCP server, errors and fallbacks, degraded operation, and backup exclusions for the optional assistant. |
 
 ## Reference
 
@@ -100,6 +100,7 @@ was rejected, so a future reader does not re-open a settled question.
 | [0004-data-only-tax-packs.md](decisions/0004-data-only-tax-packs.md) | Country tax packs are data, never executable plugins. |
 | [0005-owner-configurable-permissions-with-fixed-context-policy.md](decisions/0005-owner-configurable-permissions-with-fixed-context-policy.md) | Permissions are owner-configurable; sensitive context-policy checks are not. |
 | [0006-ai-tool-execution.md](decisions/0006-ai-tool-execution.md) | AI tools run through one registry and executor; financial and destructive actions are prepare-only. |
+| [0007-ai-provider-and-capability-model.md](decisions/0007-ai-provider-and-capability-model.md) | Saved providers, one assignment per capability, owner consent per provider, keys in a vault, typed errors and consented fallbacks. |
 
 ## Operator guides
 

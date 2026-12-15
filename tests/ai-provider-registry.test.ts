@@ -183,7 +183,7 @@ async function main(): Promise<void> {
 
   throws(
     () => assignments.resolveAiCapability('chat'),
-    /capability_unavailable.*unassigned/,
+    /No usable model for chat \(unassigned\)/,
     'nothing assigned',
   );
 
@@ -289,7 +289,7 @@ async function main(): Promise<void> {
   );
   const ack = { acknowledged: true };
   assignments.setAiAssignment('vision', { providerId: openai.id, model: 'v1', ...ack });
-  throws(() => assignments.resolveAiCapability('vision'), /no_key/, 'keyless cloud provider');
+  throws(() => assignments.resolveAiCapability('vision'), /\(no_key\)/, 'keyless cloud provider');
   assignments.setAiAssignment('vision', {
     providerId: openai.id,
     model: 'v1',

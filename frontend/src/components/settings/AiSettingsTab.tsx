@@ -11,6 +11,7 @@ import { AiDailySummaryCard } from './AiDailySummaryCard';
 import { AiMcpSettingsCard } from './AiMcpSettingsCard';
 import { AiProvidersCard } from './AiProvidersCard';
 import { AiToolsCard } from './AiToolsCard';
+import { AiUsageCard } from './AiUsageCard';
 
 type AiSettingsForm = {
   ai_monthly_budget_micros: string;
@@ -153,6 +154,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     <SettingsTabShell>
       <AiProvidersCard isActive={isActive} />
       <AiToolsCard isActive={isActive} />
+      <AiUsageCard isActive={isActive} />
 
       <SettingsSectionCard
         as="section"

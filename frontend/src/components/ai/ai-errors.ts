@@ -3,7 +3,10 @@
 export type AiErrorKey =
   | 'errCredentials'
   | 'errModel'
+  | 'errToolCalling'
+  | 'errContentBlocked'
   | 'errRateLimited'
+  | 'errRateLimitedIn'
   | 'errUnreachable'
   | 'errContextLimit'
   | 'errBudget'
@@ -28,7 +31,9 @@ export type AiErrorPresentation = {
 const PRESENTATIONS: Record<string, AiErrorPresentation> = {
   invalid_credentials: { messageKey: 'errCredentials', action: 'settings' },
   model_unavailable: { messageKey: 'errModel', action: 'settings' },
-  capability_unavailable: { messageKey: 'errModel', action: 'settings' },
+  capability_unavailable: { messageKey: 'errModel', action: 'settings', useServerMessage: true },
+  tool_calling_unsupported: { messageKey: 'errToolCalling', action: 'settings' },
+  content_blocked: { messageKey: 'errContentBlocked', action: 'none' },
   rate_limited: { messageKey: 'errRateLimited', action: 'none' },
   timeout: { messageKey: 'errUnreachable', action: 'none' },
   provider_unreachable: { messageKey: 'errUnreachable', action: 'none' },

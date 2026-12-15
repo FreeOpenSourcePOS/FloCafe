@@ -892,7 +892,7 @@ async function run() {
         body: JSON.stringify({ ai_monthly_budget_micros: '0' }),
       });
 
-      // Zero-cost/zero-token empty reply via /api/ai/chat returns 502 without inserting an ai_usage row
+      // Zero-cost/zero-token empty reply via /api/ai/chat returns 502 and leaves one failed, unbilled ai_usage row
       const usageBeforeZeroEmpty = getDatabase()
         .prepare('SELECT COUNT(*) AS count FROM ai_usage')
         .get() as { count: number };
@@ -911,8 +911,24 @@ async function run() {
         .get() as { count: number };
       assertEqualOrThrow(
         usageAfterZeroEmpty.count,
-        usageBeforeZeroEmpty.count,
-        'Zero-cost/zero-token empty AI reply does not insert an ai_usage row',
+        usageBeforeZeroEmpty.count + 1,
+        'Zero-cost/zero-token empty AI reply leaves exactly one failed ai_usage row',
+      );
+      const failedRow = getDatabase()
+        .prepare(
+          'SELECT status, cost_micros, input_tokens, output_tokens FROM ai_usage ORDER BY rowid DESC LIMIT 1',
+        )
+        .get() as {
+        status: string;
+        cost_micros: number;
+        input_tokens: number;
+        output_tokens: number;
+      };
+      assertEqualOrThrow(failedRow.status, 'error', 'the failed request is recorded as an error');
+      assertEqualOrThrow(
+        failedRow.cost_micros + failedRow.input_tokens + failedRow.output_tokens,
+        0,
+        'the failed request carries no cost or tokens',
       );
 
       // Client-generated conversationId commits cleanly and exposes assistantMessageId for cancel reconciliation

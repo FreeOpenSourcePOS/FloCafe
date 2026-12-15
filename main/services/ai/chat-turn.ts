@@ -7,15 +7,19 @@ import { getHttpRequestSignal } from '../../shutdown';
 import { sanitizeAttachments } from '../ai-attachments';
 import { countAiAttachments } from '../usage-counters';
 import { extractDocumentText } from './document-text';
+import { usageErrorCode } from './usage';
+import { boundHistory } from './history-budget';
 import {
   createDemoMenuProposal,
   persistAiChatTurn,
   recordAiUsage,
   runAiChatToolLoop,
   type AiChatLoopEvents,
+  type AiChatLoopResult,
   type AiChatUsageAccumulator,
 } from '../ai-chat-loop';
 import { AiError } from '../ai-error';
+import type { AiFallbackNotice } from './resilient-chat';
 import type { AiProviderAttachment } from '../ai-provider';
 import type { PreparedAiProposal } from '../ai-proposals';
 import { hasPermission } from '../authorization';
@@ -241,6 +245,10 @@ export type AiChatTurnResult = {
   trace?: AiAnswerTrace;
   /** Confirmation cards prepared this turn; the person confirms or cancels them in the panel. */
   confirmations?: AiConfirmationView[];
+  /** A fallback model answered because the assigned one failed. */
+  fallback?: AiFallbackNotice;
+  /** Older turns were condensed because the conversation outgrew the model. */
+  summarised?: boolean;
 };
 
 /**
@@ -284,9 +292,17 @@ async function runAiChatTurnInner(input: {
     const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
     return {
       providerKind: liveProviderKind,
+      hasImages,
+      usageKind: target ? target.config.kind : liveProviderKind,
       providerLabel: target ? target.config.name : liveProviderKind,
       provider: liveProvider,
       model: liveModel,
+      fallbacks: (target?.fallbacks ?? []).map((fallback) => ({
+        label: fallback.config.name,
+        model: fallback.model,
+        kind: fallback.config.kind,
+        provider: () => createAiChatProvider(fallback),
+      })),
       requestCap: liveRequestCap,
       monthlyCap: liveMonthlyCap,
       reserved,
@@ -299,7 +315,7 @@ async function runAiChatTurnInner(input: {
     totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
   };
   let currentReservation = admission.reserved;
-  let loopResult = {
+  let loopResult: AiChatLoopResult = {
     finalText: '',
     exceededRequestCap: false,
     exceededMonthlyCap: false,
@@ -309,6 +325,8 @@ async function runAiChatTurnInner(input: {
     confirmationIds: [] as string[],
   };
   let usageId: string | null = null;
+  const startedAt = Date.now();
+  let failureCode: string | null = null;
   const stagedProposals: PreparedAiProposal[] = [];
   const runId = randomUUID();
   let contextKind: AiContextKind = 'general';
@@ -332,6 +350,7 @@ async function runAiChatTurnInner(input: {
       ).reverse();
       // The pair being retried is not history for its own re-run.
       if (retry) priorMessages = priorMessages.slice(0, -2);
+      priorMessages = boundHistory(priorMessages);
     }
     storedContextKind = requestedConversationId
       ? (
@@ -362,6 +381,8 @@ async function runAiChatTurnInner(input: {
       provider: admission.provider,
       providerKind: admission.providerKind,
       model: admission.model,
+      providerLabel: admission.providerLabel,
+      fallbacks: admission.fallbacks,
       prompt,
       priorMessages,
       attachments,
@@ -408,16 +429,28 @@ async function runAiChatTurnInner(input: {
           return true;
         }),
     });
+  } catch (err) {
+    // A person stopping a request is not a provider failure.
+    const code = usageErrorCode(err);
+    failureCode = code === 'cancelled' ? null : code;
+    throw err;
   } finally {
     await withBudgetLock('__store_budget__', () => {
       try {
-        // Persist completed provider spend across all rounds before releasing the reservation.
-        if (usageState.anyRoundCompleted) {
+        // Persist spend across all rounds, and a provider failure, before releasing the reservation.
+        if (usageState.anyRoundCompleted || failureCode) {
           usageId = recordAiUsage(
             actorId,
-            admission.providerKind,
+            usageState.servedKind ?? admission.usageKind,
             usageState.lastModel,
             usageState.totalUsage,
+            {
+              durationMs: Date.now() - startedAt,
+              toolCallCount: loopResult.toolsUsed.length,
+              capability: admission.hasImages ? 'vision' : 'chat',
+              ...(usageState.fallbackFrom ? { fallbackFrom: usageState.fallbackFrom } : {}),
+              ...(failureCode ? { status: 'error', errorCode: failureCode } : {}),
+            },
           );
         }
       } finally {
@@ -507,6 +540,7 @@ async function runAiChatTurnInner(input: {
     historyLimit: Number(setting('ai_history_limit', '30')) || 30,
     uiSpec: ui,
     trace,
+    fallback: loopResult.fallback ?? null,
     ...(usageState.anyRoundCompleted ? { usage: totalUsage } : {}),
     ...(retry
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
@@ -561,6 +595,8 @@ async function runAiChatTurnInner(input: {
     ...(ui ? { ui } : {}),
     ...(trace ? { trace } : {}),
     ...(confirmations.length > 0 ? { confirmations } : {}),
+    ...(loopResult.fallback ? { fallback: loopResult.fallback } : {}),
+    ...(loopResult.summarised ? { summarised: true } : {}),
   };
 }
 

@@ -4,7 +4,7 @@ import type { AiModelInfo, AiProviderSummary } from '../../../shared/ai';
 import { getDatabase, now } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { isLocalDevelopmentUrl, publicLookup } from '../../security/outbound-url';
-import { AiError } from '../ai-error';
+import { AiCodedError, AiError } from '../ai-error';
 import {
   createLocalLookup,
   requestJson,
@@ -38,7 +38,9 @@ const fetchCatalogue: AiCatalogueFetch = (url, headers, lookup) => {
     lookup,
     () => {
       if (offline.aborted) return new AiError(400, 'AI network calls are unavailable offline');
-      return timeout.aborted ? new AiError(504, 'The AI provider timed out') : null;
+      return timeout.aborted
+        ? new AiCodedError(504, 'timeout', 'The AI provider timed out', { retryable: true })
+        : null;
     },
     CATALOGUE_MAX_BYTES,
   );

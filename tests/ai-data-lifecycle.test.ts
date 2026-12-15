@@ -72,6 +72,7 @@ async function main(): Promise<void> {
     'ai_messages',
     'ai_conversations',
     'ai_usage',
+    'ai_model_pricing',
   ]) {
     assertOrThrow(aiTables(db).includes(table), `${table} exists in a fresh database`);
   }
@@ -119,7 +120,17 @@ async function main(): Promise<void> {
               : `${MARK}_${table}_${c.name}`.slice(0, 60),
         ]);
       // Columns with CHECK lists take the first value the table accepts.
-      const choices = ['ok', 'pending', 'user', 'generate', 'openai', 'read', 'proposal', 'png'];
+      const choices = [
+        'ok',
+        'pending',
+        'user',
+        'generate',
+        'openai',
+        'read',
+        'proposal',
+        'png',
+        'manual',
+      ];
       const enumColumns = values.filter(
         ([name, v]) => typeof v === 'string' && v.startsWith(MARK) && !(name in parents),
       );

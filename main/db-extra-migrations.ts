@@ -274,6 +274,7 @@ export const AI_ERASE_TABLES = [
   'ai_usage',
   'ai_tool_calls',
   'ai_confirmations',
+  'ai_model_pricing',
 ];
 
 /** Migration 150: saved AI providers, their discovered models and per-capability assignments. */

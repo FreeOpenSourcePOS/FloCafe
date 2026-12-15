@@ -39,7 +39,7 @@ export async function sendAiTestMessage(
     timeoutMs: TEST_TIMEOUT_MS,
   });
   // A test is billed like any other request, so it shows in usage and counts toward the budget.
-  recordAiUsage(actorId, transport, result.model, result.usage);
+  recordAiUsage(actorId, config.kind, result.model, result.usage);
   return {
     ok: true,
     reply: result.text.trim().slice(0, 200),

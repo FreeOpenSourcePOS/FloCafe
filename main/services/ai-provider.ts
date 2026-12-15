@@ -16,6 +16,7 @@ import { isDemoMode } from '../demo/runtime';
 import { AiError } from './ai-error';
 import { ProviderHttpError, sanitizeProviderTransportError } from './ai-provider-errors';
 import { requestSse } from './ai-provider-stream';
+import { normalizeProviderUsage } from './ai/usage-payload';
 import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
 const OPENROUTER_ORIGIN = new URL(OPENROUTER_BASE_URL).origin;
@@ -55,7 +56,7 @@ export type AiChatMessage = {
 export type AiChatResult = {
   text: string;
   model: string;
-  usage: { inputTokens: number; outputTokens: number; costMicros: number };
+  usage: { inputTokens: number; outputTokens: number; costMicros: number; cachedTokens?: number };
   toolCalls?: AiToolCall[];
   finishReason?: string | null;
 };
@@ -127,16 +128,6 @@ export class MockAiProvider implements AiProvider {
       documentInput: true,
     };
   }
-}
-
-function safeNonNegInt(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
-}
-
-function safeCostMicros(value: unknown): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1_000_000) : 0;
 }
 
 function sanitizeLabelName(name: string): string {
@@ -633,10 +624,12 @@ export class OpenAiCompatibleProvider implements AiProvider {
     const resolvedModel = typeof json.model === 'string' && json.model ? json.model : input.model;
     const usage =
       json.usage && typeof json.usage === 'object' ? (json.usage as Record<string, unknown>) : null;
+    const parsedUsage = normalizeProviderUsage(usage);
     const normalizedUsage = {
-      inputTokens: safeNonNegInt(usage?.prompt_tokens),
-      outputTokens: safeNonNegInt(usage?.completion_tokens),
-      costMicros: safeCostMicros(usage?.cost),
+      inputTokens: parsedUsage.inputTokens ?? 0,
+      outputTokens: parsedUsage.outputTokens ?? 0,
+      costMicros: parsedUsage.reportedCostMicros ?? 0,
+      ...(parsedUsage.cachedTokens ? { cachedTokens: parsedUsage.cachedTokens } : {}),
     };
     const toolCalls = parseProviderToolCalls(message);
     const finishReason = typeof first?.finish_reason === 'string' ? first.finish_reason : null;

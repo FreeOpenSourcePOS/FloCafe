@@ -7,6 +7,7 @@ import { getHttpRequestSignal } from '../../shutdown';
 import { sanitizeAttachments } from '../ai-attachments';
 import { countAiAttachments } from '../usage-counters';
 import { extractDocumentText } from './document-text';
+import { usageErrorCode } from './usage';
 import {
   createDemoMenuProposal,
   persistAiChatTurn,
@@ -284,6 +285,7 @@ async function runAiChatTurnInner(input: {
     const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
     return {
       providerKind: liveProviderKind,
+      usageKind: target ? target.config.kind : liveProviderKind,
       providerLabel: target ? target.config.name : liveProviderKind,
       provider: liveProvider,
       model: liveModel,
@@ -309,6 +311,8 @@ async function runAiChatTurnInner(input: {
     confirmationIds: [] as string[],
   };
   let usageId: string | null = null;
+  const startedAt = Date.now();
+  let failureCode: string | null = null;
   const stagedProposals: PreparedAiProposal[] = [];
   const runId = randomUUID();
   let contextKind: AiContextKind = 'general';
@@ -408,16 +412,26 @@ async function runAiChatTurnInner(input: {
           return true;
         }),
     });
+  } catch (err) {
+    // A person stopping a request is not a provider failure.
+    const code = usageErrorCode(err);
+    failureCode = code === 'cancelled' ? null : code;
+    throw err;
   } finally {
     await withBudgetLock('__store_budget__', () => {
       try {
-        // Persist completed provider spend across all rounds before releasing the reservation.
-        if (usageState.anyRoundCompleted) {
+        // Persist spend across all rounds, and a provider failure, before releasing the reservation.
+        if (usageState.anyRoundCompleted || failureCode) {
           usageId = recordAiUsage(
             actorId,
-            admission.providerKind,
+            admission.usageKind,
             usageState.lastModel,
             usageState.totalUsage,
+            {
+              durationMs: Date.now() - startedAt,
+              toolCallCount: loopResult.toolsUsed.length,
+              ...(failureCode ? { status: 'error', errorCode: failureCode } : {}),
+            },
           );
         }
       } finally {

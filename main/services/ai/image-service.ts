@@ -29,6 +29,7 @@ import {
   withBudgetLock,
 } from './chat-support';
 import { assertAiProviderConsent, transportFor } from './chat-target';
+import { findModelPrice, recordUsage, usageErrorCode } from './usage';
 import { getGeneratedAsset, readGeneratedAssetBytes, saveGeneratedAssets } from './image-assets';
 import {
   AiImageError,
@@ -191,7 +192,9 @@ export function imageAvailability(): ImageAvailability {
 
 function priceFor(target: ResolvedAiModel, count: number) {
   if (isDemoMode() || target.provider.kind === 'mock') return 0;
-  const price = getStoredAiModel(target.provider.id, target.model)?.imagePrice;
+  const price =
+    findModelPrice(target.provider.kind, target.model)?.imagePrice ??
+    getStoredAiModel(target.provider.id, target.model)?.imagePrice;
   return typeof price === 'number' && price > 0 ? Math.round(price * 1e6 * count) : null;
 }
 
@@ -336,6 +339,7 @@ export async function runImageJob(
     reserveMonthlyBudget(monthlyCap, requestCap, estimate.costMicros),
   );
   let result: Awaited<ReturnType<typeof runImageRequest>> | null = null;
+  const startedAt = Date.now();
   try {
     result = await runImageRequest(target.provider, {
       operation: job.operation,
@@ -346,6 +350,9 @@ export async function runImageJob(
       source,
       signal,
     });
+  } catch (error) {
+    recordImageFailure(actorId, target, startedAt, error);
+    throw error;
   } finally {
     if (!result) await withBudgetLock('__store_budget__', () => releaseBudgetReservation(reserved));
   }
@@ -357,25 +364,23 @@ export async function runImageJob(
     reported ??
     (estimate.costMicros === null ? 0 : Math.round((estimate.costMicros / job.count) * made));
   return withBudgetLock('__store_budget__', () => {
-    let usageId: string | null = randomUUID();
+    let usageId: string | null = null;
+    const tokens = ready.usage.inputTokens + ready.usage.outputTokens > 0;
     try {
-      getDatabase()
-        .prepare(
-          `INSERT INTO ai_usage (id, user_id, provider, model_id, cost_micros, input_tokens,
-             output_tokens, created_at, image_count, capability)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'image_generation')`,
-        )
-        .run(
-          usageId,
-          actorId,
-          target.provider.kind,
-          target.model.slice(0, 120),
-          costMicros,
-          ready.usage.inputTokens,
-          ready.usage.outputTokens,
-          now(),
-          made,
-        );
+      usageId = recordUsage({
+        userId: actorId,
+        provider: target.provider.kind,
+        model: target.model,
+        capability: 'image_generation',
+        inputTokens: tokens ? ready.usage.inputTokens : null,
+        outputTokens: tokens ? ready.usage.outputTokens : null,
+        imageCount: made,
+        reportedCostMicros: reported,
+        ...(estimate.costMicros === null
+          ? {}
+          : { estimatedCostMicros: Math.round((estimate.costMicros / job.count) * made) }),
+        durationMs: Date.now() - startedAt,
+      });
     } catch (error) {
       // The images were paid for; keep them even when the usage row cannot be written.
       usageId = null;
@@ -414,4 +419,30 @@ export async function runImageJob(
       releaseBudgetReservation(reserved);
     }
   });
+}
+
+/** A failed image request is kept in usage history with its error code and no cost. */
+function recordImageFailure(
+  actorId: string,
+  target: ResolvedAiModel,
+  startedAt: number,
+  error: unknown,
+): void {
+  try {
+    recordUsage({
+      userId: actorId,
+      provider: target.provider.kind,
+      model: target.model,
+      capability: 'image_generation',
+      inputTokens: null,
+      outputTokens: null,
+      reportedCostMicros: null,
+      estimatedCostMicros: null,
+      durationMs: Date.now() - startedAt,
+      status: 'error',
+      errorCode: usageErrorCode(error),
+    });
+  } catch {
+    // History is best effort; the original failure is what the caller sees.
+  }
 }

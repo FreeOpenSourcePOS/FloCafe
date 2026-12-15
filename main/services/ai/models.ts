@@ -1,5 +1,6 @@
 import { AI_CAPABILITIES, type AiModelInfo, type AiSupport } from '../../../shared/ai';
 import { getDatabase, now, withTxn } from '../../db';
+import { saveCataloguePrices } from './usage';
 
 type Raw = Record<string, unknown>;
 
@@ -119,6 +120,11 @@ export function saveAiModels(providerId: string, models: AiModelInfo[]): void {
         stamp,
       );
     }
+    // Only OpenRouter's catalogue publishes prices; they feed the price book as "catalogue".
+    const kind = db.prepare('SELECT kind FROM ai_providers WHERE id = ?').get(providerId) as
+      | { kind: string }
+      | undefined;
+    if (kind?.kind === 'openrouter') saveCataloguePrices(kind.kind, models);
   });
 }
 

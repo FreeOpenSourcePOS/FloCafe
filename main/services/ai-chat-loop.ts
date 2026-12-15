@@ -15,6 +15,7 @@ import type { AiChatMessage, AiChatResult, AiProvider, AiProviderAttachment } fr
 import type { AiConfirmationView } from '../../shared/ai-confirmations';
 import { confirmationViews } from './ai/confirmations/service';
 import { ANALYSIS_GUIDANCE } from './ai/grounding';
+import { recordUsage, type UsageRecord } from './ai/usage';
 import { buildUiSpecPrompt, type AiUiToolResult } from './ai/ui-spec';
 import type { AiAnswerTrace } from '../../shared/ai-trace';
 import type { AiUiPatch, AiUiSpec } from '../../shared/ai-ui';
@@ -28,7 +29,12 @@ import {
 export type AiChatUsageAccumulator = {
   anyRoundCompleted: boolean;
   lastModel: string;
-  totalUsage: { inputTokens: number; outputTokens: number; costMicros: number };
+  totalUsage: {
+    inputTokens: number;
+    outputTokens: number;
+    costMicros: number;
+    cachedTokens?: number;
+  };
 };
 
 /** Optional progress callbacks; the streaming route turns them into server-sent events. */
@@ -229,6 +235,10 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     usageState.totalUsage.inputTokens += roundResult.usage.inputTokens;
     usageState.totalUsage.outputTokens += roundResult.usage.outputTokens;
     usageState.totalUsage.costMicros += roundResult.usage.costMicros;
+    if (roundResult.usage.cachedTokens) {
+      usageState.totalUsage.cachedTokens =
+        (usageState.totalUsage.cachedTokens ?? 0) + roundResult.usage.cachedTokens;
+    }
 
     if (requestCap > 0 && usageState.totalUsage.costMicros > requestCap) {
       exceededRequestCap = true;
@@ -436,28 +446,26 @@ export function persistAiChatTurn(input: {
   return { conversationId, assistantMessageId };
 }
 
+/** Records one conversation request; counts the provider sent as zero are stored as not reported. */
 export function recordAiUsage(
   actorId: string,
-  providerKind: AiProviderKind,
+  providerKind: string,
   model: string,
-  usage: { costMicros: number; inputTokens: number; outputTokens: number },
+  usage: { costMicros: number; inputTokens: number; outputTokens: number; cachedTokens?: number },
+  extra: Partial<Pick<UsageRecord, 'durationMs' | 'toolCallCount' | 'status' | 'errorCode'>> = {},
 ): string {
-  const id = randomUUID();
-  getDatabase()
-    .prepare(
-      'INSERT INTO ai_usage (id,user_id,provider,model_id,cost_micros,input_tokens,output_tokens,created_at) VALUES (?,?,?,?,?,?,?,?)',
-    )
-    .run(
-      id,
-      actorId,
-      providerKind,
-      model.slice(0, 120),
-      usage.costMicros,
-      usage.inputTokens,
-      usage.outputTokens,
-      now(),
-    );
-  return id;
+  const tokens = usage.inputTokens + usage.outputTokens > 0;
+  return recordUsage({
+    userId: actorId,
+    provider: providerKind,
+    model,
+    capability: 'chat',
+    inputTokens: tokens ? usage.inputTokens : null,
+    outputTokens: tokens ? usage.outputTokens : null,
+    cachedTokens: usage.cachedTokens ?? null,
+    reportedCostMicros: usage.costMicros > 0 ? usage.costMicros : null,
+    ...extra,
+  });
 }
 
 export function createDemoMenuProposal(actorId: string): string | null {

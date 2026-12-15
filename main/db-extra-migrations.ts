@@ -549,3 +549,24 @@ export function migration150To158(getDb: () => Database.Database): Entry[] {
     { version: 158, name: 'add_ai_usage_and_pricing', up: () => aiUsageAndPricing(getDb()) },
   ];
 }
+
+/** Migration 159: which model a fallback replaced, on the usage row and on the reply it answered. */
+export function aiFallbackFlag(db: Database.Database): void {
+  const columns = (table: string) =>
+    new Set(
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name),
+    );
+  if (!columns('ai_usage').has('fallback_from')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN fallback_from TEXT');
+  }
+  if (!columns('ai_messages').has('fallback')) {
+    db.exec('ALTER TABLE ai_messages ADD COLUMN fallback TEXT');
+  }
+}
+
+export function migration150To159(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To158(getDb),
+    { version: 159, name: 'add_ai_fallback_flag', up: () => aiFallbackFlag(getDb()) },
+  ];
+}

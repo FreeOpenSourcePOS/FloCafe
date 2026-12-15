@@ -27,6 +27,8 @@ export function boundHistory<T extends { role: string; content: string }>(
     size += cut[keepFrom - 1].content.length;
     keepFrom -= 1;
   }
+  // A history never starts with a reply that has lost the question it answered.
+  while (keepFrom < cut.length && cut[keepFrom].role === 'assistant') keepFrom += 1;
   // System notes at the front (page context, confirmations) always stay.
   const notes = cut.slice(0, keepFrom).filter((message) => message.role === 'system');
   return [...notes, ...cut.slice(keepFrom)];

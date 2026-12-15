@@ -5,6 +5,7 @@ import type {
   AiPriceSource,
   AiToolHistoryRow,
   AiUsageFailure,
+  AiUsageFallback,
   AiUsageGroup,
   AiUsageReport,
   AiUsageTotals,
@@ -12,6 +13,7 @@ import type {
 import { businessDateForInstant, dayBoundsInTimezone } from '../../../shared/business-date';
 import { AiError } from '../ai-error';
 import { resolveStoreTimezone } from '../scheduled-orders';
+import { classifyAiError } from './errors';
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -206,6 +208,8 @@ export type UsageRecord = {
   errorCode?: string | null;
   toolCallCount?: number;
   source?: 'byok' | 'credits';
+  /** The model assigned to the request when a fallback model answered instead. */
+  fallbackFrom?: string | null;
 };
 
 /**
@@ -227,8 +231,8 @@ export function recordUsage(input: UsageRecord): string {
       `INSERT INTO ai_usage
          (id, user_id, provider, model_id, cost_micros, input_tokens, output_tokens, created_at,
           image_count, capability, cached_tokens, tokens_reported, estimated_cost_micros,
-          reported_cost_micros, duration_ms, status, error_code, tool_call_count, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          reported_cost_micros, duration_ms, status, error_code, tool_call_count, source, fallback_from)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -250,22 +254,15 @@ export function recordUsage(input: UsageRecord): string {
       input.errorCode ?? null,
       input.toolCallCount ?? 0,
       input.source ?? 'byok',
+      input.fallbackFrom ? input.fallbackFrom.slice(0, 120) : null,
     );
   return id;
 }
 
-/** A short stable code for a failed request, from the error's own code when it has one. */
+/** A short stable code for a failed request: the shared error classification, `cancelled` kept apart. */
 export function usageErrorCode(error: unknown): string {
-  const code = record(error).code;
-  if (typeof code === 'string' && /^[a-z_]{3,40}$/.test(code)) return code;
-  const status = Number(record(error).statusCode);
-  if (status === 499) return 'cancelled';
-  if (status === 429) return 'rate_limited';
-  if (status === 401 || status === 403) return 'invalid_credentials';
-  if (status === 404) return 'model_unavailable';
-  if (status === 408 || status === 504) return 'timeout';
-  if (status === 502 || status === 503) return 'provider_unreachable';
-  return 'request_failed';
+  if (record(error).statusCode === 499) return 'cancelled';
+  return classifyAiError(error).code;
 }
 
 // ---- Reporting ----------------------------------------------------------------------------
@@ -395,6 +392,33 @@ export function buildUsageReport(daysInput: unknown): AiUsageReport {
     userName: names.get(r.user_id) ?? null,
     durationMs: r.duration_ms,
   }));
+  const fallbacks = (
+    db
+      .prepare(
+        `SELECT id, created_at, provider, model_id, fallback_from, capability, status, user_id
+         FROM ai_usage WHERE fallback_from IS NOT NULL AND created_at >= ?
+         ORDER BY created_at DESC LIMIT 50`,
+      )
+      .all(fromUtc) as {
+      id: string;
+      created_at: string;
+      provider: string;
+      model_id: string;
+      fallback_from: string;
+      capability: string | null;
+      status: string;
+      user_id: string;
+    }[]
+  ).map((r): AiUsageFallback => ({
+    id: r.id,
+    createdAt: r.created_at,
+    provider: r.provider,
+    model: r.model_id,
+    assignedModel: r.fallback_from,
+    capability: r.capability,
+    failed: r.status === 'error',
+    userName: names.get(r.user_id) ?? null,
+  }));
   const tools = (
     db
       .prepare(
@@ -442,6 +466,7 @@ export function buildUsageReport(daysInput: unknown): AiUsageReport {
     ),
     byDay: group(rows, dayOf).sort((a, b) => b.key.localeCompare(a.key)),
     failures,
+    fallbacks,
     tools,
     monthlyBudgetMicros: Math.max(0, Number(budget?.value) || 0),
     monthSpentMicros: Number(spent.total || 0),

@@ -7,7 +7,13 @@ import { classifyAiError, tagAiProvider, type AiErrorCode } from './errors';
 export const aiRetryPolicy = { retryDelayMs: 600, jitterMs: 250, maxRetryAfterMs: 5_000 };
 
 /** A model the chat loop may call: the assigned one, or a fallback that passed the capability check. */
-export type AiChatEndpoint = { label: string; model: string; provider: () => AiProvider };
+export type AiChatEndpoint = {
+  label: string;
+  model: string;
+  /** Provider kind recorded in usage rows; absent for the legacy single-provider path. */
+  kind?: string;
+  provider: () => AiProvider;
+};
 
 export type AiFallbackNotice = { from: string; to: string; model: string; code: AiErrorCode };
 

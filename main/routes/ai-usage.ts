@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { AiError } from '../services/ai-error';
@@ -12,6 +13,16 @@ import {
 
 const router = Router();
 const manage = requirePermission('ai.manage');
+// The report scans a month of rows; one dashboard refreshes a few times a minute at most.
+const limiter = expressRateLimit({
+  windowMs: 60_000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) =>
+    String((req as Request & { user?: { userId?: string } }).user?.userId || '') ||
+    ipKeyGenerator(req.ip || '127.0.0.1'),
+});
 
 const handle = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response) => {
   try {
@@ -39,6 +50,7 @@ const audit = (entityId: string, change: string) =>
 router.get(
   '/usage',
   manage,
+  limiter,
   handle((req, res) => {
     res.json(buildUsageReport(req.query.days));
   }),
@@ -47,6 +59,7 @@ router.get(
 router.get(
   '/pricing',
   manage,
+  limiter,
   handle((_req, res) => {
     res.json({ prices: listModelPrices() });
   }),
@@ -55,6 +68,7 @@ router.get(
 router.put(
   '/pricing',
   manage,
+  limiter,
   handle((req, res) => {
     const price = saveManualPrice(req.body);
     audit(`${price.providerKind}/${price.modelId}`, 'manual price saved');
@@ -65,6 +79,7 @@ router.put(
 router.delete(
   '/pricing',
   manage,
+  limiter,
   handle((req, res) => {
     const providerKind = String(req.query.providerKind ?? '');
     const modelId = String(req.query.modelId ?? '');

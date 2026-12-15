@@ -33,6 +33,18 @@ export type AiUsageFailure = {
   durationMs: number | null;
 };
 
+/** A request a fallback model answered; `model` answered in place of `assignedModel`. */
+export type AiUsageFallback = {
+  id: string;
+  createdAt: string;
+  provider: string;
+  model: string;
+  assignedModel: string;
+  capability: string | null;
+  failed: boolean;
+  userName: string | null;
+};
+
 export type AiToolHistoryRow = {
   id: string;
   createdAt: string;
@@ -54,6 +66,7 @@ export type AiUsageReport = {
   byUser: AiUsageGroup[];
   byDay: AiUsageGroup[];
   failures: AiUsageFailure[];
+  fallbacks: AiUsageFallback[];
   tools: AiToolHistoryRow[];
   monthlyBudgetMicros: number;
   monthSpentMicros: number;

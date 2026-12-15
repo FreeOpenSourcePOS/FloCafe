@@ -37,6 +37,10 @@ import {
 export type AiChatUsageAccumulator = {
   anyRoundCompleted: boolean;
   lastModel: string;
+  /** Provider kind of the endpoint that answered last, when it is not the assigned one. */
+  servedKind?: string;
+  /** The assigned model, once a fallback model answered in its place. */
+  fallbackFrom?: string;
   totalUsage: {
     inputTokens: number;
     outputTokens: number;
@@ -290,7 +294,9 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
       }
       roundResult = served.result;
       active = served.served;
+      if (served.served.kind) usageState.servedKind = served.served.kind;
       if (served.fallback) {
+        usageState.fallbackFrom ??= model;
         fallbackNotice ??= served.fallback;
         events?.onFallback?.(served.fallback);
       }
@@ -463,6 +469,8 @@ export function persistAiChatTurn(input: {
   trace?: AiAnswerTrace | null;
   /** Tokens and provider-reported cost for this reply; cost 0 is stored as unknown. */
   usage?: { inputTokens: number; outputTokens: number; costMicros: number };
+  /** The fallback notice, kept so a reopened conversation still says which model answered. */
+  fallback?: AiFallbackNotice | null;
   /** A retry replaces the last user/assistant pair instead of adding a second one. */
   replaceMessageIds?: readonly [string, string];
 }): { conversationId: string; assistantMessageId: string } {
@@ -503,7 +511,7 @@ export function persistAiChatTurn(input: {
       'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
     ).run(randomUUID(), conversationId, 'user', input.prompt, null, ts);
     db.prepare(
-      'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at,ui_spec,input_tokens,output_tokens,cost_micros,trace) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at,ui_spec,input_tokens,output_tokens,cost_micros,trace,fallback) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
     ).run(
       assistantMessageId,
       conversationId,
@@ -516,6 +524,7 @@ export function persistAiChatTurn(input: {
       input.usage ? input.usage.outputTokens : null,
       input.usage && input.usage.costMicros > 0 ? input.usage.costMicros : null,
       input.trace ? JSON.stringify(input.trace) : null,
+      input.fallback ? JSON.stringify(input.fallback) : null,
     );
     for (const staged of input.stagedProposals) {
       insertPreparedProposal(db, staged, ts);
@@ -534,7 +543,12 @@ export function recordAiUsage(
   providerKind: string,
   model: string,
   usage: { costMicros: number; inputTokens: number; outputTokens: number; cachedTokens?: number },
-  extra: Partial<Pick<UsageRecord, 'durationMs' | 'toolCallCount' | 'status' | 'errorCode'>> = {},
+  extra: Partial<
+    Pick<
+      UsageRecord,
+      'durationMs' | 'toolCallCount' | 'status' | 'errorCode' | 'capability' | 'fallbackFrom'
+    >
+  > = {},
 ): string {
   const tokens = usage.inputTokens + usage.outputTokens > 0;
   return recordUsage({

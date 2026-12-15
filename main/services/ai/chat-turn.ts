@@ -292,6 +292,7 @@ async function runAiChatTurnInner(input: {
     const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
     return {
       providerKind: liveProviderKind,
+      hasImages,
       usageKind: target ? target.config.kind : liveProviderKind,
       providerLabel: target ? target.config.name : liveProviderKind,
       provider: liveProvider,
@@ -299,6 +300,7 @@ async function runAiChatTurnInner(input: {
       fallbacks: (target?.fallbacks ?? []).map((fallback) => ({
         label: fallback.config.name,
         model: fallback.model,
+        kind: fallback.config.kind,
         provider: () => createAiChatProvider(fallback),
       })),
       requestCap: liveRequestCap,
@@ -439,12 +441,14 @@ async function runAiChatTurnInner(input: {
         if (usageState.anyRoundCompleted || failureCode) {
           usageId = recordAiUsage(
             actorId,
-            admission.usageKind,
+            usageState.servedKind ?? admission.usageKind,
             usageState.lastModel,
             usageState.totalUsage,
             {
               durationMs: Date.now() - startedAt,
               toolCallCount: loopResult.toolsUsed.length,
+              capability: admission.hasImages ? 'vision' : 'chat',
+              ...(usageState.fallbackFrom ? { fallbackFrom: usageState.fallbackFrom } : {}),
               ...(failureCode ? { status: 'error', errorCode: failureCode } : {}),
             },
           );
@@ -536,6 +540,7 @@ async function runAiChatTurnInner(input: {
     historyLimit: Number(setting('ai_history_limit', '30')) || 30,
     uiSpec: ui,
     trace,
+    fallback: loopResult.fallback ?? null,
     ...(usageState.anyRoundCompleted ? { usage: totalUsage } : {}),
     ...(retry
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }

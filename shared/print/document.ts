@@ -30,6 +30,7 @@
  */
 
 import { toFiniteNumber, toTruncatedCount } from './document-numbers';
+import { receiptLogoHeaderFields, type ReceiptLogoHeaderFields } from './receipt-logo';
 import { formatInstagramHandle } from '../instagram';
 import type { BilingualLabel } from './bilingual';
 import type { DirectionSpec } from './direction';
@@ -251,7 +252,7 @@ export interface PrintContext {
 // ---------------------------------------------------------------------------
 
 /** Business identity: big header name plus contact/tax facts used in footers. */
-export interface BusinessHeaderBlock {
+export interface BusinessHeaderBlock extends ReceiptLogoHeaderFields<DirectionalText | null> {
   readonly kind: 'business-header';
   readonly direction: TextDirection;
   readonly name: DirectionalText | null;
@@ -262,8 +263,6 @@ export interface BusinessHeaderBlock {
   readonly taxId: { readonly label: SemanticLabel; readonly value: DirectionalText } | null;
   /** Label used when the business phone renders as a labeled contact line. */
   readonly phoneLabel: SemanticLabel | null;
-  readonly logo?: string | null;
-  readonly logoRaster?: string | null;
 }
 
 /** Invoice identity: title concept, number, canonical timestamp, table. */
@@ -598,8 +597,7 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
   const header: BusinessHeaderBlock = Object.freeze({
     kind: 'business-header',
     direction: base,
-    logo: business.showLogo && business.receiptLogo ? business.receiptLogo : null,
-    logoRaster: business.showLogo && business.receiptLogoRaster ? business.receiptLogoRaster : null,
+    ...receiptLogoHeaderFields(business, optionalDirectional(business.name, base)),
     name: business.showName ? optionalDirectional(business.name, base) : null,
     address: business.showAddress ? optionalDirectional(business.address, base) : null,
     phone: business.showPhone ? optionalDirectional(business.phone, base) : null,

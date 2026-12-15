@@ -8,14 +8,8 @@ import {
   type ThermalPrinterCapabilities,
 } from '../../shared/print/thermal-capabilities';
 import { receiptChargeLines } from '../../shared/charges';
-import {
-  concatBytes,
-  encodeGsV0Band,
-  rasterCapabilityEnabled,
-  type RasterSemanticLineGroup,
-  type RasterTextLayout,
-} from '../../shared/print/raster';
-import { getLogoRasterBands } from '../../shared/print/image-raster';
+import { type RasterSemanticLineGroup, type RasterTextLayout } from '../../shared/print/raster';
+import { receiptLogoLines } from './receipt-logo-lines';
 import {
   displayCellWidth,
   padToDisplayCells,
@@ -243,19 +237,7 @@ export function renderBillDocumentToCompactLines(
   markGroup('message', messageStart, messageSourceLines, messageSourceControlLines);
 
   // Business header (store name only — compact keeps contact facts in the footer).
-  const logoCapabilities = options.logoCapabilities ?? options.capabilities;
-  if (
-    header?.logoRaster &&
-    (logoCapabilities === undefined || rasterCapabilityEnabled(logoCapabilities))
-  ) {
-    const widthDots = logoCapabilities?.raster?.widthDots ?? (cols <= 32 ? 384 : 576);
-    const maxBandHeight = logoCapabilities?.raster?.maxBandHeight ?? 200;
-    const bands = getLogoRasterBands(header.logoRaster, widthDots, maxBandHeight);
-    if (bands.length > 0) {
-      const rawBytes = concatBytes(bands.map((band) => encodeGsV0Band(band, maxBandHeight)));
-      lines.push(`{RAW_BYTES:${Buffer.from(rawBytes).toString('base64')}}`);
-    }
-  }
+  lines.push(...receiptLogoLines(header, { ...options, cols, compact: true }));
   const headerStart = lines.length;
   if (header?.name)
     lines.push(

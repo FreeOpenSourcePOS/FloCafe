@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Laden Sie Artikel und Kategorien in einer CSV-Datei hoch. Verwenden Sie category_parent für Unterkategorien. Prüfen Sie neue Kategorien vor dem Import.",
     "csvProductsHelp": "Spalten: id (für neue Artikel leer lassen), sku, Name, Kategorie, Preis, Beschreibung, Kosten, tax_category, tax_behavior, cashback_percent, Tags (veg/non_veg/…), is_active (ja/nein). Lassen Sie tax_category für steuerfreie Artikel leer – laden Sie „Aktuelle Daten“ herunter, bearbeiten Sie sie und laden Sie sie erneut hoch, um vorhandene Artikel zu aktualisieren",
     "csvSkippedErrors": "Aufgrund von Fehlern übersprungene Zeilen",
+    "csvSkippedDuplicates": "Duplikate eines Artikels aus Ihrer Speisekarte oder weiter oben in der Datei, übersprungen: {count, number}",
+    "csvNothingToImport": "Nichts Neues zu importieren: Jede Zeile ist bereits in Ihrer Speisekarte oder enthält einen Fehler.",
     "defaultCategoryTag": "{name} (Standard)",
     "download": "Herunterladen",
     "editAddonGroupTitle": "Zusatzgruppe bearbeiten",

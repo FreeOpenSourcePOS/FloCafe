@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Envie os itens e suas categorias em um único CSV. Use category_parent para subcategorias. Revise as novas categorias antes de importar.",
     "csvProductsHelp": "Colunas: id (deixe em branco para novos itens), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Deixe tax_category em branco para não aplicar imposto — baixe os \"Dados atuais\" para obter os IDs dos itens, edite e envie novamente para atualizar os itens existentes",
     "csvSkippedErrors": "Linhas ignoradas devido a erros",
+    "csvSkippedDuplicates": "Duplicatas de um item do seu cardápio ou de uma linha anterior do arquivo, ignoradas: {count, number}",
+    "csvNothingToImport": "Nada de novo para importar: cada linha já está no seu cardápio ou tem um erro.",
     "defaultCategoryTag": "{name} (padrão)",
     "download": "Baixar",
     "editAddonGroupTitle": "Editar Grupo de Adicionais",

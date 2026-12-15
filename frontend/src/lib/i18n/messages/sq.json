@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Ngarko artikujt dhe kategoritë në një skedar CSV. Përdor category_parent për nënkategoritë. Shqyrto kategoritë e reja para importit.",
     "csvProductsHelp": "Kolonat: id (lini bosh për artikujt e rinj), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (po/jo). Lëreni tax_category bosh pa asnjë taksë — shkarkoni \"Të dhënat aktuale\" për të marrë ID-të e artikujve, modifikoni dhe më pas ngarkoni sërish për të përditësuar artikujt ekzistues",
     "csvSkippedErrors": "Rreshtat u anashkaluan për shkak të gabimeve",
+    "csvSkippedDuplicates": "Dublikata të një artikulli në menynë tuaj ose më herët në skedar, u anashkaluan: {count, number}",
+    "csvNothingToImport": "Asgjë e re për të importuar: çdo rresht është tashmë në menynë tuaj ose ka një gabim.",
     "defaultCategoryTag": "{name} (parazgjedhur)",
     "download": "Shkarkoni",
     "editAddonGroupTitle": "Ndrysho grupin e shtesave",

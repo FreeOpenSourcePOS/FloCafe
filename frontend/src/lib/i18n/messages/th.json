@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "อัปโหลดรายการและหมวดหมู่ในไฟล์ CSV เดียว ใช้ category_parent สำหรับหมวดหมู่ย่อย ตรวจสอบหมวดหมู่ใหม่ก่อนนำเข้า",
     "csvProductsHelp": "คอลัมน์: id (เว้นว่างสำหรับสินค้าใหม่), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no) เว้น tax_category ว่างหากไม่มีภาษี - ดาวน์โหลด \"ข้อมูลปัจจุบัน\" เพื่อรับรหัสสินค้า แก้ไข แล้วอัปโหลดอีกครั้งเพื่ออัปเดตสินค้าเดิม",
     "csvSkippedErrors": "ข้ามแถวที่มีข้อผิดพลาด",
+    "csvSkippedDuplicates": "รายการซ้ำกับเมนูของคุณหรือแถวก่อนหน้าในไฟล์ ข้ามไป: {count, number}",
+    "csvNothingToImport": "ไม่มีรายการใหม่ให้นำเข้า: ทุกแถวมีอยู่ในเมนูของคุณแล้วหรือมีข้อผิดพลาด",
     "defaultCategoryTag": "{name} (ค่าเริ่มต้น)",
     "download": "ดาวน์โหลด",
     "editAddonGroupTitle": "แก้ไขกลุ่มตัวเลือกเพิ่ม",

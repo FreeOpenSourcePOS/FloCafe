@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Unggah barang lan kategorine ing siji CSV. Gunakake category_parent kanggo subkategori. Priksa kategori anyar sadurunge ngimpor.",
     "csvProductsHelp": "Kolom: id (kosongake kanggo item anyar), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Kosongake tax_category yen tanpa pajeg — undhuh \"Data saiki\" kanggo entuk ID item, owahi, banjur unggah maneh kanggo nganyari item sing ana",
     "csvSkippedErrors": "Larik diliwati amarga kaluputan",
+    "csvSkippedDuplicates": "Duplikat item ing menu panjenengan utawa baris sadurungé ing file, dilewati: {count, number}",
+    "csvNothingToImport": "Ora ana sing anyar kanggo diimpor: saben baris wis ana ing menu panjenengan utawa ana kasalahan.",
     "defaultCategoryTag": "{name} (gawan)",
     "download": "Undhuh",
     "editAddonGroupTitle": "Owahi Grup Imbuhan",

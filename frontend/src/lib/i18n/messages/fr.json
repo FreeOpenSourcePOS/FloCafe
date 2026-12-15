@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "Importez les articles et leurs catégories dans un seul fichier CSV. Utilisez category_parent pour les sous-catégories. Vérifiez les nouvelles catégories avant l’importation.",
     "csvProductsHelp": "Colonnes : id (laisser vide pour les nouveaux articles), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (yes/no). Laissez tax_category vide pour ne pas appliquer de taxe - téléchargez les \"Données actuelles\" pour obtenir les identifiants des articles, modifiez-les, puis téléversez de nouveau le fichier pour mettre à jour les articles existants",
     "csvSkippedErrors": "Lignes ignorées en raison d’erreurs",
+    "csvSkippedDuplicates": "Doublons d’un article de votre menu ou d’une ligne précédente du fichier, ignorés : {count, number}",
+    "csvNothingToImport": "Rien de nouveau à importer : chaque ligne figure déjà dans votre menu ou contient une erreur.",
     "defaultCategoryTag": "{name} (par défaut)",
     "download": "Télécharger",
     "editAddonGroupTitle": "Modifier le groupe d’options",

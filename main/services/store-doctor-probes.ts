@@ -569,7 +569,7 @@ export function buildDatabaseChecks(
         label: 'Open Database settings',
         labelKey: 'remediateOpenDatabase',
         kind: 'navigate',
-        target: '/settings?tab=data',
+        target: '/settings?tab=data&action=health-check',
         permission: 'database.manage',
       },
     });

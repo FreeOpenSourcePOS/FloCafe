@@ -1,8 +1,21 @@
 import { AI_TOOL_MAX_RANGE_DAYS, AI_TOOL_MAX_ROWS } from '../../../../../shared/ai';
+import { PERIOD_VALUES, applyPeriodArgs, withContract } from '../../reads/common';
 import { scrubOutput } from '../../reads/privacy';
 import type { AiTool, JsonSchema } from '../types';
 
+/** Appended to the description of every tool that returns money. */
+export const MAJOR_UNITS =
+  ' Money is in major currency units of the store currency (not cents), rounded to its decimals.';
+
+export const periodProperty: JsonSchema = {
+  type: 'string',
+  enum: [...PERIOD_VALUES],
+  description:
+    'A named store-local period instead of dates: today, yesterday, this_week and last_week (Monday start), last_7_days, last_30_days, this_month (month to date), last_month, or last_month_to_date (the same elapsed days of last month).',
+};
+
 export const dateRangeProperties: Record<string, JsonSchema> = {
+  period: periodProperty,
   start_date: {
     type: 'string',
     description: 'Inclusive store business date, YYYY-MM-DD (defaults to today).',
@@ -52,9 +65,18 @@ export function readTool(definition: ReadToolDefinition): AiTool {
     run: (ctx, args) => {
       const out = (run as (c: unknown, a: unknown) => { data: unknown; truncated?: boolean })(
         ctx,
-        args,
+        applyPeriodArgs(args),
       );
-      return { ...out, data: scrubOutput(out.data) as Record<string, unknown> };
+      // basisNote is the tool's own method text; it is set aside so the sensitive-key scrub
+      // (which drops "note") applies everywhere else, then masked like any other string.
+      const raw = out.data as Record<string, unknown>;
+      const basisNote = typeof raw?.basisNote === 'string' ? raw.basisNote : undefined;
+      const data = scrubOutput(
+        basisNote === undefined ? raw : { ...raw, basisNote: undefined },
+      ) as Record<string, unknown>;
+      if (basisNote !== undefined) data.basisNote = scrubOutput(basisNote);
+      const dated = 'startDate' in data || 'businessDate' in data;
+      return { ...out, data: dated ? withContract(data) : data };
     },
   };
 }

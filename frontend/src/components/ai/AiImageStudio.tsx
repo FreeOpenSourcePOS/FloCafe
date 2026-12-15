@@ -248,7 +248,11 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
           </>
         ) : (
           <p className="text-muted-foreground">
-            {form.prompt.trim() ? t('imageEstimating') : t('imageEstimateWaiting')}
+            {needsPhoto && !hasSource
+              ? t('imageEstimateNeedsPhoto')
+              : form.prompt.trim()
+                ? t('imageEstimating')
+                : t('imageEstimateWaiting')}
           </p>
         )}
       </div>

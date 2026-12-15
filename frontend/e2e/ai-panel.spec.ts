@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Locator, type Route } from '@playwright/test';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { E2E_PASSWORD } from './helpers/test-auth';
 
@@ -534,6 +534,97 @@ test.describe('Copilot panel', () => {
     await expect(reopened.getByTestId('ai-rich').getByText('Net sales')).toBeVisible();
     await reopened.getByRole('button', { name: 'Open reports' }).click();
     await expect(page).toHaveURL(/\/dashboard/);
+  });
+
+  const analysisTrace = {
+    timezone: 'Asia/Kolkata',
+    unverified: ['9999'],
+    calls: [
+      {
+        tool: 'reports_sales_summary',
+        params: { days: 7 },
+        period: { from: '2026-12-08', to: '2026-12-14', timezone: 'Asia/Kolkata' },
+        asOf: '2026-12-15T09:30:00.000Z',
+        basis: 'actual',
+      },
+      {
+        tool: 'sales_trend',
+        params: {},
+        asOf: '2026-12-15T09:30:00.000Z',
+        basis: 'estimate',
+        basisNote: 'Projected from the first 10 days.',
+      },
+    ],
+  };
+
+  const expectTrace = async (dialog: Locator) => {
+    const trace = dialog.getByTestId('ai-trace');
+    await expect(trace.getByTestId('ai-unverified-figures')).toContainText('9999');
+    await expect(trace.getByTestId('ai-trace-call')).toHaveCount(2);
+    await expect(trace.getByText('Sales summary')).toBeVisible();
+    await expect(trace.getByText('days: 7')).toBeVisible();
+    await expect(trace.getByText(/Asia\/Kolkata/).first()).toBeVisible();
+    await expect(trace.getByTestId('ai-trace-basis-0')).toHaveText('Actual');
+    await expect(trace.getByTestId('ai-trace-basis-1')).toHaveText('Estimate');
+    await expect(trace.getByText('Projected from the first 10 days.')).toBeVisible();
+    // The flag only annotates: the reply text is as the assistant wrote it.
+    await expect(dialog.getByTestId('ai-assistant-message')).toContainText(
+      'Sales were 9,999 last week.',
+    );
+  };
+
+  test('analytical answer: traceability, actual or estimate labels and the unverified flag', async ({
+    page,
+  }) => {
+    await page.route('**/api/ai/chat/stream', (route) =>
+      fulfillSse(
+        route,
+        sse([
+          [
+            'done',
+            {
+              conversationId: 'c-trace',
+              assistantMessageId: 'a-trace',
+              message: 'Sales were 9,999 last week.',
+              trace: analysisTrace,
+            },
+          ],
+        ]),
+      ),
+    );
+    const dialog = await openPanel(page);
+    await ask(dialog, 'Sales last week?');
+    await expectTrace(dialog);
+  });
+
+  test('analytical answer: the trace and the flag survive reopening the conversation', async ({
+    page,
+  }) => {
+    await page.route('**/api/ai/history', (route) =>
+      route.fulfill({
+        json: {
+          conversations: [
+            { id: 'c-trace', title: 'Trace', context_kind: 'general', updated_at: '2026-12-15' },
+          ],
+        },
+      }),
+    );
+    await page.route('**/api/ai/history/c-trace', (route) =>
+      route.fulfill({
+        json: {
+          messages: [
+            { id: 'u-trace', role: 'user', content: 'Sales last week?' },
+            {
+              id: 'a-trace',
+              role: 'assistant',
+              content: 'Sales were 9,999 last week.',
+              trace: analysisTrace,
+            },
+          ],
+        },
+      }),
+    );
+    await expectTrace(await openPanel(page));
   });
 
   test('a proposed new product shows its fields, applies as one batch and undoes', async ({

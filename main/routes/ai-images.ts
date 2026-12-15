@@ -33,6 +33,8 @@ const limiter = (limit: number) =>
     keyGenerator,
   });
 const readLimit = limiter(60);
+// Every image card loads its record and file, and a reopened conversation can hold dozens.
+const viewLimit = limiter(300);
 // Generating costs money, so it is limited well below the other AI routes.
 const generateLimit = limiter(6);
 const access = [requirePermission('ai.use'), requirePermission('catalog.manage')];
@@ -123,7 +125,7 @@ router.get('/', ...access, readLimit, (req, res) => {
   });
 });
 
-router.get('/:id/file', ...access, readLimit, (req, res) => {
+router.get('/:id/file', ...access, viewLimit, (req, res) => {
   try {
     const stored = readGeneratedAssetBytes(idParam(req));
     if (!stored) throw new AiImageError(404, 'invalid_request', 'Image not found');
@@ -180,7 +182,7 @@ router.post('/:id/attach', ...access, readLimit, (req, res) => {
   }
 });
 
-router.get('/:id', ...access, readLimit, (req, res) => {
+router.get('/:id', ...access, viewLimit, (req, res) => {
   try {
     const asset = getGeneratedAsset(idParam(req));
     if (!asset) throw new AiImageError(404, 'invalid_request', 'Image not found');

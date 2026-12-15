@@ -129,6 +129,39 @@ a type-to-component registry. The wire types and limits live in `shared/ai-ui.ts
 - **Demo mode.** The mock provider answers prompts containing "chart", "table" or "rich" with a
   sample spec bound to built-in sample figures.
 
+### Grounding and traceability
+
+A turn that ran an analytical tool (`reports_*`, `sales_*` except `sales_transaction_get`,
+`shifts_*`, `ops_*`, `partners_costs`, `customers_lapsed`, `customers_activity`, `supplies_list`,
+`inventory_status`, `inventory_restock`, `products_margins`; see `main/services/ai/grounding.ts`) gets an `AiAnswerTrace`
+(`shared/ai-trace.ts`) built by the app from the tool calls, never from the reply text.
+
+- **Grounding check.** After the reply is final, `findUnverifiedFigures` lists the numbers in the
+  prose that no tool result of the turn contains. It reuses `extractFigures` and
+  `collectToolNumbers` from `ui-spec.ts`, and accepts figures that match a tool number at the
+  precision written (`1.8k`, `12.5%` for a stored ratio, locale grouping and decimal marks), a list
+  length, a call argument, or a number the user typed. Dates, clock times, years, ordinals, list
+  and rank numbers, `#` ids, URLs, code, "top N" and "last N days" are ignored, and a negative
+  stored change matches the figure written without its sign ("fell 12%"). The check only annotates: it never blocks,
+  edits or retries a reply, a failure in it is logged and skipped, and each flagged turn logs
+  `[AI] Unverified figures in reply`.
+- **Trace.** `trace.calls` lists, per analytical call, the tool, its `params`, the
+  `period` (`from`, `to`, store timezone) and `basis` (`actual` or `estimate`, with `basisNote` for
+  an estimate) when the result carries them, and `asOf` (the result's own `asOf`, else the time the
+  tool ran). `trace.timezone` is the store timezone and `trace.unverified` the flagged figures.
+  The stored trace outlives the data, so `params` keeps only numbers, flags and id-, date- or
+  enum-shaped strings: free text a person typed, personal-data keys and phone-like digit runs are
+  dropped when the trace is built and again when it is read back.
+- **Panel.** `AiAnswerTrace.tsx` shows the calls under the answer: tool label, parameters, dates
+  and as-of time in store time, and the actual or estimate label. Flagged figures appear in a
+  warning above them.
+- **Persistence.** The trace is saved in `ai_messages.trace` (migration 157) and returned by
+  `GET /api/ai/history/:id` as `trace` after re-validation, so the flag survives reopening the
+  conversation. It is erased with the conversation.
+- **Labelling.** The system prompt asks the model to quote figures exactly as returned, to say
+  whether each is an actual or an estimate and how it was derived, and to label its own judgement
+  as a "Recommendation:".
+
 ### Page context and conversation kinds
 
 Screens declare what they show through `useDeclareAiPageContext`
@@ -253,11 +286,11 @@ Replies are accepted only when the bytes sniff as PNG, JPEG or WebP and stay und
   Categories have no image field, so category artwork is download-only.
 - **Panel.** The Images button (`catalog.manage`) opens `AiImageStudio`: operation, prompt, aspect,
   style, count and, for edits, an uploaded photo; operations the assigned model does not support are
-  disabled with an explanation. The estimate follows the inputs and Generate stays off until it
-  matches them; an unknown price ("unknown", never 0) needs a ticked acknowledgement, and only then
+  disabled with an explanation. The estimate follows the inputs (an edit is priced only once a photo is chosen, and the upload
+  is not re-sent to estimate) and Generate stays off until it matches them; an unknown price ("unknown", never 0) needs a ticked acknowledgement, and only then
   does the call send `acknowledgeUnknownCost: true`. `unknown_cost_unacknowledged` clears the tick
   and asks again, and a partial result (`incomplete`) says how many images were made. Regenerate
-  refills the form from an image and shows a new estimate first. Image cards (also under executed
+  refills the form from an image and shows its estimate before anything is spent. Image cards (also under executed
   chat confirmations, which reload with the conversation) fetch the bytes with the bearer token and
   show them as data URIs, because the CSP blocks `blob:` images. Attach to product downscales to the
   product-picture limit with the product form's encoder and calls `POST /api/ai/images/:id/attach`,
@@ -322,27 +355,61 @@ where one exists (`listCustomersWithStats`, `getCustomerTopItems`, `listInventor
 returns bounded rows with a `truncated` flag. Dates are store business dates, ranges are capped at
 90 days, and every total, change and percentage is computed in code.
 
-| Tools                                                                                                       | Required permissions (plus `ai.use`)                                       | Conversation kinds                                           |
-| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `catalog_search`, `catalog_product_get`, `catalog_categories_list`                                          | `catalog.view`                                                             | general, products (search and product also inventory, sales) |
-| `inventory_history`                                                                                         | `inventory.view`                                                           | general, inventory                                           |
-| `supplies_list`                                                                                             | `supplies.manage`                                                          | general, inventory                                           |
-| `sales_records`, `sales_compare_periods`, `sales_trend`, `sales_busiest_periods`                            | `reports.view`                                                             | general, sales                                               |
-| `reports_daily_summary`                                                                                     | `reports.view`                                                             | general, sales                                               |
-| `sales_transaction_get`                                                                                     | `reports.view`, `bills.read`                                               | general, sales                                               |
-| `bills_get`, `payments_get`                                                                                 | `bills.read` (refunds in `payments_get` also need `refunds.view`)          | general, sales                                               |
-| `orders_list`, `orders_get`                                                                                 | `orders.read`, never filtered by who created the order                     | general, sales, customers                                    |
-| `customers_search`, `customers_get`, `customers_purchase_history`, `customers_activity`, `customers_lapsed` | `customers.view`                                                           | general, customers                                           |
-| `business_info`, `settings_get`                                                                             | `settings.view`                                                            | every kind                                                   |
-| `staff_directory`                                                                                           | `staff.view`                                                               | every kind                                                   |
-| `ops_summary`                                                                                               | `dashboard.view`                                                           | general, sales                                               |
-| `shifts_cash_status`                                                                                        | `cash.shifts.view`                                                         | general, sales                                               |
-| `reports_anomalies`                                                                                         | `audit.view`                                                               | general, sales                                               |
-| `ops_drive_through_speed`                                                                                   | `orders.create` or `orders.status.update`, like `/api/drive-through/stats` | general, sales                                               |
-| `partners_costs`                                                                                            | `reports.view`                                                             | general, sales                                               |
-| `partners_mapping_candidates`                                                                               | `orders.read`, like the held-order list                                    | general, sales                                               |
-| `marketing_draft`                                                                                           | `whatsapp.manage`                                                          | general, customers, products                                 |
-| `setup_checklist`                                                                                           | `settings.view`                                                            | general                                                      |
+| Tools                                                                                                                                 | Required permissions (plus `ai.use`)                                       | Conversation kinds                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `catalog_search`, `catalog_product_get`, `catalog_categories_list`                                                                    | `catalog.view`                                                             | general, products (search and product also inventory, sales) |
+| `inventory_history`                                                                                                                   | `inventory.view`                                                           | general, inventory                                           |
+| `supplies_list`                                                                                                                       | `supplies.manage`                                                          | general, inventory                                           |
+| `sales_records`, `sales_compare_periods`, `sales_trend`, `sales_busiest_periods`, `sales_unusual_days`, `reports_performance_summary` | `reports.view`                                                             | general, sales                                               |
+| `products_margins`                                                                                                                    | `reports.financial.view`                                                   | general, sales, products                                     |
+| `inventory_restock`                                                                                                                   | `inventory.view`; supplies are listed only with `supplies.manage`          | general, inventory                                           |
+| `reports_daily_summary`                                                                                                               | `reports.view`                                                             | general, sales                                               |
+| `sales_transaction_get`                                                                                                               | `reports.view`, `bills.read`                                               | general, sales                                               |
+| `bills_get`, `payments_get`                                                                                                           | `bills.read` (refunds in `payments_get` also need `refunds.view`)          | general, sales                                               |
+| `orders_list`, `orders_get`                                                                                                           | `orders.read`, never filtered by who created the order                     | general, sales, customers                                    |
+| `customers_search`, `customers_get`, `customers_purchase_history`, `customers_activity`, `customers_lapsed`                           | `customers.view`                                                           | general, customers                                           |
+| `business_info`, `settings_get`                                                                                                       | `settings.view`                                                            | every kind                                                   |
+| `staff_directory`                                                                                                                     | `staff.view`                                                               | every kind                                                   |
+| `ops_summary`                                                                                                                         | `dashboard.view`                                                           | general, sales                                               |
+| `shifts_cash_status`                                                                                                                  | `cash.shifts.view`                                                         | general, sales                                               |
+| `reports_anomalies`                                                                                                                   | `audit.view`                                                               | general, sales                                               |
+| `ops_drive_through_speed`                                                                                                             | `orders.create` or `orders.status.update`, like `/api/drive-through/stats` | general, sales                                               |
+| `partners_costs`                                                                                                                      | `reports.view`                                                             | general, sales                                               |
+| `partners_mapping_candidates`                                                                                                         | `orders.read`, like the held-order list                                    | general, sales                                               |
+| `marketing_draft`                                                                                                                     | `whatsapp.manage`                                                          | general, customers, products                                 |
+| `setup_checklist`                                                                                                                     | `settings.view`                                                            | general                                                      |
+
+### Business intelligence reads
+
+- **`period`.** Every date-range read tool, and `reports_sales_summary`, `reports_menu_performance`
+  and `shifts_summary`, accepts `period` in place of `start_date` and `end_date`: `today`,
+  `yesterday`, `this_week` and `last_week` (Monday start), `last_7_days`, `last_30_days`,
+  `this_month` (month to date), `last_month` and `last_month_to_date` (the same elapsed days of last
+  month). Periods are store-local business dates and follow the business-day start time. Mixing
+  `period` with explicit dates is a 400. `sales_compare_periods` takes `a_period` and `b_period`.
+- **Result fields.** Dated results carry `period` (`from`, `to`, `timezone`), `asOf` (ISO UTC),
+  `basis` (`actual` from records, `estimate` when derived) and, for estimates, `basisNote` saying
+  how. `basisNote` is the tool's own text: it is kept at the top level of a result only, and
+  nested copies fall to the sensitive-key scrub like any other note. The trace shows these fields.
+  Money is in major currency units, as each tool description states.
+- **`sales_unusual_days`** (`reports.view`): days in a range (default 28) whose net collected is at
+  least 1.5 or at most 0.5 times the median of the same weekday (all other days when fewer than
+  three share it). Today is skipped. An `estimate`.
+- **`reports_performance_summary`** (`reports.view`): totals, change against the previous period of
+  equal length, refunds, discounts, best day, busiest hour and top five sellers in one call
+  (default last 30 days). `actual`.
+- **`products_margins`** (`reports.financial.view`, as the top-products report): realised margin
+  from the `ingredient_cost` stored on each sold line against revenue excluding inclusive tax, with
+  the same order and line filters as the top-products report (cancelled orders and cancelled,
+  voided or refunded lines excluded, open orders included). Only costed lines count; products
+  without cost data are listed under `missingCost`, `costCoverage` gives the costed share, and
+  `costDataMissing` is true when nothing is costed. `menuMargins` compares current price with the
+  current recipe cost. An `estimate`; `products.cost` is never used.
+- **`inventory_restock`** (`inventory.view`; supplies need `supplies.manage`): tracked products and
+  supplies that are out, at their threshold or short of `cover_days` at the average daily use over
+  `lookback_days` full business days before today, most urgent first, with a suggested quantity and,
+  for supplies with a recorded unit cost, an order cost. An `estimate`; variants and add-on stock
+  are not included.
 
 The context-aware tools reuse existing code. `shifts_cash_status` lists the open shifts (a cashier
 sees only their own) with `computeSessionAggregates` and `sessionExpectedCash`, the functions behind
@@ -834,6 +901,7 @@ advertised) at `POST http://127.0.0.1:<port>/mcp` that wraps the read-only subse
 npm run test:ai-assistant
 npm run test:ai-page-context
 npm run test:ai-rich-answers
+npm run test:ai-grounding
 npm run test:ai-semantic-tools
 npm run test:ai-daily-summary
 npm run test:ai-tool-registry

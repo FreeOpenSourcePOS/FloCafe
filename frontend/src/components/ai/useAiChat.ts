@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { AiConfirmationView } from '@shared/ai-confirmations';
+import type { AiAnswerTrace } from '@shared/ai-trace';
 import type { AiUiSpec } from '@shared/ai-ui';
 import api from '@/lib/api';
 import { streamAiChat, type AiStreamBody, type AiStreamContext } from '@/lib/ai-stream-client';
@@ -44,12 +45,14 @@ function loadMessages(data: unknown): AiPanelMessage[] {
       role: 'user' | 'assistant';
       content: string;
       ui?: AiUiSpec;
+      trace?: AiAnswerTrace;
       usage?: unknown;
     }) => ({
       id: typeof m.id === 'string' && m.id ? m.id : undefined,
       role: m.role,
       content: m.content,
       ...(m.role === 'assistant' && m.ui && typeof m.ui.root === 'string' ? { ui: m.ui } : {}),
+      ...(m.role === 'assistant' && Array.isArray(m.trace?.calls) ? { trace: m.trace } : {}),
       ...(m.role === 'assistant' && usageFromHistory(m.usage)
         ? { usage: usageFromHistory(m.usage) }
         : {}),
@@ -197,6 +200,7 @@ export function useAiChat({ onTurnDone, onConfirmation, failedText, saveFailedTe
               content: done.message.trim() ? done.message : failedText,
               streaming: false,
               ui: done.ui ?? undefined,
+              trace: done.trace ?? undefined,
               sentPreview: done.sentPreview,
               resend: undefined,
             }));

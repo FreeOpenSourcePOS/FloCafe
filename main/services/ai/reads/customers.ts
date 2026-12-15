@@ -11,6 +11,7 @@ import {
   parseOptionalString,
   shiftDate,
   storeTime,
+  withContract,
   type Db,
   type ToolArgs,
 } from './common';
@@ -218,10 +219,10 @@ export function customersLapsed(_ctx: unknown, args: ToolArgs) {
   }) as unknown as StatRow[];
   return {
     truncated: rows.length > limit,
-    data: {
+    data: withContract({
       currency,
-      basis: `Customers with at least ${minVisits} orders and no order in the last ${days} business days (before ${today}).`,
+      basisNote: `Customers with at least ${minVisits} orders and no order in the last ${days} business days (before ${today}).`,
       customers: rows.slice(0, limit).map((row) => customerSummary(row, fractionDigits)),
-    },
+    }),
   };
 }

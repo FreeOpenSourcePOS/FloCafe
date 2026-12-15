@@ -5,6 +5,7 @@ import { Check, Copy, RotateCcw } from 'lucide-react';
 import { useLocale, useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { AiAnswerTraceView } from './AiAnswerTrace';
 import { AiErrorNotice } from './AiErrorNotice';
 import { AiMarkdown } from './AiMarkdown';
 import { AiToolChips } from './AiToolChips';
@@ -79,6 +80,7 @@ export function AiMessageBubble({
       {waiting && <p className="text-muted-foreground">{t('thinking')}</p>}
       {shownText && <AiMarkdown text={shownText} />}
       <AiRichAnswer spec={message.ui} />
+      {settled && message.trace && <AiAnswerTraceView trace={message.trace} />}
       {message.stopped && (
         <p className="text-xs text-muted-foreground" data-testid="ai-stopped">
           {t('stopped')}

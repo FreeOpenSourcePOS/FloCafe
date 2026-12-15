@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AiGeneratedAssetView } from '@shared/ai-images';
 import { blobToDataUri, fetchAsset, fetchAssetBlob } from './image-helpers';
 
@@ -18,6 +18,12 @@ export function useAssetImage(
   attempt = 0,
 ): AssetImageState {
   const request = `${id}:${attempt}`;
+  // The record is read once per request; a refreshed list handing over a new object must not
+  // refetch the picture.
+  const knownRef = useRef(known);
+  useEffect(() => {
+    knownRef.current = known;
+  });
   const [state, setState] = useState<AssetImageState & { request: string }>({
     asset: known ?? null,
     blob: null,
@@ -29,7 +35,7 @@ export function useAssetImage(
   useEffect(() => {
     const abort = new AbortController();
     void Promise.all([
-      known ? Promise.resolve(known) : fetchAsset(id),
+      knownRef.current ? Promise.resolve(knownRef.current) : fetchAsset(id),
       fetchAssetBlob(id, abort.signal).catch(() => null),
     ]).then(async ([asset, blob]) => {
       const url = blob ? await blobToDataUri(blob).catch(() => null) : null;
@@ -41,7 +47,7 @@ export function useAssetImage(
       setState({ asset, blob, url, status: 'ready', request });
     });
     return () => abort.abort();
-  }, [id, known, request]);
+  }, [id, request]);
 
   return state.request === request ? state : { ...state, status: 'loading' };
 }

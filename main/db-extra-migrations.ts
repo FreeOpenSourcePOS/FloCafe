@@ -489,3 +489,18 @@ export function migration150To156(getDb: () => Database.Database): Entry[] {
     { version: 156, name: 'add_ai_generated_assets', up: () => aiGeneratedAssets(getDb()) },
   ];
 }
+
+/** Migration 157: the tools, dates and unverified figures behind an analytical reply. */
+export function aiMessageTrace(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_messages)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!existing.has('trace')) db.exec('ALTER TABLE ai_messages ADD COLUMN trace TEXT');
+}
+
+export function migration150To157(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To156(getDb),
+    { version: 157, name: 'add_ai_message_trace', up: () => aiMessageTrace(getDb()) },
+  ];
+}

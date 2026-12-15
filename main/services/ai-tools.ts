@@ -110,6 +110,7 @@ function toLegacyResult(result: ToolResult): AiToolExecutionResult {
       data: result.data,
       ...(result.truncated ? { truncated: true } : {}),
       asOf: result.source.asOf,
+      params: result.source.params,
       ...(result.source.businessDate ? { businessDate: result.source.businessDate } : {}),
       ...(result.proposalId ? { proposalId: result.proposalId } : {}),
       ...(result.confirmationId ? { confirmationId: result.confirmationId } : {}),

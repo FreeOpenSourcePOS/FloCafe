@@ -5120,6 +5120,8 @@
     "usageNone": "Asgjë në këtë periudhë.",
     "usageFailuresTitle": "Kërkesa të dështuara",
     "usageToolsTitle": "Aktiviteti i mjeteve",
+    "usageFallbacksTitle": "Përgjigjur nga një model rezervë",
+    "usageFallbackAssigned": "Modeli i caktuar",
     "usageWhen": "Kur",
     "usageStatus": "Gjendja",
     "usageDuration": "Kohëzgjatja",

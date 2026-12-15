@@ -5120,6 +5120,8 @@
     "usageNone": "Nada en este periodo.",
     "usageFailuresTitle": "Solicitudes fallidas",
     "usageToolsTitle": "Actividad de herramientas",
+    "usageFallbacksTitle": "Respondidas por un modelo de respaldo",
+    "usageFallbackAssigned": "Modelo asignado",
     "usageWhen": "Cuándo",
     "usageStatus": "Estado",
     "usageDuration": "Duración",

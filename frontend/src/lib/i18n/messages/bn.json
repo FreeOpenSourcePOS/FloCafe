@@ -5120,6 +5120,8 @@
     "usageNone": "এই সময়কালে কিছু নেই।",
     "usageFailuresTitle": "ব্যর্থ অনুরোধ",
     "usageToolsTitle": "টুলের কার্যকলাপ",
+    "usageFallbacksTitle": "ফলব্যাক মডেল উত্তর দিয়েছে",
+    "usageFallbackAssigned": "নির্ধারিত মডেল",
     "usageWhen": "কখন",
     "usageStatus": "অবস্থা",
     "usageDuration": "সময়কাল",

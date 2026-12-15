@@ -5120,6 +5120,8 @@
     "usageNone": "यो अवधिमा केही छैन।",
     "usageFailuresTitle": "असफल अनुरोधहरू",
     "usageToolsTitle": "टुल गतिविधि",
+    "usageFallbacksTitle": "वैकल्पिक मोडेलले जवाफ दियो",
+    "usageFallbackAssigned": "तोकिएको मोडेल",
     "usageWhen": "कहिले",
     "usageStatus": "स्थिति",
     "usageDuration": "अवधि",

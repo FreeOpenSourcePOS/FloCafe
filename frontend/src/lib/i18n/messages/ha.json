@@ -5120,6 +5120,8 @@
     "usageNone": "Babu komai a wannan lokacin.",
     "usageFailuresTitle": "Buƙatun da suka gaza",
     "usageToolsTitle": "Ayyukan kayan aiki",
+    "usageFallbacksTitle": "Samfurin maye gurbi ya amsa",
+    "usageFallbackAssigned": "Samfurin da aka ba da",
     "usageWhen": "Yaushe",
     "usageStatus": "Matsayi",
     "usageDuration": "Tsawon lokaci",

@@ -5120,6 +5120,8 @@
     "usageNone": "Nichts in diesem Zeitraum.",
     "usageFailuresTitle": "Fehlgeschlagene Anfragen",
     "usageToolsTitle": "Werkzeugaktivität",
+    "usageFallbacksTitle": "Von einem Ersatzmodell beantwortet",
+    "usageFallbackAssigned": "Zugewiesenes Modell",
     "usageWhen": "Wann",
     "usageStatus": "Zustand",
     "usageDuration": "Dauer",

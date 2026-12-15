@@ -5120,6 +5120,8 @@
     "usageNone": "لا شيء في هذه الفترة.",
     "usageFailuresTitle": "الطلبات الفاشلة",
     "usageToolsTitle": "نشاط الأدوات",
+    "usageFallbacksTitle": "أجاب نموذج احتياطي",
+    "usageFallbackAssigned": "النموذج المعيَّن",
     "usageWhen": "متى",
     "usageStatus": "الحالة",
     "usageDuration": "المدة",

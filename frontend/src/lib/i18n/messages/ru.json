@@ -5120,6 +5120,8 @@
     "usageNone": "В этот период ничего нет.",
     "usageFailuresTitle": "Запросы с ошибкой",
     "usageToolsTitle": "Работа инструментов",
+    "usageFallbacksTitle": "Ответила резервная модель",
+    "usageFallbackAssigned": "Назначенная модель",
     "usageWhen": "Когда",
     "usageStatus": "Статус",
     "usageDuration": "Длительность",

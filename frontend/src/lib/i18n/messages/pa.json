@@ -5120,6 +5120,8 @@
     "usageNone": "ਇਸ ਮਿਆਦ ਵਿੱਚ ਕੁਝ ਨਹੀਂ ਹੈ।",
     "usageFailuresTitle": "ਅਸਫਲ ਬੇਨਤੀਆਂ",
     "usageToolsTitle": "ਟੂਲ ਸਰਗਰਮੀ",
+    "usageFallbacksTitle": "ਬੈਕਅੱਪ ਮਾਡਲ ਨੇ ਜਵਾਬ ਦਿੱਤਾ",
+    "usageFallbackAssigned": "ਨਿਰਧਾਰਤ ਮਾਡਲ",
     "usageWhen": "ਕਦੋਂ",
     "usageStatus": "ਸਥਿਤੀ",
     "usageDuration": "ਮਿਆਦ",

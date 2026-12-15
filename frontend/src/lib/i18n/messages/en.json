@@ -5120,6 +5120,8 @@
     "usageNone": "Nothing in this period.",
     "usageFailuresTitle": "Failed requests",
     "usageToolsTitle": "Tool activity",
+    "usageFallbacksTitle": "Answered by a fallback model",
+    "usageFallbackAssigned": "Assigned model",
     "usageWhen": "When",
     "usageStatus": "Status",
     "usageDuration": "Duration",

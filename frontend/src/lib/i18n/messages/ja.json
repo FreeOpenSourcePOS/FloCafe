@@ -5120,6 +5120,8 @@
     "usageNone": "この期間には何もありません。",
     "usageFailuresTitle": "失敗したリクエスト",
     "usageToolsTitle": "ツールの実行状況",
+    "usageFallbacksTitle": "代替モデルが回答",
+    "usageFallbackAssigned": "割り当てられたモデル",
     "usageWhen": "日時",
     "usageStatus": "ステータス",
     "usageDuration": "所要時間",

@@ -5120,6 +5120,8 @@
     "usageNone": "此期間沒有內容。",
     "usageFailuresTitle": "失敗的請求",
     "usageToolsTitle": "工具活動",
+    "usageFallbacksTitle": "由備援模型回答",
+    "usageFallbackAssigned": "指派的模型",
     "usageWhen": "時間",
     "usageStatus": "狀態",
     "usageDuration": "時間長度",

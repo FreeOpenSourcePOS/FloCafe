@@ -5120,6 +5120,8 @@
     "usageNone": "या कालावधीत काहीही नाही.",
     "usageFailuresTitle": "अयशस्वी विनंत्या",
     "usageToolsTitle": "टूल क्रियाकलाप",
+    "usageFallbacksTitle": "पर्यायी मॉडेलने उत्तर दिले",
+    "usageFallbackAssigned": "नेमलेले मॉडेल",
     "usageWhen": "केव्हा",
     "usageStatus": "स्थिती",
     "usageDuration": "कालावधी",

@@ -5120,6 +5120,8 @@
     "usageNone": "이 기간에는 아무것도 없습니다.",
     "usageFailuresTitle": "실패한 요청",
     "usageToolsTitle": "도구 활동",
+    "usageFallbacksTitle": "대체 모델이 응답함",
+    "usageFallbackAssigned": "지정된 모델",
     "usageWhen": "시각",
     "usageStatus": "상태",
     "usageDuration": "소요 시간",

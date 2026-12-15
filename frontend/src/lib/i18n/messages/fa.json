@@ -5120,6 +5120,8 @@
     "usageNone": "در این بازه چیزی وجود ندارد.",
     "usageFailuresTitle": "درخواست های ناموفق",
     "usageToolsTitle": "فعالیت ابزارها",
+    "usageFallbacksTitle": "پاسخ داده شده با مدل جایگزین",
+    "usageFallbackAssigned": "مدل تعیین شده",
     "usageWhen": "چه زمانی",
     "usageStatus": "وضعیت",
     "usageDuration": "مدت",

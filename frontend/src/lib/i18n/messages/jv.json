@@ -5120,6 +5120,8 @@
     "usageNone": "Ora ana apa-apa ing wektu iki.",
     "usageFailuresTitle": "Panjaluk sing gagal",
     "usageToolsTitle": "Aktivitas piranti",
+    "usageFallbacksTitle": "Dijawab dening model cadhangan",
+    "usageFallbackAssigned": "Model sing ditetepake",
     "usageWhen": "Kapan",
     "usageStatus": "Kahanan",
     "usageDuration": "Suwene",

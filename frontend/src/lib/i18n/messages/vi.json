@@ -5120,6 +5120,8 @@
     "usageNone": "Không có gì trong giai đoạn này.",
     "usageFailuresTitle": "Yêu cầu thất bại",
     "usageToolsTitle": "Hoạt động công cụ",
+    "usageFallbacksTitle": "Do mô hình dự phòng trả lời",
+    "usageFallbackAssigned": "Mô hình được chỉ định",
     "usageWhen": "Khi nào",
     "usageStatus": "Trạng thái",
     "usageDuration": "Thời lượng",

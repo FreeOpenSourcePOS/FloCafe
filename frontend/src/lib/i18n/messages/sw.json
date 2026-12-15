@@ -5120,6 +5120,8 @@
     "usageNone": "Hakuna kitu katika kipindi hiki.",
     "usageFailuresTitle": "Maombi yaliyoshindwa",
     "usageToolsTitle": "Shughuli za zana",
+    "usageFallbacksTitle": "Imejibiwa na modeli mbadala",
+    "usageFallbackAssigned": "Modeli iliyokabidhiwa",
     "usageWhen": "Lini",
     "usageStatus": "Hali",
     "usageDuration": "Muda",

@@ -5120,6 +5120,8 @@
     "usageNone": "اس مدت میں کچھ نہیں ہے۔",
     "usageFailuresTitle": "ناکام درخواستیں",
     "usageToolsTitle": "ٹولز کی سرگرمی",
+    "usageFallbacksTitle": "متبادل ماڈل نے جواب دیا",
+    "usageFallbackAssigned": "مقرر کردہ ماڈل",
     "usageWhen": "کب",
     "usageStatus": "حالت",
     "usageDuration": "دورانیہ",

@@ -5120,6 +5120,8 @@
     "usageNone": "इस अवधि में कुछ नहीं है।",
     "usageFailuresTitle": "विफल अनुरोध",
     "usageToolsTitle": "टूल गतिविधि",
+    "usageFallbacksTitle": "बैकअप मॉडल ने उत्तर दिया",
+    "usageFallbackAssigned": "निर्धारित मॉडल",
     "usageWhen": "कब",
     "usageStatus": "स्थिति",
     "usageDuration": "अवधि",

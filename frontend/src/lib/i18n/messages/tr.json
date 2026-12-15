@@ -5120,6 +5120,8 @@
     "usageNone": "Bu dönemde hiçbir şey yok.",
     "usageFailuresTitle": "Başarısız istekler",
     "usageToolsTitle": "Araç etkinliği",
+    "usageFallbacksTitle": "Yedek model tarafından yanıtlandı",
+    "usageFallbackAssigned": "Atanan model",
     "usageWhen": "Ne zaman",
     "usageStatus": "Durum",
     "usageDuration": "Süre",

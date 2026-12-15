@@ -130,8 +130,14 @@ export function AiUsageCard({ isActive }: { isActive: boolean }) {
             {tile(t('usageFailed'), fmt(totals.failed))}
             {tile(t('usageTokensIn'), fmt(totals.inputTokens))}
             {tile(t('usageTokensOut'), fmt(totals.outputTokens))}
-            {tile(t('usageEstimated'), formatUsd(totals.estimatedCostMicros))}
-            {tile(t('usageReported'), formatUsd(totals.reportedCostMicros))}
+            {tile(
+              t('usageEstimated'),
+              totals.estimatedCostMicros > 0 ? formatUsd(totals.estimatedCostMicros) : unknown,
+            )}
+            {tile(
+              t('usageReported'),
+              totals.reportedCostMicros > 0 ? formatUsd(totals.reportedCostMicros) : unknown,
+            )}
             {tile(
               t('usageMonth'),
               report.monthlyBudgetMicros > 0
@@ -220,6 +226,40 @@ export function AiUsageCard({ isActive }: { isActive: boolean }) {
                         <td className="px-3">{`${row.provider} / ${row.model}`}</td>
                         <td className="px-3">{row.capability ?? unknown}</td>
                         <td className="px-3 font-mono text-xs">{row.errorCode ?? unknown}</td>
+                        <td className="ps-3">{row.userName ?? unknown}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 border-t border-border pt-4">
+            <p className="text-sm font-medium text-foreground">{t('usageFallbacksTitle')}</p>
+            {report.fallbacks.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('usageNone')}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm" data-testid="ai-usage-fallbacks">
+                  <thead>
+                    <tr className="border-b border-border text-xs text-muted-foreground">
+                      <th className="py-2 pe-3 text-start font-medium">{t('usageWhen')}</th>
+                      <th className="px-3 text-start font-medium">{t('usageByModel')}</th>
+                      <th className="px-3 text-start font-medium">{t('usageFallbackAssigned')}</th>
+                      <th className="px-3 text-start font-medium">{t('usageStatus')}</th>
+                      <th className="ps-3 text-start font-medium">{t('usageByUser')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.fallbacks.map((row) => (
+                      <tr key={row.id} className="border-b border-border/60">
+                        <td className="py-2 pe-3 tabular-nums">
+                          {new Date(row.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-3">{`${row.provider} / ${row.model}`}</td>
+                        <td className="px-3">{row.assignedModel}</td>
+                        <td className="px-3">{row.failed ? t('usageFailed') : '✓'}</td>
                         <td className="ps-3">{row.userName ?? unknown}</td>
                       </tr>
                     ))}

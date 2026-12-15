@@ -5120,6 +5120,8 @@
     "usageNone": "Tidak ada apa pun pada periode ini.",
     "usageFailuresTitle": "Permintaan gagal",
     "usageToolsTitle": "Aktivitas alat",
+    "usageFallbacksTitle": "Dijawab oleh model cadangan",
+    "usageFallbackAssigned": "Model yang ditetapkan",
     "usageWhen": "Kapan",
     "usageStatus": "Kondisi",
     "usageDuration": "Durasi",

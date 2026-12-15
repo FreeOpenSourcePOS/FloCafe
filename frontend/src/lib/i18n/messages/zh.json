@@ -5120,6 +5120,8 @@
     "usageNone": "此时间段内没有内容。",
     "usageFailuresTitle": "失败的请求",
     "usageToolsTitle": "工具活动",
+    "usageFallbacksTitle": "由备用模型回答",
+    "usageFallbackAssigned": "指定的模型",
     "usageWhen": "时间",
     "usageStatus": "状态",
     "usageDuration": "时长",

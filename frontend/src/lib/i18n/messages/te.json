@@ -5120,6 +5120,8 @@
     "usageNone": "ఈ కాలంలో ఏమీ లేదు.",
     "usageFailuresTitle": "విఫలమైన అభ్యర్థనలు",
     "usageToolsTitle": "సాధన కార్యకలాపం",
+    "usageFallbacksTitle": "ప్రత్యామ్నాయ మోడల్ సమాధానమిచ్చింది",
+    "usageFallbackAssigned": "కేటాయించిన మోడల్",
     "usageWhen": "ఎప్పుడు",
     "usageStatus": "స్థితి",
     "usageDuration": "వ్యవధి",

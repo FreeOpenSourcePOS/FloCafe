@@ -5120,6 +5120,8 @@
     "usageNone": "ไม่มีรายการในช่วงเวลานี้",
     "usageFailuresTitle": "คำขอที่ล้มเหลว",
     "usageToolsTitle": "กิจกรรมของเครื่องมือ",
+    "usageFallbacksTitle": "ตอบโดยโมเดลสำรอง",
+    "usageFallbackAssigned": "โมเดลที่กำหนด",
     "usageWhen": "เมื่อไร",
     "usageStatus": "สถานะ",
     "usageDuration": "ระยะเวลา",

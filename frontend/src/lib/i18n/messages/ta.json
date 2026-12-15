@@ -5120,6 +5120,8 @@
     "usageNone": "இந்தக் காலத்தில் எதுவும் இல்லை.",
     "usageFailuresTitle": "தோல்வியடைந்த கோரிக்கைகள்",
     "usageToolsTitle": "கருவி செயல்பாடு",
+    "usageFallbacksTitle": "மாற்று மாதிரி பதிலளித்தது",
+    "usageFallbackAssigned": "ஒதுக்கப்பட்ட மாதிரி",
     "usageWhen": "எப்போது",
     "usageStatus": "நிலை",
     "usageDuration": "கால அளவு",

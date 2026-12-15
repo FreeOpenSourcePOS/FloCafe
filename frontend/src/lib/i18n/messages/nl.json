@@ -5120,6 +5120,8 @@
     "usageNone": "Niets in deze periode.",
     "usageFailuresTitle": "Mislukte verzoeken",
     "usageToolsTitle": "Activiteit van tools",
+    "usageFallbacksTitle": "Beantwoord door een reservemodel",
+    "usageFallbackAssigned": "Toegewezen model",
     "usageWhen": "Wanneer",
     "usageStatus": "Toestand",
     "usageDuration": "Duur",

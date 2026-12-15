@@ -5120,6 +5120,8 @@
     "usageNone": "Walang laman sa panahong ito.",
     "usageFailuresTitle": "Mga nabigong kahilingan",
     "usageToolsTitle": "Aktibidad ng mga tool",
+    "usageFallbacksTitle": "Sinagot ng fallback na modelo",
+    "usageFallbackAssigned": "Itinakdang modelo",
     "usageWhen": "Kailan",
     "usageStatus": "Katayuan",
     "usageDuration": "Tagal",

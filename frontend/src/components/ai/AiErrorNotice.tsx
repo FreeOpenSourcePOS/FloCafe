@@ -39,6 +39,16 @@ export function AiErrorNotice({ error, canRetry, onTryAgain, onNewConversation }
             {t('openAiSettings')}
           </Button>
         )}
+        {presentation.action === 'credits' && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => router.push('/settings?tab=ai#settings-section-ai-credits')}
+          >
+            {t('creditsTopUp')}
+          </Button>
+        )}
         {presentation.action === 'newConversation' && (
           <Button type="button" size="sm" variant="outline" onClick={onNewConversation}>
             {t('startNewConversation')}

@@ -801,6 +801,14 @@ catalogue and enabled or update-required flag in settings. The wire contract is
   return `basis: 'credits'` with `creditsMicro`.
 - **Store builds.** For `mac_app_store` and `ms_store` installs `purchasesAllowed` is false: checkout is
   refused and no packages or prices are returned; balances and free grants keep working.
+- **Settings and Copilot.** Settings, AI, shows the Flo Credits card (`AiCreditsCard`) under the
+  provider list: cached balance with its `asOf` time, expiring credits, welcome-grant state, package
+  buttons that open the hosted checkout in the system browser, code redemption and recent charges.
+  Buying and redeeming need `ai.credits.manage`; the rest needs `ai.manage`. When the provider is
+  hidden the card shows the reason from `GET /api/ai/credits`. The monthly credits budget is edited in
+  credits beside the dollar budget. The Copilot shows a banner when the cached balance is under one
+  credit and an assignment uses Flo Credits, offers a top-up or provider switch on
+  `insufficient_credits`, and the image form shows the estimate in credits.
 - **Boundary.** No order, billing, KDS or print path calls it; a test fails if code outside the AI
   modules imports the credits client.
 

@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { AiChatModelSection } from './AiChatModelSection';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 
-type Kind = 'openrouter' | 'openai' | 'gemini' | 'openai-compatible' | 'local';
+type Kind = 'openrouter' | 'openai' | 'gemini' | 'openai-compatible' | 'local' | 'flo-credits';
+type AddableKind = Exclude<Kind, 'flo-credits'>;
 type Provider = {
   id: string;
   name: string;
@@ -17,12 +18,14 @@ type Provider = {
   consented: boolean;
   hasKey: boolean;
   keyLastFour: string | null;
+  /** Provided by FloCafe: no key, no removal; only consent can change. */
+  system?: boolean;
 };
 
-const NEEDS_ADDRESS: Kind[] = ['openai-compatible', 'local'];
-const HOSTED: Kind[] = ['openrouter', 'openai', 'gemini'];
+const NEEDS_ADDRESS: AddableKind[] = ['openai-compatible', 'local'];
+const HOSTED: AddableKind[] = ['openrouter', 'openai', 'gemini'];
 const NONE = { providerId: '', model: '' };
-const EMPTY = { kind: 'openrouter' as Kind, name: '', baseUrl: '', apiKey: '' };
+const EMPTY = { kind: 'openrouter' as AddableKind, name: '', baseUrl: '', apiKey: '' };
 const INPUT = 'w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60';
 
 function apiErrorMessage(error: unknown): string | undefined {
@@ -88,6 +91,7 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
       gemini: 'Google Gemini',
       'openai-compatible': t('compatible'),
       local: t('local'),
+      'flo-credits': 'Flo Credits',
     })[kind];
 
   const refresh = async (id: string): Promise<AiModelInfo[] | null> => {
@@ -138,10 +142,14 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
         <div key={provider.id} className="space-y-2 rounded-lg border border-border p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium">
-              {provider.name} · {typeName(provider.kind)}
+              {provider.system ? provider.name : `${provider.name} · ${typeName(provider.kind)}`}
             </span>
             <span className="text-muted-foreground">
-              {provider.hasKey ? `•••• ${provider.keyLastFour ?? ''}` : t('noKey')}
+              {provider.system
+                ? t('creditsNoKeyNeeded')
+                : provider.hasKey
+                  ? `•••• ${provider.keyLastFour ?? ''}`
+                  : t('noKey')}
             </span>
           </div>
           <label className="flex items-start gap-2">
@@ -155,32 +163,40 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
                 )
               }
             />
-            <span>{t('providerConsent', { name: provider.name })}</span>
+            <span>
+              {provider.system
+                ? t('creditsProviderConsent')
+                : t('providerConsent', { name: provider.name })}
+            </span>
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="password"
-              aria-label={t('apiKey')}
-              placeholder={t('apiKey')}
-              disabled={busy}
-              className={`${INPUT} max-w-60`}
-              value={keys[provider.id] ?? ''}
-              onChange={(event) => setKeys({ ...keys, [provider.id]: event.target.value })}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy || !keys[provider.id]}
-              onClick={() =>
-                void run(async () => {
-                  await api.put(`/ai/providers/${provider.id}`, { apiKey: keys[provider.id] });
-                  setKeys({ ...keys, [provider.id]: '' });
-                })
-              }
-            >
-              {tCommon('save')}
-            </Button>
+            {!provider.system && (
+              <>
+                <input
+                  type="password"
+                  aria-label={t('apiKey')}
+                  placeholder={t('apiKey')}
+                  disabled={busy}
+                  className={`${INPUT} max-w-60`}
+                  value={keys[provider.id] ?? ''}
+                  onChange={(event) => setKeys({ ...keys, [provider.id]: event.target.value })}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || !keys[provider.id]}
+                  onClick={() =>
+                    void run(async () => {
+                      await api.put(`/ai/providers/${provider.id}`, { apiKey: keys[provider.id] });
+                      setKeys({ ...keys, [provider.id]: '' });
+                    })
+                  }
+                >
+                  {tCommon('save')}
+                </Button>
+              </>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -190,22 +206,24 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
             >
               {t('refreshModels')}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                if (provider.id === saved.providerId && removing !== provider.id) {
-                  setRemoving(provider.id);
-                  return;
-                }
-                setRemoving(null);
-                void run(() => api.delete(`/ai/providers/${provider.id}?confirm=true`));
-              }}
-            >
-              {tCommon('remove')}
-            </Button>
+            {!provider.system && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  if (provider.id === saved.providerId && removing !== provider.id) {
+                    setRemoving(provider.id);
+                    return;
+                  }
+                  setRemoving(null);
+                  void run(() => api.delete(`/ai/providers/${provider.id}?confirm=true`));
+                }}
+              >
+                {tCommon('remove')}
+              </Button>
+            )}
           </div>
           {removing === provider.id && (
             <p role="alert" className="text-destructive">
@@ -222,7 +240,7 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
             disabled={busy}
             className={INPUT}
             value={draft.kind}
-            onChange={(event) => setDraft({ ...EMPTY, kind: event.target.value as Kind })}
+            onChange={(event) => setDraft({ ...EMPTY, kind: event.target.value as AddableKind })}
           >
             {(['openrouter', 'openai', 'gemini', 'openai-compatible', 'local'] as const).map(
               (kind) => (

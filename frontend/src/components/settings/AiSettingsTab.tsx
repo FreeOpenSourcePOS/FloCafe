@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
+import { creditsToMicro, microToCredits, useAiCredits } from '@/lib/ai-credits';
 import { Button } from '@/components/ui/button';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 import { SettingsTabShell } from './SettingsTabShell';
 import { AiDailySummaryCard } from './AiDailySummaryCard';
+import { AiCreditsCard } from './AiCreditsCard';
 import { AiMcpSettingsCard } from './AiMcpSettingsCard';
 import { AiProvidersCard } from './AiProvidersCard';
 import { AiToolsCard } from './AiToolsCard';
@@ -16,6 +18,7 @@ import { AiUsageCard } from './AiUsageCard';
 type AiSettingsForm = {
   ai_monthly_budget_micros: string;
   ai_request_budget_micros: string;
+  ai_monthly_credits_budget_micro: string;
   ai_history_limit: string;
 };
 
@@ -29,6 +32,7 @@ type SentPreview = {
 const DEFAULT_FORM: AiSettingsForm = {
   ai_monthly_budget_micros: '0',
   ai_request_budget_micros: '0',
+  ai_monthly_credits_budget_micro: '0',
   ai_history_limit: '30',
 };
 
@@ -63,6 +67,8 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<SentPreview | null>(null);
+  const credits = useAiCredits(isActive);
+  const [creditsInput, setCreditsInput] = useState('0');
   const loadedRef = useRef(false);
   const dirtyRef = useRef(false);
 
@@ -73,7 +79,11 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
       .get('/ai/settings')
       .then(({ data }) => {
         if (cancelled) return;
-        setForm(mergeNonEmptySettings(DEFAULT_FORM, data?.settings));
+        const merged = mergeNonEmptySettings(DEFAULT_FORM, data?.settings);
+        setForm(merged);
+        setCreditsInput(
+          String(microToCredits(Number(merged.ai_monthly_credits_budget_micro) || 0)),
+        );
         setDemo(Boolean(data?.demo));
         setOffline(Boolean(data?.offline));
         loadedRef.current = true;
@@ -102,7 +112,9 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     setBusy(true);
     try {
       const { data } = await api.put('/ai/settings', form);
-      setForm(mergeNonEmptySettings(form, data?.settings));
+      const merged = mergeNonEmptySettings(form, data?.settings);
+      setForm(merged);
+      setCreditsInput(String(microToCredits(Number(merged.ai_monthly_credits_budget_micro) || 0)));
       setDemo(Boolean(data?.demo));
       dirtyRef.current = false;
       toast.success(tSettings('allSaved'));
@@ -153,6 +165,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   return (
     <SettingsTabShell>
       <AiProvidersCard isActive={isActive} />
+      <AiCreditsCard isActive={isActive} />
       <AiToolsCard isActive={isActive} />
       <AiUsageCard isActive={isActive} />
 
@@ -192,6 +205,28 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           {field('ai_monthly_budget_micros', t('monthlyBudget'), { min: 0 })}
           {field('ai_request_budget_micros', t('requestBudget'), { min: 0 })}
         </div>
+        {(credits.overview?.available || Number(form.ai_monthly_credits_budget_micro) > 0) && (
+          <label className="block max-w-sm text-sm">
+            <span className="mb-1 block font-medium">{t('creditsBudget')}</span>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              data-testid="ai-credits-budget"
+              disabled={controlsDisabled}
+              className="w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60"
+              value={creditsInput}
+              onChange={(event) => {
+                if (controlsDisabled) return;
+                setCreditsInput(event.target.value);
+                updateField(
+                  'ai_monthly_credits_budget_micro',
+                  String(Math.max(0, creditsToMicro(Number(event.target.value) || 0))),
+                );
+              }}
+            />
+          </label>
+        )}
         <p className="text-sm text-muted-foreground">{t('budgetScope')}</p>
 
         {field('ai_history_limit', t('historyLimit'), { min: 1, max: 100 })}

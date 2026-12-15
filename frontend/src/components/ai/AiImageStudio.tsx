@@ -7,6 +7,7 @@ import { AI_IMAGE_OPERATIONS, type AiGeneratedAssetView } from '@shared/ai-image
 import { Button } from '@/components/ui/button';
 import { aiErrorPresentation } from './ai-errors';
 import { AiImageCard } from './AiImageCard';
+import { formatCredits } from '@/lib/ai-credits';
 import { formatEstimateUsd } from './image-helpers';
 import { useAiImageStudio, type ImageFailure } from './useAiImageStudio';
 
@@ -82,8 +83,14 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
   const supports = (op: (typeof AI_IMAGE_OPERATIONS)[number]) => options.operations.includes(op);
   const needsPhoto = form.operation !== 'generate';
   const hasSource = Boolean(form.upload || form.assetId || form.productId);
-  const cost = estimate ? formatEstimateUsd(estimate.costMicros, locale) : null;
-  const unknownOk = !estimate || estimate.costMicros !== null || studio.unknownAcknowledged;
+  const inCredits = estimate?.basis === 'credits';
+  const cost = estimate && !inCredits ? formatEstimateUsd(estimate.costMicros, locale) : null;
+  const creditsCost =
+    estimate && inCredits && typeof estimate.creditsMicro === 'number'
+      ? formatCredits(estimate.creditsMicro, locale)
+      : null;
+  const unknownOk =
+    !estimate || inCredits || estimate.costMicros !== null || studio.unknownAcknowledged;
   const batchOk = form.count === 1 || studio.batchConfirmed;
   const canGenerate =
     !busy &&
@@ -241,7 +248,13 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
         {estimate ? (
           <>
             <p className="font-medium">
-              {cost ? t('costEstimated', { cost }) : t('imageCostUnknown')}
+              {inCredits
+                ? creditsCost
+                  ? t('imageCreditsEstimated', { credits: creditsCost })
+                  : t('imageCreditsUnknown')
+                : cost
+                  ? t('costEstimated', { cost })
+                  : t('imageCostUnknown')}
             </p>
             <p className="text-muted-foreground" dir="auto">
               {estimate.provider} · {estimate.model}
@@ -258,7 +271,7 @@ export function AiImageStudio({ active, onProposed, seed }: Props) {
         )}
       </div>
 
-      {estimate && estimate.costMicros === null && (
+      {estimate && !inCredits && estimate.costMicros === null && (
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"

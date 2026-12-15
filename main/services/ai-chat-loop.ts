@@ -10,6 +10,7 @@ import { isDemoMode } from '../demo/runtime';
 import { getDatabase, now } from '../db';
 import { AiError } from './ai-error';
 import { summariseHistory } from './ai/context-recovery';
+import { compactToolResults } from './ai/history-budget';
 import { classifyAiError } from './ai/errors';
 import {
   chatWithResilience,
@@ -234,6 +235,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     }
     // Re-verify actor permissions and previously executed tool scopes before every round (including round 0).
     permittedTools = assertActivePermissions();
+    compactToolResults(loopMessages);
     const isFinalRound = round === AI_TOOL_MAX_ROUNDS - 1;
     const allowToolOffer =
       !isFinalRound &&

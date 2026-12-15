@@ -8,6 +8,7 @@ import { sanitizeAttachments } from '../ai-attachments';
 import { countAiAttachments } from '../usage-counters';
 import { extractDocumentText } from './document-text';
 import { usageErrorCode } from './usage';
+import { boundHistory } from './history-budget';
 import {
   createDemoMenuProposal,
   persistAiChatTurn,
@@ -347,6 +348,7 @@ async function runAiChatTurnInner(input: {
       ).reverse();
       // The pair being retried is not history for its own re-run.
       if (retry) priorMessages = priorMessages.slice(0, -2);
+      priorMessages = boundHistory(priorMessages);
     }
     storedContextKind = requestedConversationId
       ? (

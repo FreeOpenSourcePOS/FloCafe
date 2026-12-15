@@ -452,6 +452,57 @@ async function main(): Promise<void> {
     'an unassigned vision capability is typed',
   );
 
+  // Performance: history and tool output sent to the provider stay bounded.
+  const insertMessage = db.prepare(
+    'INSERT INTO ai_messages (id,conversation_id,role,content,created_at) VALUES (?,?,?,?,?)',
+  );
+  for (let i = 0; i < 20; i += 1) {
+    insertMessage.run(
+      `big-${i}`,
+      conversationId,
+      i % 2 ? 'assistant' : 'user',
+      'z'.repeat(200_000),
+      now(),
+    );
+  }
+  reset();
+  A.script.push(ok('bounded'));
+  const bounded = await post('/chat', { message: 'And now?', conversationId });
+  assertEqualOrThrow(bounded.status, 200, 'a huge stored history still answers');
+  const sentHistory = JSON.stringify(A.seen[0].messages);
+  assertOrThrow(
+    sentHistory.length < 60_000,
+    `the history sent is bounded (${sentHistory.length} chars)`,
+  );
+  assertOrThrow(sentHistory.includes('And now?'), 'the new question is always sent');
+  const budget = require('../main/services/ai/history-budget');
+  const long = Array.from({ length: 10 }, (_, i) => ({
+    role: 'user',
+    content: `${i}`.repeat(30_000),
+  }));
+  const kept = budget.boundHistory(long);
+  assertOrThrow(
+    kept.reduce((n: number, m: any) => n + m.content.length, 0) <=
+      budget.AI_HISTORY_TOTAL_CHARS + 100,
+    'boundHistory respects the total',
+  );
+  assertEqualOrThrow(kept.at(-1).content.slice(0, 1), '9', 'the newest turn is kept');
+  const toolMessages = Array.from({ length: 8 }, (_, i) => ({
+    role: 'tool',
+    content: `${i}`.repeat(30_000),
+  }));
+  budget.compactToolResults(toolMessages);
+  assertOrThrow(
+    toolMessages.reduce((n: number, m: any) => n + m.content.length, 0) <=
+      budget.AI_TOOL_CONTEXT_CHARS,
+    'old tool results are replaced once they pile up',
+  );
+  assertEqualOrThrow(
+    toolMessages.at(-1)?.content.length,
+    30_000,
+    'the newest tool result is intact',
+  );
+
   closeDatabase();
   await Promise.all([A.close(), B.close(), images.close()]);
   fs.rmSync(testDir, { recursive: true, force: true });

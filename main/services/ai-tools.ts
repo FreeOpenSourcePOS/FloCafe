@@ -2,7 +2,7 @@ import type { PermissionId } from '../../shared/permissions';
 import type { AiConfirmedToolId } from '../../shared/ai-confirmations';
 import { AI_TOOL_RESULT_MAX_BYTES, type AiSemanticToolName, type AiToolId } from '../../shared/ai';
 import type { AiToolDefinition } from './ai-provider';
-import { hasPermission } from './authorization';
+import { resolveEffectivePermissions } from './authorization';
 import type { AiContextKind } from './ai/page-context';
 import { executeTool, executeToolSync, sanitizeToolName } from './ai/tools/executor';
 import { findAiTool, listAiTools, toolNameForId } from './ai/tools/registry';
@@ -19,18 +19,15 @@ export { sanitizeToolName };
 
 const nameOf = (tool: AiTool) => toolNameForId(tool.id) as AiSemanticToolName;
 
-function userHasAllPermissions(userId: string, permissions: readonly PermissionId[]): boolean {
-  if (!userId) return false;
-  return permissions.every((perm) => hasPermission(userId, perm));
-}
-
 /** Tools the user may use now: live permissions, owner switches, and the conversation kind. */
 function permittedTools(userId: string, contextKind?: AiContextKind): AiTool[] {
-  if (!userId || !hasPermission(userId, 'ai.use')) return [];
+  // One live lookup per call, not one per tool: every call still sees the current permissions.
+  const granted = resolveEffectivePermissions(userId)?.permissionIds;
+  if (!granted?.has('ai.use')) return [];
   const settings = getAiToolSettings();
   return listAiTools().filter(
     (tool) =>
-      userHasAllPermissions(userId, tool.permissions) &&
+      tool.permissions.every((perm) => granted.has(perm)) &&
       isAiToolAvailable(tool, settings) &&
       (!contextKind || !tool.contexts || tool.contexts.includes(contextKind)),
   );

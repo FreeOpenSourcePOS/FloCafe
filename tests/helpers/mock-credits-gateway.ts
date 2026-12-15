@@ -44,6 +44,8 @@ export type MockGatewayOptions = {
   /** Delay between streamed chunks, to let a test abort mid-stream. */
   chunkDelayMs?: number;
   redeemCodes?: Record<string, number>;
+  /** Fixed listen port, for a server that reads the gateway address at launch. */
+  port?: number;
 };
 
 type Forced = {
@@ -101,7 +103,9 @@ export class MockCreditsGateway {
         else res.end();
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      this.server!.listen(this.opts.port ?? 0, '127.0.0.1', resolve),
+    );
   }
 
   async stop(): Promise<void> {

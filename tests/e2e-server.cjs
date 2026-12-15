@@ -42,6 +42,11 @@ process.env.FLO_WHATSAPP_SOCKET_DISABLED = '1';
 process.env.FLO_MATRIX_OFFLINE = '1';
 process.env.NODE_ENV = 'test';
 
+// Opt-in for the Flo Credits spec: the store is online and registered with the test identity of
+// the mock gateway at FLO_CREDITS_BASE_URL. Every other run keeps the store offline.
+const creditsGatewayRun = Boolean(process.env.FLO_CREDITS_BASE_URL);
+if (creditsGatewayRun) delete process.env.FLO_MATRIX_OFFLINE;
+
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'electron') {
@@ -243,6 +248,14 @@ function seedPosFixture() {
     // product carries a real tax_category_id expecting real tax, so it must
     // turn taxes on itself rather than rely on a global default.
     ['taxes_enabled', 'true'],
+    ...(creditsGatewayRun
+      ? [
+          ['cloud_registration_status', 'registered'],
+          ['cloud_api_key', 'flo_test_api_key'],
+          ['cloud_pos_hash', 'a'.repeat(64)],
+          ['cloud_server_url', process.env.FLO_CREDITS_BASE_URL],
+        ]
+      : []),
   ]) {
     db.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
       key,

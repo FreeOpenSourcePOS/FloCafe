@@ -11,7 +11,12 @@ export type AiStreamErrorInfo = {
   message: string;
   retryable: boolean;
   status: number;
+  provider?: string;
+  details?: Record<string, string | number | boolean>;
 };
+
+/** A fallback model answered because the assigned one failed. */
+export type AiFallbackNotice = { from: string; to: string; model: string; code: string };
 
 export type AiSentPreview = {
   provider: string;
@@ -36,6 +41,7 @@ export type AiStreamDone = {
   trace?: AiAnswerTrace;
   /** Cards for actions the assistant prepared; the person confirms or cancels them. */
   confirmations?: AiConfirmationView[];
+  fallback?: AiFallbackNotice;
 };
 
 export type AiStreamEvent =
@@ -45,6 +51,7 @@ export type AiStreamEvent =
   | { type: 'ui'; patch: AiUiPatch }
   | { type: 'confirmation.required'; confirmation: AiConfirmationView }
   | { type: 'usage'; inputTokens: number; outputTokens: number; costMicros: number; model: string }
+  | { type: 'fallback'; notice: AiFallbackNotice }
   | { type: 'done'; done: AiStreamDone }
   | { type: 'error'; error: AiStreamErrorInfo };
 
@@ -112,6 +119,10 @@ export function normalizeStreamError(value: unknown, fallbackStatus = 500): AiSt
     message,
     retryable: record.retryable === true,
     status: typeof record.status === 'number' ? record.status : fallbackStatus,
+    ...(typeof record.provider === 'string' ? { provider: record.provider } : {}),
+    ...(isRecord(record.details)
+      ? { details: record.details as Record<string, string | number | boolean> }
+      : {}),
   };
 }
 
@@ -157,6 +168,10 @@ export function decodeAiStreamFrame(frame: SseFrame): AiStreamEvent | null {
         costMicros: num(data.costMicros),
         model: typeof data.model === 'string' ? data.model : '',
       };
+    case 'fallback':
+      return typeof data.from === 'string' && typeof data.to === 'string'
+        ? { type: 'fallback', notice: data as unknown as AiFallbackNotice }
+        : null;
     case 'done':
       return typeof data.message === 'string'
         ? { type: 'done', done: data as unknown as AiStreamDone }

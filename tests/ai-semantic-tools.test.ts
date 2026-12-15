@@ -1155,7 +1155,9 @@ async function main() {
           );
           return;
         }
+        // A transient 502 is retried once; only the first attempt pauses.
         new Promise<void>((resolve) => {
+          if (scenarioStep > 2) return resolve();
           releasePausedRound2 = resolve;
           onPausedRound2Reached?.();
         }).then(() => {

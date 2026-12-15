@@ -4,8 +4,12 @@ import type * as net from 'node:net';
 import { StringDecoder } from 'node:string_decoder';
 import { AI_RESPONSE_MAX_BYTES } from '../../shared/ai';
 import { OutboundUrlError } from '../security/outbound-url';
-import { AiError } from './ai-error';
-import { ProviderHttpError, sanitizeProviderTransportError } from './ai-provider-errors';
+import { AiCodedError, AiError } from './ai-error';
+import {
+  ProviderHttpError,
+  parseRetryAfterMs,
+  sanitizeProviderTransportError,
+} from './ai-provider-errors';
 
 /**
  * POST a JSON body and read the reply as server-sent events, calling `onChunk` for each JSON `data:`
@@ -126,7 +130,13 @@ export function requestSse(
           }
           const text = Buffer.concat(whole).toString('utf8');
           if (statusCode >= 300) {
-            finish(new ProviderHttpError(statusCode, text.slice(0, 4096)));
+            finish(
+              new ProviderHttpError(
+                statusCode,
+                text.slice(0, 4096),
+                parseRetryAfterMs(response.headers['retry-after']),
+              ),
+            );
             return;
           }
           try {
@@ -162,7 +172,11 @@ export function requestSse(
         finish(err);
         return;
       }
-      finish(new AiError(502, sanitizeProviderTransportError(err)));
+      finish(
+        new AiCodedError(502, 'provider_unreachable', sanitizeProviderTransportError(err), {
+          retryable: true,
+        }),
+      );
     });
     if (signal.aborted) {
       onAbort();

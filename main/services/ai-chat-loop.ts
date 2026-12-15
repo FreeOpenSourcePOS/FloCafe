@@ -9,6 +9,13 @@ import {
 import { isDemoMode } from '../demo/runtime';
 import { getDatabase, now } from '../db';
 import { AiError } from './ai-error';
+import { summariseHistory } from './ai/context-recovery';
+import { classifyAiError } from './ai/errors';
+import {
+  chatWithResilience,
+  type AiChatEndpoint,
+  type AiFallbackNotice,
+} from './ai/resilient-chat';
 import { hasPermission } from './authorization';
 import { createProposal, insertPreparedProposal, type PreparedAiProposal } from './ai-proposals';
 import type { AiChatMessage, AiChatResult, AiProvider, AiProviderAttachment } from './ai-provider';
@@ -46,6 +53,8 @@ export type AiChatLoopEvents = {
   onUi?: (patch: AiUiPatch) => void;
   /** A tier 2 tool prepared an action; the card shows the server preview, not model text. */
   onConfirmation?: (view: AiConfirmationView) => void;
+  /** Another model answered because the assigned one failed; shown as a notice in the reply. */
+  onFallback?: (notice: AiFallbackNotice) => void;
 };
 
 export type AiChatLoopInput = {
@@ -53,6 +62,10 @@ export type AiChatLoopInput = {
   provider: AiProvider;
   providerKind: AiProviderKind;
   model: string;
+  /** Name of the assigned provider, for failure messages and the fallback notice. */
+  providerLabel?: string;
+  /** Models of the same capability tried after a provider failure, already consent-checked. */
+  fallbacks?: AiChatEndpoint[];
   prompt: string;
   priorMessages: AiChatMessage[];
   attachments: AiProviderAttachment[];
@@ -79,6 +92,10 @@ export type AiChatLoopResult = {
   toolResults: AiUiToolResult[];
   /** Confirmations prepared this turn, for the card and for binding to the conversation. */
   confirmationIds: string[];
+  /** Set when a fallback model produced part or all of the reply. */
+  fallback?: AiFallbackNotice;
+  /** True when older turns were condensed to fit the model's context. */
+  summarised?: boolean;
 };
 
 /** How to read photos and documents; they only ever become drafts a person reviews. */
@@ -120,6 +137,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     provider,
     providerKind,
     model,
+    providerLabel,
+    fallbacks = [],
     prompt,
     priorMessages,
     attachments,
@@ -181,6 +200,34 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     return nextPermitted;
   };
 
+  let active: AiChatEndpoint = {
+    label: providerLabel ?? providerKind,
+    model,
+    provider: () => provider,
+  };
+  let fallbackNotice: AiFallbackNotice | undefined;
+  let summarised = false;
+  let priorSpan = priorMessages.length;
+  // Older turns become one short summary; context notes (system messages) are kept as they are.
+  const condenseHistory = async (): Promise<boolean> => {
+    const span = loopMessages.slice(1, 1 + priorSpan);
+    const older = span.filter((message) => message.role !== 'system');
+    if (older.length < 2) return false;
+    const summary = await summariseHistory(active.provider(), active.model, older, signal);
+    usageState.anyRoundCompleted = true;
+    usageState.lastModel = summary.model || usageState.lastModel;
+    usageState.totalUsage.inputTokens += summary.usage.inputTokens;
+    usageState.totalUsage.outputTokens += summary.usage.outputTokens;
+    usageState.totalUsage.costMicros += summary.usage.costMicros;
+    const notes = span.filter((message) => message.role === 'system');
+    loopMessages.splice(1, priorSpan, ...notes, {
+      role: 'system',
+      content: `Summary of the earlier conversation, condensed because it grew too long: ${summary.text}`,
+    });
+    priorSpan = notes.length + 1;
+    return true;
+  };
+
   for (let round = 0; round < AI_TOOL_MAX_ROUNDS; round += 1) {
     if (signal.aborted) {
       throw new AiError(499, 'The AI request was cancelled');
@@ -205,15 +252,46 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
 
     let roundResult: AiChatResult;
     try {
-      roundResult = await provider.chat({
-        messages: loopMessages,
-        attachments,
-        tools: sendTools,
-        toolChoice,
-        model,
-        signal,
-        ...(events?.onDelta ? { onDelta: events.onDelta } : {}),
-      });
+      let streamed = false;
+      const run = () =>
+        chatWithResilience({
+          primary: active,
+          fallbacks,
+          signal,
+          streamedText: () => streamed,
+          call: (endpoint, endpointProvider) =>
+            endpointProvider.chat({
+              messages: loopMessages,
+              attachments,
+              tools: sendTools,
+              toolChoice,
+              model: endpoint.model,
+              signal,
+              ...(events?.onDelta
+                ? {
+                    onDelta: (text: string) => {
+                      streamed = true;
+                      events.onDelta?.(text);
+                    },
+                  }
+                : {}),
+            }),
+        });
+      let served: Awaited<ReturnType<typeof run>>;
+      try {
+        served = await run();
+      } catch (err) {
+        if (summarised || streamed || classifyAiError(err).code !== 'context_limit') throw err;
+        if (!(await condenseHistory())) throw err;
+        summarised = true;
+        served = await run();
+      }
+      roundResult = served.result;
+      active = served.served;
+      if (served.fallback) {
+        fallbackNotice ??= served.fallback;
+        events?.onFallback?.(served.fallback);
+      }
     } catch (err) {
       if (
         err instanceof AiError &&
@@ -364,6 +442,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     toolsUsed,
     toolResults,
     confirmationIds,
+    ...(fallbackNotice ? { fallback: fallbackNotice } : {}),
+    ...(summarised ? { summarised } : {}),
   };
 }
 

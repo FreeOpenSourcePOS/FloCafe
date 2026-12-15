@@ -14,9 +14,11 @@ import {
   recordAiUsage,
   runAiChatToolLoop,
   type AiChatLoopEvents,
+  type AiChatLoopResult,
   type AiChatUsageAccumulator,
 } from '../ai-chat-loop';
 import { AiError } from '../ai-error';
+import type { AiFallbackNotice } from './resilient-chat';
 import type { AiProviderAttachment } from '../ai-provider';
 import type { PreparedAiProposal } from '../ai-proposals';
 import { hasPermission } from '../authorization';
@@ -242,6 +244,10 @@ export type AiChatTurnResult = {
   trace?: AiAnswerTrace;
   /** Confirmation cards prepared this turn; the person confirms or cancels them in the panel. */
   confirmations?: AiConfirmationView[];
+  /** A fallback model answered because the assigned one failed. */
+  fallback?: AiFallbackNotice;
+  /** Older turns were condensed because the conversation outgrew the model. */
+  summarised?: boolean;
 };
 
 /**
@@ -289,6 +295,11 @@ async function runAiChatTurnInner(input: {
       providerLabel: target ? target.config.name : liveProviderKind,
       provider: liveProvider,
       model: liveModel,
+      fallbacks: (target?.fallbacks ?? []).map((fallback) => ({
+        label: fallback.config.name,
+        model: fallback.model,
+        provider: () => createAiChatProvider(fallback),
+      })),
       requestCap: liveRequestCap,
       monthlyCap: liveMonthlyCap,
       reserved,
@@ -301,7 +312,7 @@ async function runAiChatTurnInner(input: {
     totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
   };
   let currentReservation = admission.reserved;
-  let loopResult = {
+  let loopResult: AiChatLoopResult = {
     finalText: '',
     exceededRequestCap: false,
     exceededMonthlyCap: false,
@@ -366,6 +377,8 @@ async function runAiChatTurnInner(input: {
       provider: admission.provider,
       providerKind: admission.providerKind,
       model: admission.model,
+      providerLabel: admission.providerLabel,
+      fallbacks: admission.fallbacks,
       prompt,
       priorMessages,
       attachments,
@@ -575,6 +588,8 @@ async function runAiChatTurnInner(input: {
     ...(ui ? { ui } : {}),
     ...(trace ? { trace } : {}),
     ...(confirmations.length > 0 ? { confirmations } : {}),
+    ...(loopResult.fallback ? { fallback: loopResult.fallback } : {}),
+    ...(loopResult.summarised ? { summarised: true } : {}),
   };
 }
 

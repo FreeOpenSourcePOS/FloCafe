@@ -7,7 +7,7 @@ import {
 } from '../../../shared/ai-images';
 import type { AiProviderSummary, AiRegistryProviderKind } from '../../../shared/ai';
 import { isDemoMode } from '../../demo/runtime';
-import { AiError } from '../ai-error';
+import { AiCodedError, AiError } from '../ai-error';
 import { requestJson } from '../ai-provider';
 import { ProviderHttpError } from '../ai-provider-errors';
 import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
@@ -375,7 +375,8 @@ export async function runImageRequest(
     abortError: () => {
       if (offline.aborted)
         return new AiError(400, 'AI network calls are unavailable in Offline mode');
-      if (timeout.aborted) return new AiError(504, 'The AI provider timed out');
+      if (timeout.aborted)
+        return new AiCodedError(504, 'timeout', 'The AI provider timed out', { retryable: true });
       return req.signal.aborted ? new AiError(499, 'The AI request was cancelled') : null;
     },
   };

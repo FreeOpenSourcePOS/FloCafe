@@ -30,7 +30,9 @@ export class CapabilityUnavailableError extends AiError {
     public readonly capability: AiCapability,
     public readonly reason: AiUnavailableReason,
   ) {
-    super(409, `capability_unavailable: ${capability} (${reason}). ${UNAVAILABLE_TEXT[reason]}`);
+    super(409, `No usable model for ${capability.replace('_', ' ')} (${reason}). ${UNAVAILABLE_TEXT[reason]}`);
+    this.retryable = false;
+    this.details = { capability, reason };
   }
 }
 

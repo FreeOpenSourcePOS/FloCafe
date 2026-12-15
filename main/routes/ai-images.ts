@@ -3,9 +3,7 @@ import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { AI_IMAGE_ASPECTS, AI_IMAGE_STYLES } from '../../shared/ai-images';
 import { getDatabase, withTxn } from '../db';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
-import { OutboundUrlError } from '../security/outbound-url';
 import { getHttpRequestSignal } from '../shutdown';
-import { AiError } from '../services/ai-error';
 import { createProposal } from '../services/ai-proposals';
 import { recordAudit } from '../services/audit-log';
 import { requirePermission } from '../services/authorization';
@@ -18,7 +16,7 @@ import {
 } from '../services/ai/image-assets';
 import { AiImageError } from '../services/ai/image-providers';
 import { estimateImageJob, imageAvailability, runImageJob } from '../services/ai/image-service';
-import { toAiStreamError } from './ai-stream';
+import { respondAiError } from '../services/ai/errors';
 
 const router = Router();
 const userId = (req: Request) =>
@@ -40,7 +38,10 @@ const generateLimit = limiter(6);
 const access = [requirePermission('ai.use'), requirePermission('catalog.manage')];
 
 function fail(res: Response, error: unknown): void {
-  if (error instanceof AiImageError || error instanceof CapabilityUnavailableError) {
+  if (
+    (error instanceof AiImageError && error.code !== 'provider_error') ||
+    error instanceof CapabilityUnavailableError
+  ) {
     res.status(error.statusCode).json({
       error: sanitizeLogTail(error.message),
       code: error.code,
@@ -49,15 +50,7 @@ function fail(res: Response, error: unknown): void {
     });
     return;
   }
-  if (error instanceof AiError || error instanceof OutboundUrlError) {
-    const mapped = toAiStreamError(error);
-    res
-      .status(mapped.status)
-      .json({ error: mapped.message, code: mapped.code, retryable: mapped.retryable });
-    return;
-  }
-  res.locals.postHogError = error;
-  res.status(500).json({ error: 'Internal server error', code: 'internal', retryable: false });
+  respondAiError(res, error);
 }
 
 const idParam = (req: Request) => {

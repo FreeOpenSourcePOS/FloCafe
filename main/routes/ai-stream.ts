@@ -1,11 +1,8 @@
 import { Router, type Request } from 'express';
 import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { sanitizeLogTail } from '../lib/log-sanitizer';
-import { AiError } from '../services/ai-error';
 import { requirePermission } from '../services/authorization';
-import { CapabilityUnavailableError } from '../services/ai/assignments';
+import { aiErrorBody, classifyAiError, type AiStructuredError } from '../services/ai/errors';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
-import { OutboundUrlError } from '../security/outbound-url';
 
 const router = Router();
 
@@ -24,70 +21,24 @@ const limiter = expressRateLimit({
   keyGenerator: (req) => userId(req) || ipKeyGenerator(req.ip || '127.0.0.1'),
 });
 
-export type AiStreamError = {
-  code: string;
-  message: string;
-  retryable: boolean;
-  status: number;
-};
+export type AiStreamError = AiStructuredError;
 
 /** Map a failure to the structured error codes of the assistant; messages never carry keys. */
 export function toAiStreamError(err: unknown): AiStreamError {
-  if (err instanceof AiError) {
-    const message = sanitizeLogTail(err.message);
-    const upstream = /^AI provider returned (\d{3})$/.exec(err.message);
-    const make = (code: string, retryable: boolean): AiStreamError => ({
-      code,
-      message,
-      retryable,
-      status: err.statusCode,
-    });
-    if (err instanceof CapabilityUnavailableError) return make('capability_unavailable', false);
-    if (err.statusCode === 499) return make('cancelled', true);
-    if (err.statusCode === 504) return make('timeout', true);
-    if (err.statusCode === 403) return make('forbidden', false);
-    if (err.statusCode === 429) return make('rate_limited', true);
-    if (upstream) {
-      const status = Number(upstream[1]);
-      if (status === 401 || status === 403) return make('invalid_credentials', false);
-      if (status === 402) return make('insufficient_credits', false);
-      if (status === 404) return make('model_unavailable', false);
-      if (status === 413) return make('context_limit', false);
-      if (status === 429) return make('rate_limited', true);
-      return make('provider_unreachable', true);
-    }
-    if (err.statusCode === 409 && /Choose a provider/.test(err.message)) {
-      return make('capability_unavailable', false);
-    }
-    if (/per-request budget/i.test(err.message)) return make('request_budget_exceeded', false);
-    if (/budget/i.test(err.message)) return make('budget_exceeded', false);
-    if (/consent/i.test(err.message)) return make('consent_required', false);
-    if (/Offline mode|Optional network/i.test(err.message)) return make('offline', true);
-    if (err.statusCode === 502) return make('provider_unreachable', true);
-    return make('invalid_request', false);
-  }
-  if (err instanceof OutboundUrlError) {
-    return {
-      code: 'invalid_request',
-      message: sanitizeLogTail(err.message),
-      retryable: false,
-      status: 400,
-    };
-  }
-  return { code: 'internal', message: 'Internal server error', retryable: false, status: 500 };
+  return classifyAiError(err);
 }
 
 router.post('/chat/stream', requirePermission('ai.use'), limiter, async (req, res) => {
   const actorId = userId(req);
   const open = activeStreams.get(actorId) ?? 0;
   if (open >= MAX_CONCURRENT_STREAMS_PER_USER) {
-    const error = {
+    const error: AiStreamError = {
       code: 'rate_limited',
       message: 'Too many AI replies are running; wait for one to finish',
       retryable: true,
       status: 429,
     };
-    return res.status(429).json({ error: error.message, ...error });
+    return res.status(429).json(aiErrorBody(error));
   }
   activeStreams.set(actorId, open + 1);
   let abort: ReturnType<typeof watchRequestAbort> | null = null;
@@ -117,6 +68,7 @@ router.post('/chat/stream', requirePermission('ai.use'), limiter, async (req, re
         onToolResult: (outcome) => send('tool.result', outcome),
         onUi: (patch) => send('ui', patch),
         onConfirmation: (view) => send('confirmation.required', view),
+        onFallback: (notice) => send('fallback', notice),
       },
     });
     send('usage', { ...result.usage, model: result.model });
@@ -130,9 +82,9 @@ router.post('/chat/stream', requirePermission('ai.use'), limiter, async (req, re
     const failure = toAiStreamError(err);
     if (failure.status === 500) res.locals.postHogError = err;
     if (!started) {
-      if (!res.headersSent) res.status(failure.status).json({ error: failure.message, ...failure });
+      if (!res.headersSent) res.status(failure.status).json(aiErrorBody(failure));
     } else {
-      send('error', failure);
+      send('error', aiErrorBody(failure));
       res.end();
     }
   } finally {

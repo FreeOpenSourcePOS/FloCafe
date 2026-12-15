@@ -86,6 +86,11 @@ export function AiMessageBubble({
           {t('stopped')}
         </p>
       )}
+      {message.fallback && (
+        <p className="text-xs text-muted-foreground" data-testid="ai-fallback-notice">
+          {t('fallbackNotice', { provider: message.fallback.from, model: message.fallback.model })}
+        </p>
+      )}
       {message.error && (
         <AiErrorNotice
           error={message.error}

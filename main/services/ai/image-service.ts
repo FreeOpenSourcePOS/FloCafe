@@ -15,6 +15,8 @@ import {
 } from '../../../shared/ai-images';
 import { getDatabase, now } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
+import { tagAiProvider } from './errors';
+import { retryBeforeWork } from './resilient-chat';
 import { AiError } from '../ai-error';
 import {
   CapabilityUnavailableError,
@@ -341,16 +343,21 @@ export async function runImageJob(
   let result: Awaited<ReturnType<typeof runImageRequest>> | null = null;
   const startedAt = Date.now();
   try {
-    result = await runImageRequest(target.provider, {
-      operation: job.operation,
-      prompt,
-      model: target.model,
-      count: job.count,
-      aspect: job.aspect,
-      source,
+    result = await retryBeforeWork(
+      () =>
+        runImageRequest(target.provider, {
+          operation: job.operation,
+          prompt,
+          model: target.model,
+          count: job.count,
+          aspect: job.aspect,
+          source,
+          signal,
+        }),
       signal,
-    });
+    );
   } catch (error) {
+    tagAiProvider(error, target.provider.name);
     recordImageFailure(actorId, target, startedAt, error);
     throw error;
   } finally {

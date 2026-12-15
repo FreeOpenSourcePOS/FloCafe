@@ -2,7 +2,12 @@ import type { AiProviderKind, AiProviderSummary, AiRegistryProviderKind } from '
 import { getDatabase, getSettingValue } from '../../db';
 import { AiError } from '../ai-error';
 import { createAiProvider, type AiProvider } from '../ai-provider';
-import { CapabilityUnavailableError, resolveAiCapability } from './assignments';
+import type { AiCapability } from '../../../shared/ai';
+import {
+  CapabilityUnavailableError,
+  resolveAiCapability,
+  type ResolvedAiModel,
+} from './assignments';
 import { AI_PROVIDERS_ADOPTED_SETTING_KEY } from './registry';
 import { getStoredAiModel } from './models';
 import { readAiSecret } from './vault';
@@ -18,19 +23,39 @@ export type AiChatTarget = {
   /** How to talk to it; OpenAI and Gemini are reached through the OpenAI-compatible protocol. */
   transport: AiProviderKind;
   model: string;
+  /** Other models for the same capability, tried after a provider failure; consent already checked. */
+  fallbacks?: AiChatTarget[];
 };
 
 export function transportFor(kind: AiRegistryProviderKind): AiProviderKind {
   return kind === 'openai' || kind === 'gemini' ? 'openai-compatible' : kind;
 }
 
+/** Fallbacks only run for a consented provider and a model not known to fail the capability. */
+function fallbackTargets(capability: AiCapability, list: ResolvedAiModel[]): AiChatTarget[] {
+  return list.flatMap(({ provider, model }) => {
+    const stored = getStoredAiModel(provider.id, model);
+    const fails =
+      stored?.capabilities[capability] === 'unsupported' ||
+      (capability === 'chat' && stored?.tools === 'unsupported');
+    return provider.consented && !fails
+      ? [{ config: provider, transport: transportFor(provider.kind), model }]
+      : [];
+  });
+}
+
 /** Image turns need the `vision` assignment; a model known not to see is never used for them. */
 export function resolveAiVisionTarget(): AiChatTarget {
-  const { provider, model } = resolveAiCapability('vision');
+  const { provider, model, fallbacks } = resolveAiCapability('vision');
   if (getStoredAiModel(provider.id, model)?.capabilities.vision === 'unsupported') {
     throw new CapabilityUnavailableError('vision', 'incompatible');
   }
-  return { config: provider, transport: transportFor(provider.kind), model };
+  return {
+    config: provider,
+    transport: transportFor(provider.kind),
+    model,
+    fallbacks: fallbackTargets('vision', fallbacks),
+  };
 }
 
 /** The target for a turn: vision when images are attached, otherwise chat. */
@@ -40,11 +65,15 @@ export function resolveAiTurnTarget(hasImages: boolean): AiChatTarget {
 
 export function resolveAiChatTarget(): AiChatTarget {
   try {
-    const { provider, model } = resolveAiCapability('chat');
-    return { config: provider, transport: transportFor(provider.kind), model };
+    const { provider, model, fallbacks } = resolveAiCapability('chat');
+    return {
+      config: provider,
+      transport: transportFor(provider.kind),
+      model,
+      fallbacks: fallbackTargets('chat', fallbacks),
+    };
   } catch (error) {
-    if (!(error instanceof CapabilityUnavailableError)) throw error;
-    throw new AiError(409, 'Choose a provider and model for chat in the AI assistant settings');
+    throw error;
   }
 }
 

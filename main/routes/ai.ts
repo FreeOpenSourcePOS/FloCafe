@@ -30,8 +30,7 @@ import {
 } from '../services/ai-proposals';
 import { isDemoMode } from '../demo/runtime';
 import { isOfflineMode } from '../services/offline-mode';
-import { OutboundUrlError } from '../security/outbound-url';
-import { sanitizeLogTail } from '../lib/log-sanitizer';
+import { respondAiError } from '../services/ai/errors';
 import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
@@ -57,7 +56,6 @@ import {
   withBudgetLock,
 } from '../services/ai/chat-support';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
-import { CapabilityUnavailableError } from '../services/ai/assignments';
 import { resolveAiChatTarget } from '../services/ai/chat-target';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
@@ -89,19 +87,7 @@ const limiter = expressRateLimit({
 });
 
 function handleError(res: Response, err: unknown): void {
-  if (err instanceof AiError) {
-    res.status(err.statusCode).json({
-      error: sanitizeLogTail(err.message),
-      ...(err instanceof CapabilityUnavailableError ? { code: err.code } : {}),
-    });
-    return;
-  }
-  if (err instanceof OutboundUrlError) {
-    res.status(400).json({ error: sanitizeLogTail(err.message) });
-    return;
-  }
-  res.locals.postHogError = err;
-  res.status(500).json({ error: 'Internal server error' });
+  respondAiError(res, err);
 }
 
 function parseNonNegativeIntSetting(raw: unknown, label: string): string {

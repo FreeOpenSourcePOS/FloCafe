@@ -13,8 +13,12 @@ import {
 } from '../security/outbound-url';
 import { getOfflineModeAbortSignal, isOfflineMode } from './offline-mode';
 import { isDemoMode } from '../demo/runtime';
-import { AiError } from './ai-error';
-import { ProviderHttpError, sanitizeProviderTransportError } from './ai-provider-errors';
+import { AiCodedError, AiError } from './ai-error';
+import {
+  ProviderHttpError,
+  parseRetryAfterMs,
+  sanitizeProviderTransportError,
+} from './ai-provider-errors';
 import { requestSse } from './ai-provider-stream';
 import { normalizeProviderUsage } from './ai/usage-payload';
 import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
@@ -464,7 +468,13 @@ export async function requestJson(
           }
           const text = Buffer.concat(chunks).toString('utf8');
           if ((response.statusCode || 500) >= 300) {
-            finishReject(new ProviderHttpError(response.statusCode || 500, text.slice(0, 4096)));
+            finishReject(
+              new ProviderHttpError(
+                response.statusCode || 500,
+                text.slice(0, 4096),
+                parseRetryAfterMs(response.headers['retry-after']),
+              ),
+            );
             return;
           }
           try {
@@ -490,7 +500,11 @@ export async function requestJson(
         finishReject(err);
         return;
       }
-      finishReject(new AiError(502, sanitizeProviderTransportError(err)));
+      finishReject(
+        new AiCodedError(502, 'provider_unreachable', sanitizeProviderTransportError(err), {
+          retryable: true,
+        }),
+      );
     });
     if (signal.aborted) {
       onAbort();
@@ -566,7 +580,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
         return new AiError(400, 'AI network calls are unavailable in Offline mode');
       }
       if (timeoutSignal.aborted) {
-        return new AiError(504, 'The AI provider timed out');
+        return new AiCodedError(504, 'timeout', 'The AI provider timed out', { retryable: true });
       }
       if (input.signal?.aborted) {
         return new AiError(499, 'The AI request was cancelled');
@@ -720,11 +734,14 @@ export class OpenAiCompatibleProvider implements AiProvider {
     } catch (err) {
       if (err instanceof AiError && !err.usage && content) {
         // Bill what was already generated: a rough estimate when the provider never sent usage.
-        throw new AiError(err.statusCode, err.message, {
-          model: model || input.model,
-          inputTokens: 0,
-          outputTokens: Math.ceil(content.length / 4),
-          costMicros: 0,
+        // Keep the original error (its code and status) and only attach the billed usage.
+        Object.assign(err, {
+          usage: {
+            model: model || input.model,
+            inputTokens: 0,
+            outputTokens: Math.ceil(content.length / 4),
+            costMicros: 0,
+          },
         });
       }
       throw err;

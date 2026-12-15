@@ -1,7 +1,7 @@
 import type { AiProposalChange } from '@shared/ai';
 import type { AiAnswerTrace } from '@shared/ai-trace';
 import type { AiUiSpec } from '@shared/ai-ui';
-import type { AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
+import type { AiFallbackNotice, AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
 import type { AiStreamContext } from '@/lib/ai-stream-client';
 import { AI_CONTEXT_KINDS, type AiContextKind } from '@/store/ai-page-context';
 
@@ -27,6 +27,8 @@ export type AiPanelMessage = {
   /** The user pressed Stop; the partial text is shown but was not saved. */
   stopped?: boolean;
   error?: AiStreamErrorInfo;
+  /** Another model answered because the assigned one failed. */
+  fallback?: AiFallbackNotice;
   /** costMicros is provider-reported (millionths of USD); 0 or absent means unknown. */
   usage?: { inputTokens: number; outputTokens: number; costMicros?: number };
   sentPreview?: AiSentPreview;

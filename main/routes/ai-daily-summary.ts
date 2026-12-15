@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { AiError } from '../services/ai-error';
+import { respondAiError } from '../services/ai/errors';
 import { recordAudit } from '../services/audit-log';
 import {
   buildDailySummaryText,
@@ -17,12 +18,8 @@ const handle = (fn: (req: Request, res: Response) => unknown) => (req: Request, 
   try {
     fn(req, res);
   } catch (error) {
-    if (error instanceof AiError) {
-      res.status(error.statusCode).json({ error: error.message });
-      return;
-    }
-    console.error('[AI] Daily summary request failed');
-    res.status(500).json({ error: 'The request failed' });
+    if (!(error instanceof AiError)) console.error('[AI] Daily summary request failed');
+    respondAiError(res, error);
   }
 };
 

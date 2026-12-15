@@ -179,6 +179,9 @@ export function useAiChat({ onTurnDone, onConfirmation, failedText, saveFailedTe
           case 'confirmation.required':
             onConfirmation(event.confirmation);
             break;
+          case 'fallback':
+            patchBot((m) => ({ ...m, fallback: event.notice }));
+            break;
           case 'usage':
             patchBot((m) => ({
               ...m,

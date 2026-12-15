@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "상품과 카테고리를 하나의 CSV로 업로드하세요. 하위 카테고리에는 category_parent를 사용하세요. 가져오기 전에 새 카테고리를 검토하세요.",
     "csvProductsHelp": "열: id (새 항목은 비워 두세요), sku, name, category, price, description, cost, tax_category, tax_behavior, cashback_percent, tags (veg/non_veg/...), is_active (예/아니오). 세금을 부과하지 않으려면 tax_category를 비워 두세요 — 항목 ID를 받으려면 \"현재 데이터\"를 다운로드한 뒤 수정하고 다시 업로드하면 기존 항목이 업데이트됩니다",
     "csvSkippedErrors": "오류로 건너뛴 행",
+    "csvSkippedDuplicates": "메뉴에 있는 항목 또는 파일 앞부분과 중복되어 건너뜀: {count, number}",
+    "csvNothingToImport": "가져올 새 항목이 없습니다. 모든 행이 이미 메뉴에 있거나 오류가 있습니다.",
     "defaultCategoryTag": "{name} (기본)",
     "download": "다운로드",
     "editAddonGroupTitle": "추가 옵션 그룹 수정",

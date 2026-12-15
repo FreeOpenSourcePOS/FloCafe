@@ -10,6 +10,18 @@ test('reviews and imports items with a new category from one CSV', async ({ page
   const firstItem = `Margherita ${suffix}`;
   const secondItem = `Pepperoni ${suffix}`;
 
+  const menuFile = {
+    name: 'menu.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      [
+        'name,category,price',
+        `${firstItem},${source},10`,
+        `${secondItem},${source.toUpperCase()},11`,
+      ].join('\n'),
+    ),
+  };
+
   try {
     await page.goto('/auth/login');
     await page.getByLabel('Email').fill('owner@flo.local');
@@ -20,17 +32,7 @@ test('reviews and imports items with a new category from one CSV', async ({ page
     await page.getByRole('button', { name: 'CSV', exact: true }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Import menu' });
-    await dialog.getByLabel('Click to choose a CSV file').setInputFiles({
-      name: 'menu.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(
-        [
-          'name,category,price',
-          `${firstItem},${source},10`,
-          `${secondItem},${source.toUpperCase()},11`,
-        ].join('\n'),
-      ),
-    });
+    await dialog.getByLabel('Click to choose a CSV file').setInputFiles(menuFile);
     await dialog.getByRole('button', { name: 'Review import' }).click();
     await expect(dialog.getByRole('status')).toContainText('New categories: 1');
     await expect(dialog.getByRole('group', { name: `${source} · Items: 2` })).toBeVisible();
@@ -46,6 +48,25 @@ test('reviews and imports items with a new category from one CSV', async ({ page
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByRole('row', { name: new RegExp(firstItem) })).toContainText(category);
     await expect(page.getByRole('row', { name: new RegExp(secondItem) })).toContainText(category);
+
+    // Importing the same file again explains why there is nothing to confirm.
+    await page.getByRole('button', { name: 'CSV', exact: true }).click();
+    await dialog.getByLabel('Click to choose a CSV file').setInputFiles({
+      ...menuFile,
+      buffer: Buffer.from(
+        ['name,category,price', `${firstItem},${category},10`, `${secondItem},${category},11`].join(
+          '\n',
+        ),
+      ),
+    });
+    await dialog.getByRole('button', { name: 'Review import' }).click();
+    await expect(dialog.getByText('Nothing new to import')).toBeVisible();
+    await dialog
+      .getByText('Duplicates of an item on your menu or earlier in the file, skipped: 2')
+      .click();
+    await expect(dialog.getByText(`2. ${firstItem}`)).toBeVisible();
+    await expect(dialog.getByText(`3. ${secondItem}`)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
   } finally {
     const headers = { Authorization: `Bearer ${getE2eToken()}` };
     const response = await request.get(`${E2E_BASE_URL}/api/categories`, { headers });

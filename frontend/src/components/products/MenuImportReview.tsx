@@ -64,8 +64,14 @@ export default function MenuImportReviewPanel({
   const t = useTranslations('products');
   const tCommon = useTranslations('common');
   const [editingKey, setEditingKey] = useState<string | null>(null);
+  const nothingToImport = review.created + review.updated + review.reactivated === 0;
   return (
     <section aria-label={t('csvReview')} className="space-y-3">
+      {nothingToImport && (
+        <p role="alert" className="rounded-lg border border-border p-3 text-sm font-medium">
+          {t('csvNothingToImport')}
+        </p>
+      )}
       <div role="status" className="space-y-1 rounded-lg bg-muted p-3 text-sm">
         <p>
           {t('csvMenuSummary', {
@@ -167,6 +173,20 @@ export default function MenuImportReviewPanel({
           </fieldset>
         );
       })}
+      {review.skippedRows.length > 0 && (
+        <details className="rounded-lg border border-border p-3 text-sm">
+          <summary className="cursor-pointer break-words font-medium">
+            {t('csvSkippedDuplicates', { count: review.skippedRows.length })}
+          </summary>
+          <ul className="ms-4 mt-1 break-words text-muted-foreground">
+            {review.skippedRows.map(({ row, item }) => (
+              <li key={row}>
+                {row}. {item}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <MenuImportIssues categoryIssues={review.categoryIssues} errors={review.errors} />
     </section>
   );

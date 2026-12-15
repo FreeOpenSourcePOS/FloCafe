@@ -691,7 +691,9 @@ With `mode: "preview"`, product import returns the proposed changes without pers
 Category names match case-insensitively after trimming surrounding whitespace. The preview
 proposes a root category or a two-level category path when no matching category exists. It
 returns `categoriesCreated`, the `newCategories` paths, editable `categories` groups and
-their valid item counts, existing category `choices`, and `categoryIssues` with affected rows.
+their valid item counts, existing category `choices`, `categoryIssues` with affected rows, and
+`skippedRows`, the rows (`row`, `item`) left out because the name already exists in that category,
+either on the menu or in an earlier row of the same file.
 Optional `categoryChanges` entries use a group’s returned `key` plus `name`, `parent`, and
 `categoryId` strings. When `categoryId` is empty, the importer matches or creates the edited
 path. A supplied ID selects an existing category.

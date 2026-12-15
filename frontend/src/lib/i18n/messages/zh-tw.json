@@ -1686,6 +1686,8 @@
     "csvMenuHelp": "使用一份 CSV 上傳品項及其分類。子分類請使用 category_parent。匯入前請檢查新分類。",
     "csvProductsHelp": "列：id（新商品留空）、sku、name、category、price、description、cost、tax_category、tax_behavior、cashback_percent、tags (veg/non_veg/...)、is_active (yes/no)。tax_category 留空表示不計稅——下載“目前資料”獲取商品 ID，編輯後重新上傳以更新現有商品",
     "csvSkippedErrors": "因錯誤跳過的行",
+    "csvSkippedDuplicates": "與菜單中的項目或檔案中較前的列重複，已略過：{count, number}",
+    "csvNothingToImport": "沒有可匯入的新項目：每一列都已在您的菜單中，或含有錯誤。",
     "defaultCategoryTag": "{name}（預設）",
     "download": "下載",
     "editAddonGroupTitle": "編輯加購分組",

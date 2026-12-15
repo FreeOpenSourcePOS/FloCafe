@@ -62,10 +62,15 @@ available for non-streaming callers.
   the old pair. After an `error` event or a stop nothing was saved, so **Try again** resends the
   original message.
 - **Errors.** `components/ai/ai-errors.ts` maps each error code to a translated message and its next
-  step: settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
-  `budget_exceeded`, `insufficient_credits` and `consent_required`; a new conversation for
-  `context_limit`; **Try again** when the event is `retryable`. Validation and unknown codes show
-  the server's message.
+  step: the AI settings for `invalid_credentials`, `model_unavailable`, `capability_unavailable`
+  (which shows the server's sentence, because it names the reason), `tool_calling_unsupported`,
+  `budget_exceeded`, `request_budget_exceeded`, `insufficient_credits` and `consent_required`; a new
+  conversation for `context_limit`; **Try again** when the event is `retryable`. `rate_limited` states
+  the wait when the provider gave one. Validation and unknown codes show the server's message.
+  The image studio uses the same table, keeps the prompt and form on failure, and turns Generate into
+  **Retry** when the failure is retryable.
+- **Fallback notice.** When a fallback model answered, the reply carries a line naming the provider
+  that failed and the model that answered (the `fallback` stream event).
 - **Tool chips** show each `tool.start` and `tool.result` as running, done or failed, labelled with
   a translated plain name (unknown tools read "Store lookup"); tool output is never sent to the
   browser.
@@ -196,8 +201,10 @@ per capability (`chat`, `reasoning`, `vision`, `image_generation`, `embedding`).
 headers live in the encrypted `ai-provider-vault.enc`, bound to the provider kind and web address they
 were entered for, so changing either drops them. `Authorization`, `Host` and `Content-Length` cannot be
 set as custom headers. `resolveAiCapability` never borrows another capability's model: an unassigned,
-disabled or keyless capability fails with `capability_unavailable`. These tables are erased from
-backups and skipped by export and import.
+disabled or keyless capability fails with `capability_unavailable` and `details.reason`. A fallback
+list (at most three models per capability) is read tolerantly: a damaged list means no fallbacks.
+These tables are erased from backups and skipped by export and import ([Data
+lifecycle](#data-lifecycle)).
 
 Model lists are fetched only when an owner asks, through the outbound URL rules, and cached in
 `ai_provider_models`. Capability support (`supported`, `unsupported`, `unverified`) comes from provider
@@ -713,6 +720,91 @@ Demo mode always selects the deterministic mock provider. It refuses API key mod
 read, snapshot, or clear a credential, and makes no network requests, including when optional
 network calls are disabled.
 
+## Errors, retries and fallbacks
+
+Every AI failure leaves the server as `{ error, code, message, retryable, status, provider?, details? }`.
+`classifyAiError` (`main/services/ai/errors.ts`) is the only place that maps a failure to a code, and
+every AI route answers through `respondAiError`: chat, streaming, providers, assignments, the daily
+summary and images. The message is a fixed plain sentence, never the provider's body, a header value or a key.
+`provider` names the saved provider that failed. Transport errors, timeouts, rate limits and
+`Retry-After` are raised where they happen (`ai-provider.ts`, `ai-provider-stream.ts`) as typed
+errors, so classification does not parse message text for them.
+
+| Code | Cause | Retryable | Next step the panel offers |
+| --- | --- | --- | --- |
+| `invalid_credentials` | Provider answered 401 or 403 | no | Open the AI settings |
+| `insufficient_credits` | Provider answered 402 | no | Open the AI settings |
+| `model_unavailable` | 404, or a 400 saying the model does not exist | no | Pick another model; a fallback is used first |
+| `tool_calling_unsupported` | 400 or 422 about tools, after the no-tools retry | no | Choose a compatible model |
+| `rate_limited` | 429; `details.retryAfterMs` carries `Retry-After` | yes | Try again, with the wait shown |
+| `timeout`, `provider_unreachable` | Timeout, refused or dropped connection, 5xx | yes | Try again; a fallback is used first |
+| `context_limit` | 413, or a 400 about context length | no | Start a new conversation, after one summarise-and-retry |
+| `content_blocked` | 400 naming a content or safety policy | no | Rephrase the request |
+| `capability_unavailable` | No usable model for the capability; `details` is `{ capability, reason }` | no | Open the AI settings |
+| `budget_exceeded`, `request_budget_exceeded` | Monthly or per-request budget | no | Open the AI settings |
+| `consent_required`, `offline` | No owner consent, or Offline mode | no, yes | Open the AI settings, or leave Offline mode |
+| `forbidden`, `cancelled`, `invalid_request`, `internal` | Role, Stop, validation, unexpected | no | none |
+
+`chatWithResilience` (`main/services/ai/resilient-chat.ts`) wraps every provider call of the tool loop:
+
+1. A transient failure (429, 408, 500, 502, 503, 504, 529, a timeout, or a refused or dropped
+   connection, with no usage billed) is retried once on the same model after about 0.6 to 0.85 seconds.
+   A `Retry-After` of at most 5 seconds sets that pause; a longer one skips the retry.
+2. If the retry fails, or the model is unavailable, each fallback of the assignment is tried once, in
+   order. A fallback runs only when its provider has the owner's consent and the model is not stored as
+   unsupported for the capability (for chat, also not as unsupported for tool calling). Credentials,
+   budget, consent, context and content errors never fall back. The reply carries the `fallback`
+   notice (`{ from, to, model, code }`); later rounds of the same turn stay on the fallback model.
+3. Nothing is retried or rerouted once reply text has reached the client, or after Stop.
+4. On `context_limit` with at least two earlier turns, one call summarises them
+   (`context-recovery.ts`), the summary replaces them for this turn, and the turn is retried once. A
+   second overflow, or a conversation with nothing to summarise, ends in `context_limit`. The summary
+   call is counted in the turn's usage.
+
+Image generation retries once only for a failure that happened before the provider could have worked
+(rate limit, 5xx, refused connection), never after a timeout, and has no fallback: the cost shown to
+the person belongs to the assigned model. A failed image keeps its prompt in the studio and offers
+Retry. Vision turns use the chat path and its mapping.
+
+## Degraded operation
+
+The POS never imports the assistant: orders, billing, the KDS and printing run the same whether the
+provider is unreachable, AI is disabled, Offline mode is on, or the AI data is damaged. The assistant
+itself explains the state instead of failing:
+
+- An unreachable provider answers `provider_unreachable`; withdrawn consent, a disabled assignment,
+  Offline mode and a missing key answer `consent_required`, `capability_unavailable` (with the
+  reason) and `offline`.
+- A damaged `fallbacks_json` reads as no fallbacks, and an unreadable vault reads as no key, so the
+  provider shows `no_key` instead of an error page. AI settings, providers and status endpoints keep
+  loading, and the application starts with any of these rows or settings corrupted.
+
+## Data lifecycle
+
+`AI_ERASE_TABLES` in `main/db-extra-migrations.ts` lists every `ai_*` table, children before the
+tables they reference. A new AI table must be added there; `tests/ai-data-lifecycle.test.ts` fails
+when a table in a fresh database is missing from the list. The list drives:
+
+- database export (the tables are left out and named in `redacted_fields`) and import (the tables
+  are never written);
+- `clearAiPrivateDataForBackup`, which deletes the rows and `ai_*` settings with `secure_delete` and
+  vacuums, for backups, the automatic pre-migration copy, and the retained pre-restore copy;
+- restore, which runs the same clearing on the restored database, so a file that still carries AI
+  rows cannot bring them back, and factory reset, which starts from an empty database.
+
+Restore, import and factory reset also delete the key vault `ai-provider-vault.enc` through
+`tryClearAiCredential`. Keys never exist in the database.
+
+## Request size
+
+Each request carries the offered tool definitions, which are the largest part of it, the system
+prompt, the history, and the tool outputs of earlier rounds. The history sent is bounded without
+changing the stored conversation (`history-budget.ts`): each message is cut to 6,000 characters, the
+oldest messages are dropped past 40,000 characters in total, and system notes are kept. Tool outputs
+resent on later rounds are replaced by a short stub, oldest first, once they pass 120,000
+characters; the figures of the answer stay bound to the full results. Listing the tools the user may
+use resolves the effective permissions once per call and still reads them live on every round.
+
 ## Requests, attachments, and voice
 
 Before a network request (chat or transcription), the owner must record consent. The preview form
@@ -908,6 +1000,9 @@ npm run test:ai-tool-registry
 npm run test:ai-images
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp
+npm run test:ai-resilience
+npm run test:ai-degraded-mode
+npm run test:ai-data-lifecycle
 npm run lint
 npm run build
 npm run build:frontend

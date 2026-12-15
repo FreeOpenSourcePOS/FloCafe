@@ -171,6 +171,11 @@ a card that opens the normal screen, and `actions.prepare` needs the permission 
 (`refunds.initiate`, `orders.status.update`, `orders.item.cancel`, `orders.item.void`,
 `orders.discount.apply`, `catalog.manage` or the entity's removal permission) on top of `ai.use`.
 
+Provider failures never change who may do what. A fallback model answers only for a provider the
+owner consented to, receives the same tools the user's live permissions allow for that turn, and
+cannot be reached by a role without `ai.use`. Provider settings and assignments, including the
+fallback list, belong to `ai.manage`.
+
 The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
 editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and
 can be overridden per role or per user.

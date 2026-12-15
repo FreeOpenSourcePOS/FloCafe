@@ -1721,6 +1721,17 @@ Both routes answer `409` `not_enabled` until the matching capability (`inboundOr
 
 All routes are under `/api/ai` and need `ai.manage`. Responses never contain keys or header values.
 
+Every failure of an AI route (providers, assignments, chat, streaming, daily summary, images) answers
+`{ error, code, message, retryable, status, provider?, details? }`, with the HTTP status in `status`.
+`code` is one of `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
+`tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`, `context_limit`,
+`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `offline`, `consent_required`,
+`content_blocked`, `forbidden`, `cancelled`, `invalid_request` or `internal`; the image routes add the
+codes listed under [AI images](#ai-images). `provider` is the name of the saved provider that failed,
+and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
+`{ capability, reason }` for `capability_unavailable`. See
+[Errors, retries and fallbacks](../architecture/ai-assistant.md#errors-retries-and-fallbacks).
+
 | Method   | Path                            | Purpose                                                                                                                                                                                                                 |
 | -------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/providers`                    | Saved providers and capability assignments                                                                                                                                                                              |
@@ -1772,11 +1783,13 @@ edit, or `{ id, tool, entityType, operation: 'create', field: 'record', record }
 Router: `main/routes/ai-images.ts`, under `/api/ai/images`. Every route needs `ai.use` and
 `catalog.manage`. Reads are limited to 60 per minute per user, `GET /:id` and `GET /:id/file` to 300 (every image
 card loads both), and `POST /generate` to 6. Failures
-answer `{ error, code, retryable }`; `code` is one of `capability_unavailable` (plus `reason`),
-`unsupported_operation`, `unsupported_aspect`, `confirmation_required`, `claim_unsupported`,
-`content_blocked`, `invalid_credentials`, `model_unavailable`, `rate_limited`, `timeout`,
-`provider_unreachable`, `offline`, `consent_required`, `budget_exceeded`, `request_budget_exceeded`,
-`insufficient_credits`, `unknown_cost_unacknowledged`, `provider_error` or `invalid_request`.
+answer the shared error body described under [AI providers](#ai-providers); `code` is one of
+`capability_unavailable` (plus `details.reason`), `unsupported_operation`, `unsupported_aspect`,
+`confirmation_required`, `claim_unsupported`, `content_blocked`, `invalid_credentials`,
+`model_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`, `offline`, `consent_required`,
+`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `unknown_cost_unacknowledged` or
+`invalid_request`. A rate limit, 5xx or refused connection is retried once before it is reported
+(a timeout is not), and a retryable failure keeps the request valid to send again.
 
 | Route                      | Purpose                                                                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1825,18 +1838,18 @@ Each event is `event: <name>` and `data: <JSON>`:
 | `tool.start`            | `{ id, name }`                                                                                           |
 | `tool.result`           | `{ id, name, ok, error? }`; tool output is not sent to the client                                        |
 | `usage`                 | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                                    |
-| `error`                 | `{ code, message, retryable, status }`; discard the text streamed so far, no `done` follows              |
+| `error`                 | The shared error body; discard the text streamed so far, no `done` follows                               |
 | `done`                  | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                             |
 | `confirmation.required` | A confirmation card (see [AI confirmations](#ai-confirmations)); the model sees only that one is pending |
-| `fallback`              | Reserved; not sent yet                                                                                   |
+| `fallback`              | `{ from, to, model, code }`: the assigned model failed and a fallback model is answering                 |
 
-`done` also carries `confirmations`, the cards prepared in the turn.
+`done` also carries `confirmations`, the cards prepared in the turn, `fallback` when a fallback model answered, and `summarised: true` when older turns were condensed to fit the model.
 
-An error before the first event is a normal HTTP error with the JSON body
-`{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
-`model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
-`context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
-`forbidden`, `cancelled`, `invalid_request` or `internal`. An image attachment needs the `vision` assignment: without a usable one the turn fails with `409` `capability_unavailable` (the JSON error of `POST /api/ai/chat` carries the same `code`) and the message names the reason.
+An error before the first event is a normal HTTP error with the shared error body described under
+[AI providers](#ai-providers). `code` is one of `invalid_credentials`, `model_unavailable`,
+`capability_unavailable`, `tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`,
+`context_limit`, `content_blocked`, `budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`,
+`consent_required`, `offline`, `forbidden`, `cancelled`, `invalid_request` or `internal`. An image attachment needs the `vision` assignment: without a usable one the turn fails with `409` `capability_unavailable` (the JSON error of `POST /api/ai/chat` carries the same `code`) and the message names the reason.
 
 ## AI confirmations
 

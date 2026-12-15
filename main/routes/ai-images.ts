@@ -42,10 +42,14 @@ function fail(res: Response, error: unknown): void {
     (error instanceof AiImageError && error.code !== 'provider_error') ||
     error instanceof CapabilityUnavailableError
   ) {
+    const message = sanitizeLogTail(error.message);
     res.status(error.statusCode).json({
-      error: sanitizeLogTail(error.message),
+      error: message,
+      message,
       code: error.code,
       retryable: false,
+      status: error.statusCode,
+      ...(error.details ? { details: error.details } : {}),
       ...(error instanceof CapabilityUnavailableError ? { reason: error.reason } : {}),
     });
     return;

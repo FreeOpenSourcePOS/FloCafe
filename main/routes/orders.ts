@@ -98,6 +98,7 @@ import {
   resolveExpectedPaymentMethodIdentity,
 } from './orders-validation';
 import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
+import { itemRemovalIsVoid } from '../services/order-item-removal';
 import {
   assertScheduledOrderUnpaidForEdit,
   decodeScheduledOrdersCursor,
@@ -6399,8 +6400,7 @@ router.patch(
         return res.status(404).json({ error: 'Item not found in this order' });
       }
 
-      const isItemVoidInProgress =
-        !isUnreleasedOrderRow(order) && ['preparing', 'ready', 'served'].includes(item.status);
+      const isItemVoidInProgress = itemRemovalIsVoid(order, item, actorId);
       const suppliedApproverIds = [req.body.approver_id, req.body.manager_id, req.body.user_id]
         .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
         .map((val) => String(val).trim());
@@ -6537,9 +6537,7 @@ router.patch(
         }
 
         // Voiding items in preparation or already served requires manager PIN and records a void adjustment line.
-        const isItemVoid =
-          !isUnreleasedOrderRow(currentOrder) &&
-          ['preparing', 'ready', 'served'].includes(currentItem.status);
+        const isItemVoid = itemRemovalIsVoid(currentOrder, currentItem, actorId);
         const requiredPermission = isItemVoid ? 'orders.item.void' : 'orders.item.cancel';
         if (!hasPermission(actorId, requiredPermission)) {
           throw Object.assign(new Error('Only owner or manager can cancel this item'), {

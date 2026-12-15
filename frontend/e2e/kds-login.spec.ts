@@ -1,9 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { E2E_BASE_URL, E2E_KDS_BASE_URL } from './helpers/urls';
+import { getE2eToken } from './helpers/test-auth';
 
 test('KDS standalone logs in, defaults to Kanban, persists view selection, and restores its session', async ({
   page,
+  request,
 }) => {
+  // Earlier specs may leave the shared server default on Tabs; this test is about the Kanban default.
+  const reset = await request.put(`${E2E_BASE_URL}/api/kds/view`, {
+    headers: { Authorization: `Bearer ${getE2eToken()}` },
+    data: { kds_default_view: 'kanban' },
+  });
+  expect(reset.status()).toBe(200);
   const pageErrors: Error[] = [];
   page.on('pageerror', (error) => pageErrors.push(error));
   await page.goto(`${E2E_KDS_BASE_URL}/kds-standalone`);

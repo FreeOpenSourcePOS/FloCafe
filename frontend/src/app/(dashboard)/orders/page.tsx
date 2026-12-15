@@ -27,6 +27,7 @@ import AddonModal from '@/components/pos/AddonModal';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
+import { extractApiErrorMessage } from '@/lib/api-error';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import type { Order, OrderItem, Bill } from '@/lib/types';
@@ -1728,12 +1729,12 @@ export default function OrdersPage() {
       toast.success(tOrders('itemRemoved'));
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
-      if (isScheduledEditLockedError(error)) {
-        toast.error(tPos('scheduledEditLockedPaid'));
-        fetchOrders(undefined, { refreshLoadedPages: true });
-      } else {
-        toast.error(tOrders('removeItemFailed'));
-      }
+      toast.error(
+        isScheduledEditLockedError(error)
+          ? tPos('scheduledEditLockedPaid')
+          : extractApiErrorMessage(error, tOrders('removeItemFailed')),
+      );
+      fetchOrders(undefined, { refreshLoadedPages: true });
     }
   };
 
@@ -1761,13 +1762,12 @@ export default function OrdersPage() {
       setVoidItemModal(null);
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
-      if (isScheduledEditLockedError(error)) {
-        toast.error(tPos('scheduledEditLockedPaid'));
-        setVoidItemModal(null);
-        fetchOrders(undefined, { refreshLoadedPages: true });
-      } else {
-        toast.error(tOrders('voidItemFailed'));
-      }
+      toast.error(
+        isScheduledEditLockedError(error)
+          ? tPos('scheduledEditLockedPaid')
+          : extractApiErrorMessage(error, tOrders('voidItemFailed')),
+      );
+      fetchOrders(undefined, { refreshLoadedPages: true });
     } finally {
       setVoidingItem(false);
     }

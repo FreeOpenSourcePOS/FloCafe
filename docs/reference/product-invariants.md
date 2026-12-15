@@ -632,6 +632,12 @@ never drives order-status derivation. An order made only of ready-made lines has
 is absent from the kitchen board and the customer display. Editing the catalog flag never changes an
 existing line, and `requires_kitchen` defaults to `1`, so existing items behave as before.
 
+Removing a served ready-made line from an order with no payments is a cancel, not a void, for an
+actor who holds `orders.item.cancel`: stock is restored and no negative line is written. An actor
+without that permission removes it through the void path with an approver PIN. Kitchen lines that
+were served are always voided. Orders with collected payments return `409` and the UI shows the
+remove control locked.
+
 When `service_model` is `hybrid`, payment timing follows the order: `dine_in` orders are paid after
 service and every other order type is prepaid. `billing_type` governs every other service model.
 
@@ -640,7 +646,7 @@ Neither section may force the other into its mode, and an item that is handed ov
 not wait for a kitchen that never sees it.
 
 **Enforced by:** `main/routes/orders.ts` (`insertOrderItems`, `POST /api/orders`, and void adjustments
-setting `requires_kitchen = 0`), `main/services/refund.ts` (refund void adjustments), `main/db.ts`
+setting `requires_kitchen = 0`), `main/services/order-item-removal.ts` (cancel versus void for served lines), `main/services/refund.ts` (refund void adjustments), `main/db.ts`
 (`orderHasKitchenWorkSql`, `ACTIVE_RELEASED_KDS_ORDER_IDS_SQL`), `main/routes/kds.ts`,
 `main/kds-server.ts`, `main/services/kds.ts`, `main/routes/order-items.ts`, `main/routes/kitchen.ts`,
 `main/routes/printers.ts`, `frontend/src/hooks/usePrinter.ts`,
@@ -651,6 +657,7 @@ setting `requires_kitchen = 0`), `main/services/refund.ts` (refund void adjustme
 
 ```sh
 npm run test:hybrid-service-model
+npm run test:order-item-removal
 npm run test:upgrade-path
 ```
 

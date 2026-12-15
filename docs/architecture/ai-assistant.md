@@ -16,8 +16,9 @@ exposes the AI tab and settings search entry only with `ai.manage`.
 - `ai.use` is configurable and ships to owners and managers. It permits chat, per-user history, and
   proposal review operations.
 - `ai.manage` is owner-only and not configurable. It permits provider, model, consent, history
-  limit, budget, and local MCP server settings, write-only credential changes, and MCP token
-  rotation.
+  limit, budget, and local MCP server settings, write-only credential changes, MCP token
+  rotation, and the usage dashboard and model price book (every route of
+  `main/routes/ai-usage.ts`, limited to 60 requests per minute per user).
 
 Only explicitly bound write tools have allowed `(entityType, field)` targets, declared by the
 per-entity adapters under `main/services/ai/proposals/` (`product`, `setting`, `category`,
@@ -236,6 +237,56 @@ saved provider use the single-provider settings. Transcription always does.
 service (`main/services/ai/chat-turn.ts`) as `POST /api/ai/chat` and adds server-sent events. The
 OpenAI-compatible provider streams with `stream: true` under the same URL rules, size cap, timeout,
 offline abort and no-redirect behaviour; a provider that ignores streaming still works.
+
+## Usage, pricing and cost
+
+Every request that reaches a provider writes one `ai_usage` row, whatever the capability (`chat`,
+`vision`, `image_generation`) and however many rounds, retries or fallback attempts it took. Rows
+are written by `recordUsage` (`main/services/ai/usage.ts`) under the store budget lock.
+
+| Column                                           | Meaning                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider`, `model_id`                           | The provider kind and model that answered; for a fallback, the fallback's                                                                                                                                                                                                             |
+| `capability`, `source`                           | What was asked (`vision` when an image was attached) and `byok` (credits are not built)                                                                                                                                                                                               |
+| `input_tokens`, `output_tokens`, `cached_tokens` | What the provider reported. `tokens_reported = 0` means it sent none; the token columns then hold 0 and reports leave the row out of token sums and count it in `requestsWithoutTokens`                                                                                               |
+| `reported_cost_micros`                           | The cost the provider's own response carried (OpenRouter), else NULL                                                                                                                                                                                                                  |
+| `estimated_cost_micros`                          | Tokens or images times a stored price, else NULL when no price covers the request                                                                                                                                                                                                     |
+| `cost_micros`                                    | What the budget counts: reported, else estimated, else 0                                                                                                                                                                                                                              |
+| `image_count`, `tool_call_count`, `duration_ms`  | Images made, tools run and wall time                                                                                                                                                                                                                                                  |
+| `status`, `error_code`                           | `ok` or `error`, and the code from `usageErrorCode`, which is the structured error code (`rate_limited`, `provider_unreachable`, ...). A Stop is not a failure and writes no error row; a request refused before the provider path (consent, offline, budget, no model) writes no row |
+| `fallback_from`                                  | The assigned model, set only when a fallback model answered                                                                                                                                                                                                                           |
+
+Costs are millionths of a US dollar. **No figure is a bill.** A reported cost is the provider's
+number for that response and an estimate is this app's arithmetic; the dashboard keeps them in
+separate columns, labels the estimate "Estimated cost", and shows "Not reported" instead of zero
+when a figure is unknown. A reported cost of exactly 0 is stored as not reported. Rows from before
+migration 158 have no token flag: their tokens count when above zero and their `cost_micros` is
+treated as reported.
+
+**Price book.** `ai_model_pricing` holds USD per million tokens (input, output, cached input) and a
+price per image, keyed by provider kind, model and `source`. No price is hardcoded. `catalogue` rows
+are filled from a provider's own model list when it publishes prices (OpenRouter), refreshed each
+time the list is refreshed. `manual` rows are entered by the owner and win over a catalogue row for
+the same model; each row carries `updated_at`. An estimate uses the answering model's price; cached
+tokens use the cached price when one is set. OpenAI and Gemini lists carry no prices, so their
+estimates stay empty until the owner enters one. The table is an AI table: it is not exported and
+is erased on backup, restore and factory reset like the other `ai_*` tables, so manual prices are
+entered again after a restore.
+
+**Budget.** The monthly cap sums `cost_micros` of every row of the store-local month, so chat,
+vision and image rows count together, and the in-flight reservation covers the whole request
+including retries. Inside one request the per-round check uses the provider-reported cost only;
+an estimate joins the month total when the row is written.
+
+**Dashboard.** Settings, AI, Usage (`AiUsageCard`) shows, for the last 7, 30 or 90 days: requests,
+failures, tokens, estimated and reported cost, month spend against the budget, a table grouped by
+provider, model, capability, user or day (store timezone), the last 50 failed requests with their
+error codes, the last 50 requests a fallback model answered (answering model next to the assigned
+one), the last 100 tool executions from `ai_tool_calls`, and the price table with a manual editor.
+A report reads at most 100,000 rows of the period.
+
+A fallback answer is also stored with the reply (`ai_messages.fallback`, the same notice the panel
+shows live), so a reopened conversation still says which model answered.
 
 ## Image generation
 
@@ -730,20 +781,20 @@ summary and images. The message is a fixed plain sentence, never the provider's 
 `Retry-After` are raised where they happen (`ai-provider.ts`, `ai-provider-stream.ts`) as typed
 errors, so classification does not parse message text for them.
 
-| Code | Cause | Retryable | Next step the panel offers |
-| --- | --- | --- | --- |
-| `invalid_credentials` | Provider answered 401 or 403 | no | Open the AI settings |
-| `insufficient_credits` | Provider answered 402 | no | Open the AI settings |
-| `model_unavailable` | 404, or a 400 saying the model does not exist | no | Pick another model; a fallback is used first |
-| `tool_calling_unsupported` | 400 or 422 about tools, after the no-tools retry | no | Choose a compatible model |
-| `rate_limited` | 429; `details.retryAfterMs` carries `Retry-After` | yes | Try again, with the wait shown |
-| `timeout`, `provider_unreachable` | Timeout, refused or dropped connection, 5xx | yes | Try again; a fallback is used first |
-| `context_limit` | 413, or a 400 about context length | no | Start a new conversation, after one summarise-and-retry |
-| `content_blocked` | 400 naming a content or safety policy | no | Rephrase the request |
-| `capability_unavailable` | No usable model for the capability; `details` is `{ capability, reason }` | no | Open the AI settings |
-| `budget_exceeded`, `request_budget_exceeded` | Monthly or per-request budget | no | Open the AI settings |
-| `consent_required`, `offline` | No owner consent, or Offline mode | no, yes | Open the AI settings, or leave Offline mode |
-| `forbidden`, `cancelled`, `invalid_request`, `internal` | Role, Stop, validation, unexpected | no | none |
+| Code                                                    | Cause                                                                     | Retryable | Next step the panel offers                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------------- | --------- | ------------------------------------------------------- |
+| `invalid_credentials`                                   | Provider answered 401 or 403                                              | no        | Open the AI settings                                    |
+| `insufficient_credits`                                  | Provider answered 402                                                     | no        | Open the AI settings                                    |
+| `model_unavailable`                                     | 404, or a 400 saying the model does not exist                             | no        | Pick another model; a fallback is used first            |
+| `tool_calling_unsupported`                              | 400 or 422 about tools, after the no-tools retry                          | no        | Choose a compatible model                               |
+| `rate_limited`                                          | 429; `details.retryAfterMs` carries `Retry-After`                         | yes       | Try again, with the wait shown                          |
+| `timeout`, `provider_unreachable`                       | Timeout, refused or dropped connection, 5xx                               | yes       | Try again; a fallback is used first                     |
+| `context_limit`                                         | 413, or a 400 about context length                                        | no        | Start a new conversation, after one summarise-and-retry |
+| `content_blocked`                                       | 400 naming a content or safety policy                                     | no        | Rephrase the request                                    |
+| `capability_unavailable`                                | No usable model for the capability; `details` is `{ capability, reason }` | no        | Open the AI settings                                    |
+| `budget_exceeded`, `request_budget_exceeded`            | Monthly or per-request budget                                             | no        | Open the AI settings                                    |
+| `consent_required`, `offline`                           | No owner consent, or Offline mode                                         | no, yes   | Open the AI settings, or leave Offline mode             |
+| `forbidden`, `cancelled`, `invalid_request`, `internal` | Role, Stop, validation, unexpected                                        | no        | none                                                    |
 
 `chatWithResilience` (`main/services/ai/resilient-chat.ts`) wraps every provider call of the tool loop:
 
@@ -791,6 +842,8 @@ when a table in a fresh database is missing from the list. The list drives:
   vacuums, for backups, the automatic pre-migration copy, and the retained pre-restore copy;
 - restore, which runs the same clearing on the restored database, so a file that still carries AI
   rows cannot bring them back, and factory reset, which starts from an empty database.
+
+`ai_model_pricing` is on the list, so catalogue and manual prices are removed with the rest.
 
 Restore, import and factory reset also delete the key vault `ai-provider-vault.enc` through
 `tryClearAiCredential`. Keys never exist in the database.
@@ -1000,6 +1053,8 @@ npm run test:ai-tool-registry
 npm run test:ai-images
 npm run test:ai-security-hardening
 npm run test:ai-local-mcp
+npm run test:ai-usage
+npm run test:ai-usage-merge
 npm run test:ai-resilience
 npm run test:ai-degraded-mode
 npm run test:ai-data-lifecycle

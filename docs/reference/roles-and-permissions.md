@@ -174,7 +174,9 @@ a card that opens the normal screen, and `actions.prepare` needs the permission 
 Provider failures never change who may do what. A fallback model answers only for a provider the
 owner consented to, receives the same tools the user's live permissions allow for that turn, and
 cannot be reached by a role without `ai.use`. Provider settings and assignments, including the
-fallback list, belong to `ai.manage`.
+fallback list, belong to `ai.manage`. So do the usage dashboard and the model price book
+(`GET /api/ai/usage`, `GET`, `PUT` and `DELETE /api/ai/pricing`): they show every user's requests,
+failures and tool activity and can change what the estimates assume, so `ai.use` alone is refused.
 
 The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
 editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and

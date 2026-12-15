@@ -1746,17 +1746,29 @@ and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
 | `PUT`    | `/assignments/:capability`      | Assign `providerId` and `model`; `acknowledged` for unconfirmed support                                                                                                                                                 |
 | `DELETE` | `/assignments/:capability`      | Clear an assignment                                                                                                                                                                                                     |
 
+### AI usage and pricing
+
+Under `/api/ai`, `ai.manage`, 60 requests per minute per user. Costs are millionths of a US dollar;
+`null` or a zero total means not reported, and neither figure is a provider bill.
+
+| Method   | Path       | Purpose                                                                                                                                                                                                                                                                                                               |
+| -------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/usage`   | `?days=` 1 to 366 (default 30). Returns `AiUsageReport` (`shared/ai-usage.ts`): `totals`, `byProvider`, `byModel`, `byCapability`, `byUser`, `byDay`, `failures` (50 newest, with `errorCode`), `fallbacks` (50 newest, `model` and `assignedModel`), `tools` (100 newest), `monthlyBudgetMicros`, `monthSpentMicros` |
+| `GET`    | `/pricing` | `{ prices }`: every `catalogue` and `manual` price row with `updatedAt`                                                                                                                                                                                                                                               |
+| `PUT`    | `/pricing` | Save a manual price: `providerKind`, `modelId` and at least one of `inputPerMillion`, `outputPerMillion`, `cachedInputPerMillion`, `imagePrice` (US dollars). Returns `{ price }`; audited                                                                                                                            |
+| `DELETE` | `/pricing` | `?providerKind=&modelId=` removes the manual price only; `404` when there is none; audited                                                                                                                                                                                                                            |
+
 ## AI conversations
 
 Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the signed-in user; another user's conversation answers `404`. Mutations are limited to 60 per minute.
 
-| Method   | Path           | Purpose                                                                                                                |
-| -------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/history`     | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at`                        |
-| `GET`    | `/history/:id` | One conversation with its messages                                                                                     |
-| `PATCH`  | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order |
-| `DELETE` | `/history/:id` | Delete one conversation and its messages                                                                               |
-| `DELETE` | `/history`     | Delete all of the caller's conversations                                                                               |
+| Method   | Path           | Purpose                                                                                                                           |
+| -------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/history`     | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at`                                   |
+| `GET`    | `/history/:id` | One conversation with its messages; an assistant message carries `usage`, `trace` and, when a fallback model answered, `fallback` |
+| `PATCH`  | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order            |
+| `DELETE` | `/history/:id` | Delete one conversation and its messages                                                                                          |
+| `DELETE` | `/history`     | Delete all of the caller's conversations                                                                                          |
 
 `contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Proposals carry no conversation link: deleting one conversation leaves them, and clearing all history removes the pending ones. Applied proposals and batches stay, so applied changes remain undoable.
 

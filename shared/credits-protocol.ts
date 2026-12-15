@@ -585,7 +585,7 @@ function parseSseFrame(frame: string): ChatStreamEvent | null {
     if (!final.ok)
       throw new CreditsProtocolError(
         'upstream_error',
-        `Malformed final event: ${final.error}`,
+        `Malformed final event: ${(final as { error: string }).error}`,
         502,
       );
     return { event: 'final', data: final.value };

@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "管理渠道订单",
       "aiUse": "使用 AI 助手",
       "aiManage": "配置 AI 助手及其提供商密钥",
+      "aiCreditsManage": "购买 AI 积分并兑换代码",
       "onlinePaymentsManage": "配置在线支付",
       "dropboxManage": "连接并管理 Dropbox 备份"
     },

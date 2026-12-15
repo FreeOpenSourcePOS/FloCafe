@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "Pamahalaan ang mga order mula sa mga channel",
       "aiUse": "Gamitin ang AI assistant",
       "aiManage": "I-configure ang AI assistant at ang key ng provider nito",
+      "aiCreditsManage": "Bumili at mag-redeem ng mga AI credit",
       "onlinePaymentsManage": "I-configure ang online payments",
       "dropboxManage": "Ikonekta at pamahalaan ang mga Dropbox backup"
     },

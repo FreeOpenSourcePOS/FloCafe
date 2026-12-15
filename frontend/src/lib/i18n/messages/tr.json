@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "Kanal siparişlerini yönet",
       "aiUse": "Yapay zekâ asistanını kullan",
       "aiManage": "Yapay zekâ asistanını ve sağlayıcı anahtarını yapılandır",
+      "aiCreditsManage": "Yapay zeka kredisi satın alma ve kod kullanma",
       "onlinePaymentsManage": "Çevrimiçi ödemeleri yapılandır",
       "dropboxManage": "Dropbox yedeklerini bağla ve yönet"
     },

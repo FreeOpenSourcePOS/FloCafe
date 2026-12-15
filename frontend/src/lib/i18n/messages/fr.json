@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "Gérer les commandes des canaux",
       "aiUse": "Utiliser l'assistant IA",
       "aiManage": "Configurer l'assistant IA et la clé de son fournisseur",
+      "aiCreditsManage": "Acheter des crédits IA et utiliser des codes",
       "onlinePaymentsManage": "Configurer les paiements en ligne",
       "dropboxManage": "Connecter et gérer les sauvegardes Dropbox"
     },

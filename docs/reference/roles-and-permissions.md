@@ -24,7 +24,8 @@ executable catalog — every permission id, its area, its shipped default roles,
 owner-configurable, and its risk tier. `authorization.manage` and `staff.privileged.manage` are
 marked `configurable: false`; they are protected and always resolve to the active owner (see
 [Resolution model](#resolution-model)). `orders.item.price_override`, `bills.delete`,
-`offline-mode.manage`, `demo-mode.manage`, `audit.security.view`, and `ai.manage` are also
+`offline-mode.manage`, `demo-mode.manage`, `audit.security.view`, `ai.manage`, and
+`ai.credits.manage` are also
 `configurable: false`: no override can grant them, so they stay with the owner.
 
 For each permission, the effective value for a request resolves in this order:
@@ -177,6 +178,9 @@ cannot be reached by a role without `ai.use`. Provider settings and assignments,
 fallback list, belong to `ai.manage`. So do the usage dashboard and the model price book
 (`GET /api/ai/usage`, `GET`, `PUT` and `DELETE /api/ai/pricing`): they show every user's requests,
 failures and tool activity and can change what the estimates assume, so `ai.use` alone is refused.
+Viewing the Flo Credits balance, catalogue and recent charges needs `ai.manage`; buying credits and
+redeeming a code (`POST /api/ai/credits/checkout`, `POST /api/ai/credits/redeem`) need
+`ai.credits.manage`, which is owner-only like `ai.manage`.
 
 The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
 editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and

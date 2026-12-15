@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "Manage channel orders",
       "aiUse": "Use the AI assistant",
       "aiManage": "Configure the AI assistant and its provider key",
+      "aiCreditsManage": "Buy and redeem AI credits",
       "onlinePaymentsManage": "Configure online payments",
       "dropboxManage": "Connect and manage Dropbox backups"
     },

@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "管理通路訂單",
       "aiUse": "使用 AI 助理",
       "aiManage": "設定 AI 助理及其供應商金鑰",
+      "aiCreditsManage": "購買 AI 點數並兌換代碼",
       "onlinePaymentsManage": "設定線上付款",
       "dropboxManage": "連線並管理 Dropbox 備份"
     },

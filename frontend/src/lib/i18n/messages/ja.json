@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "チャネル注文を管理",
       "aiUse": "AIアシスタントを使用",
       "aiManage": "AIアシスタントとプロバイダーキーを設定",
+      "aiCreditsManage": "AIクレジットの購入とコードの引き換え",
       "onlinePaymentsManage": "オンライン決済を設定",
       "dropboxManage": "Dropboxバックアップの接続と管理"
     },

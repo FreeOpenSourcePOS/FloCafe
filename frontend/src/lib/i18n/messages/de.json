@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "Kanalbestellungen verwalten",
       "aiUse": "KI-Assistent verwenden",
       "aiManage": "KI-Assistent und dessen Anbieterschlüssel konfigurieren",
+      "aiCreditsManage": "KI-Guthaben kaufen und Codes einlösen",
       "onlinePaymentsManage": "Online-Zahlungen konfigurieren",
       "dropboxManage": "Dropbox-Sicherungen verbinden und verwalten"
     },

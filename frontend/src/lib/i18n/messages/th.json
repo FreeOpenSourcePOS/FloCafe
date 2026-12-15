@@ -3179,6 +3179,7 @@
       "channelOrdersManage": "จัดการคำสั่งซื้อจากช่องทางต่าง ๆ",
       "aiUse": "ใช้ผู้ช่วย AI",
       "aiManage": "ตั้งค่าผู้ช่วย AI และคีย์ของผู้ให้บริการ",
+      "aiCreditsManage": "ซื้อเครดิต AI และแลกรหัส",
       "onlinePaymentsManage": "ตั้งค่าการชำระเงินออนไลน์",
       "dropboxManage": "เชื่อมต่อและจัดการการสำรองข้อมูล Dropbox"
     },

@@ -73,7 +73,7 @@ Module._resolveFilename = function (
 
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'next/navigation') {
-    return { usePathname: () => mockPathname };
+    return { usePathname: () => mockPathname, useRouter: () => ({ push: () => undefined }) };
   }
   if (request === 'use-intl') {
     return {

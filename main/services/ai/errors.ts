@@ -37,6 +37,13 @@ export type AiStructuredError = {
   details?: Record<string, string | number | boolean>;
 };
 
+const RETRYABLE_CODES = new Set<AiErrorCode>([
+  'timeout',
+  'provider_unreachable',
+  'rate_limited',
+  'offline',
+]);
+
 const CONTEXT_RE =
   /context[_ ](length|window)|maximum context|too many tokens|token limit|reduce the length|prompt is too long|exceeds? the (model'?s )?(max|limit)/i;
 const TOOLS_RE = /\b(tools?|tool_choice|functions?|function_call)\b/i;
@@ -123,7 +130,7 @@ export function classifyAiError(err: unknown, provider?: string): AiStructuredEr
     const code = err.code;
     if (code && (AI_ERROR_CODES as readonly string[]).includes(code)) {
       const known = code as AiErrorCode;
-      return make(known, err.retryable ?? false, known === 'timeout' ? PLAIN.timeout : text);
+      return make(known, err.retryable ?? RETRYABLE_CODES.has(known), PLAIN[known] ?? text);
     }
     if (code === 'provider_error')
       return make('provider_unreachable', true, PLAIN.provider_unreachable);

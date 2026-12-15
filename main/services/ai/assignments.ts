@@ -30,7 +30,10 @@ export class CapabilityUnavailableError extends AiError {
     public readonly capability: AiCapability,
     public readonly reason: AiUnavailableReason,
   ) {
-    super(409, `No usable model for ${capability.replace('_', ' ')} (${reason}). ${UNAVAILABLE_TEXT[reason]}`);
+    super(
+      409,
+      `No usable model for ${capability.replace('_', ' ')} (${reason}). ${UNAVAILABLE_TEXT[reason]}`,
+    );
     this.retryable = false;
     this.details = { capability, reason };
   }
@@ -44,12 +47,27 @@ type Row = {
   enabled: number;
 };
 
+/** A damaged fallback list means no fallbacks; it never stops the assistant from explaining itself. */
+function parseFallbacks(raw: string): AiModelRef[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item) =>
+      typeof item?.providerId === 'string' && typeof item?.model === 'string'
+        ? [{ providerId: item.providerId, model: item.model }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
 function toAssignment(row: Row): AiAssignment {
   return {
     capability: row.capability,
     providerId: row.provider_id,
     model: row.model,
-    fallbacks: JSON.parse(row.fallbacks_json) as AiModelRef[],
+    fallbacks: parseFallbacks(row.fallbacks_json),
     enabled: row.enabled === 1,
   };
 }

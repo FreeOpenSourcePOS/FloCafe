@@ -30,7 +30,9 @@ import {
   withBudgetLock,
 } from './chat-support';
 import { assertAiProviderConsent, transportFor } from './chat-target';
-import { findModelPrice, recordUsage, usageErrorCode } from './usage';
+import { assertCreditsBudget, findModelPrice, recordUsage, usageErrorCode } from './usage';
+import { estimateImageCreditsMicro } from './credits/service';
+import { currentMonthStartUtcSql } from './chat-support';
 import { getGeneratedAsset, readGeneratedAssetBytes, saveGeneratedAssets } from './image-assets';
 import {
   AiImageError,
@@ -205,6 +207,19 @@ export function estimateImageJob(input: ImageJobInput): AiImageEstimate {
   const target = imageTarget();
   assertImageRequestSupported(target.provider, job.operation, job.aspect);
   const support = imageSupportFor(target.provider)!;
+  if (target.provider.kind === 'flo-credits') {
+    return {
+      label: 'estimated',
+      provider: target.provider.name,
+      model: target.model,
+      count: job.count,
+      costMicros: 0,
+      basis: 'credits',
+      creditsMicro: estimateImageCreditsMicro(target.model, job.count),
+      operations: support.operations,
+      aspects: support.aspects,
+    };
+  }
   const costMicros = priceFor(target, job.count);
   return {
     label: 'estimated',
@@ -294,7 +309,13 @@ export function previewImageJob(input: ImageJobInput) {
 export type ImageJobResult = {
   assets: AiGeneratedAssetView[];
   estimate: AiImageEstimate;
-  usage: { imageCount: number; reportedCostMicros: number | null; costMicros: number };
+  usage: {
+    imageCount: number;
+    reportedCostMicros: number | null;
+    costMicros: number;
+    /** Micro-credits the gateway charged; present for Flo Credits only. */
+    creditsChargedMicro?: number;
+  };
   /** Why fewer images than requested were made; the ones made are saved and recorded. */
   incomplete: string | null;
 };
@@ -336,9 +357,14 @@ export async function runImageJob(
       );
     }
   }
-  const reserved = await withBudgetLock('__store_budget__', () =>
-    reserveMonthlyBudget(monthlyCap, requestCap, estimate.costMicros),
-  );
+  const credits = target.provider.kind === 'flo-credits';
+  if (credits) assertCreditsBudget(currentMonthStartUtcSql(), estimate.creditsMicro ?? 0);
+  // Credits are held to the credits budget above; the dollar budget does not apply to them.
+  const reserved = credits
+    ? 0
+    : await withBudgetLock('__store_budget__', () =>
+        reserveMonthlyBudget(monthlyCap, requestCap, estimate.costMicros),
+      );
   let result: Awaited<ReturnType<typeof runImageRequest>> | null = null;
   const startedAt = Date.now();
   try {
@@ -386,6 +412,12 @@ export async function runImageJob(
           ? {}
           : { estimatedCostMicros: Math.round((estimate.costMicros / job.count) * made) }),
         durationMs: Date.now() - startedAt,
+        ...(credits
+          ? {
+              source: 'credits' as const,
+              creditsChargedMicro: ready.usage.creditsChargedMicro ?? 0,
+            }
+          : {}),
       });
     } catch (error) {
       // The images were paid for; keep them even when the usage row cannot be written.
@@ -418,7 +450,12 @@ export async function runImageJob(
       return {
         assets,
         estimate,
-        usage: { imageCount: made, reportedCostMicros: reported, costMicros },
+        usage: {
+          imageCount: made,
+          reportedCostMicros: reported,
+          costMicros,
+          ...(credits ? { creditsChargedMicro: ready.usage.creditsChargedMicro ?? 0 } : {}),
+        },
         incomplete: ready.incomplete ?? null,
       };
     } finally {
@@ -447,6 +484,7 @@ function recordImageFailure(
       durationMs: Date.now() - startedAt,
       status: 'error',
       errorCode: usageErrorCode(error),
+      ...(target.provider.kind === 'flo-credits' ? { source: 'credits' as const } : {}),
     });
   } catch {
     // History is best effort; the original failure is what the caller sees.

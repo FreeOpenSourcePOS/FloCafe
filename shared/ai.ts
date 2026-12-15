@@ -18,7 +18,7 @@ export const AI_TOOL_RATE_LIMITS_PER_MINUTE = { 0: 40, 1: 15, 2: 8, 3: 6 } as co
 export const AI_TOOL_MAX_ROWS = 50;
 
 export const AI_CONFIGURABLE_PROVIDERS = ['openrouter', 'openai-compatible', 'local'] as const;
-export const AI_PROVIDERS = [...AI_CONFIGURABLE_PROVIDERS, 'mock'] as const;
+export const AI_PROVIDERS = [...AI_CONFIGURABLE_PROVIDERS, 'mock', 'flo-credits'] as const;
 export type AiProviderKind = (typeof AI_PROVIDERS)[number];
 export type AiConfigurableProviderKind = (typeof AI_CONFIGURABLE_PROVIDERS)[number];
 
@@ -390,6 +390,7 @@ export const AI_REGISTRY_PROVIDER_KINDS = [
   'gemini',
   'local',
   'mock',
+  'flo-credits',
 ] as const;
 export type AiRegistryProviderKind = (typeof AI_REGISTRY_PROVIDER_KINDS)[number];
 
@@ -430,6 +431,8 @@ export type AiProviderSummary = {
   hasKey: boolean;
   keyLastFour: string | null;
   headerNames: string[];
+  /** Provided by the app itself (Flo Credits): no key, cannot be edited or removed. */
+  system?: boolean;
 };
 
 export type AiAssignment = {

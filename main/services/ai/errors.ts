@@ -17,6 +17,10 @@ export const AI_ERROR_CODES = [
   'budget_exceeded',
   'request_budget_exceeded',
   'insufficient_credits',
+  'account_suspended',
+  'credits_disabled',
+  'credits_update_required',
+  'credits_unavailable',
   'offline',
   'consent_required',
   'content_blocked',
@@ -130,7 +134,9 @@ export function classifyAiError(err: unknown, provider?: string): AiStructuredEr
     const code = err.code;
     if (code && (AI_ERROR_CODES as readonly string[]).includes(code)) {
       const known = code as AiErrorCode;
-      return make(known, err.retryable ?? RETRYABLE_CODES.has(known), PLAIN[known] ?? text);
+      // The credits gateway words its own insufficient_credits message; other providers use the plain one.
+      const message = known === 'insufficient_credits' ? text : (PLAIN[known] ?? text);
+      return make(known, err.retryable ?? RETRYABLE_CODES.has(known), message);
     }
     if (code === 'provider_error')
       return make('provider_unreachable', true, PLAIN.provider_unreachable);

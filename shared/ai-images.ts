@@ -41,7 +41,12 @@ export type AiImageEstimate = {
   /** Millionths of USD for the whole request; null when the provider publishes no image price. */
   costMicros: number | null;
   /** Where the figure comes from; `unknown` means no price is known and none is invented. */
-  basis: 'per_image' | 'unknown';
+  basis: 'per_image' | 'unknown' | 'credits';
+  /**
+   * Flo Credits only (`basis` is `credits`, `costMicros` is 0): estimated micro-credits from the
+   * gateway catalogue, or null when it lists no price. The server still decides the charge.
+   */
+  creditsMicro?: number | null;
   operations: AiImageOperation[];
   aspects: AiImageAspect[];
 };

@@ -46,6 +46,7 @@ export type AiChatUsageAccumulator = {
     outputTokens: number;
     costMicros: number;
     cachedTokens?: number;
+    creditsChargedMicro?: number;
   };
 };
 
@@ -224,6 +225,10 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     usageState.totalUsage.inputTokens += summary.usage.inputTokens;
     usageState.totalUsage.outputTokens += summary.usage.outputTokens;
     usageState.totalUsage.costMicros += summary.usage.costMicros;
+    if (summary.usage.creditsChargedMicro) {
+      usageState.totalUsage.creditsChargedMicro =
+        (usageState.totalUsage.creditsChargedMicro ?? 0) + summary.usage.creditsChargedMicro;
+    }
     const notes = span.filter((message) => message.role === 'system');
     loopMessages.splice(1, priorSpan, ...notes, {
       role: 'system',
@@ -321,6 +326,10 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     usageState.totalUsage.inputTokens += roundResult.usage.inputTokens;
     usageState.totalUsage.outputTokens += roundResult.usage.outputTokens;
     usageState.totalUsage.costMicros += roundResult.usage.costMicros;
+    if (roundResult.usage.creditsChargedMicro) {
+      usageState.totalUsage.creditsChargedMicro =
+        (usageState.totalUsage.creditsChargedMicro ?? 0) + roundResult.usage.creditsChargedMicro;
+    }
     if (roundResult.usage.cachedTokens) {
       usageState.totalUsage.cachedTokens =
         (usageState.totalUsage.cachedTokens ?? 0) + roundResult.usage.cachedTokens;
@@ -542,7 +551,13 @@ export function recordAiUsage(
   actorId: string,
   providerKind: string,
   model: string,
-  usage: { costMicros: number; inputTokens: number; outputTokens: number; cachedTokens?: number },
+  usage: {
+    costMicros: number;
+    inputTokens: number;
+    outputTokens: number;
+    cachedTokens?: number;
+    creditsChargedMicro?: number;
+  },
   extra: Partial<
     Pick<
       UsageRecord,
@@ -560,6 +575,9 @@ export function recordAiUsage(
     outputTokens: tokens ? usage.outputTokens : null,
     cachedTokens: usage.cachedTokens ?? null,
     reportedCostMicros: usage.costMicros > 0 ? usage.costMicros : null,
+    ...(providerKind === 'flo-credits'
+      ? { source: 'credits' as const, creditsChargedMicro: usage.creditsChargedMicro ?? 0 }
+      : {}),
     ...extra,
   });
 }

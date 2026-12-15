@@ -54,6 +54,11 @@ type Forced = {
 type Stored = { bodyHash: string; status: number; contentType: string; payload: string };
 type Internal = UsageLine & { holdId?: string };
 
+/** A PNG signature followed by padding: enough for the POS to recognise an image. */
+const PNG_B64 = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(24)]).toString(
+  'base64',
+);
+
 const REPLY_WORDS = ['Hello', ' there', ', how', ' can', ' I', ' help?'];
 
 export class MockCreditsGateway {
@@ -425,7 +430,7 @@ export class MockCreditsGateway {
         done: (charged, balance) =>
           this.reply(res, idemKey, bodyHash, 200, {
             data: Array.from({ length: count }, () => ({
-              b64_json: 'aGVsbG8=',
+              b64_json: PNG_B64,
               mime_type: 'image/png',
             })),
             credits_charged: charged,

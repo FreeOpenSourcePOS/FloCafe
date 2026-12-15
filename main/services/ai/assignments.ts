@@ -162,11 +162,11 @@ export function resolveAiCapability(
     .get(capability) as Row | undefined;
   if (!row) throw new CapabilityUnavailableError(capability, 'unassigned');
   if (!row.enabled) throw new CapabilityUnavailableError(capability, 'disabled');
-  const provider = getAiProviderConfig(row.provider_id);
+  const provider = getAiProviderConfig(row.provider_id, { includeHidden: true });
   const problem = usable(provider);
   if (problem) throw new CapabilityUnavailableError(capability, problem);
   const fallbacks = toAssignment(row).fallbacks.flatMap((ref) => {
-    const config = getAiProviderConfig(ref.providerId);
+    const config = getAiProviderConfig(ref.providerId, { includeHidden: true });
     return usable(config) ? [] : [{ provider: config!, model: ref.model }];
   });
   return { provider: provider!, model: row.model, fallbacks };

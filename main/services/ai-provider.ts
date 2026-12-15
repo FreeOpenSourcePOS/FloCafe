@@ -21,6 +21,7 @@ import {
 } from './ai-provider-errors';
 import { requestSse } from './ai-provider-stream';
 import { normalizeProviderUsage } from './ai/usage-payload';
+import { FloCreditsProvider } from './ai/credits/provider';
 import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
 const OPENROUTER_ORIGIN = new URL(OPENROUTER_BASE_URL).origin;
@@ -60,7 +61,14 @@ export type AiChatMessage = {
 export type AiChatResult = {
   text: string;
   model: string;
-  usage: { inputTokens: number; outputTokens: number; costMicros: number; cachedTokens?: number };
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    costMicros: number;
+    cachedTokens?: number;
+    /** Micro-credits the gateway charged; set only by the Flo Credits provider. */
+    creditsChargedMicro?: number;
+  };
   toolCalls?: AiToolCall[];
   finishReason?: string | null;
 };
@@ -790,6 +798,7 @@ export function createAiProvider(settings: {
   headers?: Record<string, string>;
 }): AiProvider {
   if (isDemoMode() || settings.provider === 'mock') return new MockAiProvider();
+  if (settings.provider === 'flo-credits') return new FloCreditsProvider();
   const baseUrl =
     settings.provider === 'openrouter' ? `${OPENROUTER_BASE_URL}/` : settings.baseUrl || '';
   return new OpenAiCompatibleProvider(

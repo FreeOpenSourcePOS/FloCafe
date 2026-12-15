@@ -289,7 +289,11 @@ async function runAiChatTurnInner(input: {
     const legacyModel =
       (hasImages && setting('ai_vision_model', '')) || setting('ai_chat_model', liveDefaultModel);
     const liveModel = requestedModel || target?.model || legacyModel.slice(0, 120);
-    const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
+    // Flo Credits requests are held to the credits budget by the provider itself, not the dollar one.
+    const reserved =
+      target?.config.kind === 'flo-credits'
+        ? 0
+        : reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
     return {
       providerKind: liveProviderKind,
       hasImages,

@@ -35,6 +35,7 @@ import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
 import { aiUsageRoutes } from './ai-usage';
+import { aiCreditsRoutes } from './ai-credits';
 import { aiDailySummaryRoutes } from './ai-daily-summary';
 import { aiConversationRoutes } from './ai-conversations';
 import { aiStreamRoutes } from './ai-stream';
@@ -65,6 +66,7 @@ import { parseStoredUiSpec } from '../services/ai/ui-spec';
 const router = Router();
 router.use(aiProviderRoutes);
 router.use(aiUsageRoutes);
+router.use('/credits', aiCreditsRoutes);
 router.use(aiDailySummaryRoutes);
 router.use(aiConversationRoutes);
 router.use(aiStreamRoutes);
@@ -143,6 +145,7 @@ function readAllSettings(): Record<keyof typeof DEFAULT_AI_SETTINGS, string> {
     ai_transcription_model: setting('ai_transcription_model', ''),
     ai_monthly_budget_micros: setting('ai_monthly_budget_micros', '0'),
     ai_request_budget_micros: setting('ai_request_budget_micros', '0'),
+    ai_monthly_credits_budget_micro: setting('ai_monthly_credits_budget_micro', '0'),
     ai_history_limit: setting('ai_history_limit', '30'),
     ai_consent: setting('ai_consent', 'false') === 'true' ? 'true' : 'false',
     ai_features: setting('ai_features', ''),
@@ -255,6 +258,12 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
         nextSettings.ai_monthly_budget_micros = parseNonNegativeIntSetting(
           body.ai_monthly_budget_micros,
           'Monthly budget',
+        );
+      }
+      if (body.ai_monthly_credits_budget_micro !== undefined) {
+        nextSettings.ai_monthly_credits_budget_micro = parseNonNegativeIntSetting(
+          body.ai_monthly_credits_budget_micro,
+          'Monthly credits budget',
         );
       }
       if (body.ai_request_budget_micros !== undefined) {

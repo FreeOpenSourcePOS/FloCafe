@@ -84,6 +84,8 @@ export function assertAiProviderConsent(config: AiProviderSummary): void {
 }
 
 export function createAiChatProvider({ config, transport }: AiChatTarget): AiProvider {
+  // The gateway holds the keys; there is no secret to read for Flo Credits.
+  if (transport === 'flo-credits') return createAiProvider({ provider: 'flo-credits' });
   const secret = readAiSecret(config.id, config);
   return createAiProvider({
     provider: transport,

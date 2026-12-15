@@ -11,7 +11,7 @@ import type {
   AiUsageTotals,
 } from '../../../shared/ai-usage';
 import { businessDateForInstant, dayBoundsInTimezone } from '../../../shared/business-date';
-import { AiError } from '../ai-error';
+import { AiCodedError, AiError } from '../ai-error';
 import { resolveStoreTimezone } from '../scheduled-orders';
 import { classifyAiError } from './errors';
 
@@ -208,6 +208,8 @@ export type UsageRecord = {
   errorCode?: string | null;
   toolCallCount?: number;
   source?: 'byok' | 'credits';
+  /** Micro-credits the gateway charged; set for credits rows, whose dollar columns stay empty. */
+  creditsChargedMicro?: number | null;
   /** The model assigned to the request when a fallback model answered instead. */
   fallbackFrom?: string | null;
 };
@@ -231,8 +233,8 @@ export function recordUsage(input: UsageRecord): string {
       `INSERT INTO ai_usage
          (id, user_id, provider, model_id, cost_micros, input_tokens, output_tokens, created_at,
           image_count, capability, cached_tokens, tokens_reported, estimated_cost_micros,
-          reported_cost_micros, duration_ms, status, error_code, tool_call_count, source, fallback_from)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          reported_cost_micros, duration_ms, status, error_code, tool_call_count, source, fallback_from, credits_charged_micro)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -255,6 +257,7 @@ export function recordUsage(input: UsageRecord): string {
       input.toolCallCount ?? 0,
       input.source ?? 'byok',
       input.fallbackFrom ? input.fallbackFrom.slice(0, 120) : null,
+      input.creditsChargedMicro ?? null,
     );
   return id;
 }
@@ -263,6 +266,50 @@ export function recordUsage(input: UsageRecord): string {
 export function usageErrorCode(error: unknown): string {
   if (record(error).statusCode === 499) return 'cancelled';
   return classifyAiError(error).code;
+}
+
+// ---- Credits budget -----------------------------------------------------------------------
+
+export const CREDITS_BUDGET_SETTING = 'ai_monthly_credits_budget_micro';
+
+/** The owner's monthly cap for Flo Credits requests in micro-credits; 0 means no cap. */
+export function creditsBudgetCapMicro(): number {
+  const row = getDatabase()
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .get(CREDITS_BUDGET_SETTING) as { value: string } | undefined;
+  const cap = Math.floor(Number(row?.value));
+  return Number.isSafeInteger(cap) && cap > 0 ? cap : 0;
+}
+
+/** Micro-credits charged by the gateway since the given UTC instant. */
+export function monthCreditsSpentMicro(fromUtc: string): number {
+  const row = getDatabase()
+    .prepare(
+      'SELECT COALESCE(SUM(credits_charged_micro), 0) AS total FROM ai_usage WHERE created_at >= ?',
+    )
+    .get(fromUtc) as { total: number };
+  return Number(row.total || 0);
+}
+
+/**
+ * Refuses a credits request once the month's cap is spent. The server balance stays the authority
+ * on what can be charged; this is the owner's own ceiling on top of it.
+ */
+export function assertCreditsBudget(fromUtc: string, estimateMicro = 0): void {
+  const cap = creditsBudgetCapMicro();
+  if (cap === 0) return;
+  const used = monthCreditsSpentMicro(fromUtc);
+  if (used >= cap || used + estimateMicro > cap) {
+    throw new AiCodedError(
+      400,
+      'budget_exceeded',
+      'The monthly Flo Credits budget has been reached',
+      {
+        retryable: false,
+        details: { unit: 'credits' },
+      },
+    );
+  }
 }
 
 // ---- Reporting ----------------------------------------------------------------------------
@@ -278,6 +325,7 @@ const emptyTotals = (): AiUsageTotals => ({
   toolCalls: 0,
   estimatedCostMicros: 0,
   reportedCostMicros: 0,
+  creditsChargedMicro: 0,
 });
 
 type UsageRow = {
@@ -294,6 +342,7 @@ type UsageRow = {
   estimated_cost_micros: number | null;
   reported_cost_micros: number | null;
   cost_micros: number;
+  credits_charged_micro: number | null;
   status: string | null;
   tool_call_count: number | null;
   created_at: string;
@@ -317,6 +366,7 @@ function add(totals: AiUsageTotals, row: UsageRow): void {
   totals.toolCalls += row.tool_call_count ?? 0;
   totals.reportedCostMicros += legacy ? row.cost_micros : (row.reported_cost_micros ?? 0);
   totals.estimatedCostMicros += row.estimated_cost_micros ?? 0;
+  totals.creditsChargedMicro += row.credits_charged_micro ?? 0;
 }
 
 function group(
@@ -352,7 +402,7 @@ export function buildUsageReport(daysInput: unknown): AiUsageReport {
     .prepare(
       `SELECT id, user_id, provider, model_id, input_tokens, output_tokens, cached_tokens,
               tokens_reported, image_count, capability, estimated_cost_micros,
-              reported_cost_micros, cost_micros, status, tool_call_count, created_at
+              reported_cost_micros, cost_micros, credits_charged_micro, status, tool_call_count, created_at
        FROM ai_usage WHERE created_at >= ? ORDER BY created_at DESC LIMIT 100000`,
     )
     .all(fromUtc) as UsageRow[];
@@ -470,5 +520,7 @@ export function buildUsageReport(daysInput: unknown): AiUsageReport {
     tools,
     monthlyBudgetMicros: Math.max(0, Number(budget?.value) || 0),
     monthSpentMicros: Number(spent.total || 0),
+    monthlyCreditsBudgetMicro: creditsBudgetCapMicro(),
+    monthCreditsSpentMicro: monthCreditsSpentMicro(monthFrom),
   };
 }

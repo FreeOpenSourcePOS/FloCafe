@@ -16,6 +16,8 @@ import { parseAiModelList, saveAiModels } from './models';
 import { sampleAiCatalogue } from './sample-catalogue';
 import { getAiProviderConfig } from './registry';
 import { readAiSecret } from './vault';
+import { creditsCatalogToModels } from './credits/models';
+import { refreshCreditsCatalog } from './credits/service';
 
 /** Model catalogues outgrow the chat response cap; the OpenRouter list alone is near 1 MB. */
 const CATALOGUE_MAX_BYTES = 8 * 1024 * 1024;
@@ -96,6 +98,17 @@ export async function refreshAiModels(
     return sample;
   }
   if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable offline');
+  if (provider.kind === 'flo-credits') {
+    try {
+      const models = creditsCatalogToModels(await refreshCreditsCatalog());
+      saveAiModels(providerId, models);
+      recordTest(providerId, 'connected', `${models.length} models`);
+      return models;
+    } catch (error) {
+      recordTest(providerId, 'failed', error instanceof Error ? error.message : 'Request failed');
+      throw error;
+    }
+  }
   if ((provider.kind === 'openai' || provider.kind === 'gemini') && !provider.hasKey) {
     throw new AiError(400, 'Enter an API key first');
   }

@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "تُسجَّل مع التوصيل. لا تغيّر الفاتورة.",
     "defaultBadge": "افتراضي",
     "checkBeforeRetry": "لم يؤكد الشريك الطلب. تحقق معه قبل إرسال مندوب آخر.",
+    "unavailableOption": "{name} (غير متوفر)",
     "fallbackBadge": "احتياطي"
   }
 }

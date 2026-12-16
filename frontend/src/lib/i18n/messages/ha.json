@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Ana rubuta shi tare da isarwar. Ba ya canza lissafin.",
     "defaultBadge": "Babba",
     "checkBeforeRetry": "Abokin hulɗa bai tabbatar ba. Ka tuntuɓe shi kafin ka aika wani mai isar da kaya.",
+    "unavailableOption": "{name} (Ba ya samuwa)",
     "fallbackBadge": "Madadi"
   }
 }

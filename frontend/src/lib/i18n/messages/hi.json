@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "डिलीवरी के साथ दर्ज होता है। बिल नहीं बदलता।",
     "defaultBadge": "डिफ़ॉल्ट",
     "checkBeforeRetry": "पार्टनर ने पुष्टि नहीं की। दूसरा राइडर भेजने से पहले उनसे जाँच करें।",
+    "unavailableOption": "{name} (अनुपलब्ध)",
     "fallbackBadge": "वैकल्पिक"
   }
 }

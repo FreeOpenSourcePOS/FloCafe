@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Itinatala kasama ng delivery. Hindi nito binabago ang bill.",
     "defaultBadge": "Pangunahin",
     "checkBeforeRetry": "Hindi nagkumpirma ang partner. Tanungin muna sila bago magpadala ng isa pang rider.",
+    "unavailableOption": "{name} (Hindi Available)",
     "fallbackBadge": "Reserba"
   }
 }

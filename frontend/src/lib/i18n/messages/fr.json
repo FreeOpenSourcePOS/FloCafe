@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Enregistrés avec la livraison. L’addition ne change pas.",
     "defaultBadge": "Par défaut",
     "checkBeforeRetry": "Le partenaire n'a pas confirmé. Vérifiez auprès de lui avant d'envoyer un autre livreur.",
+    "unavailableOption": "{name} (Indisponible)",
     "fallbackBadge": "Secours"
   }
 }

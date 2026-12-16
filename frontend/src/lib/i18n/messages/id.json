@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Dicatat bersama pengiriman. Tagihan tidak berubah.",
     "defaultBadge": "Utama",
     "checkBeforeRetry": "Mitra tidak mengonfirmasi. Periksa dengan mitra sebelum mengirim kurir lain.",
+    "unavailableOption": "{name} (Tidak tersedia)",
     "fallbackBadge": "Cadangan"
   }
 }

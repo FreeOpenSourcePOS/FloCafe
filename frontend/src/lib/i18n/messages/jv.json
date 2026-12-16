@@ -5670,7 +5670,7 @@
     "simulate": "Simulasi pesenan",
     "simulateUnmatched": "Simulasi pesenan kanthi item sing durung cocog",
     "mappingTitle": "Pesenan nunggu pencocokan item",
-    "mappingHelp": "Cocogna saben item lan tambahan mitra karo menumu. Pesenan dibuwang yen kabeh wis cocog.",
+    "mappingHelp": "Cocogna saben item lan tambahan mitra karo menumu. Pesenan dilepas yen kabeh wis cocog.",
     "chooseProduct": "Pilih produk",
     "matchRelease": "Cocogna lan lepas",
     "useSuggestion": "Gunakake {product}",
@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Dicathet bareng kiriman. Tagihan ora owah.",
     "defaultBadge": "Utama",
     "checkBeforeRetry": "Mitra ora konfirmasi. Priksa karo mitra sadurunge ngirim kurir liyane.",
+    "unavailableOption": "{name} (Ora cumawis)",
     "fallbackBadge": "Cadhangan"
   }
 }

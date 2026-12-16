@@ -67,7 +67,6 @@ function resolve(db: Db, provider: string, items: PartnerInboundItem[]) {
           kind: 'modifier',
           external_id: modifier.external_id,
           name: modifier.name,
-          items: [{ external_id: item.external_id, product_id: productId }],
         });
         return [];
       }
@@ -84,9 +83,17 @@ function resolve(db: Db, provider: string, items: PartnerInboundItem[]) {
   const unique = new Map<string, UnmappedRef>();
   for (const ref of unmapped) {
     const key = `${ref.kind}:${ref.external_id}`;
-    const seen = unique.get(key);
-    if (!seen) unique.set(key, ref);
-    else if (ref.items) seen.items = [...(seen.items ?? []), ...ref.items];
+    if (!unique.has(key)) unique.set(key, ref);
+  }
+  // The match applies to every item carrying the add-on, including ones that already accept it.
+  for (const ref of unique.values()) {
+    if (ref.kind !== 'modifier') continue;
+    ref.items = items
+      .filter((item) => item.modifiers?.some((m) => m.external_id === ref.external_id))
+      .map((item) => {
+        const productId = lookup(db, provider, 'item', item.external_id)?.product_id;
+        return { external_id: item.external_id, product_id: productId ? String(productId) : null };
+      });
   }
   return { lines, unmapped: [...unique.values()] };
 }

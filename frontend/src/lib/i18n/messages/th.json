@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "บันทึกไว้กับการจัดส่ง ไม่เปลี่ยนบิล",
     "defaultBadge": "หลัก",
     "checkBeforeRetry": "พาร์ทเนอร์ไม่ได้ยืนยัน โปรดตรวจสอบกับพาร์ทเนอร์ก่อนส่งไรเดอร์อีกคน",
+    "unavailableOption": "{name} (ไม่พร้อมใช้งาน)",
     "fallbackBadge": "สำรอง"
   }
 }

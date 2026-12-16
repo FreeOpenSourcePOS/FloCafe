@@ -5721,7 +5721,8 @@
     "customerFee": "顧客支付的配送費",
     "customerFeeHelp": "隨配送紀錄,不會變更帳單。",
     "defaultBadge": "預設",
-    "checkBeforeRetry": "合作方未确认。派出另一名骑手前，请先向合作方核实。",
+    "checkBeforeRetry": "合作夥伴未確認。派出另一位外送員前，請先向合作夥伴確認。",
+    "unavailableOption": "{name} (不可用)",
     "fallbackBadge": "備用"
   }
 }

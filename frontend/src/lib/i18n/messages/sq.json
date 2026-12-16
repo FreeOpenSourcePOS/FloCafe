@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Regjistrohet me dërgesën. Fatura nuk ndryshon.",
     "defaultBadge": "Kryesor",
     "checkBeforeRetry": "Partneri nuk konfirmoi. Verifikojeni me të para se të dërgoni një korrier tjetër.",
+    "unavailableOption": "{name} (I padisponueshëm)",
     "fallbackBadge": "Rezervë"
   }
 }

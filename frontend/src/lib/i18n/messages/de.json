@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Wird bei der Lieferung vermerkt. Die Rechnung ändert sich nicht.",
     "defaultBadge": "Standard",
     "checkBeforeRetry": "Der Partner hat nicht bestätigt. Fragen Sie dort nach, bevor Sie einen weiteren Fahrer anfordern.",
+    "unavailableOption": "{name} (Nicht verfügbar)",
     "fallbackBadge": "Ersatz"
   }
 }

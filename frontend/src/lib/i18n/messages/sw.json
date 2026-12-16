@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Hurekodiwa pamoja na usafirishaji. Haibadilishi bili.",
     "defaultBadge": "Mkuu",
     "checkBeforeRetry": "Mshirika hakuthibitisha. Wasiliana naye kabla ya kutuma msafirishaji mwingine.",
+    "unavailableOption": "{name} (Haipatikani)",
     "fallbackBadge": "Mbadala"
   }
 }

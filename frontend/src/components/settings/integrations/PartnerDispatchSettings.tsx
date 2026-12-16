@@ -51,10 +51,17 @@ export function PartnerDispatchSettings({ partners }: { partners: PartnerCard[] 
       <span className="text-xs font-medium">{label}</span>
       <select
         className={`${INPUT_CLASS} min-h-11`}
-        value={riders.some((p) => p.id === settings[key]) ? settings[key] : ''}
+        value={settings[key]}
         onChange={(e) => setSettings({ ...settings, [key]: e.target.value })}
       >
         <option value="">{t('noneOption')}</option>
+        {settings[key] && !riders.some((p) => p.id === settings[key]) && (
+          <option value={settings[key]}>
+            {t('unavailableOption', {
+              name: partners.find((p) => p.id === settings[key])?.name ?? settings[key],
+            })}
+          </option>
+        )}
         {riders.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
@@ -66,6 +73,7 @@ export function PartnerDispatchSettings({ partners }: { partners: PartnerCard[] 
 
   return (
     <fieldset
+      disabled={busy}
       className="space-y-2 rounded-lg border border-border p-3"
       data-testid="partner-dispatch-settings"
     >
@@ -101,9 +109,7 @@ export function PartnerDispatchSettings({ partners }: { partners: PartnerCard[] 
           <p className="text-xs text-muted-foreground">{t('dispatchUnpaidHelp')}</p>
         </>
       )}
-      <Button disabled={busy} onClick={() => void save()}>
-        {tCommon('save')}
-      </Button>
+      <Button onClick={() => void save()}>{tCommon('save')}</Button>
     </fieldset>
   );
 }

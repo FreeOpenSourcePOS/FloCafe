@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "ڈیلیوری کے ساتھ درج ہوتی ہے۔ بل نہیں بدلتا۔",
     "defaultBadge": "ڈیفالٹ",
     "checkBeforeRetry": "پارٹنر نے تصدیق نہیں کی۔ دوسرا رائیڈر بھیجنے سے پہلے ان سے معلوم کریں۔",
+    "unavailableOption": "{name} (دستیاب نہیں)",
     "fallbackBadge": "متبادل"
   }
 }

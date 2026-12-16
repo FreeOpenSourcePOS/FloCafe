@@ -5,10 +5,12 @@ import toast from 'react-hot-toast';
 import { Bike, ExternalLink } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
+import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { safeHttpUrl } from '@/lib/ai-markdown';
 import api from '@/lib/api';
 import { getCurrencyMinorUnitFactor } from '@/lib/countries';
+import { displayAmountToCents } from '@/lib/money';
 import { DELIVERY_STATUS_KEYS, type DeliveryJob, type DispatchSettings } from '@/lib/partners';
 import { useAuthStore } from '@/store/auth';
 
@@ -28,6 +30,7 @@ export default function PartnerDispatchButton({
 }) {
   const t = useTranslations('partners');
   const formatCurrency = useFormatCurrency();
+  const unitAdapter = useCurrencyUnitAdapter();
   const factor = getCurrencyMinorUnitFactor(useAuthStore((s) => s.currentTenant?.currency ?? ''));
   const [open, setOpen] = useState(false);
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
@@ -66,8 +69,8 @@ export default function PartnerDispatchButton({
   };
 
   const send = async (provider: string) => {
-    const feeMinor = Math.round(Number(fee) * factor);
-    if (!Number.isSafeInteger(feeMinor) || feeMinor < 0) {
+    const feeMinor = displayAmountToCents(fee || '0', unitAdapter, factor);
+    if (feeMinor === null || !Number.isSafeInteger(feeMinor)) {
       toast.error(t('failed'));
       return;
     }
@@ -130,7 +133,7 @@ export default function PartnerDispatchButton({
           onClick={() => {
             setOpen(!open);
             if (!open) {
-              setFee(String(Number(deliveryCharge) || 0));
+              setFee(String(unitAdapter.toDisplay(Number(deliveryCharge) || 0)));
               void getQuotes();
             }
           }}
@@ -148,7 +151,7 @@ export default function PartnerDispatchButton({
                   type="number"
                   inputMode="decimal"
                   min="0"
-                  step={1 / factor}
+                  step={unitAdapter.toDisplay(1 / factor)}
                   className="min-h-11 w-28 rounded-lg border border-border bg-background px-3 text-sm tabular-nums text-foreground"
                   value={fee}
                   onChange={(e) => setFee(e.target.value)}

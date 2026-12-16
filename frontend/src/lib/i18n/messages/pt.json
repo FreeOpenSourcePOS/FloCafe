@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Registrada com a entrega. A conta não muda.",
     "defaultBadge": "Padrão",
     "checkBeforeRetry": "O parceiro não confirmou. Verifique com ele antes de enviar outro entregador.",
+    "unavailableOption": "{name} (Indisponível)",
     "fallbackBadge": "Reserva"
   }
 }

@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "배달에 기록됩니다. 계산서는 바뀌지 않습니다.",
     "defaultBadge": "기본",
     "checkBeforeRetry": "파트너가 확인하지 않았습니다. 다른 배달원을 보내기 전에 파트너에게 확인하세요.",
+    "unavailableOption": "{name} (사용 불가)",
     "fallbackBadge": "예비"
   }
 }

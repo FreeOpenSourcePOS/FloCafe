@@ -32,6 +32,7 @@ const dispatch = require('../main/services/partners/dispatch');
 const settings = require('../main/services/partners/dispatch-settings');
 const auto = require('../main/services/partners/auto-dispatch');
 const mock = require('../main/services/partners/mock-adapter');
+const queue = require('../main/services/partners/push-queue');
 const { PartnerError } = require('../main/services/partners/credentials');
 const channel = require('../main/services/channel-orders');
 const { dispatchPendingEvents, emitDomainEvent } = require('../main/services/domain-events');
@@ -260,6 +261,78 @@ async function main() {
   const alone = await dispatch.dispatchWithFallback(db, delivery(), 'mock');
   assertEqualOrThrow(alone.status, 'failed', 'no fallback configured');
   mock.mockAdapter.dispatch = workingDispatch;
+
+  // A request cut off before the partner answered is closed, never resent
+  const cutOff = delivery();
+  db.prepare(
+    "INSERT INTO delivery_jobs (id, order_id, provider, status) VALUES ('cut', ?, 'mock', 'requested')",
+  ).run(cutOff);
+  const [closed] = dispatch.deliveryJobsForOrder(db, cutOff);
+  assertEqualOrThrow(closed.status, 'failed', 'an interrupted request does not stay active');
+  assertOrThrow(String(closed.failure_reason).startsWith('Unconfirmed'), 'with the warning');
+  dispatch.applyJobUpdate(db, 'mock', 'cut', {
+    event_id: 'late-1',
+    external_id: 'x',
+    status: 'assigned',
+  });
+  const [reopened] = dispatch.deliveryJobsForOrder(db, cutOff);
+  assertEqualOrThrow(reopened.status, 'assigned', 'a late partner report wins');
+  assertEqualOrThrow(reopened.failure_reason, null, 'and clears the warning');
+
+  // Queued Custom API requests
+  const queueFor = async () => {
+    const id = delivery();
+    const job = await dispatch.dispatchDelivery(db, id, 'custom_api');
+    assertEqualOrThrow(job.status, 'requested', 'queued while the receiver is down');
+    return job.id;
+  };
+  const state = (jobId: string) =>
+    db.prepare('SELECT status FROM delivery_jobs WHERE id = ?').get(jobId).status;
+  const queued = (jobId: string) =>
+    db
+      .prepare('SELECT COUNT(*) AS n FROM partner_push_queue WHERE dedupe_key LIKE ?')
+      .get(`%${jobId}`).n;
+  const drain = () => {
+    db.prepare('UPDATE partner_push_queue SET next_attempt_at = 0').run();
+    return queue.processPartnerPushQueue(db);
+  };
+  const connect = (url: string) =>
+    hub.connectPartner(db, 'custom_api', {
+      credentials: { webhook_url: url, webhook_secret: 'a-long-enough-secret' },
+    });
+  await connect('https://unreachable.invalid/hook');
+  db.prepare('DELETE FROM partner_push_queue').run();
+
+  const exhausted = await queueFor();
+  db.prepare('UPDATE partner_push_queue SET attempts = ?').run(queue.MAX_PUSH_ATTEMPTS - 1);
+  await drain();
+  assertEqualOrThrow(state(exhausted), 'failed', 'exhausted retries do not stay active');
+  db.prepare('DELETE FROM partner_push_queue').run();
+
+  const moved = await queueFor();
+  await connect('https://other.invalid/hook');
+  await drain();
+  assertEqualOrThrow(queued(moved), 0, 'a request is not sent to a replacement receiver');
+  assertEqualOrThrow(state(moved), 'failed', 'and its job is closed');
+
+  const revoked = await queueFor();
+  hub.setPartnerCapabilities(db, 'custom_api', { inboundOrders: true });
+  await drain();
+  assertEqualOrThrow(queued(revoked), 0, 'a revoked grant stops the retry');
+  assertEqualOrThrow(state(revoked), 'failed', 'and its job is closed');
+  hub.setPartnerCapabilities(db, 'custom_api', { outboundDispatch: true });
+
+  // Every item carrying an add-on limits the choices offered
+  db.prepare(
+    "DELETE FROM partner_menu_mappings WHERE kind = 'modifier' AND external_id = 'ext-shot'",
+  ).run();
+  db.prepare(
+    "INSERT INTO partner_menu_mappings (id, provider, kind, external_id, addon_id) VALUES ('m-shot', 'mock', 'modifier', 'ext-shot', 'shot')",
+  ).run();
+  const both = partnerOrder('A-4', 'ext-latte', 'Latte');
+  both.items.push(...partnerOrder('A-4', 'ext-tea', 'Tea').items);
+  const mixed = await inbound.ingestPartnerOrder('mock', both, db);
+  assertEqualOrThrow(mixed.unmapped[0].items.length, 2, 'latte and tea both carry the add-on');
 
   // Automatic dispatch
   const jobs = (orderId: number) =>

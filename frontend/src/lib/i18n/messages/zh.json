@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "随配送记录,不会改变账单。",
     "defaultBadge": "默认",
     "checkBeforeRetry": "合作方未确认。派出另一名骑手前，请先向合作方核实。",
+    "unavailableOption": "{name} (不可用)",
     "fallbackBadge": "备用"
   }
 }

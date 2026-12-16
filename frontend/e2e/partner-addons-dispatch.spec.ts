@@ -149,6 +149,65 @@ test.describe('@ci-tier2 partner add-ons and dispatch', () => {
       });
   });
 
+  test('a disabled saved partner stays visible instead of None', async ({ page }) => {
+    await page.route('**/api/partners', (route) =>
+      route.fulfill({ json: { partners: [partner('mock', 'Mock partner')] } }),
+    );
+    await page.route('**/api/partners/dispatch-settings', (route) =>
+      route.fulfill({
+        json: {
+          settings: {
+            default_provider: 'custom_api',
+            fallback_provider: '',
+            policy: 'manual',
+            auto_dispatch_unpaid: false,
+          },
+        },
+      }),
+    );
+    await page.goto(`${BASE}/settings?tab=integrations`);
+    const select = page
+      .getByTestId('partner-dispatch-settings')
+      .getByLabel('Default delivery partner');
+    await expect(select).toHaveValue('custom_api');
+    await expect(select.locator('option:checked')).toHaveText('custom_api (Unavailable)');
+  });
+
+  test('staff are warned about an unconfirmed rider request', async ({ page }) => {
+    await page.route('**/api/partners/orders/*/deliveries', (route) =>
+      route.fulfill({
+        json: {
+          deliveries: [
+            {
+              id: 'j1',
+              provider: 'mock',
+              status: 'failed',
+              failure_reason: 'Unconfirmed, check with the partner before retrying: timeout',
+            },
+          ],
+        },
+      }),
+    );
+    const created = await page.request.post(`${BASE}/api/orders`, {
+      headers: { Authorization: `Bearer ${getE2eToken()}` },
+      data: {
+        type: 'delivery',
+        delivery_address: '5 Fee Lane',
+        items: [{ product_id: 'e2e-product', quantity: 1 }],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    await setOrdersLayout(page, 'split');
+    await page.goto(`${BASE}/orders`);
+    await page
+      .getByRole('button', { name: /Delivery/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('partner-dispatch').first().getByRole('alert')).toHaveText(
+      'The partner did not confirm. Check with them before sending another rider.',
+    );
+  });
+
   test('staff send a rider with the fee the customer pays', async ({ page }) => {
     let sent: unknown;
     await page.route('**/api/partners/orders/*/deliveries', (route) =>

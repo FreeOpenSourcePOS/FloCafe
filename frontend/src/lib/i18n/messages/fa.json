@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "همراه تحویل ثبت می‌شود. صورت‌حساب را تغییر نمی‌دهد.",
     "defaultBadge": "پیش‌فرض",
     "checkBeforeRetry": "شریک تأیید نکرد. پیش از فرستادن پیک دیگر، با او بررسی کنید.",
+    "unavailableOption": "{name} (در دسترس نیست)",
     "fallbackBadge": "جایگزین"
   }
 }

@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "ডেলিভারির সাথে লেখা থাকে। বিল বদলায় না।",
     "defaultBadge": "ডিফল্ট",
     "checkBeforeRetry": "পার্টনার নিশ্চিত করেনি। আরেকজন রাইডার পাঠানোর আগে তাদের সঙ্গে যাচাই করুন।",
+    "unavailableOption": "{name} (অনুপলব্ধ)",
     "fallbackBadge": "বিকল্প"
   }
 }

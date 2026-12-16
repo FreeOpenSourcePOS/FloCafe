@@ -5722,6 +5722,7 @@
     "customerFeeHelp": "Wordt bij de bezorging vastgelegd. De rekening verandert niet.",
     "defaultBadge": "Standaard",
     "checkBeforeRetry": "De partner heeft niet bevestigd. Vraag het eerst na voordat u nog een bezorger stuurt.",
+    "unavailableOption": "{name} (Niet beschikbaar)",
     "fallbackBadge": "Reserve"
   }
 }

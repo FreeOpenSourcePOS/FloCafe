@@ -138,6 +138,49 @@ test.describe('@ci-tier2 partner money and state', () => {
     await expect(control).toContainText('125.50');
   });
 
+  for (const [currency, amount] of [
+    ['KWD', /12\.345/],
+    ['JPY', /12,345/],
+  ] as const) {
+    test(`delivery quotes use the ${currency} minor unit`, async ({ page }) => {
+      await page.route('**/api/partners/orders/*/deliveries', (route) =>
+        route.fulfill({ json: { deliveries: [] } }),
+      );
+      await page.route('**/api/partners/orders/*/quotes', (route) =>
+        route.fulfill({
+          json: { quotes: [{ provider: 'mock', fee_minor: 12345, eta_minutes: 20 }] },
+        }),
+      );
+      const created = await page.request.post(`${BASE}/api/orders`, {
+        headers: { Authorization: `Bearer ${getE2eToken()}` },
+        data: {
+          type: 'delivery',
+          delivery_address: '3 Quote Lane',
+          items: [{ product_id: 'e2e-product', quantity: 1 }],
+        },
+      });
+      expect(created.ok()).toBeTruthy();
+      await setOrdersLayout(page, 'split');
+      // The signed-in tenant supplies the currency; nothing is changed in the store.
+      await page.route('**/api/auth/me', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace(
+          /"currency":"[A-Z]{3}"/g,
+          `"currency":"${currency}"`,
+        );
+        await route.fulfill({ response, body });
+      });
+      await page.goto(`${BASE}/orders`);
+      await page
+        .getByRole('button', { name: /Delivery/ })
+        .first()
+        .click();
+      const dispatch = page.getByTestId('partner-dispatch').first();
+      await dispatch.getByRole('button', { name: 'Send to delivery partner' }).click();
+      await expect(dispatch.getByRole('listitem')).toContainText(amount);
+    });
+  }
+
   test('channel orders say partner orders are paused while offline', async ({ page }) => {
     await page.route('**/api/partners/offline', (route) =>
       route.fulfill({ json: { paused: true } }),

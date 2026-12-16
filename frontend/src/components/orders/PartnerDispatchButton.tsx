@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { safeHttpUrl } from '@/lib/ai-markdown';
 import api from '@/lib/api';
+import { getCurrencyMinorUnitFactor } from '@/lib/countries';
 import { DELIVERY_STATUS_KEYS, type DeliveryJob } from '@/lib/partners';
+import { useAuthStore } from '@/store/auth';
 
 interface Quote {
   provider: string;
@@ -20,6 +22,7 @@ interface Quote {
 export default function PartnerDispatchButton({ orderId }: { orderId: number }) {
   const t = useTranslations('partners');
   const formatCurrency = useFormatCurrency();
+  const factor = getCurrencyMinorUnitFactor(useAuthStore((s) => s.currentTenant?.currency ?? ''));
   const [open, setOpen] = useState(false);
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
   const [jobs, setJobs] = useState<DeliveryJob[]>([]);
@@ -110,7 +113,7 @@ export default function PartnerDispatchButton({ orderId }: { orderId: number }) 
           {quotes.map((quote) => (
             <li key={quote.provider} className="flex items-center justify-between gap-2">
               <span dir="auto">
-                {quote.provider} · {formatCurrency(quote.fee_minor / 100)} ·{' '}
+                {quote.provider} · {formatCurrency(quote.fee_minor / factor)} ·{' '}
                 {t('minutes', { minutes: quote.eta_minutes })}
               </span>
               <Button size="sm" onClick={() => send(quote.provider)}>

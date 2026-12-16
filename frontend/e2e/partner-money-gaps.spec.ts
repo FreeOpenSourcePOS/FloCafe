@@ -189,6 +189,23 @@ test.describe('@ci-tier2 partner money and state', () => {
     await expect(page.getByText('Partner orders paused: offline.')).toBeVisible();
   });
 
+  test('the offline notice follows the internet connection while the screen is open', async ({
+    page,
+    context,
+  }) => {
+    await page.route('**/api/partners/offline', (route) =>
+      route.fulfill({ json: { connected: true, paused: false } }),
+    );
+    await page.goto(`${BASE}/channel-orders`);
+    await expect(page.getByRole('heading').first()).toBeVisible();
+    const notice = page.getByText('Partner orders paused: offline.');
+    await expect(notice).toHaveCount(0);
+    await context.setOffline(true);
+    await expect(notice).toBeVisible();
+    await context.setOffline(false);
+    await expect(notice).toHaveCount(0);
+  });
+
   test('printer settings warn when the default printer cannot print the logo', async ({ page }) => {
     let raster = false;
     await page.route(/\/api\/printers$/, (route) =>

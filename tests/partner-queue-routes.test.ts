@@ -101,6 +101,24 @@ async function main() {
     db.prepare(`UPDATE partner_connections SET enabled = 1 WHERE provider = 'mock'`).run();
     db.prepare(`DELETE FROM settings WHERE key = 'offline_mode'`).run();
 
+    // A lost internet connection shows through the gateway connection.
+    const { gatewayConnector } = require('../main/services/gateway/connector');
+    const gatewayStatus = gatewayConnector.status;
+    const link = async (connection: string, lastError: string | null) => {
+      gatewayConnector.status = () => ({ connection, last_error: lastError, last_heartbeat: null });
+      return (await call(base, 'GET', '/offline', 'srv')).body;
+    };
+    assertEqualOrThrow(
+      (await link('disconnected', 'gateway_unreachable')).paused,
+      true,
+      'paused when the gateway is unreachable',
+    );
+    assertEqualOrThrow((await link('connected', null)).paused, false, 'clears on reconnect');
+    assertEqualOrThrow((await link('connecting', null)).paused, false, 'first connect is quiet');
+    assertEqualOrThrow((await link('not_configured', null)).paused, false, 'no gateway, no guess');
+    assertEqualOrThrow((await link('connected', null)).connected, true, 'reports the partner');
+    gatewayConnector.status = gatewayStatus;
+
     const future = Date.now() + 600_000;
     insert('a', 2, future);
     insert('b', MAX_PUSH_ATTEMPTS, 0);

@@ -83,6 +83,7 @@ export interface DeliveryJob {
   quote_minor: number | null;
   customer_fee_minor: number;
   partner_fee_minor: number;
+  failure_reason?: string | null;
 }
 
 export const DELIVERY_STATUS_KEYS: Record<string, string> = {

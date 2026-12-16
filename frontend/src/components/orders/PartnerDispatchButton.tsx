@@ -104,6 +104,11 @@ export default function PartnerDispatchButton({
           {latest.rider_name ? ` · ${t('rider', { name: latest.rider_name })}` : ''}
         </span>
       )}
+      {latest?.status === 'failed' && latest.failure_reason?.startsWith('Unconfirmed') && (
+        <span role="alert" className="w-full text-xs font-medium text-destructive">
+          {t('checkBeforeRetry')}
+        </span>
+      )}
       {trackingUrl && (
         <a
           href={trackingUrl}

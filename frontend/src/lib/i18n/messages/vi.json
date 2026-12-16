@@ -5721,6 +5721,7 @@
     "customerFee": "Phí giao hàng khách trả",
     "customerFeeHelp": "Được ghi cùng đơn giao. Không thay đổi hóa đơn.",
     "defaultBadge": "Mặc định",
+    "checkBeforeRetry": "Đối tác chưa xác nhận. Hãy kiểm tra với họ trước khi gửi tài xế khác.",
     "fallbackBadge": "Dự phòng"
   }
 }

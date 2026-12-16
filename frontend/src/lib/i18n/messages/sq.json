@@ -5721,6 +5721,7 @@
     "customerFee": "Tarifa e dërgesës që paguan klienti",
     "customerFeeHelp": "Regjistrohet me dërgesën. Fatura nuk ndryshon.",
     "defaultBadge": "Kryesor",
+    "checkBeforeRetry": "Partneri nuk konfirmoi. Verifikojeni me të para se të dërgoni një korrier tjetër.",
     "fallbackBadge": "Rezervë"
   }
 }

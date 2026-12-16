@@ -5721,6 +5721,7 @@
     "customerFee": "Müşterinin ödediği teslimat ücreti",
     "customerFeeHelp": "Teslimatla birlikte kaydedilir. Hesabı değiştirmez.",
     "defaultBadge": "Varsayılan",
+    "checkBeforeRetry": "İş ortağı onaylamadı. Başka bir kurye göndermeden önce onlarla kontrol edin.",
     "fallbackBadge": "Yedek"
   }
 }

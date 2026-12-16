@@ -154,12 +154,13 @@ function assertNoActiveJob(db: Db, orderId: number): void {
 }
 
 /** Dispatches an order to a logistics partner. Fees are integer minor units. */
-export async function dispatchDelivery(
+/** `refused`: the adapter said no, so no rider is coming from this partner. */
+async function attemptDispatch(
   db: Db,
   orderId: number,
   provider: string,
-  options: { customer_fee_minor?: unknown } = {},
-) {
+  options: { customer_fee_minor?: unknown },
+): Promise<{ job: Row; refused: boolean }> {
   const order = deliveryOrder(db, orderId);
   requireCapability(db, provider, 'outboundDispatch');
   const adapter = adapterFor(provider);
@@ -188,19 +189,40 @@ export async function dispatchDelivery(
     ts,
     ts,
   );
+  let sent = false;
+  let refused = false;
   try {
     const update = await adapter.dispatch({ ...request, job_id: jobId });
+    sent = true;
     db.prepare('UPDATE delivery_jobs SET external_id = ? WHERE id = ?').run(
       update.external_id,
       jobId,
     );
     applyJobUpdate(db, provider, jobId, update);
   } catch (error) {
+    // A PartnerError is the adapter's explicit refusal; anything else may have reached the partner.
+    refused = !sent && error instanceof PartnerError;
+    const message = error instanceof Error ? error.message : 'Dispatch failed';
     db.prepare(
       "UPDATE delivery_jobs SET status = 'failed', failure_reason = ?, updated_at = ? WHERE id = ?",
-    ).run((error instanceof Error ? error.message : 'Dispatch failed').slice(0, 300), now(), jobId);
+    ).run((refused ? message : `${UNCONFIRMED}: ${message}`).slice(0, 300), now(), jobId);
   }
-  return db.prepare('SELECT * FROM delivery_jobs WHERE id = ?').get(jobId) as Row;
+  return {
+    job: db.prepare('SELECT * FROM delivery_jobs WHERE id = ?').get(jobId) as Row,
+    refused,
+  };
+}
+
+/** The frontend matches the first word to warn staff before they send another rider. */
+const UNCONFIRMED = 'Unconfirmed, check with the partner before retrying';
+
+export async function dispatchDelivery(
+  db: Db,
+  orderId: number,
+  provider: string,
+  options: { customer_fee_minor?: unknown } = {},
+): Promise<Row> {
+  return (await attemptDispatch(db, orderId, provider, options)).job;
 }
 
 /** Errors about the order or the request itself, which another partner cannot fix. */
@@ -224,8 +246,8 @@ export async function dispatchWithFallback(
   if (!fallback) return dispatchDelivery(db, orderId, provider, options);
   let failed: Row | undefined;
   try {
-    const job = await dispatchDelivery(db, orderId, provider, options);
-    if (job.status !== 'failed') return job;
+    const { job, refused } = await attemptDispatch(db, orderId, provider, options);
+    if (!refused) return job;
     failed = job;
   } catch (error) {
     if (error instanceof PartnerError && NOT_PARTNER_FAULTS.has(error.code ?? '')) throw error;

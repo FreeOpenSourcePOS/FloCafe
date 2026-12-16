@@ -5721,6 +5721,7 @@
     "customerFee": "Delivery fee paid by the customer",
     "customerFeeHelp": "Recorded with the delivery. It does not change the bill.",
     "defaultBadge": "Default",
+    "checkBeforeRetry": "The partner did not confirm. Check with them before sending another rider.",
     "fallbackBadge": "Fallback"
   }
 }

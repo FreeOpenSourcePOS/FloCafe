@@ -5721,6 +5721,7 @@
     "customerFee": "Vom Kunden bezahlte Liefergebühr",
     "customerFeeHelp": "Wird bei der Lieferung vermerkt. Die Rechnung ändert sich nicht.",
     "defaultBadge": "Standard",
+    "checkBeforeRetry": "Der Partner hat nicht bestätigt. Fragen Sie dort nach, bevor Sie einen weiteren Fahrer anfordern.",
     "fallbackBadge": "Ersatz"
   }
 }

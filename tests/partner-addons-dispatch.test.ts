@@ -32,6 +32,7 @@ const dispatch = require('../main/services/partners/dispatch');
 const settings = require('../main/services/partners/dispatch-settings');
 const auto = require('../main/services/partners/auto-dispatch');
 const mock = require('../main/services/partners/mock-adapter');
+const { PartnerError } = require('../main/services/partners/credentials');
 const channel = require('../main/services/channel-orders');
 const { dispatchPendingEvents, emitDomainEvent } = require('../main/services/domain-events');
 
@@ -218,7 +219,7 @@ async function main() {
   });
   const workingDispatch = mock.mockAdapter.dispatch;
   mock.mockAdapter.dispatch = async () => {
-    throw new Error('no riders');
+    throw new PartnerError(409, 'no riders', 'refused');
   };
   const fallbackOrder = delivery();
   const fallen = await dispatch.dispatchWithFallback(db, fallbackOrder, 'mock', {
@@ -237,6 +238,23 @@ async function main() {
     () => dispatch.dispatchWithFallback(db, fallbackOrder, 'mock'),
     409,
     'an order with a rider is not sent to the fallback as well',
+  );
+  // An unanswered request may have been accepted, so no second rider is sent.
+  mock.mockAdapter.dispatch = async () => {
+    throw new Error('The receiver did not answer in time');
+  };
+  const unsureOrder = delivery();
+  const unsure = await dispatch.dispatchWithFallback(db, unsureOrder, 'mock');
+  assertEqualOrThrow(unsure.provider, 'mock', 'the default partner keeps the job');
+  assertEqualOrThrow(unsure.status, 'failed', 'the unconfirmed job is recorded');
+  assertOrThrow(
+    String(unsure.failure_reason).startsWith('Unconfirmed, check with the partner before retrying'),
+    'staff are told to check with the partner',
+  );
+  assertEqualOrThrow(
+    db.prepare('SELECT COUNT(*) AS n FROM delivery_jobs WHERE order_id = ?').get(unsureOrder).n,
+    1,
+    'no fallback rider was requested',
   );
   settings.saveDispatchSettings(db, { fallback_provider: '' });
   const alone = await dispatch.dispatchWithFallback(db, delivery(), 'mock');

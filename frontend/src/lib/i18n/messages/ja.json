@@ -5721,6 +5721,7 @@
     "customerFee": "お客様が支払う配達料",
     "customerFeeHelp": "配達に記録されます。会計は変わりません。",
     "defaultBadge": "標準",
+    "checkBeforeRetry": "パートナーから確認がありません。別の配達員を手配する前に、パートナーに確認してください。",
     "fallbackBadge": "予備"
   }
 }

@@ -5721,6 +5721,7 @@
     "customerFee": "Costo di consegna pagato dal cliente",
     "customerFeeHelp": "Registrato con la consegna. Il conto non cambia.",
     "defaultBadge": "Predefinito",
+    "checkBeforeRetry": "Il partner non ha confermato. Verifica con il partner prima di inviare un altro rider.",
     "fallbackBadge": "Riserva"
   }
 }

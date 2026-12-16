@@ -5721,6 +5721,7 @@
     "customerFee": "Ongkos kirim yang dibayar pelanggan",
     "customerFeeHelp": "Dicatat bersama pengiriman. Tagihan tidak berubah.",
     "defaultBadge": "Utama",
+    "checkBeforeRetry": "Mitra tidak mengonfirmasi. Periksa dengan mitra sebelum mengirim kurir lain.",
     "fallbackBadge": "Cadangan"
   }
 }

@@ -3,6 +3,8 @@ export type AiUsageSnapshot = {
   inputTokens: number;
   outputTokens: number;
   costMicros: number;
+  /** Micro-credits the Flo Credits gateway already charged for the failed request. */
+  creditsChargedMicro?: number;
 };
 
 export class AiError extends Error {

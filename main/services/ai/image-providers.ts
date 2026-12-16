@@ -1,13 +1,14 @@
 import { deflateSync } from 'node:zlib';
 import {
   AI_IMAGE_MAX_BYTES,
+  AI_IMAGE_RESPONSE_MAX_BYTES,
   type AiImageAspect,
   type AiImageErrorCode,
   type AiImageOperation,
 } from '../../../shared/ai-images';
 import type { AiProviderSummary, AiRegistryProviderKind } from '../../../shared/ai';
 import { isDemoMode } from '../../demo/runtime';
-import { AiCodedError, AiError } from '../ai-error';
+import { AiCodedError, AiError, type AiUsageSnapshot } from '../ai-error';
 import { requestJson } from '../ai-provider';
 import { ProviderHttpError } from '../ai-provider-errors';
 import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
@@ -20,8 +21,9 @@ export class AiImageError extends AiError {
     statusCode: number,
     public readonly code: AiImageErrorCode,
     message: string,
+    usage?: AiUsageSnapshot,
   ) {
-    super(statusCode, message);
+    super(statusCode, message, usage);
   }
 }
 
@@ -51,8 +53,7 @@ export type ImageResult = {
 };
 
 const TIMEOUT_MS = 180_000;
-/** A decoded image is capped at 10 MB, so its base64 JSON stays under this. */
-const RESPONSE_MAX_BYTES = Math.ceil((AI_IMAGE_MAX_BYTES * 4) / 3) * 4 + 65_536;
+const RESPONSE_MAX_BYTES = AI_IMAGE_RESPONSE_MAX_BYTES;
 
 const OPENAI_SIZES: Partial<Record<AiImageAspect, string>> = {
   '1:1': '1024x1024',
@@ -370,9 +371,25 @@ async function creditsStyle(req: ImageRequest): Promise<ImageResult> {
     { model: req.model, prompt: req.prompt, n: req.count, ...(size ? { size } : {}) },
     { signal: req.signal, timeoutMs: TIMEOUT_MS },
   );
-  const images = reply.data.map((item) => decodeImage(item.b64_json));
+  // The gateway already charged this reply; an unreadable image must not hide the charge.
+  const charged: AiUsageSnapshot = {
+    model: req.model,
+    inputTokens: 0,
+    outputTokens: 0,
+    costMicros: 0,
+    creditsChargedMicro: reply.credits_charged,
+  };
+  let images: GeneratedImage[];
+  try {
+    images = reply.data.map((item) => decodeImage(item.b64_json));
+  } catch (error) {
+    if (error instanceof AiImageError) {
+      throw new AiImageError(error.statusCode, error.code, error.message, charged);
+    }
+    throw error;
+  }
   if (images.length === 0) {
-    throw new AiImageError(502, 'provider_error', 'The provider returned no image');
+    throw new AiImageError(502, 'provider_error', 'The provider returned no image', charged);
   }
   return {
     images: images.slice(0, req.count),

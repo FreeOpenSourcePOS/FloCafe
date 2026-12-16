@@ -58,6 +58,7 @@ import {
 } from '../services/ai/chat-support';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
 import { resolveAiChatTarget } from '../services/ai/chat-target';
+import { savedCreditsVoiceTarget, transcribeWithCredits } from '../services/ai/credits/voice';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
 import { parseStoredTrace } from '../services/ai/grounding';
@@ -600,6 +601,20 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
       const combinedSignal = AbortSignal.any(requestSignals);
 
       const actorId = userId(req);
+      const creditsVoice = isDemoMode() ? null : savedCreditsVoiceTarget();
+      if (creditsVoice) {
+        if (!hasPermission(actorId, 'ai.use')) throw new AiError(403, 'Insufficient permissions');
+        const transcript = await transcribeWithCredits({
+          actorId,
+          target: creditsVoice,
+          audio,
+          durationSeconds,
+          language: typeof req.body.language === 'string' ? req.body.language : '',
+        });
+        if (!hasPermission(actorId, 'ai.use')) throw new AiError(403, 'Insufficient permissions');
+        res.json({ transcript });
+        return;
+      }
       const admission = await withBudgetLock('__store_budget__', () => {
         if (combinedSignal.aborted) {
           throw new AiError(499, 'The AI request was cancelled');

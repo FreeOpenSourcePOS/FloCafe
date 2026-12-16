@@ -8,6 +8,7 @@ import { sanitizeAttachments } from '../ai-attachments';
 import { countAiAttachments } from '../usage-counters';
 import { extractDocumentText } from './document-text';
 import { usageErrorCode } from './usage';
+import { releaseTurnCredits, usageRowsFor } from './turn-usage';
 import { boundHistory } from './history-budget';
 import {
   createDemoMenuProposal,
@@ -289,7 +290,8 @@ async function runAiChatTurnInner(input: {
     const legacyModel =
       (hasImages && setting('ai_vision_model', '')) || setting('ai_chat_model', liveDefaultModel);
     const liveModel = requestedModel || target?.model || legacyModel.slice(0, 120);
-    // Flo Credits requests are held to the credits budget by the provider itself, not the dollar one.
+    // A Flo Credits primary is held to the credits budget by the provider itself; an own-key
+    // fallback that later runs takes its dollar hold first (`admitDollarEndpoint`).
     const reserved =
       target?.config.kind === 'flo-credits'
         ? 0
@@ -386,6 +388,12 @@ async function runAiChatTurnInner(input: {
       providerKind: admission.providerKind,
       model: admission.model,
       providerLabel: admission.providerLabel,
+      usageKind: admission.usageKind,
+      admitDollarEndpoint: () =>
+        withBudgetLock('__store_budget__', () => {
+          if (admission.monthlyCap <= 0 || currentReservation > 0) return;
+          currentReservation += reserveMonthlyBudget(admission.monthlyCap, admission.requestCap);
+        }),
       fallbacks: admission.fallbacks,
       prompt,
       priorMessages,
@@ -443,21 +451,20 @@ async function runAiChatTurnInner(input: {
       try {
         // Persist spend across all rounds, and a provider failure, before releasing the reservation.
         if (usageState.anyRoundCompleted || failureCode) {
-          usageId = recordAiUsage(
-            actorId,
-            usageState.servedKind ?? admission.usageKind,
-            usageState.lastModel,
-            usageState.totalUsage,
-            {
+          const rows = usageRowsFor(usageState, admission.usageKind);
+          rows.forEach((row, index) => {
+            const last = index === rows.length - 1;
+            usageId = recordAiUsage(actorId, row.kind, row.model, row.usage, {
               durationMs: Date.now() - startedAt,
-              toolCallCount: loopResult.toolsUsed.length,
+              toolCallCount: last ? loopResult.toolsUsed.length : 0,
               capability: admission.hasImages ? 'vision' : 'chat',
-              ...(usageState.fallbackFrom ? { fallbackFrom: usageState.fallbackFrom } : {}),
-              ...(failureCode ? { status: 'error', errorCode: failureCode } : {}),
-            },
-          );
+              ...(usageState.fallbackFrom && last ? { fallbackFrom: usageState.fallbackFrom } : {}),
+              ...(failureCode && last ? { status: 'error', errorCode: failureCode } : {}),
+            });
+          });
         }
       } finally {
+        releaseTurnCredits(usageState);
         releaseBudgetReservation(currentReservation);
       }
     });

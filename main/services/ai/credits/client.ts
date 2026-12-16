@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { AI_RESPONSE_MAX_BYTES } from '../../../../shared/ai';
 import {
   CREDITS_IDEMPOTENCY_HEADER,
   CREDITS_LIMITS,
@@ -18,9 +19,38 @@ import { noteServerBalance, setCreditsFlag } from './state';
 
 export type CreditsCall = {
   signal?: AbortSignal;
+  /** One key per logical operation; a retry of that operation reuses it, a new operation never does. */
   idempotencyKey?: string;
   timeoutMs?: number;
+  /** Largest JSON reply accepted; images raise it, everything else keeps the default. */
+  maxBytes?: number;
 };
+
+const ERROR_BODY_MAX_BYTES = 64 * 1024;
+
+/** Reads a body up to `maxBytes`; a larger one is refused instead of being buffered. */
+async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new AiError(502, 'AI response exceeded the size limit');
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 const OFFLINE_TEXT = 'AI network calls are unavailable in Offline mode';
 
@@ -90,26 +120,6 @@ export function mapCreditsError(err: CreditsProtocolError): AiError {
   }
 }
 
-/** Identical failed requests share one key, so a retry can never charge twice. */
-const pendingKeys = new Map<string, { key: string; at: number }>();
-const KEY_TTL_MS = 5 * 60_000;
-
-export function idempotencyKeyFor(path: string, body: string): string {
-  const id = createHash('sha256').update(`${path}\n${body}`).digest('hex');
-  const now = Date.now();
-  for (const [k, v] of pendingKeys) if (now - v.at > KEY_TTL_MS) pendingKeys.delete(k);
-  const found = pendingKeys.get(id);
-  if (found) return found.key;
-  const key = randomUUID();
-  pendingKeys.set(id, { key, at: now });
-  return key;
-}
-
-/** A finished or cancelled request starts fresh next time; only a failed one keeps its key. */
-export function settleIdempotencyKey(path: string, body: string): void {
-  pendingKeys.delete(createHash('sha256').update(`${path}\n${body}`).digest('hex'));
-}
-
 function requestSignal(call: CreditsCall) {
   const offline = getOfflineModeAbortSignal();
   const timeout = AbortSignal.timeout(call.timeoutMs ?? CREDITS_LIMITS.requestTimeoutMs);
@@ -165,6 +175,15 @@ export async function creditsSend(
   body: string,
   call: CreditsCall = {},
 ): Promise<Response> {
+  return (await creditsRequest(method, signedPathWithQuery, body, call)).response;
+}
+
+async function creditsRequest(
+  method: 'GET' | 'POST',
+  signedPathWithQuery: string,
+  body: string,
+  call: CreditsCall,
+): Promise<{ response: Response; abortError: () => AiError | null }> {
   assertNetworkAllowed('flo-credits');
   const identity = readCreditsIdentity();
   if (!identity) {
@@ -202,7 +221,14 @@ export async function creditsSend(
       body: method === 'POST' ? body : undefined,
     });
     if (!response.ok) {
-      const text = await response.text().catch(() => '');
+      let text = '';
+      try {
+        text = await readBoundedText(response, ERROR_BODY_MAX_BYTES);
+      } catch {
+        // A stalled or cancelled error body is the abort; an unreadable one is an upstream failure.
+        const aborted = abortError();
+        if (aborted) throw aborted;
+      }
       let parsed: unknown = null;
       try {
         parsed = JSON.parse(text);
@@ -213,7 +239,7 @@ export async function creditsSend(
       // The signature, timestamp and replay failures are a bad request from the gateway's side.
       throw failure;
     }
-    return response;
+    return { response, abortError };
   } catch (error) {
     if (error instanceof AiError) throw error;
     throw (
@@ -234,24 +260,27 @@ export async function creditsJson<T>(
   call: CreditsCall = {},
 ): Promise<T> {
   const body = method === 'POST' ? JSON.stringify(payload) : '';
-  const key =
-    method === 'POST' ? (call.idempotencyKey ?? idempotencyKeyFor(path, body)) : undefined;
+  // Each call is one logical operation, so it owns its key unless its caller scopes one to a retry.
+  const key = method === 'POST' ? (call.idempotencyKey ?? randomUUID()) : undefined;
+  const { response, abortError } = await creditsRequest(method, path, body, {
+    ...call,
+    idempotencyKey: key,
+  });
   let json: unknown;
   try {
-    const response = await creditsSend(method, path, body, { ...call, idempotencyKey: key });
-    json = await response.json();
+    json = JSON.parse(await readBoundedText(response, call.maxBytes ?? AI_RESPONSE_MAX_BYTES));
   } catch (error) {
-    if (error instanceof SyntaxError) {
-      throw new ProviderHttpError(502, '');
-    }
-    // A cancelled call is a new intent next time; a failed one keeps its key for the retry.
-    if (method === 'POST' && error instanceof AiError && error.statusCode === 499) {
-      settleIdempotencyKey(path, body);
-    }
-    throw error;
+    if (error instanceof SyntaxError) throw new ProviderHttpError(502, '');
+    if (error instanceof AiError) throw error;
+    // A deadline, Offline mode or cancel during the body read is classified like one before it.
+    throw (
+      abortError() ??
+      new AiCodedError(502, 'provider_unreachable', sanitizeProviderTransportError(error), {
+        retryable: true,
+      })
+    );
   }
   const checked = validate(json);
   if (!checked.ok) throw new ProviderHttpError(502, '');
-  if (method === 'POST') settleIdempotencyKey(path, body);
   return checked.value;
 }

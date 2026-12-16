@@ -27,10 +27,24 @@ export function isTransientFailure(err: unknown): boolean {
   return code === 'timeout' || err.code === 'provider_unreachable';
 }
 
-/** Whether another model may take over: a transient failure, or the model is unavailable. */
+/** Flo Credits refusals that a consented own-key fallback can step in for; nothing was charged. */
+const CREDITS_UNAVAILABLE_CODES = new Set([
+  'credits_unavailable',
+  'credits_disabled',
+  'credits_update_required',
+]);
+
+/**
+ * Whether another model may take over: a transient failure, the model is unavailable, or Flo
+ * Credits cannot be used right now.
+ */
 export function allowsFallback(err: unknown): boolean {
   if (isTransientFailure(err)) return true;
-  return err instanceof AiError && !err.usage && classifyAiError(err).code === 'model_unavailable';
+  if (!(err instanceof AiError) || err.usage) return false;
+  return (
+    classifyAiError(err).code === 'model_unavailable' ||
+    (err.code !== undefined && CREDITS_UNAVAILABLE_CODES.has(err.code))
+  );
 }
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {

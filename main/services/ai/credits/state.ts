@@ -54,11 +54,19 @@ export function cacheBalance(balance: CreditsBalance): CachedBalance {
   return cached;
 }
 
-/** Applies a balance the server just reported on a charge; without a cache there is nothing to patch. */
+/**
+ * Applies a balance the server just reported on a charge; without a cache there is nothing to
+ * patch. Only the amount changes: a charge reply says nothing new about whether credits are
+ * enabled, so an older reply can never clear a disabled or update-required stop.
+ */
 export function noteServerBalance(micro: number): void {
   const cached = readCachedBalance();
   if (!cached || !Number.isSafeInteger(micro) || micro < 0) return;
-  cacheBalance({ ...cached.balance, balance: micro, as_of: new Date().toISOString() });
+  const next = {
+    balance: { ...cached.balance, balance: micro, as_of: new Date().toISOString() },
+    fetchedAt: new Date().toISOString(),
+  };
+  upsertSettings({ [BALANCE_KEY]: JSON.stringify(next) });
 }
 
 export function readCachedCatalog(): CreditsCatalog | null {

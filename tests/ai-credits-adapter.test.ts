@@ -82,6 +82,33 @@ async function main(): Promise<void> {
   const system = registry.getAiProviderConfig('flo-credits');
   assertOrThrow(system.system === true && !system.hasKey, 'a system provider without a key');
   assertEqualOrThrow(system.consented, false, 'no consent yet');
+
+  // The built-in row alone is not a migrated registry: legacy settings still adopt and still work.
+  const chatTarget = require('../main/services/ai/chat-target');
+  const legacyKeys = ['ai_provider', 'ai_base_url', 'ai_consent', 'ai_chat_model'];
+  const savedLegacy = legacyKeys.map((key) => [
+    key,
+    db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value,
+  ]);
+  setSetting('ai_provider', 'local');
+  setSetting('ai_base_url', 'http://127.0.0.1:9/v1');
+  setSetting('ai_consent', 'true');
+  setSetting('ai_chat_model', 'house');
+  assertEqualOrThrow(
+    chatTarget.aiRegistryActive(),
+    false,
+    'the Flo Credits row alone does not turn on saved-provider routing',
+  );
+  const adopted = registry.adoptLegacyAiProvider();
+  assertOrThrow(adopted && adopted.kind === 'local', 'legacy adoption still runs beside the row');
+  assertEqualOrThrow(chatTarget.aiRegistryActive(), true, 'routing is on once a provider is saved');
+  registry.removeAiProviderConfig(adopted.id, { confirmed: true });
+  db.prepare("DELETE FROM settings WHERE key = 'ai_providers_adopted'").run();
+  for (const [key, value] of savedLegacy) {
+    if (value === undefined) db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+    else setSetting(key, value);
+  }
+  assertEqualOrThrow(chatTarget.aiRegistryActive(), false, 'back to the legacy configuration');
   setSetting('offline_mode', 'true');
   assertOrThrow(!listed(), 'hidden in Offline mode');
   assertEqualOrThrow(availability.creditsBlocker(), 'offline', 'offline is the reason');
@@ -371,6 +398,20 @@ async function main(): Promise<void> {
   const gw3 = new MockCreditsGateway({ apiKey: gw2.apiKey });
   await gw3.start();
   process.env.FLO_CREDITS_BASE_URL = gw3.url;
+  // Consent was given for the first gateway address; a moved address needs it again.
+  const moved = await request(app).post('/api/ai/chat').send({ message: 'Hi' });
+  assertEqualOrThrow(moved.body.code, 'consent_required', 'a moved gateway needs renewed consent');
+  assertEqualOrThrow(
+    registry.getAiProviderConfig('flo-credits').consented,
+    false,
+    'consent cleared',
+  );
+  registry.updateAiProviderConfig('flo-credits', { consent: true });
+  assertEqualOrThrow(
+    registry.getAiProviderConfig('flo-credits').consented,
+    true,
+    'renewed for the new address',
+  );
   const spentRow = db
     .prepare('SELECT COALESCE(SUM(credits_charged_micro), 0) AS total FROM ai_usage')
     .get();
@@ -443,7 +484,7 @@ async function main(): Promise<void> {
     model: 'flo-listen',
     durationSeconds: 3,
   });
-  assertEqualOrThrow(heard, 'two coffees please', 'transcript returned');
+  assertEqualOrThrow(heard.text, 'two coffees please', 'transcript returned');
 
   // ── No credits call can sit on an order, billing, KDS or print path ──
   const walk = (dir: string): string[] =>
@@ -456,9 +497,9 @@ async function main(): Promise<void> {
     /from '[^']*\/credits\/(service|client|provider)'/.test(fs.readFileSync(file, 'utf8')),
   );
   for (const file of importers) {
-    const rel = path.relative(mainDir, file);
+    const rel = path.relative(mainDir, file).replace(/\\/g, '/');
     assertOrThrow(
-      /^(services\/ai[/.-]|routes\/ai)/.test(rel) || rel.startsWith(path.join('services', 'ai')),
+      /^(services\/ai[/.-]|routes\/ai)/.test(rel) || rel.startsWith('services/ai'),
       `only AI code reaches the credits gateway: ${rel}`,
     );
   }
@@ -472,6 +513,319 @@ async function main(): Promise<void> {
   gw3.enabled = true;
   assertEqualOrThrow((await request(app).get('/api/ai/credits')).body.available, true, 'and back');
   assertOrThrow(listed(), 'listed again');
+
+  // ── Review fixes: accounting units, keys, bodies, empty answers, images, voice ──
+  const { runAiChatToolLoop } = require('../main/services/ai-chat-loop');
+  const { AiError } = require('../main/services/ai-error');
+  const { ProviderHttpError } = require('../main/services/ai-provider-errors');
+  const turnUsage = require('../main/services/ai/turn-usage');
+  const usageSvc = require('../main/services/ai/usage');
+  const client = require('../main/services/ai/credits/client');
+  const monthStart = require('../main/services/ai/chat-support').currentMonthStartUtcSql();
+  const newState = () => ({
+    anyRoundCompleted: false,
+    lastModel: 'm',
+    totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
+  });
+  const loopBase = (extra: Record<string, unknown>) => ({
+    actorId: owner.userId,
+    providerKind: 'flo-credits',
+    usageKind: 'flo-credits',
+    model: 'flo-chat-small',
+    prompt: 'Hello',
+    priorMessages: [],
+    attachments: [],
+    signal: new AbortController().signal,
+    requestCap: 0,
+    monthlyCap: 0,
+    runId: 'review-run',
+    stagedProposals: [],
+    checkMonthlyOverage: async () => false,
+    reserveNextRoundMonthly: async () => true,
+    ...extra,
+  });
+  const fakeProvider = (chat: (input: any, call: number) => Promise<any>) => {
+    let calls = 0;
+    return {
+      chat: (input: any) => chat(input, (calls += 1)),
+      transcribe: async () => '',
+      listModels: async () => [],
+      capabilities: () => ({}),
+    };
+  };
+
+  // 1, 2, 11: a credits round, then an own-key fallback in the same turn.
+  const creditsCap = usageSvc.monthCreditsSpentMicro(monthStart) + 800;
+  setSetting('ai_monthly_credits_budget_micro', String(creditsCap));
+  const heldSeen: boolean[] = [];
+  const credits1 = fakeProvider(async (input, call) => {
+    if (call === 1) {
+      return {
+        text: '',
+        model: 'flo-chat-small',
+        toolCalls: [{ id: 'c1', name: 'no_such_tool', arguments: '{}' }],
+        usage: { inputTokens: 10, outputTokens: 5, costMicros: 0, creditsChargedMicro: 700 },
+      };
+    }
+    // The 700 charged by round one is not persisted yet, but it already counts against the cap.
+    try {
+      usageSvc.assertCreditsBudget(monthStart, 200);
+      heldSeen.push(false);
+    } catch {
+      heldSeen.push(true);
+    }
+    throw new ProviderHttpError(502, '');
+  });
+  const fallbackProvider = fakeProvider(async () => ({
+    text: 'from my own key',
+    model: 'house',
+    usage: { inputTokens: 20, outputTokens: 7, costMicros: 1234 },
+  }));
+  let dollarAdmissions = 0;
+  const mixed = newState();
+  const mixedResult = await runAiChatToolLoop(
+    loopBase({
+      provider: credits1,
+      providerLabel: 'Flo Credits',
+      monthlyCap: 10_000_000,
+      admitDollarEndpoint: async () => {
+        dollarAdmissions += 1;
+      },
+      fallbacks: [
+        { label: 'Mine', model: 'house', kind: 'local', provider: () => fallbackProvider },
+      ],
+      usageState: mixed,
+    }),
+  );
+  assertEqualOrThrow(mixedResult.finalText, 'from my own key', 'the fallback finished the turn');
+  assertEqualOrThrow(heldSeen[0], true, 'charges of this turn count before they are persisted');
+  assertEqualOrThrow(dollarAdmissions, 1, 'only the dollar-billed fallback needed a dollar hold');
+  const rows = turnUsage.usageRowsFor(mixed, 'flo-credits');
+  assertEqualOrThrow(
+    rows.map((r: any) => r.kind).join(','),
+    'flo-credits,local',
+    'one row per unit',
+  );
+  assertEqualOrThrow(rows[0].usage.creditsChargedMicro, 700, 'the credits round keeps its charge');
+  assertEqualOrThrow(rows[1].usage.costMicros, 1234, 'the own-key round keeps its dollar cost');
+  assertEqualOrThrow(rows[1].usage.creditsChargedMicro, 0, 'and none of the credits');
+  turnUsage.releaseTurnCredits(mixed);
+  usageSvc.assertCreditsBudget(monthStart, 200);
+  setSetting('ai_monthly_credits_budget_micro', '0');
+
+  // 2: a credits-only turn is not stopped by an exhausted dollar budget.
+  let dollarChecks = 0;
+  const creditsOnly = newState();
+  const creditsOnlyResult = await runAiChatToolLoop(
+    loopBase({
+      provider: fakeProvider(async () => ({
+        text: 'ok',
+        model: 'flo-chat-small',
+        usage: { inputTokens: 1, outputTokens: 1, costMicros: 0, creditsChargedMicro: 50 },
+      })),
+      monthlyCap: 1,
+      checkMonthlyOverage: async () => {
+        dollarChecks += 1;
+        return true;
+      },
+      usageState: creditsOnly,
+    }),
+  );
+  assertEqualOrThrow(
+    creditsOnlyResult.exceededMonthlyCap,
+    false,
+    'dollar cap does not stop credits',
+  );
+  assertEqualOrThrow(dollarChecks, 0, 'no dollar check ran for a credits round');
+  turnUsage.releaseTurnCredits(creditsOnly);
+
+  // 6: a charged but empty answer keeps its charge.
+  const emptyState = newState();
+  try {
+    await runAiChatToolLoop(
+      loopBase({
+        provider: fakeProvider(async () => {
+          throw new AiError(502, 'AI provider returned an empty response', {
+            model: 'flo-chat-small',
+            inputTokens: 4,
+            outputTokens: 0,
+            costMicros: 0,
+            creditsChargedMicro: 321,
+          });
+        }),
+        usageState: emptyState,
+      }),
+    );
+    throw new Error('expected the empty answer to be refused');
+  } catch (error: any) {
+    assertEqualOrThrow(error.statusCode, 502, 'the empty answer is still refused');
+  }
+  assertEqualOrThrow(
+    emptyState.byKind['flo-credits'].creditsChargedMicro,
+    321,
+    'its charge is kept',
+  );
+  turnUsage.releaseTurnCredits(emptyState);
+  gw3.emptyReply = true;
+  const gwEmpty = await new FloCreditsProvider()
+    .chat({ messages: [{ role: 'user', content: 'Hi' }], model: 'flo-chat-small' })
+    .then(
+      () => null,
+      (error: any) => error,
+    );
+  gw3.emptyReply = false;
+  assertEqualOrThrow(gwEmpty?.statusCode, 502, 'the gateway empty answer is refused');
+  assertOrThrow(
+    typeof gwEmpty?.usage?.creditsChargedMicro === 'number',
+    'and carries the settled charge',
+  );
+
+  // 4: a key belongs to one operation; a retry within it keeps it, a new operation never shares it.
+  gw3.requests.length = 0;
+  gw3.fail(CREDITS_PATHS.chat, 'account_suspended', undefined, 2);
+  for (let i = 0; i < 2; i += 1) await request(app).post('/api/ai/chat').send({ message: 'Same' });
+  gw3.clearFailures();
+  const opKeys = gw3.requests
+    .filter((r: any) => r.path === CREDITS_PATHS.chat)
+    .map((r: any) => r.idempotencyKey);
+  assertEqualOrThrow(opKeys.length, 2, 'two separate requests reached the gateway');
+  assertOrThrow(
+    opKeys[0] !== opKeys[1],
+    'identical requests from separate operations never share a key',
+  );
+  gw3.requests.length = 0;
+  await service.refreshCreditsBalance();
+  await creditsRedeemTwice();
+  async function creditsRedeemTwice() {
+    for (let i = 0; i < 2; i += 1) {
+      await service.redeemCreditsCode('NOPE').catch(() => undefined);
+    }
+  }
+  const redeemKeys = gw3.requests
+    .filter((r: any) => r.path === CREDITS_PATHS.redeem)
+    .map((r: any) => r.idempotencyKey);
+  assertOrThrow(
+    redeemKeys.length === 2 && redeemKeys[0] !== redeemKeys[1],
+    'redeems get their own keys',
+  );
+
+  // 5: a stalled body is a timeout, not an internal error.
+  gw3.stallBalanceBody = true;
+  const stalled = await service.refreshCreditsBalance({ timeoutMs: 150 }).then(
+    () => null,
+    (error: any) => error,
+  );
+  gw3.stallBalanceBody = false;
+  assertEqualOrThrow(stalled?.statusCode, 504, 'a stalled body times out with 504');
+  assertEqualOrThrow(stalled?.code, 'timeout', 'and is coded as a timeout');
+  assertEqualOrThrow(stalled?.retryable, true, 'and can be retried');
+  const cancelController = new AbortController();
+  gw3.stallBalanceBody = true;
+  const cancelled = service.refreshCreditsBalance({ signal: cancelController.signal }).then(
+    () => null,
+    (error: any) => error,
+  );
+  await wait(100);
+  cancelController.abort();
+  gw3.stallBalanceBody = false;
+  assertEqualOrThrow((await cancelled)?.statusCode, 499, 'a cancel during the body is a cancel');
+  // The reply size is bounded.
+  const bigServer = http.createServer((req: any, res: any) => {
+    req.resume();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(`{"x":"${'a'.repeat(3 * 1024 * 1024)}"}`);
+  });
+  await new Promise<void>((resolve) => bigServer.listen(0, '127.0.0.1', resolve));
+  const previousBase = process.env.FLO_CREDITS_BASE_URL;
+  process.env.FLO_CREDITS_BASE_URL = `http://127.0.0.1:${bigServer.address().port}`;
+  const tooBig = await service.refreshCreditsBalance().then(
+    () => null,
+    (error: any) => error,
+  );
+  assertEqualOrThrow(tooBig?.statusCode, 502, 'an oversized reply is refused, not buffered');
+  process.env.FLO_CREDITS_BASE_URL = previousBase;
+  bigServer.close();
+
+  // 8, 9: images. A charged reply that cannot be decoded still records its charge, and two
+  // concurrent jobs cannot both pass a cap that fits only one.
+  const imageUsage = () =>
+    db
+      .prepare("SELECT * FROM ai_usage WHERE capability = 'image_generation' ORDER BY rowid DESC")
+      .all();
+  gw3.corruptImage = true;
+  const failedImage = await request(app)
+    .post('/api/ai/images/generate')
+    .send({ prompt: 'A latte', count: 1, confirmed: true });
+  gw3.corruptImage = false;
+  assertOrThrow(failedImage.status >= 400, 'an unreadable image is refused');
+  const failedRow = imageUsage()[0];
+  assertEqualOrThrow(failedRow.status, 'error', 'recorded as a failure');
+  assertOrThrow(failedRow.credits_charged_micro > 0, 'with the charge the gateway made');
+  const imageSpent = usageSvc.monthCreditsSpentMicro(monthStart);
+  setSetting('ai_monthly_credits_budget_micro', String(imageSpent + 90_000));
+  const settledBeforeImages = gw3.ledger.filter((l: any) => l.type === 'settle').length;
+  const both = await Promise.all([
+    request(app).post('/api/ai/images/generate').send({ prompt: 'One', count: 1, confirmed: true }),
+    request(app).post('/api/ai/images/generate').send({ prompt: 'Two', count: 1, confirmed: true }),
+    request(app)
+      .post('/api/ai/images/generate')
+      .send({ prompt: 'Three', count: 1, confirmed: true }),
+  ]);
+  const created = both.filter((r: any) => r.status === 201).length;
+  assertEqualOrThrow(created, 2, 'the cap fits two 40,000-credit jobs, never three at once');
+  assertEqualOrThrow(
+    gw3.ledger.filter((l: any) => l.type === 'settle').length - settledBeforeImages,
+    2,
+    'the third never reached the gateway',
+  );
+  assertOrThrow(
+    both.filter((r: any) => r.status !== 201).every((r: any) => r.body.code === 'budget_exceeded'),
+    'and was refused for the credits budget',
+  );
+  usageSvc.assertCreditsBudget(monthStart, 1);
+  setSetting('ai_monthly_credits_budget_micro', '0');
+
+  // 7: voice follows a saved Flo Credits chat provider, with no legacy key.
+  assignments.setAiAssignment('chat', { providerId: 'flo-credits', model: 'flo-chat-small' });
+  const voiceBefore = gw3.requests.filter((r: any) => r.path === CREDITS_PATHS.transcribe).length;
+  const voice = await request(app)
+    .post('/api/ai/transcribe')
+    .send({ audioBase64: Buffer.from('audio').toString('base64'), durationSeconds: 3 });
+  assertEqualOrThrow(voice.status, 200, `voice: ${JSON.stringify(voice.body)}`);
+  assertEqualOrThrow(voice.body.transcript, 'two coffees please', 'transcribed by the gateway');
+  assertEqualOrThrow(
+    gw3.requests.filter((r: any) => r.path === CREDITS_PATHS.transcribe).length,
+    voiceBefore + 1,
+    'through Flo Credits',
+  );
+  const voiceRow = db
+    .prepare("SELECT * FROM ai_usage WHERE capability = 'transcription' ORDER BY rowid DESC")
+    .get();
+  assertEqualOrThrow(voiceRow.source, 'credits', 'voice usage is in credits');
+  assertOrThrow(voiceRow.credits_charged_micro > 0, 'with the gateway charge');
+  registry.updateAiProviderConfig('flo-credits', { consent: false });
+  const voiceRefused = await request(app)
+    .post('/api/ai/transcribe')
+    .send({ audioBase64: Buffer.from('audio').toString('base64'), durationSeconds: 3 });
+  assertEqualOrThrow(voiceRefused.body.code, 'consent_required', 'voice needs the same consent');
+  registry.updateAiProviderConfig('flo-credits', { consent: true });
+
+  // 15: a stale charge reply never clears a server stop; fallback covers refusals.
+  const flagState = require('../main/services/ai/credits/state');
+  flagState.setCreditsFlag('disabled');
+  flagState.noteServerBalance(123);
+  assertEqualOrThrow(flagState.readCreditsFlag(), 'disabled', 'a charge reply keeps the stop');
+  flagState.setCreditsFlag(null);
+  const { allowsFallback } = require('../main/services/ai/resilient-chat');
+  const { AiCodedError } = require('../main/services/ai-error');
+  for (const code of ['credits_disabled', 'credits_update_required', 'credits_unavailable']) {
+    assertOrThrow(allowsFallback(new AiCodedError(403, code, 'x')), `${code} may fall back`);
+  }
+  assertOrThrow(
+    !allowsFallback(new AiCodedError(402, 'insufficient_credits', 'x')),
+    'an empty balance still does not switch provider',
+  );
+
   const old = new MockCreditsGateway({ apiKey: gw2.apiKey, minProtocol: 9 });
   await old.start();
   process.env.FLO_CREDITS_BASE_URL = old.url;

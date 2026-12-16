@@ -24,6 +24,7 @@ import type { AiConfirmationView } from '../../shared/ai-confirmations';
 import { confirmationViews } from './ai/confirmations/service';
 import { ANALYSIS_GUIDANCE } from './ai/grounding';
 import { recordUsage, type UsageRecord } from './ai/usage';
+import { addRoundUsage, CREDITS_KIND, type TurnUsageBucket } from './ai/turn-usage';
 import { buildUiSpecPrompt, type AiUiToolResult } from './ai/ui-spec';
 import type { AiAnswerTrace } from '../../shared/ai-trace';
 import type { AiUiPatch, AiUiSpec } from '../../shared/ai-ui';
@@ -48,6 +49,8 @@ export type AiChatUsageAccumulator = {
     cachedTokens?: number;
     creditsChargedMicro?: number;
   };
+  /** Usage split by provider kind (dollars versus credits); see `turn-usage.ts`. */
+  byKind?: Record<string, TurnUsageBucket>;
 };
 
 /** Optional progress callbacks; the streaming route turns them into server-sent events. */
@@ -70,6 +73,10 @@ export type AiChatLoopInput = {
   model: string;
   /** Name of the assigned provider, for failure messages and the fallback notice. */
   providerLabel?: string;
+  /** Provider kind recorded in usage rows for the assigned provider. */
+  usageKind?: string;
+  /** Holds the dollar budget before a dollar-billed endpoint runs that admission did not cover. */
+  admitDollarEndpoint?: () => Promise<void>;
   /** Models of the same capability tried after a provider failure, already consent-checked. */
   fallbacks?: AiChatEndpoint[];
   prompt: string;
@@ -144,6 +151,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     providerKind,
     model,
     providerLabel,
+    usageKind,
+    admitDollarEndpoint,
     fallbacks = [],
     prompt,
     priorMessages,
@@ -209,6 +218,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
   let active: AiChatEndpoint = {
     label: providerLabel ?? providerKind,
     model,
+    kind: usageKind ?? providerKind,
     provider: () => provider,
   };
   let fallbackNotice: AiFallbackNotice | undefined;
@@ -220,15 +230,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     const older = span.filter((message) => message.role !== 'system');
     if (older.length < 2) return false;
     const summary = await summariseHistory(active.provider(), active.model, older, signal);
-    usageState.anyRoundCompleted = true;
-    usageState.lastModel = summary.model || usageState.lastModel;
-    usageState.totalUsage.inputTokens += summary.usage.inputTokens;
-    usageState.totalUsage.outputTokens += summary.usage.outputTokens;
-    usageState.totalUsage.costMicros += summary.usage.costMicros;
-    if (summary.usage.creditsChargedMicro) {
-      usageState.totalUsage.creditsChargedMicro =
-        (usageState.totalUsage.creditsChargedMicro ?? 0) + summary.usage.creditsChargedMicro;
-    }
+    addRoundUsage(usageState, active.kind ?? providerKind, summary.model, summary.usage);
     const notes = span.filter((message) => message.role === 'system');
     loopMessages.splice(1, priorSpan, ...notes, {
       role: 'system',
@@ -262,17 +264,27 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
       : undefined;
 
     let roundResult: AiChatResult;
+    let roundKind = usageKind ?? providerKind;
     try {
       let streamed = false;
-      const run = () =>
-        chatWithResilience({
+      // One key per endpoint per run: a retry of the same request replays, a new request never does.
+      const run = () => {
+        const keys = new Map<string, string>();
+        const keyFor = (endpoint: AiChatEndpoint) => {
+          const id = `${endpoint.label}\n${endpoint.model}`;
+          return keys.get(id) ?? keys.set(id, randomUUID()).get(id)!;
+        };
+        return chatWithResilience({
           primary: active,
           fallbacks,
           signal,
           streamedText: () => streamed,
-          call: (endpoint, endpointProvider) =>
-            endpointProvider.chat({
+          call: async (endpoint, endpointProvider) => {
+            // Admission follows the provider that runs: an own-key fallback needs its dollar hold.
+            if (endpoint.kind !== CREDITS_KIND) await admitDollarEndpoint?.();
+            return endpointProvider.chat({
               messages: loopMessages,
+              idempotencyKey: keyFor(endpoint),
               attachments,
               tools: sendTools,
               toolChoice,
@@ -286,8 +298,10 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
                     },
                   }
                 : {}),
-            }),
+            });
+          },
         });
+      };
       let served: Awaited<ReturnType<typeof run>>;
       try {
         served = await run();
@@ -299,7 +313,8 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
       }
       roundResult = served.result;
       active = served.served;
-      if (served.served.kind) usageState.servedKind = served.served.kind;
+      roundKind = served.served.kind ?? usageKind ?? providerKind;
+      usageState.servedKind = roundKind;
       if (served.fallback) {
         usageState.fallbackFrom ??= model;
         fallbackNotice ??= served.fallback;
@@ -309,38 +324,27 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
       if (
         err instanceof AiError &&
         err.usage &&
-        (err.usage.costMicros > 0 || err.usage.inputTokens > 0 || err.usage.outputTokens > 0)
+        (err.usage.costMicros > 0 ||
+          err.usage.inputTokens > 0 ||
+          err.usage.outputTokens > 0 ||
+          (err.usage.creditsChargedMicro ?? 0) > 0)
       ) {
         // Persist billable spend even when an upstream response had no usable text.
-        usageState.anyRoundCompleted = true;
-        usageState.lastModel = err.usage.model || usageState.lastModel;
-        usageState.totalUsage.inputTokens += err.usage.inputTokens;
-        usageState.totalUsage.outputTokens += err.usage.outputTokens;
-        usageState.totalUsage.costMicros += err.usage.costMicros;
+        addRoundUsage(usageState, active.kind ?? providerKind, err.usage.model, err.usage);
       }
       throw err;
     }
 
-    usageState.anyRoundCompleted = true;
-    usageState.lastModel = roundResult.model || usageState.lastModel;
-    usageState.totalUsage.inputTokens += roundResult.usage.inputTokens;
-    usageState.totalUsage.outputTokens += roundResult.usage.outputTokens;
-    usageState.totalUsage.costMicros += roundResult.usage.costMicros;
-    if (roundResult.usage.creditsChargedMicro) {
-      usageState.totalUsage.creditsChargedMicro =
-        (usageState.totalUsage.creditsChargedMicro ?? 0) + roundResult.usage.creditsChargedMicro;
-    }
-    if (roundResult.usage.cachedTokens) {
-      usageState.totalUsage.cachedTokens =
-        (usageState.totalUsage.cachedTokens ?? 0) + roundResult.usage.cachedTokens;
-    }
+    roundKind = addRoundUsage(usageState, roundKind, roundResult.model, roundResult.usage);
+    // Dollar budgets only govern rounds an own-key provider bills; credits have their own cap.
+    const dollarRound = roundKind !== CREDITS_KIND;
 
     if (requestCap > 0 && usageState.totalUsage.costMicros > requestCap) {
       exceededRequestCap = true;
       break;
     }
 
-    if (monthlyCap > 0) {
+    if (monthlyCap > 0 && dollarRound) {
       const monthlyOverage = await checkMonthlyOverage(usageState.totalUsage.costMicros);
       if (monthlyOverage) {
         exceededMonthlyCap = true;
@@ -365,7 +369,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
       break;
     }
 
-    if (monthlyCap > 0) {
+    if (monthlyCap > 0 && dollarRound) {
       const canContinueMonthly = await reserveNextRoundMonthly(usageState.totalUsage.costMicros);
       if (!canContinueMonthly) {
         exceededMonthlyCap = true;

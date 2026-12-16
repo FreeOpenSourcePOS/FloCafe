@@ -82,6 +82,8 @@ export interface AiProvider {
     model: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    /** Scopes a paid request's retries; Flo Credits sends it so a repeated request is not charged twice. */
+    idempotencyKey?: string;
     /** When set, the reply is streamed and each text fragment is passed here as it arrives. */
     onDelta?: (text: string) => void;
   }): Promise<AiChatResult>;

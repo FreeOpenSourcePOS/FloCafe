@@ -83,6 +83,12 @@ export class MockCreditsGateway {
   private seq = 0;
   private opts: MockGatewayOptions;
   enabled = true;
+  /** Settles a chat that streams no text, to prove a charged empty answer is still recorded. */
+  emptyReply = false;
+  /** Sends 200 headers for the balance call and then stalls the body. */
+  stallBalanceBody = false;
+  /** Returns image bytes that are not an image, after the charge. */
+  corruptImage = false;
 
   constructor(opts: MockGatewayOptions = {}) {
     this.opts = opts;
@@ -257,6 +263,11 @@ export class MockCreditsGateway {
 
   private handleGet(path: string, signedPath: string, res: http.ServerResponse): void {
     if (path === CREDITS_PATHS.credits) {
+      if (this.stallBalanceBody) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.write('{"balance":');
+        return;
+      }
       const expiring = FIXTURE_BALANCE.expiring.map((e) => ({
         ...e,
         amount: Math.min(e.amount, this.balance),
@@ -434,7 +445,7 @@ export class MockCreditsGateway {
         done: (charged, balance) =>
           this.reply(res, idemKey, bodyHash, 200, {
             data: Array.from({ length: count }, () => ({
-              b64_json: PNG_B64,
+              b64_json: this.corruptImage ? 'AAAA' : PNG_B64,
               mime_type: 'image/png',
             })),
             credits_charged: charged,
@@ -551,7 +562,7 @@ export class MockCreditsGateway {
     this.upstreamCalls += 1;
 
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
-    const words = REPLY_WORDS.slice(0, Math.max(1, maxTokens));
+    const words = this.emptyReply ? [] : REPLY_WORDS.slice(0, Math.max(1, maxTokens));
     let sent = 0;
     let finished = false;
     const costFor = (completion: number) =>

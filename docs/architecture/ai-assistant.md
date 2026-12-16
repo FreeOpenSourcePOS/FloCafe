@@ -785,19 +785,36 @@ catalogue and enabled or update-required flag in settings. The wire contract is
   the POS is not in Offline mode and demo mode is off. If the server reports credits disabled, or a
   `min_protocol` newer than the app speaks, it is hidden and `GET /api/ai/credits` reports the reason
   (`disabled`, `update_required`). An existing assignment to a hidden Flo Credits fails at call time with
-  `credits_unavailable`, `credits_disabled`, `credits_update_required` or `offline`, and a fallback chain
-  moves on exactly as for any other provider. Demo mode keeps the mock provider and contacts nothing.
+  `credits_unavailable`, `credits_disabled`, `credits_update_required` or `offline`. The three
+  `credits_*` refusals (nothing was charged) let a consented own-key fallback take over like a
+  transient failure; `offline` does not, because it stops every network provider. Demo mode keeps the mock provider and contacts nothing.
 - **Capabilities.** It can be assigned to any capability, mixed with own-key providers, and used as a
   fallback. The model list is the gateway catalogue.
 - **Consent.** Chat reaches it only after the owner consents to the `flo-credits` provider: the
-  request passes through Flo's service to an upstream model provider.
+  request passes through Flo's service to an upstream model provider. Consent is bound to the
+  gateway address in effect when it was given (`ai_credits_consent_address`, the cloud server URL).
+  When that address changes, the consent is cleared and has to be given again.
+- **Voice.** Recordings have no assignment of their own: `POST /api/ai/transcribe` goes to the
+  gateway when the saved `chat` assignment is Flo Credits, under the same consent, with the
+  `ai_transcription_model` setting or the first catalogue model that can transcribe, and writes a
+  `transcription` usage row in credits. Without a saved Flo Credits chat provider it uses the legacy
+  provider as before.
 - **Balance.** The server is the authority. The POS shows the cached balance with `asOf` and never
   blocks on it; a charge reported by the server in a final event updates the cache. An aborted stream
-  settles only what the server reports. A retry of the same request reuses one idempotency key.
+  settles only what the server reports. Each request owns one idempotency key, created where the operation starts (a chat round, an image
+  job, a redemption, a checkout); only a retry of that same request reuses it. Redeem and checkout have
+  no durable operation identity: a key does not survive a restart, so a resubmission after one is a new
+  request.
 - **Usage and budget.** Each call writes an `ai_usage` row with `source = 'credits'` and
-  `credits_charged_micro` (the dollar columns stay empty). `ai_monthly_credits_budget_micro` caps a
+  `credits_charged_micro` (the dollar columns stay empty). A turn that mixes a Flo Credits round and
+  an own-key fallback round writes one row per accounting unit, so each keeps its own charge or cost;
+  a charged reply that is refused (an empty answer, an unreadable image) keeps its charge. `ai_monthly_credits_budget_micro` caps a
   month's credits (0 is no cap) and is enforced before a call with `budget_exceeded`
-  (`details.unit = 'credits'`), beside the dollar budget. Image estimates use the catalogue price and
+  (`details.unit = 'credits'`), beside the dollar budget. The check counts charges of the running turn
+  (including history summaries) and the reserved estimate of image jobs in flight, which are held until
+  their usage rows are written. Dollar budgets apply only to rounds an own-key provider bills: a
+  credits-only turn is not stopped by an exhausted dollar budget, and an own-key fallback takes its
+  dollar hold before it runs. Image estimates use the catalogue price and
   return `basis: 'credits'` with `creditsMicro`.
 - **Store builds.** For `mac_app_store` and `ms_store` installs `purchasesAllowed` is false: checkout is
   refused and no packages or prices are returned; balances and free grants keep working.
@@ -847,7 +864,8 @@ errors, so classification does not parse message text for them.
    order. A fallback runs only when its provider has the owner's consent and the model is not stored as
    unsupported for the capability (for chat, also not as unsupported for tool calling). Credentials,
    budget, consent, context and content errors never fall back. The reply carries the `fallback`
-   notice (`{ from, to, model, code }`); later rounds of the same turn stay on the fallback model.
+   notice (`{ from, to, model, code }`); later rounds of the same turn stay on the fallback model. Flo Credits `credits_disabled`,
+   `credits_update_required` and `credits_unavailable` count as a reason to fall back.
 3. Nothing is retried or rerouted once reply text has reached the client, or after Stop.
 4. On `context_limit` with at least two earlier turns, one call summarises them
    (`context-recovery.ts`), the summary replaces them for this turn, and the turn is retried once. A

@@ -1753,8 +1753,11 @@ and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
 
 Under `/api/ai/credits`, 60 requests per minute per user for reads and 10 for redeem and checkout.
 Amounts are micro-credits (1,000,000 is one credit). Viewing needs `ai.manage`; redeem and checkout
-need the owner-only `ai.credits.manage`. Calls refuse with `credits_unavailable` (HTTP 409,
-`details.reason`) when demo mode, Offline mode or a cloud-off store makes the gateway unreachable.
+need the owner-only `ai.credits.manage`. `GET /` never refuses: it answers HTTP 200 with
+`available: false`, the `reason` and any cached balance. The other calls refuse when the gateway
+cannot be reached: Offline mode answers HTTP 400 with `offline`; demo mode or a cloud-off store
+answers HTTP 409 `credits_unavailable` (`details.reason`). A stop the server reports comes back from
+the gateway as `credits_disabled` or `credits_update_required`.
 
 | Method | Path        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

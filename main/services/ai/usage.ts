@@ -291,14 +291,29 @@ export function monthCreditsSpentMicro(fromUtc: string): number {
   return Number(row.total || 0);
 }
 
+/** Micro-credits already charged or reserved but not yet written to usage rows. */
+const creditsInFlight = { micro: 0 };
+
+/** Counts credits that are spent or reserved and not yet persisted, until `releaseCredits`. */
+export function holdCredits(micro: number): void {
+  if (Number.isSafeInteger(micro) && micro > 0) creditsInFlight.micro += micro;
+}
+
+export function releaseCredits(micro: number): void {
+  if (Number.isSafeInteger(micro) && micro > 0) {
+    creditsInFlight.micro = Math.max(0, creditsInFlight.micro - micro);
+  }
+}
+
 /**
  * Refuses a credits request once the month's cap is spent. The server balance stays the authority
- * on what can be charged; this is the owner's own ceiling on top of it.
+ * on what can be charged; this is the owner's own ceiling on top of it. Charges of turns still
+ * running and reservations of image jobs in flight count as spent.
  */
 export function assertCreditsBudget(fromUtc: string, estimateMicro = 0): void {
   const cap = creditsBudgetCapMicro();
   if (cap === 0) return;
-  const used = monthCreditsSpentMicro(fromUtc);
+  const used = monthCreditsSpentMicro(fromUtc) + creditsInFlight.micro;
   if (used >= cap || used + estimateMicro > cap) {
     throw new AiCodedError(
       400,
@@ -310,6 +325,14 @@ export function assertCreditsBudget(fromUtc: string, estimateMicro = 0): void {
       },
     );
   }
+}
+
+/** Checks the credits budget and holds the estimate in one step; returns what to release. */
+export function reserveCreditsBudget(fromUtc: string, estimateMicro: number): number {
+  assertCreditsBudget(fromUtc, estimateMicro);
+  const held = creditsBudgetCapMicro() > 0 ? Math.max(0, estimateMicro) : 0;
+  holdCredits(held);
+  return held;
 }
 
 // ---- Reporting ----------------------------------------------------------------------------

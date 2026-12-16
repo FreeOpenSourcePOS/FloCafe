@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { AI_RESPONSE_MAX_BYTES } from '../../../../shared/ai';
 import {
   CREDITS_PATHS,
@@ -19,13 +20,7 @@ import {
 import { ProviderHttpError } from '../../ai-provider-errors';
 import { currentMonthStartUtcSql } from '../chat-support';
 import { assertCreditsBudget } from '../usage';
-import {
-  assertCreditsUsable,
-  creditsSend,
-  idempotencyKeyFor,
-  mapCreditsError,
-  settleIdempotencyKey,
-} from './client';
+import { assertCreditsUsable, creditsSend, mapCreditsError } from './client';
 import { creditsModelIds, creditsTranscribe, refreshCreditsBalanceQuietly } from './service';
 import { noteServerBalance } from './state';
 
@@ -67,6 +62,7 @@ export class FloCreditsProvider implements AiProvider {
     model: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    idempotencyKey?: string;
     onDelta?: (text: string) => void;
   }): Promise<AiChatResult> {
     assertCreditsUsable();
@@ -86,14 +82,11 @@ export class FloCreditsProvider implements AiProvider {
       const response = await creditsSend('POST', path, body, {
         signal: input.signal,
         timeoutMs: input.timeoutMs,
-        idempotencyKey: idempotencyKeyFor(path, body),
+        idempotencyKey: input.idempotencyKey ?? randomUUID(),
       });
       reachedServer = true;
-      const result = await this.readStream(response, input);
-      settleIdempotencyKey(path, body);
-      return result;
+      return await this.readStream(response, input);
     } catch (error) {
-      if (error instanceof AiError && error.statusCode === 499) settleIdempotencyKey(path, body);
       // A stream that stopped before `final` leaves the charge unknown: ask the server.
       if (reachedServer) refreshCreditsBalanceQuietly();
       throw error;
@@ -193,7 +186,14 @@ export class FloCreditsProvider implements AiProvider {
         arguments: call.arguments || '{}',
       }));
     if (!text.trim() && toolCalls.length === 0) {
-      throw new AiError(502, 'AI provider returned an empty response');
+      // The gateway settled this reply, so the charge is kept even though the answer is refused.
+      throw new AiError(502, 'AI provider returned an empty response', {
+        model: model || input.model,
+        inputTokens: settled.usage.prompt_tokens,
+        outputTokens: settled.usage.completion_tokens,
+        costMicros: 0,
+        creditsChargedMicro: settled.credits_charged,
+      });
     }
     return {
       text,
@@ -218,7 +218,7 @@ export class FloCreditsProvider implements AiProvider {
     durationSeconds?: number;
     mimeType?: string;
   }): Promise<string> {
-    return creditsTranscribe(input);
+    return (await creditsTranscribe(input)).text;
   }
 
   async listModels(): Promise<string[]> {

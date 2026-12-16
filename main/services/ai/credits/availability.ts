@@ -73,3 +73,10 @@ export function creditsPurchasesAllowed(): boolean {
   const source = getInstallSource();
   return source !== 'mac_app_store' && source !== 'ms_store';
 }
+
+/** The gateway address the owner agreed to; consent for another address is no consent. */
+export const CREDITS_CONSENT_ADDRESS_KEY = 'ai_credits_consent_address';
+
+export function creditsConsentAddressCurrent(): boolean {
+  return getSettingValue(CREDITS_CONSENT_ADDRESS_KEY) === creditsBaseUrl();
+}

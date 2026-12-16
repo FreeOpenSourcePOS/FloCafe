@@ -7,7 +7,7 @@ import {
   type AiProviderSummary,
   type AiRegistryProviderKind,
 } from '../../../shared/ai';
-import { getDatabase, getSettingValue, now, withTxn } from '../../db';
+import { getDatabase, getSettingValue, now, upsertSettings, withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import {
   AI_CREDENTIAL_ID_SETTING_KEY,
@@ -21,6 +21,9 @@ import { AiError } from '../ai-error';
 import { validateLocalEndpointUrl, validateRemoteProviderUrl } from '../ai-provider';
 import {
   creditsAvailable,
+  creditsBaseUrl,
+  creditsConsentAddressCurrent,
+  CREDITS_CONSENT_ADDRESS_KEY,
   FLO_CREDITS_PROVIDER_ID,
   FLO_CREDITS_PROVIDER_NAME,
 } from './credits/availability';
@@ -100,9 +103,18 @@ function summary(row: Row): AiProviderSummary {
 }
 
 function findRow(id: string): Row | undefined {
-  return getDatabase().prepare('SELECT * FROM ai_providers WHERE id = ?').get(id) as
+  const row = getDatabase().prepare('SELECT * FROM ai_providers WHERE id = ?').get(id) as
     | Row
     | undefined;
+  // Flo Credits consent covers the gateway address it was given for; a moved address drops it.
+  if (row?.kind === 'flo-credits' && row.consent_at && !creditsConsentAddressCurrent()) {
+    getDatabase()
+      .prepare('UPDATE ai_providers SET consent_at = NULL, updated_at = ? WHERE id = ?')
+      .run(now(), row.id);
+    upsertSettings({ [CREDITS_CONSENT_ADDRESS_KEY]: '' });
+    return { ...row, consent_at: null };
+  }
+  return row;
 }
 
 /** Flo Credits has one built-in row, created when it first becomes usable and hidden when it is not. */
@@ -250,6 +262,9 @@ export function updateAiProviderConfig(id: string, input: AiProviderInput): AiPr
     removeAiSecret(id);
   }
   write(next, input);
+  if (next.kind === 'flo-credits') {
+    upsertSettings({ [CREDITS_CONSENT_ADDRESS_KEY]: next.consent_at ? creditsBaseUrl() : '' });
+  }
   return getAiProviderConfig(id)!;
 }
 
@@ -280,7 +295,12 @@ export function removeAiProviderConfig(id: string, options: { confirmed?: boolea
 /** Turns the single-provider settings into configuration number one, once. */
 export function adoptLegacyAiProvider(): AiProviderSummary | null {
   if (isDemoMode() || getSettingValue(AI_PROVIDERS_ADOPTED_SETTING_KEY) === '1') return null;
-  if (getDatabase().prepare('SELECT 1 FROM ai_providers LIMIT 1').get()) return null;
+  // The built-in Flo Credits row alone never counts as a migrated registry.
+  if (
+    getDatabase().prepare("SELECT 1 FROM ai_providers WHERE kind != 'flo-credits' LIMIT 1").get()
+  ) {
+    return null;
+  }
   const kind = getSettingValue('ai_provider') as AiRegistryProviderKind | null;
   if (!kind || !['openrouter', 'openai-compatible', 'local'].includes(kind)) return null;
   const baseUrl = getSettingValue('ai_base_url') || '';

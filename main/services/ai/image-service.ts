@@ -30,7 +30,13 @@ import {
   withBudgetLock,
 } from './chat-support';
 import { assertAiProviderConsent, transportFor } from './chat-target';
-import { assertCreditsBudget, findModelPrice, recordUsage, usageErrorCode } from './usage';
+import {
+  findModelPrice,
+  recordUsage,
+  releaseCredits,
+  reserveCreditsBudget,
+  usageErrorCode,
+} from './usage';
 import { estimateImageCreditsMicro } from './credits/service';
 import { currentMonthStartUtcSql } from './chat-support';
 import { getGeneratedAsset, readGeneratedAssetBytes, saveGeneratedAssets } from './image-assets';
@@ -358,8 +364,12 @@ export async function runImageJob(
     }
   }
   const credits = target.provider.kind === 'flo-credits';
-  if (credits) assertCreditsBudget(currentMonthStartUtcSql(), estimate.creditsMicro ?? 0);
-  // Credits are held to the credits budget above; the dollar budget does not apply to them.
+  // Credits are held to the credits budget by an atomic check and hold; the dollar budget does not apply.
+  const creditsHeld = credits
+    ? await withBudgetLock('__store_budget__', () =>
+        reserveCreditsBudget(currentMonthStartUtcSql(), estimate.creditsMicro ?? 0),
+      )
+    : 0;
   const reserved = credits
     ? 0
     : await withBudgetLock('__store_budget__', () =>
@@ -386,7 +396,12 @@ export async function runImageJob(
     recordImageFailure(actorId, target, startedAt, error);
     throw error;
   } finally {
-    if (!result) await withBudgetLock('__store_budget__', () => releaseBudgetReservation(reserved));
+    if (!result) {
+      await withBudgetLock('__store_budget__', () => {
+        releaseBudgetReservation(reserved);
+        releaseCredits(creditsHeld);
+      });
+    }
   }
   const ready = result;
   const reported = ready.usage.costMicros;
@@ -460,6 +475,7 @@ export async function runImageJob(
       };
     } finally {
       releaseBudgetReservation(reserved);
+      releaseCredits(creditsHeld);
     }
   });
 }
@@ -484,7 +500,15 @@ function recordImageFailure(
       durationMs: Date.now() - startedAt,
       status: 'error',
       errorCode: usageErrorCode(error),
-      ...(target.provider.kind === 'flo-credits' ? { source: 'credits' as const } : {}),
+      ...(target.provider.kind === 'flo-credits'
+        ? {
+            source: 'credits' as const,
+            // A reply the gateway already charged keeps its charge even when it was unusable.
+            ...(error instanceof AiError && error.usage?.creditsChargedMicro
+              ? { creditsChargedMicro: error.usage.creditsChargedMicro }
+              : {}),
+          }
+        : {}),
     });
   } catch {
     // History is best effort; the original failure is what the caller sees.

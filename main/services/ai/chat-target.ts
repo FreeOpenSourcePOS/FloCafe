@@ -15,7 +15,15 @@ import { readAiSecret } from './vault';
 /** Once saved providers exist, the older single-provider settings no longer drive chat. */
 export function aiRegistryActive(): boolean {
   if (getSettingValue(AI_PROVIDERS_ADOPTED_SETTING_KEY) === '1') return true;
-  return Boolean(getDatabase().prepare('SELECT 1 FROM ai_providers LIMIT 1').get());
+  // The built-in Flo Credits row appears on its own; only a saved provider or an assignment is a choice.
+  return Boolean(
+    getDatabase()
+      .prepare(
+        `SELECT 1 FROM ai_providers WHERE kind != 'flo-credits'
+         UNION ALL SELECT 1 FROM ai_capability_assignments LIMIT 1`,
+      )
+      .get(),
+  );
 }
 
 export type AiChatTarget = {

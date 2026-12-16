@@ -16,6 +16,7 @@ import {
   type RedeemResponse,
   type UsageResponse,
 } from '../../../../shared/credits-protocol';
+import { AI_IMAGE_RESPONSE_MAX_BYTES } from '../../../../shared/ai-images';
 import { AiCodedError } from '../../ai-error';
 import { assertCreditsUsable, creditsJson, type CreditsCall } from './client';
 import { creditsBlocker } from './availability';
@@ -82,7 +83,7 @@ export async function creditsTranscribe(input: {
   language?: string;
   durationSeconds?: number;
   mimeType?: string;
-}): Promise<string> {
+}): Promise<{ text: string; creditsChargedMicro: number }> {
   assertCreditsUsable();
   const reply = await creditsJson(
     'POST',
@@ -97,7 +98,7 @@ export async function creditsTranscribe(input: {
     validateTranscribeResponse,
   );
   noteServerBalance(reply.balance);
-  return reply.text;
+  return { text: reply.text, creditsChargedMicro: reply.credits_charged };
 }
 
 export async function creditsEmbed(model: string, input: string[], call: CreditsCall = {}) {
@@ -121,13 +122,10 @@ export async function creditsImages(
   call: CreditsCall = {},
 ): Promise<ImageResponse> {
   assertCreditsUsable();
-  const reply = await creditsJson(
-    'POST',
-    CREDITS_PATHS.images,
-    request,
-    validateImageResponse,
-    call,
-  );
+  const reply = await creditsJson('POST', CREDITS_PATHS.images, request, validateImageResponse, {
+    ...call,
+    maxBytes: AI_IMAGE_RESPONSE_MAX_BYTES,
+  });
   noteServerBalance(reply.balance);
   return reply;
 }

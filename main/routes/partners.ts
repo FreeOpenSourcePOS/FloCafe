@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { getDatabase, getSettingValue, withTxn } from '../db';
-import { requirePermission } from '../services/authorization';
+import { hasPermission, requirePermission } from '../services/authorization';
 import { recordAudit } from '../services/audit-log';
 import { webhookDeliveryBlocked } from '../services/integrations/webhooks';
 import { ChannelOrderError } from '../services/channel-orders';
@@ -28,6 +28,8 @@ import {
 } from '../services/partners/inbound';
 import { suggestItemMappings } from '../services/partners/mapping-suggestions';
 import { partnerOrderMoneyFor, setPartnerOrderMoney } from '../services/partners/money';
+import { riderCashState, setRiderCash } from '../services/partners/rider-cash';
+import type { AuthedRequest } from './cash-sessions';
 import { startPartnerStatusPush } from '../services/partners/status-push';
 import { startPartnerStockSync } from '../services/partners/stock-sync';
 import {
@@ -291,16 +293,43 @@ router.put(
   manage,
   handle((req, res) => {
     const orderId = Number(req.params.id);
-    const money = setPartnerOrderMoney(getDatabase(), orderId, req.body ?? {}, 'owner');
-    withTxn(() =>
+    const { rider_cash_returned_minor: riderCash, ...fees } = req.body ?? {};
+    const userId = String((req as AuthedRequest).user?.userId || '');
+    if (riderCash !== undefined && !hasPermission(userId, 'cash.movements.manage')) {
+      return res.status(403).json({ error: 'You may not record cash movements' });
+    }
+    const db = getDatabase();
+    const money = withTxn(() => {
+      const saved = setPartnerOrderMoney(db, orderId, fees, 'owner');
+      if (riderCash !== undefined) setRiderCash(db, orderId, riderCash, userId);
       recordAudit({
         action: 'partner.updated',
         entityId: String(orderId),
         entityName: `order:${orderId}`,
         details: { order_id: orderId, money: true },
-      }),
-    );
+      });
+      return riderCash === undefined ? saved : partnerOrderMoneyFor(db, orderId);
+    });
     res.json({ money });
+  }),
+);
+
+const cashMovements = requirePermission('cash.movements.manage');
+
+router.get(
+  '/orders/:id/rider-cash',
+  cashMovements,
+  handle((req, res) => {
+    res.json(riderCashState(getDatabase(), Number(req.params.id)));
+  }),
+);
+
+router.put(
+  '/orders/:id/rider-cash',
+  cashMovements,
+  handle((req, res) => {
+    const userId = String((req as AuthedRequest).user?.userId || '');
+    res.json(setRiderCash(getDatabase(), Number(req.params.id), req.body?.amount_minor, userId));
   }),
 );
 

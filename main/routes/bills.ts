@@ -42,6 +42,7 @@ import {
   NO_CASH_SESSION_ID,
   requireOpenSessionForCashTender,
 } from '../services/shift-session-gate';
+import { reconcileRiderCash } from '../services/partners/rider-cash';
 import { closedDayExists, tenantTimezone } from '../services/cash-drawer-movements';
 import { RegionalNotConfiguredError } from '../countries';
 import {
@@ -3331,7 +3332,6 @@ function applyPaymentBatch(
   kitchenDeliveryOverridden?: boolean;
 } {
   if (idempotencyKey && idempotencyUserId) {
-    // Look up idempotency record scoped to user or legacy fallback.
     const prior = db
       .prepare(`
       SELECT bill_id, request_hash, response_json
@@ -3510,8 +3510,7 @@ function applyPaymentBatch(
     }
     return result;
   }
-  // Shift enforcement (#279) runs after replay detection: retrying an already
-  // recorded payment must succeed even if its shift has since closed.
+  // Shift gate (#279) follows replay detection so retries succeed after a shift closes.
   requireOpenSessionForCashTender(
     db,
     prepared.map((line) => line.payment),
@@ -3588,6 +3587,7 @@ function applyPaymentBatch(
     changedAt,
     billId,
   );
+  reconcileRiderCash(db, bill.order_id, String(idempotencyUserId || ''));
   const recordedAmount = prepared.reduce((sum, line) => sum + line.amountCents, 0) / minorFactor;
   const methods = prepared.map((line) => ({
     method: line.payment.method,
@@ -3710,7 +3710,6 @@ router.post(
       const idempotencyUserId = String(authUser?.userId || '');
       const requestHash = paymentRequestHash(billId, [paymentLine], paymentLine.customer_id);
 
-      // Check idempotency prior to any PIN verification
       if (idempotencyKey && idempotencyUserId) {
         const inFlightAttemptKey = `${idempotencyUserId}:${idempotencyKey}`;
         const prior = db
@@ -6274,6 +6273,7 @@ router.patch(
           changedAt,
           bill.id,
         );
+        reconcileRiderCash(db, bill.order_id, liveCaller.id, targetLine.cash_session_id);
 
         const auditDetails = {
           bill_id: bill.id,

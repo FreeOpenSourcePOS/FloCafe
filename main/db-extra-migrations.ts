@@ -587,3 +587,28 @@ export function migration150To160(getDb: () => Database.Database): Entry[] {
     { version: 160, name: 'add_ai_credits_charged', up: () => aiCreditsCharged(getDb()) },
   ];
 }
+
+/** Migration 161: rider cash that moves the drawer, and the movements it posted per order. */
+export function riderCashLedger(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_rider_cash (
+      order_id INTEGER PRIMARY KEY,
+      amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS partner_rider_cash_movements (
+      cash_movement_id INTEGER PRIMARY KEY,
+      order_id INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_partner_rider_cash_movements_order
+      ON partner_rider_cash_movements(order_id);
+  `);
+}
+
+export function migration150To161(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To160(getDb),
+    { version: 161, name: 'add_partner_rider_cash_ledger', up: () => riderCashLedger(getDb()) },
+  ];
+}

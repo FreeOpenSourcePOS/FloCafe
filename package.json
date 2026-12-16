@@ -339,7 +339,7 @@
     "test:ai-rich-ui": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/ai-rich-ui.test.ts",
     "test:ai-rich-answers": "node tests/run-electron-node-test.cjs tests/ai-rich-answers.test.ts && npm run test:ai-rich-ui && npm run test:ai-grounding",
     "test:ai-grounding": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/ai-grounding.test.ts",
-    "test:partner-money": "node tests/run-electron-node-test.cjs tests/partner-money.test.ts",
+    "test:partner-money": "node tests/run-electron-node-test.cjs tests/partner-money.test.ts && node tests/run-electron-node-test.cjs tests/partner-rider-cash.test.ts",
     "test:migration-v148-partner-order-money": "node tests/run-electron-node-test.cjs tests/migration-v148-partner-order-money.test.ts",
     "test:migration-v145-v147-partner-hub": "node tests/run-electron-node-test.cjs tests/migration-v145-v147-partner-hub.test.ts",
     "test:inventory-csv": "node tests/run-electron-node-test.cjs tests/inventory-csv.test.ts",

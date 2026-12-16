@@ -100,6 +100,44 @@ test.describe('@ci-tier2 partner money and state', () => {
     await expect(page.getByRole('link', { name: 'Track delivery' })).toHaveCount(0);
   });
 
+  test('staff record the cash a rider brought back on the delivery order', async ({ page }) => {
+    let sent: unknown;
+    const state = {
+      eligible: true,
+      amount_minor: 0,
+      paid_cash_minor: 0,
+      drawer_minor: 0,
+      recorded_only: false,
+    };
+    await page.route('**/api/partners/orders/*/rider-cash', (route) => {
+      if (route.request().method() !== 'PUT') return route.fulfill({ json: state });
+      sent = route.request().postDataJSON();
+      Object.assign(state, { amount_minor: 12550, drawer_minor: 12550 });
+      return route.fulfill({ json: state });
+    });
+    const created = await page.request.post(`${BASE}/api/orders`, {
+      headers: { Authorization: `Bearer ${getE2eToken()}` },
+      data: {
+        type: 'delivery',
+        delivery_address: '2 Rider Lane',
+        items: [{ product_id: 'e2e-product', quantity: 1 }],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    await setOrdersLayout(page, 'split');
+    await page.goto(`${BASE}/orders`);
+    await page
+      .getByRole('button', { name: /Delivery/ })
+      .first()
+      .click();
+    const control = page.getByTestId('rider-cash');
+    await control.getByRole('button', { name: 'Rider cash' }).click();
+    await control.getByLabel('Cash returned by the rider').fill('125.50');
+    await control.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => sent).toEqual({ amount_minor: 12550 });
+    await expect(control).toContainText('125.50');
+  });
+
   test('channel orders say partner orders are paused while offline', async ({ page }) => {
     await page.route('**/api/partners/offline', (route) =>
       route.fulfill({ json: { paused: true } }),

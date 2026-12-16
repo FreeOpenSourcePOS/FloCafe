@@ -149,6 +149,7 @@ export async function createCreditsCheckout(
     CREDITS_PATHS.checkout,
     { package_id: packageId, currency },
     validateCheckoutResponse,
+    { consentFree: true },
   );
   const url = new URL(reply.checkout_url);
   if (url.protocol !== 'https:') {
@@ -165,7 +166,9 @@ export async function createCreditsCheckout(
 }
 
 export async function redeemCreditsCode(code: string): Promise<RedeemResponse> {
-  const reply = await creditsJson('POST', CREDITS_PATHS.redeem, { code }, validateRedeemResponse);
+  const reply = await creditsJson('POST', CREDITS_PATHS.redeem, { code }, validateRedeemResponse, {
+    consentFree: true,
+  });
   noteServerBalance(reply.balance);
   return reply;
 }

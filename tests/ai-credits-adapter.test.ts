@@ -368,6 +368,7 @@ async function main(): Promise<void> {
   await slow.start();
   setSetting('cloud_api_key', slow.apiKey);
   process.env.FLO_CREDITS_BASE_URL = slow.url;
+  setSetting(availability.CREDITS_CONSENT_ADDRESS_KEY, availability.creditsBaseUrl());
   const controller = new AbortController();
   const seen: string[] = [];
   const settledUsage = { value: null as unknown };
@@ -809,6 +810,111 @@ async function main(): Promise<void> {
     .send({ audioBase64: Buffer.from('audio').toString('base64'), durationSeconds: 3 });
   assertEqualOrThrow(voiceRefused.body.code, 'consent_required', 'voice needs the same consent');
   registry.updateAiProviderConfig('flo-credits', { consent: true });
+
+  // Review: a charged empty answer from Flo Credits as the FALLBACK still reaches ai_usage.
+  const down = http.createServer((req: any, res: any) => {
+    req.resume();
+    req.on('end', () => {
+      res.statusCode = 503;
+      res.end('{}');
+    });
+  });
+  await new Promise<void>((resolve) => down.listen(0, '127.0.0.1', resolve));
+  const flaky2 = registry.createAiProviderConfig({
+    name: 'Down',
+    kind: 'local',
+    baseUrl: `http://127.0.0.1:${down.address().port}/v1`,
+    consent: true,
+  });
+  assignments.setAiAssignment('chat', {
+    providerId: flaky2.id,
+    model: 'house',
+    fallbacks: [{ providerId: 'flo-credits', model: 'flo-chat-small' }],
+    acknowledged: true,
+  });
+  const chargedBefore = db
+    .prepare('SELECT COALESCE(SUM(credits_charged_micro), 0) AS total FROM ai_usage')
+    .get().total;
+  gw3.emptyReply = true;
+  const emptyFallback = await request(app).post('/api/ai/chat').send({ message: 'Hello there' });
+  gw3.emptyReply = false;
+  assertOrThrow(emptyFallback.status >= 400, 'an empty settled answer is refused');
+  const chargedAfter = db
+    .prepare('SELECT COALESCE(SUM(credits_charged_micro), 0) AS total FROM ai_usage')
+    .get().total;
+  assertOrThrow(chargedAfter > chargedBefore, 'the fallback charge reaches the usage rows');
+  down.close();
+  assignments.setAiAssignment('chat', { providerId: 'flo-credits', model: 'flo-chat-small' });
+
+  // Review: consent is checked against the address a request is sent to, round by round.
+  const realCredits = new FloCreditsProvider();
+  const rounds: string[] = [];
+  const movingCredits = fakeProvider(async (input, call) => {
+    if (call === 1) {
+      const first = await realCredits.chat(input);
+      rounds.push('sent');
+      return {
+        ...first,
+        text: '',
+        toolCalls: [{ id: 'm1', name: 'no_such_tool', arguments: '{}' }],
+      };
+    }
+    process.env.FLO_CREDITS_BASE_URL = 'http://127.0.0.1:9';
+    try {
+      return await realCredits.chat(input);
+    } finally {
+      process.env.FLO_CREDITS_BASE_URL = gw3.url;
+    }
+  });
+  const chatSent = () => gw3.requests.filter((r: any) => r.path === CREDITS_PATHS.chat).length;
+  const sentBefore = chatSent();
+  const movedState = newState();
+  let movedCode = '';
+  try {
+    await runAiChatToolLoop(
+      loopBase({ provider: movingCredits, providerLabel: 'Flo Credits', usageState: movedState }),
+    );
+  } catch (error: any) {
+    movedCode = error.code ?? error.message;
+  }
+  assertEqualOrThrow(rounds.length, 1, 'the first round ran at the consented address');
+  assertOrThrow(/consent/i.test(movedCode), `a moved address is refused: ${movedCode}`);
+  assertEqualOrThrow(chatSent(), sentBefore + 1, 'nothing reached the new address');
+  turnUsage.releaseTurnCredits(movedState);
+
+  // Review: a permission revoked while voice waits on the budget lock sends no audio.
+  const { withBudgetLock } = require('../main/services/ai/chat-support');
+  const {
+    transcribeWithCredits,
+    savedCreditsVoiceTarget,
+  } = require('../main/services/ai/credits/voice');
+  const voiceTarget = savedCreditsVoiceTarget();
+  const audioBefore = gw3.requests.filter((r: any) => r.path === CREDITS_PATHS.transcribe).length;
+  let openLock!: () => void;
+  const held = withBudgetLock(
+    '__store_budget__',
+    () => new Promise<void>((resolve) => (openLock = resolve)),
+  );
+  const pending = transcribeWithCredits({
+    actorId: manager.userId,
+    target: voiceTarget,
+    audio: Buffer.from('audio'),
+    durationSeconds: 3,
+  }).then(
+    () => 'sent',
+    (error: any) => error.statusCode,
+  );
+  await wait(50);
+  db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(manager.userId);
+  openLock();
+  await held;
+  assertEqualOrThrow(await pending, 403, 'a revoked user is refused');
+  assertEqualOrThrow(
+    gw3.requests.filter((r: any) => r.path === CREDITS_PATHS.transcribe).length,
+    audioBefore,
+    'no audio reached the gateway',
+  );
+  db.prepare('UPDATE users SET is_active = 1 WHERE id = ?').run(manager.userId);
 
   // 15: a stale charge reply never clears a server stop; fallback covers refusals.
   const flagState = require('../main/services/ai/credits/state');

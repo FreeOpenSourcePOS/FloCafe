@@ -123,6 +123,8 @@ export async function chatWithResilience(input: {
         fallback: { from: primary.label, to: endpoint.label, model: endpoint.model, code },
       };
     } catch (err) {
+      // A fallback that settled a charge before failing owns the turn's spend; surface its error.
+      if (err instanceof AiError && err.usage) throw err;
       if (signal.aborted || input.streamedText() || !allowsFallback(err)) throw failure;
     }
   }

@@ -11,10 +11,11 @@ import {
 } from '../../../../shared/credits-protocol';
 import { AiCodedError, AiError } from '../../ai-error';
 import { ProviderHttpError, sanitizeProviderTransportError } from '../../ai-provider-errors';
+import { getSettingValue } from '../../../db';
 import { buildSignedHeaders } from '../../cloud-signer';
 import { getOfflineModeAbortSignal } from '../../offline-mode';
 import { assertNetworkAllowed } from '../chat-support';
-import { creditsBlocker, readCreditsIdentity } from './availability';
+import { CREDITS_CONSENT_ADDRESS_KEY, creditsBlocker, readCreditsIdentity } from './availability';
 import { noteServerBalance, setCreditsFlag } from './state';
 
 export type CreditsCall = {
@@ -24,6 +25,8 @@ export type CreditsCall = {
   timeoutMs?: number;
   /** Largest JSON reply accepted; images raise it, everything else keeps the default. */
   maxBytes?: number;
+  /** Purchases and code redemption carry no store data, so they need no AI consent. */
+  consentFree?: boolean;
 };
 
 const ERROR_BODY_MAX_BYTES = 64 * 1024;
@@ -193,6 +196,14 @@ async function creditsRequest(
       'Flo Credits needs cloud services to be turned on.',
       { retryable: false },
     );
+  }
+  // Consent covers one gateway address; every POST that carries data checks it where it is sent.
+  if (
+    method === 'POST' &&
+    !call.consentFree &&
+    getSettingValue(CREDITS_CONSENT_ADDRESS_KEY) !== identity.baseUrl
+  ) {
+    throw new AiError(400, 'Owner consent is required before sending data to Flo Credits');
   }
   const url = new URL(signedPathWithQuery, `${identity.baseUrl}/`);
   const { signal, abortError } = requestSignal(call);

@@ -1,4 +1,5 @@
 import { AiError } from '../../ai-error';
+import { hasPermission } from '../../authorization';
 import {
   assertNetworkAllowed,
   currentMonthStartUtcSql,
@@ -50,6 +51,8 @@ export async function transcribeWithCredits(input: {
   );
   const startedAt = Date.now();
   try {
+    // The wait on the catalog and budget lock may outlast a role change; audio leaves only now.
+    if (!hasPermission(input.actorId, 'ai.use')) throw new AiError(403, 'Insufficient permissions');
     const reply = await creditsTranscribe({
       audio: input.audio,
       model: model.id,

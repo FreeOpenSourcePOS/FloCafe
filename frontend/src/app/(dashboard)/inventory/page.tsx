@@ -27,6 +27,7 @@ import { tenantCan } from '@/lib/permissions';
 import { useDeclareAiPageContext, inventoryPageContext } from '@/store/ai-page-context';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
+import { InventoryHeader } from '@/components/inventory/InventoryHeader';
 
 const SUPPLY_UNITS = ['each', 'g', 'kg', 'ml', 'l'] as const;
 type SupplyUnit = (typeof SUPPLY_UNITS)[number];
@@ -427,19 +428,12 @@ export default function InventoryPage() {
 
   return (
     <div className="dashboard-scroll-shell flex h-full min-h-0 flex-col">
-      <div className="mb-6 flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-foreground">{tNav('inventory')}</h1>
-        {tab === 'supplies' && (
-          <Button data-tour="inventory-add-supply" onClick={openAddSupply}>
-            <Plus size={16} className="me-1" /> {t('addSupply')}
-          </Button>
-        )}
-        {tab === 'recipes' && (
-          <Button onClick={openAddRecipe}>
-            <Plus size={16} className="me-1" /> {t('addRecipe')}
-          </Button>
-        )}
-      </div>
+      <InventoryHeader
+        tab={tab}
+        onAddSupply={openAddSupply}
+        onAddRecipe={openAddRecipe}
+        onChanged={refresh}
+      />
 
       <Tabs
         value={tab}

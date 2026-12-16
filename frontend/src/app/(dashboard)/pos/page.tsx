@@ -131,8 +131,8 @@ import {
   type PosFailureSupportMetadata,
   type SupportErrorContextSnapshot,
 } from '@/lib/operation-failure';
-// Loaded on demand: the menu printer pulls the thermal print kernel in, which the
-// POS has no use for until the merchant opens the dialog.
+import { Overlay } from '@/components/ui/overlay';
+// Loaded on demand: the menu printer pulls in the thermal print kernel.
 const PrintMenuModal = dynamic(() => import('@/components/products/PrintMenuModal'), {
   ssr: false,
 });
@@ -5134,7 +5134,8 @@ export default function POSPage() {
       )}
 
       {showCustomerPrompt && (
-        <div
+        <Overlay
+          onEscape={() => setShowCustomerPrompt(false)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="pos-customer-prompt-title"
@@ -5159,7 +5160,7 @@ export default function POSPage() {
               onModalOpenChange={setPromptCustomerModalOpen}
             />
           </div>
-        </div>
+        </Overlay>
       )}
 
       {ConfirmDialog}

@@ -17,6 +17,7 @@ import { ROLE_LABEL_KEYS } from '@/lib/i18n-enums';
 import { tenantCan } from '@/lib/permissions';
 import { HistoryButton } from '@/components/audit/EntityHistory';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import { Overlay } from '@/components/ui/overlay';
 
 const VALID_ROLES = ROLE_KEYS;
 
@@ -293,18 +294,6 @@ export default function StaffPage() {
     resetPinTriggerRef.current?.focus();
   };
 
-  useEffect(() => {
-    if (!showForm && !showResetPw && !showResetPin) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (showForm) closeForm();
-      if (showResetPw) closeResetPassword();
-      if (showResetPin) closeResetPin();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showForm, showResetPw, showResetPin]);
-
   const toggleActive = async (s: Staff) => {
     try {
       await api.post(`/staff/${s.id}/${s.is_active ? 'deactivate' : 'reactivate'}`);
@@ -428,7 +417,10 @@ export default function StaffPage() {
       {canManagePermissions && <PermissionAuditLog staff={staff} />}
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={closeForm}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -592,11 +584,14 @@ export default function StaffPage() {
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showResetPw && resetPwStaff && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={closeResetPassword}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -645,11 +640,14 @@ export default function StaffPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showResetPin && resetPinStaff && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={closeResetPin}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -717,7 +715,7 @@ export default function StaffPage() {
               )}
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

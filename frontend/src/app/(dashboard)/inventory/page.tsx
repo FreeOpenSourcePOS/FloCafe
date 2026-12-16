@@ -28,6 +28,7 @@ import { useDeclareAiPageContext, inventoryPageContext } from '@/store/ai-page-c
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
 import { InventoryHeader } from '@/components/inventory/InventoryHeader';
+import { Overlay } from '@/components/ui/overlay';
 
 const SUPPLY_UNITS = ['each', 'g', 'kg', 'ml', 'l'] as const;
 type SupplyUnit = (typeof SUPPLY_UNITS)[number];
@@ -122,9 +123,7 @@ export default function InventoryPage() {
   const [movements, setMovements] = useState<SupplyMovement[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const movementRequestSequence = useRef(0);
-  // Sequence of the last resolved movement request: pagination only appends to
-  // the list that request produced, so a click racing a first-page refresh
-  // cannot resurrect an older page.
+  // Pagination appends only to this request, so a click racing a refresh cannot revive old pages.
   const movementResolvedSequence = useRef(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
@@ -166,8 +165,7 @@ export default function InventoryPage() {
 
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
 
-  // A first-page refresh owns the movement cursor: leaving it live here would
-  // let Load more supersede the refresh and append an older page.
+  // A first-page refresh owns the cursor, so Load more cannot supersede it with an older page.
   const refresh = useCallback(() => {
     setNextCursor(null);
     setRefreshKey((k) => k + 1);
@@ -404,8 +402,7 @@ export default function InventoryPage() {
     }
   };
 
-  // Recipes come from one unpaginated list, so this filter always sees every
-  // recipe; movements are searched on the server (see the movements request).
+  // Recipes are unpaginated so this filter sees all of them; movements are searched server-side.
   const normalizedRecipeSearch = recipeSearch.trim().toLowerCase();
   const visibleRecipes =
     normalizedRecipeSearch === ''
@@ -901,7 +898,10 @@ export default function InventoryPage() {
       </Tabs>
 
       {showSupplyForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={() => setShowSupplyForm(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div className="bg-card rounded-2xl p-6 w-full max-w-sm">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">
@@ -997,11 +997,14 @@ export default function InventoryPage() {
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {movementSupply && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={() => setMovementSupply(null)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div className="bg-card rounded-2xl p-6 w-full max-w-sm">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">{t('recordMovement')}</h2>
@@ -1096,11 +1099,14 @@ export default function InventoryPage() {
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showRecipeForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={() => setShowRecipeForm(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div className="bg-card rounded-2xl p-6 w-full max-w-md max-h-[85vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">
@@ -1261,7 +1267,7 @@ export default function InventoryPage() {
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       <RemovalDialog target={removal} onClose={() => setRemoval(null)} onDone={refresh} />

@@ -18,7 +18,6 @@ import {
   Puzzle,
   FileSpreadsheet,
   Download,
-  Upload,
   CheckCircle,
   AlertCircle,
   AlertTriangle,
@@ -63,6 +62,8 @@ import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/Bulk
 import { ClearCatalogButton } from '@/components/removal/ClearCatalogButton';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { useDeclareAiPageContext, productsPageContext } from '@/store/ai-page-context';
+import { Overlay } from '@/components/ui/overlay';
+import BulkTaxModal from '@/components/products/BulkTaxModal';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 type ProductsKey = keyof AppConfig['Messages']['products'];
@@ -1569,7 +1570,10 @@ export default function ProductsPage() {
 
           {/* Product Form Modal */}
           {showForm && (
-            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <Overlay
+              onEscape={resetForm}
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+            >
               <div className="bg-card dark:bg-popover border border-border rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
                 <div className="flex justify-between items-center p-6 border-b border-border shrink-0">
                   <h2 className="text-lg font-bold">
@@ -2311,7 +2315,7 @@ export default function ProductsPage() {
                   </Button>
                 </div>
               </div>
-            </div>
+            </Overlay>
           )}
         </TabsContent>
 
@@ -2494,7 +2498,10 @@ export default function ProductsPage() {
           </div>
 
           {showForm && (
-            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <Overlay
+              onEscape={resetCategoryForm}
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+            >
               <div className="bg-card rounded-2xl p-6 w-full max-w-md">
                 <div className="flex justify-between items-center mb-4">
                   <h2 className="text-lg font-bold">
@@ -2629,7 +2636,7 @@ export default function ProductsPage() {
                   </Button>
                 </form>
               </div>
-            </div>
+            </Overlay>
           )}
         </TabsContent>
 
@@ -2729,7 +2736,10 @@ export default function ProductsPage() {
           </div>
 
           {showAddonModal && (
-            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <Overlay
+              onEscape={resetAddonForm}
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+            >
               <div className="bg-card rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
                 <div className="flex justify-between items-center p-6 border-b border-border shrink-0">
                   <h2 className="text-lg font-bold">
@@ -2965,67 +2975,28 @@ export default function ProductsPage() {
                   </form>
                 </div>
               </div>
-            </div>
+            </Overlay>
           )}
         </TabsContent>
       </Tabs>
 
       {showBulkTaxModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-md">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">{t('assignTaxCategory')}</h2>
-              <button
-                onClick={() => setShowBulkTaxModal(false)}
-                aria-label={tCommon('close')}
-                className="text-gray-400 hover:text-muted-foreground"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            {legacyProducts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t('taxAllAssigned')}</p>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground mb-4">
-                  {t('taxBulkBody', { count: legacyProducts.length })}
-                </p>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  {t('taxRateGroupLabel')}
-                </label>
-                <select
-                  value={bulkTaxCategoryId}
-                  onChange={(e) => setBulkTaxCategoryId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none mb-5"
-                >
-                  <option value="">{t('selectPlaceholder')}</option>
-                  {taxCategories.map((tc) => (
-                    <option key={tc.id} value={tc.id}>
-                      {taxCategoryOptionLabel(tc)}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => setShowBulkTaxModal(false)}>
-                    {tCommon('cancel')}
-                  </Button>
-                  <Button
-                    onClick={handleBulkTaxAssign}
-                    disabled={!bulkTaxCategoryId || bulkTaxApplying}
-                  >
-                    {bulkTaxApplying
-                      ? t('csvImporting')
-                      : t('taxApplyToProducts', { count: legacyProducts.length })}
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <BulkTaxModal
+          count={legacyProducts.length}
+          options={taxCategories.map((tc) => ({ id: tc.id, label: taxCategoryOptionLabel(tc) }))}
+          value={bulkTaxCategoryId}
+          onChange={setBulkTaxCategoryId}
+          applying={bulkTaxApplying}
+          onApply={handleBulkTaxAssign}
+          onClose={() => setShowBulkTaxModal(false)}
+        />
       )}
 
       {showCsvModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={csvUploading ? undefined : () => setShowCsvModal(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -3233,7 +3204,7 @@ export default function ProductsPage() {
               )}
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
       <RemovalDialog
         target={removal}

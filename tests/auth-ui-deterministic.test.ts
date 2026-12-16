@@ -269,20 +269,9 @@ async function run() {
   };
 
   try {
-    const keydownListeners = new Set<(e: { key: string }) => void>();
     (globalThis as any).window = {
-      addEventListener: (type: string, fn: (e: { key: string }) => void) => {
-        if (type === 'keydown') keydownListeners.add(fn);
-      },
-      removeEventListener: (type: string, fn: (e: { key: string }) => void) => {
-        if (type === 'keydown') keydownListeners.delete(fn);
-      },
-    };
-
-    const dispatchKeydown = (key: string) => {
-      for (const listener of [...keydownListeners]) {
-        listener({ key });
-      }
+      addEventListener: () => {},
+      removeEventListener: () => {},
     };
 
     const states: unknown[] = [];
@@ -494,21 +483,11 @@ async function run() {
 
       tree = renderStaffPage();
       assert.ok(findDialog(tree), 'Add Staff dialog opens when Add Staff is clicked');
-      assert.equal(keydownListeners.size, 1, 'exactly one keydown listener is active while open');
 
-      dispatchKeydown('Enter');
-      tree = renderStaffPage();
-      assert.ok(findDialog(tree), 'non-Escape key leaves the Add Staff dialog open');
-
-      dispatchKeydown('Escape');
+      collectElements(tree, (el) => !!el.props?.onEscape)[0].props.onEscape();
       tree = renderStaffPage();
       assert.equal(findDialog(tree), undefined, 'pressing Escape closes the Add Staff dialog');
       assert.equal(focusedElement, addButton, 'closing Add Staff restores focus to Add Staff');
-      assert.equal(
-        keydownListeners.size,
-        0,
-        'window keydown listener is cleaned up when the dialog closes',
-      );
     }
 
     const editButton = findButtonByLabel(tree, 'common.edit');
@@ -518,17 +497,11 @@ async function run() {
 
     tree = renderStaffPage();
     assert.ok(findDialog(tree), 'Edit Staff dialog opens when Edit is clicked');
-    assert.equal(keydownListeners.size, 1, 'exactly one keydown listener is active in Edit Staff');
 
-    dispatchKeydown('Enter');
-    tree = renderStaffPage();
-    assert.ok(findDialog(tree), 'non-Escape key leaves the Edit Staff dialog open');
-
-    dispatchKeydown('Escape');
+    collectElements(tree, (el) => !!el.props?.onEscape)[0].props.onEscape();
     tree = renderStaffPage();
     assert.equal(findDialog(tree), undefined, 'pressing Escape closes the Edit Staff dialog');
     assert.equal(focusedElement, editButton, 'closing Edit Staff restores focus to Edit Staff');
-    assert.equal(keydownListeners.size, 0, 'window keydown listener is cleaned up after Edit');
 
     const resetPwButton = findButtonByLabel(tree, 'staff.resetPwButton');
     assert.ok(resetPwButton, 'Reset Password button renders for loaded staff row');
@@ -537,28 +510,14 @@ async function run() {
 
     tree = renderStaffPage();
     assert.ok(findDialog(tree), 'Reset Password dialog opens when Reset Password is clicked');
-    assert.equal(
-      keydownListeners.size,
-      1,
-      'exactly one keydown listener is active in Reset Password',
-    );
 
-    dispatchKeydown('Enter');
-    tree = renderStaffPage();
-    assert.ok(findDialog(tree), 'non-Escape key leaves the Reset Password dialog open');
-
-    dispatchKeydown('Escape');
+    collectElements(tree, (el) => !!el.props?.onEscape)[0].props.onEscape();
     tree = renderStaffPage();
     assert.equal(findDialog(tree), undefined, 'pressing Escape closes the Reset Password dialog');
     assert.equal(
       focusedElement,
       resetPwButton,
       'closing Reset Password restores focus to Reset Password',
-    );
-    assert.equal(
-      keydownListeners.size,
-      0,
-      'window keydown listener is cleaned up after Reset Password',
     );
 
     const resetPinButton = findButtonByLabel(tree, 'staff.resetPinButton');
@@ -568,13 +527,11 @@ async function run() {
 
     tree = renderStaffPage();
     assert.ok(findDialog(tree), 'Reset PIN dialog opens when Reset PIN is clicked');
-    assert.equal(keydownListeners.size, 1, 'exactly one keydown listener is active in Reset PIN');
 
-    dispatchKeydown('Escape');
+    collectElements(tree, (el) => !!el.props?.onEscape)[0].props.onEscape();
     tree = renderStaffPage();
     assert.equal(findDialog(tree), undefined, 'pressing Escape closes the Reset PIN dialog');
     assert.equal(focusedElement, resetPinButton, 'closing Reset PIN restores focus to Reset PIN');
-    assert.equal(keydownListeners.size, 0, 'window keydown listener is cleaned up after Reset PIN');
 
     // Manager without staff.credentials.reset can edit operational staff details,
     // without seeing Reset Password, Reset PIN, or Edit Staff credential override fields.
@@ -609,7 +566,7 @@ async function run() {
       0,
       'Edit Staff dialog hides password and PIN override inputs without staff.credentials.reset',
     );
-    dispatchKeydown('Escape');
+    collectElements(tree, (el) => !!el.props?.onEscape)[0].props.onEscape();
     tree = renderStaffPage();
     assert.equal(findDialog(tree), undefined, 'pressing Escape closes Manager Edit Staff dialog');
 

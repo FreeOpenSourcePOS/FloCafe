@@ -25,6 +25,7 @@ import {
 } from '@/lib/order-item-edit-attempt';
 import { useAuthStore } from '@/store/auth';
 import type { Addon, Order, OrderItem, Product, ProductVariant } from '@/lib/types';
+import { Overlay } from '@/components/ui/overlay';
 
 interface Props {
   orderId: number;
@@ -401,7 +402,10 @@ export default function EditOrderItemModal({
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+      <Overlay
+        onEscape={saving ? undefined : onClose}
+        className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4"
+      >
         <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
           <div className="flex items-center justify-between p-4 border-b border-border">
             <h2 className="font-semibold text-foreground truncate">
@@ -585,7 +589,7 @@ export default function EditOrderItemModal({
             </Button>
           </div>
         </div>
-      </div>
+      </Overlay>
 
       {customizingProduct && (
         <div className="relative z-[70]">

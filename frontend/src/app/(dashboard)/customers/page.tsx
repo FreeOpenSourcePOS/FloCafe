@@ -39,6 +39,7 @@ import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalD
 import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
 import { ImportBatchesButton } from '@/components/removal/ImportBatchesButton';
 import { tenantCan } from '@/lib/permissions';
+import { Overlay } from '@/components/ui/overlay';
 
 function SortIcon({
   field,
@@ -510,14 +511,9 @@ export default function CustomersPage() {
 
       {/* Loyalty Ledger Modal */}
       {ledgerCustomer && (
-        <div
+        <Overlay
+          onEscape={() => setLedgerCustomer(null)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation();
-              setLedgerCustomer(null);
-            }
-          }}
         >
           <div
             role="dialog"
@@ -728,11 +724,14 @@ export default function CustomersPage() {
               </>
             ) : null}
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <Overlay
+          onEscape={() => setShowForm(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -827,7 +826,7 @@ export default function CustomersPage() {
               </div>
             )}
           </div>
-        </div>
+        </Overlay>
       )}
       <RemovalDialog
         target={removal}

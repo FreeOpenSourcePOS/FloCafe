@@ -10,6 +10,7 @@ import {
   type KdsOrderItem,
 } from '@/hooks/useKdsConnection';
 import { formatItemHeading } from '@/lib/printer/item-heading';
+import { Overlay } from '@/components/ui/overlay';
 
 export interface KdsItemModalProps {
   item: KdsOrderItem;
@@ -39,7 +40,8 @@ export function KdsItemModal({
   const prev = !isVoided ? (STATUS_ORDER[currentIdx - 1] ?? null) : null;
 
   return (
-    <div
+    <Overlay
+      onEscape={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       onClick={onClose}
       role="dialog"
@@ -177,6 +179,6 @@ export function KdsItemModal({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

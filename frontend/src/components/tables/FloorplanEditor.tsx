@@ -36,6 +36,7 @@ import {
   statusRing,
   statusText,
 } from '@/components/tables/floorplan-geometry';
+import { Overlay } from '@/components/ui/overlay';
 
 type XY = { x: number; y: number } | null;
 
@@ -199,12 +200,7 @@ export default function FloorplanEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      setFormOpen(false);
-      setEditingId(null);
-      setFloorFormOpen(false);
       setFloorMenuFor(null);
-      setFloorRenameOpen(null);
-      setFloorDeleteTarget(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -344,6 +340,11 @@ export default function FloorplanEditor({
       .filter((n): n is string => Boolean(n))
       .map(Number);
     return String((nums.length ? Math.max(...nums) : 0) + 1);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditingId(null);
   };
 
   const openCreate = () => {
@@ -1248,7 +1249,8 @@ export default function FloorplanEditor({
       )}
 
       {actionTable && !edit && (
-        <div
+        <Overlay
+          onEscape={() => setActionTable(null)}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
           onClick={() => setActionTable(null)}
         >
@@ -1295,16 +1297,14 @@ export default function FloorplanEditor({
               ))}
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {formOpen && (
-        <div
+        <Overlay
+          onEscape={formSaving ? undefined : closeForm}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onClick={() => {
-            setFormOpen(false);
-            setEditingId(null);
-          }}
+          onClick={closeForm}
         >
           <div
             className="bg-card text-foreground rounded-2xl p-6 w-full max-w-sm shadow-2xl"
@@ -1419,10 +1419,7 @@ export default function FloorplanEditor({
                   type="button"
                   variant="outline"
                   className="flex-1"
-                  onClick={() => {
-                    setFormOpen(false);
-                    setEditingId(null);
-                  }}
+                  onClick={closeForm}
                   disabled={formSaving}
                 >
                   {tCommon('cancel')}
@@ -1433,11 +1430,12 @@ export default function FloorplanEditor({
               </div>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {floorFormOpen && (
-        <div
+        <Overlay
+          onEscape={floorFormSaving ? undefined : () => setFloorFormOpen(false)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
           onClick={() => setFloorFormOpen(false)}
         >
@@ -1519,11 +1517,12 @@ export default function FloorplanEditor({
               </div>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {floorRenameOpen && (
-        <div
+        <Overlay
+          onEscape={floorActionSaving ? undefined : () => setFloorRenameOpen(null)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
           onClick={() => setFloorRenameOpen(null)}
         >
@@ -1589,11 +1588,12 @@ export default function FloorplanEditor({
               </div>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {floorDeleteTarget && (
-        <div
+        <Overlay
+          onEscape={floorActionSaving ? undefined : () => setFloorDeleteTarget(null)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
           onClick={() => setFloorDeleteTarget(null)}
         >
@@ -1631,7 +1631,7 @@ export default function FloorplanEditor({
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

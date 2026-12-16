@@ -66,6 +66,13 @@ POS terminals, kitchen displays, and waiter devices are operated by touch during
 - Native `<input type="number">` spinners are hidden globally in `globals.css`; pair numeric fields
   with explicit `-` / `+` buttons sized for touch.
 
+## Dialogs and Escape
+
+Use the Radix primitives in `components/ui` (`dialog`, `sheet`, `drawer`) for new dialogs; they close
+on Escape. A hand-rolled `fixed inset-0` backdrop uses `Overlay` from `components/ui/overlay.tsx`,
+which closes the top-most layer on Escape. Pass `onEscape={undefined}` while a payment, save or
+other in-flight work must not be interrupted. `npm run test:dialog-escape` enforces this.
+
 ## Numeric typography (`tabular-nums`)
 
 Apply `tabular-nums` to every dynamic numeric display that updates in place or aligns vertically:

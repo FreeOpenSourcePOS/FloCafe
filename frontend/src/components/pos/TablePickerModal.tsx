@@ -6,6 +6,7 @@ import { useHeldOrdersStore } from '@/store/held-orders';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { posTableStatus } from '@/lib/pos-home-view';
+import { Overlay } from '@/components/ui/overlay';
 
 export { posTableStatus };
 
@@ -90,7 +91,8 @@ export default function TablePickerModal({
   };
 
   return (
-    <div
+    <Overlay
+      onEscape={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="table-picker-modal-title"
@@ -189,6 +191,6 @@ export default function TablePickerModal({
           </div>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }

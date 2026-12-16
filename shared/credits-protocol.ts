@@ -1,8 +1,7 @@
 /**
  * The wire protocol between the POS `flo-credits` adapter and the AI credits gateway.
- * The written specification is docs/reference/credits-protocol.md; the server behaviour
- * is in docs/reference/credits-gateway-spec.md. Fixtures shared by both sides are in
- * shared/credits-fixtures.ts. Runtime validators are hand-written and dependency free.
+ * The written specification is docs/reference/credits-protocol.md. Fixtures shared by both
+ * sides are in shared/credits-fixtures.ts. Runtime validators are hand-written and dependency free.
  */
 
 export const CREDITS_PROTOCOL_VERSION = 1;
@@ -542,9 +541,17 @@ export function encodeChatSseEvent(event: ChatStreamEvent): string {
 /** Incremental parser for the chat stream; feed it text, collect events. */
 export class ChatSseParser {
   private buffer = '';
+  /** A trailing carriage return waits for the next chunk, which may start with its line feed. */
+  private carry = '';
 
   push(text: string): ChatStreamEvent[] {
-    this.buffer += text.replace(/\r\n/g, '\n');
+    let input = this.carry + text;
+    this.carry = '';
+    if (input.endsWith('\r')) {
+      this.carry = '\r';
+      input = input.slice(0, -1);
+    }
+    this.buffer += input.replace(/\r\n/g, '\n');
     const events: ChatStreamEvent[] = [];
     let idx: number;
     while ((idx = this.buffer.indexOf('\n\n')) !== -1) {

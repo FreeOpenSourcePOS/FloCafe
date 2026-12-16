@@ -133,6 +133,25 @@ async function main(): Promise<void> {
   for (let i = 0; i < fx.FIXTURE_CHAT_STREAM.length; i += 7)
     out.push(...split.push(fx.FIXTURE_CHAT_STREAM.slice(i, i + 7)));
   assertEqualOrThrow(out.length, 4, 'chunked delivery yields the same events');
+  const crlf = fx.FIXTURE_CHAT_STREAM.replace(/\n/g, '\r\n');
+  assertEqualOrThrow(
+    new ChatSseParser()
+      .push(crlf)
+      .map((e) => e.event)
+      .join(','),
+    'chunk,chunk,final,done',
+    'a CRLF stream parses whole',
+  );
+  // Every possible split point, including between "\r\n\r" and "\n", yields the same events.
+  for (let cut = 1; cut < crlf.length; cut += 1) {
+    const parser = new ChatSseParser();
+    const seen = [...parser.push(crlf.slice(0, cut)), ...parser.push(crlf.slice(cut))];
+    assertEqualOrThrow(
+      seen.map((e) => e.event).join(','),
+      'chunk,chunk,final,done',
+      `a CRLF stream split at ${cut} keeps every frame`,
+    );
+  }
   let threw = false;
   try {
     new ChatSseParser().push('event: final\ndata: {"balance":1}\n\n');

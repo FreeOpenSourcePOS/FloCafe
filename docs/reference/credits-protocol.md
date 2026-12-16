@@ -4,8 +4,7 @@ How the POS `flo-credits` provider talks to the AI credits gateway. The gateway 
 provider keys, checks a balance, forwards the request, meters real usage and charges a ledger. The
 POS shows a cached balance and never decides a charge. The shared types and validators are
 [`shared/credits-protocol.ts`](../../shared/credits-protocol.ts); the contract fixtures used by both
-sides are [`shared/credits-fixtures.ts`](../../shared/credits-fixtures.ts). What the server must
-guarantee behind this contract is in the [gateway specification](credits-gateway-spec.md).
+sides are [`shared/credits-fixtures.ts`](../../shared/credits-fixtures.ts).
 
 ## Identity and headers
 

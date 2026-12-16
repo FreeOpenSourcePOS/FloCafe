@@ -134,6 +134,18 @@ test.describe('Flo Credits', () => {
     request,
   }) => {
     gateway.balance = 400_000;
+    // Each test sets up what it needs, so it also runs on its own on a fresh database.
+    await request.post(`${BASE}/api/ai/providers/flo-credits/models/refresh`, { headers });
+    const consented = await request.put(`${BASE}/api/ai/providers/flo-credits`, {
+      headers,
+      data: { consent: true },
+    });
+    expect(consented.ok()).toBe(true);
+    const assigned = await request.put(`${BASE}/api/ai/assignments/chat`, {
+      headers,
+      data: { providerId: 'flo-credits', model: 'flo-chat-small' },
+    });
+    expect(assigned.ok()).toBe(true);
     // The panel reads the cached balance; a card refresh is what updates it.
     await request.get(`${BASE}/api/ai/credits`, { headers });
     await login(page);

@@ -52,7 +52,14 @@ const PRESENTATIONS: Record<string, AiErrorPresentation> = {
   cancelled: { messageKey: null, action: 'none' },
 };
 
-export function aiErrorPresentation(code: string): AiErrorPresentation {
+/** The name the Flo Credits provider carries in failures. */
+const FLO_CREDITS_NAME = 'Flo Credits';
+
+/** `provider` is the failing provider's name; another provider's empty account is not Flo Credits. */
+export function aiErrorPresentation(code: string, provider?: string): AiErrorPresentation {
+  if (code === 'insufficient_credits' && provider && provider !== FLO_CREDITS_NAME) {
+    return { messageKey: 'errInternal', action: 'settings', useServerMessage: true };
+  }
   return (
     PRESENTATIONS[code] ?? { messageKey: 'errInternal', action: 'none', useServerMessage: true }
   );

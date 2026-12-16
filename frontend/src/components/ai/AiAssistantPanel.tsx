@@ -322,7 +322,11 @@ export default function AiAssistantPanel() {
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => router.push('/settings?tab=ai#settings-section-ai-credits')}
+                className="min-h-11"
+                onClick={() => {
+                  setOpen(false);
+                  router.push('/settings?tab=ai#settings-section-ai-credits');
+                }}
               >
                 {t('creditsTopUp')}
               </Button>

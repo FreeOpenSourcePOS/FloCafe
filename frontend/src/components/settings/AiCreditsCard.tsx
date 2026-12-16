@@ -75,7 +75,8 @@ export function AiCreditsCard({ isActive }: { isActive: boolean }) {
       toast.success(t('creditsRedeemed', { amount: formatCredits(data.creditedMicro, locale) }));
       setCode('');
       setChargesVersion((value) => value + 1);
-      await reload(false);
+      // A redemption may be the first balance this POS has seen, so ask the server for the full one.
+      await reload(true);
     } catch (error) {
       toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
     } finally {
@@ -114,7 +115,7 @@ export function AiCreditsCard({ isActive }: { isActive: boolean }) {
         description={t('creditsHint')}
         icon={<Coins className="h-5 w-5 text-brand" />}
         actions={
-          reachable ? (
+          reachable || overview?.reason === 'disabled' || overview?.reason === 'update_required' ? (
             <Button
               type="button"
               variant="outline"

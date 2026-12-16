@@ -187,6 +187,10 @@ assert.equal(aiErrorPresentation('consent_required').action, 'settings');
 assert.equal(aiErrorPresentation('budget_exceeded').action, 'settings');
 assert.equal(aiErrorPresentation('insufficient_credits').messageKey, 'errInsufficientCredits');
 assert.equal(aiErrorPresentation('insufficient_credits').action, 'credits');
+assert.equal(aiErrorPresentation('insufficient_credits', 'Flo Credits').action, 'credits');
+// Another provider's empty account is not a Flo Credits top-up.
+assert.equal(aiErrorPresentation('insufficient_credits', 'OpenRouter').action, 'settings');
+assert.equal(aiErrorPresentation('insufficient_credits', 'OpenRouter').useServerMessage, true);
 assert.equal(aiErrorPresentation('context_limit').action, 'newConversation');
 assert.equal(
   aiErrorPresentation('timeout').messageKey,

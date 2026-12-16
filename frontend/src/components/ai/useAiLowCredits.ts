@@ -18,10 +18,20 @@ export function useAiLowCredits(active: boolean): { balanceMicro: number } | nul
       .get('/ai/providers')
       .then(({ data }) => {
         if (cancelled) return;
-        const assignments: { providerId?: string }[] = Array.isArray(data?.assignments)
-          ? data.assignments
-          : [];
-        setInUse(assignments.some((item) => item.providerId === FLO_CREDITS_PROVIDER_ID));
+        const assignments: {
+          providerId?: string;
+          enabled?: boolean;
+          fallbacks?: { providerId?: string }[];
+        }[] = Array.isArray(data?.assignments) ? data.assignments : [];
+        // A turned-off assignment is not in use; a Flo Credits fallback counts like a primary.
+        setInUse(
+          assignments.some(
+            (item) =>
+              item.enabled !== false &&
+              (item.providerId === FLO_CREDITS_PROVIDER_ID ||
+                (item.fallbacks ?? []).some((ref) => ref.providerId === FLO_CREDITS_PROVIDER_ID)),
+          ),
+        );
       })
       .catch(() => {
         if (!cancelled) setInUse(false);

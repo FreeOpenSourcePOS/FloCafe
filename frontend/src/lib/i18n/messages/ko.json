@@ -5666,6 +5666,7 @@
     "queuePending": "업데이트 {count}건이 파트너에게 전달되기를 기다리는 중입니다",
     "queueFailed": "업데이트 {count}건을 전달하지 못했습니다",
     "retryNow": "지금 다시 시도",
-    "clearFailed": "실패 항목 지우기"
+    "clearFailed": "실패 항목 지우기",
+    "trackRider": "배달 추적"
   }
 }

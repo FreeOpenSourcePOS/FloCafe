@@ -5666,6 +5666,7 @@
     "queuePending": "{count} updates waiting to reach the partner",
     "queueFailed": "{count} updates could not be delivered",
     "retryNow": "Retry now",
-    "clearFailed": "Clear failed"
+    "clearFailed": "Clear failed",
+    "trackRider": "Track delivery"
   }
 }

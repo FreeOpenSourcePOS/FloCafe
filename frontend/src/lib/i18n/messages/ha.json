@@ -5666,6 +5666,7 @@
     "queuePending": "Sabuntawa {count} suna jiran isa wurin abokin hulɗa",
     "queueFailed": "Ba a iya isar da sabuntawa {count} ba",
     "retryNow": "Sake gwadawa yanzu",
-    "clearFailed": "Share waɗanda suka gaza"
+    "clearFailed": "Share waɗanda suka gaza",
+    "trackRider": "Bibiyar isarwa"
   }
 }

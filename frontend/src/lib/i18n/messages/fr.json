@@ -5666,6 +5666,7 @@
     "queuePending": "{count} mises à jour en attente d'envoi au partenaire",
     "queueFailed": "{count} mises à jour n'ont pas pu être livrées",
     "retryNow": "Réessayer maintenant",
-    "clearFailed": "Effacer les échecs"
+    "clearFailed": "Effacer les échecs",
+    "trackRider": "Suivre la livraison"
   }
 }

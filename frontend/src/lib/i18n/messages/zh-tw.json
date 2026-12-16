@@ -5666,6 +5666,7 @@
     "queuePending": "有 {count} 項更新等待傳送給合作夥伴",
     "queueFailed": "有 {count} 項更新無法送達",
     "retryNow": "立即重試",
-    "clearFailed": "清除失敗項目"
+    "clearFailed": "清除失敗項目",
+    "trackRider": "追蹤外送"
   }
 }

@@ -5666,6 +5666,7 @@
     "queuePending": "{count} nganyari lagi ngenteni tekan mitra",
     "queueFailed": "{count} nganyari ora bisa dikirim",
     "retryNow": "Coba maneh saiki",
-    "clearFailed": "Busak sing gagal"
+    "clearFailed": "Busak sing gagal",
+    "trackRider": "Lacak kiriman"
   }
 }

@@ -5666,6 +5666,7 @@
     "queuePending": "{count} güncelleme iş ortağına ulaşmayı bekliyor",
     "queueFailed": "{count} güncelleme iletilemedi",
     "retryNow": "Şimdi yeniden dene",
-    "clearFailed": "Başarısızları temizle"
+    "clearFailed": "Başarısızları temizle",
+    "trackRider": "Teslimatı takip et"
   }
 }

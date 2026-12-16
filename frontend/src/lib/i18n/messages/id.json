@@ -5666,6 +5666,7 @@
     "queuePending": "{count} pembaruan menunggu dikirim ke mitra",
     "queueFailed": "{count} pembaruan gagal terkirim",
     "retryNow": "Coba lagi sekarang",
-    "clearFailed": "Hapus yang gagal"
+    "clearFailed": "Hapus yang gagal",
+    "trackRider": "Lacak pengiriman"
   }
 }

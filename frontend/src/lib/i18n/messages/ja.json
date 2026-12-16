@@ -5666,6 +5666,7 @@
     "queuePending": "{count}件の更新がパートナーへの送信待ちです",
     "queueFailed": "{count}件の更新を配信できませんでした",
     "retryNow": "今すぐ再試行",
-    "clearFailed": "失敗分を消去"
+    "clearFailed": "失敗分を消去",
+    "trackRider": "配達を追跡"
   }
 }

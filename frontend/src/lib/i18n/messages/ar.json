@@ -5666,6 +5666,7 @@
     "queuePending": "{count} تحديثات بانتظار الوصول إلى الشريك",
     "queueFailed": "تعذّر تسليم {count} تحديثات",
     "retryNow": "إعادة المحاولة الآن",
-    "clearFailed": "مسح الفاشلة"
+    "clearFailed": "مسح الفاشلة",
+    "trackRider": "تتبع التوصيل"
   }
 }

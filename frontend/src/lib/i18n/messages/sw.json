@@ -5666,6 +5666,7 @@
     "queuePending": "Masasisho {count} yanasubiri kumfikia mshirika",
     "queueFailed": "Masasisho {count} hayakuweza kutumwa",
     "retryNow": "Jaribu tena sasa",
-    "clearFailed": "Futa yaliyoshindwa"
+    "clearFailed": "Futa yaliyoshindwa",
+    "trackRider": "Fuatilia usafirishaji"
   }
 }

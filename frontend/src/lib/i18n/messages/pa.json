@@ -5666,6 +5666,7 @@
     "queuePending": "{count} ਅੱਪਡੇਟ ਭਾਈਵਾਲ ਤੱਕ ਪਹੁੰਚਣ ਦੀ ਉਡੀਕ ਵਿੱਚ ਹਨ",
     "queueFailed": "{count} ਅੱਪਡੇਟ ਭੇਜੇ ਨਹੀਂ ਜਾ ਸਕੇ",
     "retryNow": "ਹੁਣੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
-    "clearFailed": "ਅਸਫਲ ਮਿਟਾਓ"
+    "clearFailed": "ਅਸਫਲ ਮਿਟਾਓ",
+    "trackRider": "ਡਿਲੀਵਰੀ ਟਰੈਕ ਕਰੋ"
   }
 }

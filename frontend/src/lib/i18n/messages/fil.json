@@ -5666,6 +5666,7 @@
     "queuePending": "{count} update ang naghihintay na maipadala sa partner",
     "queueFailed": "{count} update ang hindi naihatid",
     "retryNow": "Subukan ulit ngayon",
-    "clearFailed": "I-clear ang nabigo"
+    "clearFailed": "I-clear ang nabigo",
+    "trackRider": "Subaybayan ang delivery"
   }
 }

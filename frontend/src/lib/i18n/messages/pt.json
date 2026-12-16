@@ -5666,6 +5666,7 @@
     "queuePending": "{count} atualizações aguardando chegar ao parceiro",
     "queueFailed": "{count} atualizações não puderam ser entregues",
     "retryNow": "Tentar agora",
-    "clearFailed": "Limpar falhas"
+    "clearFailed": "Limpar falhas",
+    "trackRider": "Acompanhar entrega"
   }
 }

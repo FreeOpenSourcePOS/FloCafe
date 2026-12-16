@@ -5666,6 +5666,7 @@
     "queuePending": "{count} updates wachten om de partner te bereiken",
     "queueFailed": "{count} updates konden niet worden bezorgd",
     "retryNow": "Nu opnieuw proberen",
-    "clearFailed": "Mislukte wissen"
+    "clearFailed": "Mislukte wissen",
+    "trackRider": "Bezorging volgen"
   }
 }

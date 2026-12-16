@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bike } from 'lucide-react';
+import { Bike, ExternalLink } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
+import { safeHttpUrl } from '@/lib/ai-markdown';
 import api from '@/lib/api';
 import { DELIVERY_STATUS_KEYS, type DeliveryJob } from '@/lib/partners';
 
@@ -68,6 +69,7 @@ export default function PartnerDispatchButton({ orderId }: { orderId: number }) 
 
   const active = jobs.find((job) => !['delivered', 'cancelled', 'failed'].includes(job.status));
   const latest = active ?? jobs[0];
+  const trackingUrl = latest?.tracking_url ? safeHttpUrl(latest.tracking_url) : null;
   return (
     <span className="inline-flex flex-wrap items-center gap-2" data-testid="partner-dispatch">
       {latest && (
@@ -75,6 +77,16 @@ export default function PartnerDispatchButton({ orderId }: { orderId: number }) 
           {latest.provider} · {t(DELIVERY_STATUS_KEYS[latest.status] as 'statusAssigned')}
           {latest.rider_name ? ` · ${t('rider', { name: latest.rider_name })}` : ''}
         </span>
+      )}
+      {trackingUrl && (
+        <a
+          href={trackingUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-brand underline"
+        >
+          <ExternalLink size={14} aria-hidden /> {t('trackRider')}
+        </a>
       )}
       {active ? (
         <Button size="sm" variant="outline" onClick={() => cancel(active)}>

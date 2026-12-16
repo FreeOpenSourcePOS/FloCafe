@@ -5666,6 +5666,7 @@
     "queuePending": "{count} aggiornamenti in attesa di raggiungere il partner",
     "queueFailed": "{count} aggiornamenti non sono stati consegnati",
     "retryNow": "Riprova ora",
-    "clearFailed": "Cancella i falliti"
+    "clearFailed": "Cancella i falliti",
+    "trackRider": "Traccia consegna"
   }
 }

@@ -5666,6 +5666,7 @@
     "queuePending": "{count} përditësime po presin t'i arrijnë partnerit",
     "queueFailed": "{count} përditësime nuk u dorëzuan",
     "retryNow": "Provo përsëri tani",
-    "clearFailed": "Pastro të dështuarat"
+    "clearFailed": "Pastro të dështuarat",
+    "trackRider": "Ndiq dërgesën"
   }
 }

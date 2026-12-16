@@ -574,15 +574,12 @@ export default function SettingsPage() {
   const cloudHydrated = useRef(false);
   const cloudHydrationSucceeded = useRef(false);
   const cloudRegistrationStatus = useRef('unregistered');
-  const healthCheckLoaded = useRef<string | null>(null);
   const [masterPinStatus, setMasterPinStatus] = useState<MasterPinStatus>({
     available: false,
     isSet: false,
     schemaVersion: null,
   });
-  const [healthCheckOpen, setHealthCheckOpen] = useState(
-    () => canManageDatabase && searchParams?.get('action') === 'health-check',
-  );
+  const [healthCheckOpen, setHealthCheckOpen] = useState(false);
   const [healthReport, setHealthReport] = useState<HealthCheckReport | null>(null);
   const [applyingFixes, setApplyingFixes] = useState(false);
   const [initializeDbOpen, setInitializeDbOpen] = useState(
@@ -921,7 +918,7 @@ export default function SettingsPage() {
     }
   };
 
-  const runHealthCheck = async () => {
+  const runHealthCheck = useCallback(async () => {
     if (!canManageDatabase) return;
     setHealthCheckOpen(true);
     try {
@@ -931,7 +928,7 @@ export default function SettingsPage() {
       toast.error(t('healthCheckFailed'));
       setHealthCheckOpen(false);
     }
-  };
+  }, [canManageDatabase, setHealthCheckOpen, t]);
 
   const applySafeFixes = async () => {
     if (!canManageDatabase) return;
@@ -3029,25 +3026,13 @@ export default function SettingsPage() {
   }, [activeTab, currentTenant?.id]);
 
   useEffect(() => {
-    if (requestedAction !== 'health-check' || !currentTenant?.id || !canManageDatabase) return;
-    const key = `${currentTenant.id}:health-check`;
-    if (healthCheckLoaded.current === key) return;
-    const controller = new AbortController();
-    api
-      .get('/db-tools/health-check', { signal: controller.signal })
-      .then(({ data }) => {
-        if (controller.signal.aborted) return;
-        healthCheckLoaded.current = key;
-        setHealthReport(data);
-      })
-      .catch((error) => {
-        if (!isRequestCancelled(error) && !controller.signal.aborted) {
-          toast.error(t('healthCheckFailed'));
-          setHealthCheckOpen(false);
-        }
-      });
-    return () => controller.abort();
-  }, [activeTab, canManageDatabase, currentTenant?.id, requestedAction, t]);
+    if (requestedAction !== 'health-check' || !currentTenant?.id) return;
+    // Consume the deep link once so a repeat click (or Store Doctor) reopens the dialog.
+    router.replace(`/settings?tab=${activeTabRef.current || 'data'}`, { scroll: false });
+    // Navigation state from Next.js opens the dialog; not an async data effect.
+    // oxlint-disable-next-line react-hooks/set-state-in-effect
+    void runHealthCheck();
+  }, [currentTenant?.id, requestedAction, router, runHealthCheck]);
 
   // Restore a backup file the operator picks from anywhere on disk. This is the
   // path a shop on Windows needs so nobody has to hand-copy flo.db over the live

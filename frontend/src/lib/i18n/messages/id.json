@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} pembaruan gagal terkirim",
     "retryNow": "Coba lagi sekarang",
     "clearFailed": "Hapus yang gagal",
-    "trackRider": "Lacak pengiriman"
+    "trackRider": "Lacak pengiriman",
+    "pausedOffline": "Pesanan mitra dijeda: offline. Mitra dapat menolak pesanan yang belum diterima."
   }
 }

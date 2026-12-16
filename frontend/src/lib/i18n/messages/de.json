@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} Aktualisierungen konnten nicht zugestellt werden",
     "retryNow": "Jetzt erneut versuchen",
     "clearFailed": "Fehlgeschlagene löschen",
-    "trackRider": "Lieferung verfolgen"
+    "trackRider": "Lieferung verfolgen",
+    "pausedOffline": "Partnerbestellungen pausiert: offline. Partner können nicht angenommene Bestellungen ablehnen."
   }
 }

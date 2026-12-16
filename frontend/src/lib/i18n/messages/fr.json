@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} mises à jour n'ont pas pu être livrées",
     "retryNow": "Réessayer maintenant",
     "clearFailed": "Effacer les échecs",
-    "trackRider": "Suivre la livraison"
+    "trackRider": "Suivre la livraison",
+    "pausedOffline": "Commandes partenaires en pause : hors ligne. Les partenaires peuvent refuser les commandes non acceptées."
   }
 }

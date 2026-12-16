@@ -5667,6 +5667,7 @@
     "queueFailed": "{count}件の更新を配信できませんでした",
     "retryNow": "今すぐ再試行",
     "clearFailed": "失敗分を消去",
-    "trackRider": "配達を追跡"
+    "trackRider": "配達を追跡",
+    "pausedOffline": "パートナー注文は一時停止中です（オフライン）。受け付けていない注文はパートナー側で拒否される場合があります。"
   }
 }

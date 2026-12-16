@@ -5667,6 +5667,7 @@
     "queueFailed": "有 {count} 条更新无法送达",
     "retryNow": "立即重试",
     "clearFailed": "清除失败项",
-    "trackRider": "跟踪配送"
+    "trackRider": "跟踪配送",
+    "pausedOffline": "合作伙伴订单已暂停：离线。合作伙伴可能会拒绝未被接受的订单。"
   }
 }

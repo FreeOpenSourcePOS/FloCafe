@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} güncelleme iletilemedi",
     "retryNow": "Şimdi yeniden dene",
     "clearFailed": "Başarısızları temizle",
-    "trackRider": "Teslimatı takip et"
+    "trackRider": "Teslimatı takip et",
+    "pausedOffline": "İş ortağı siparişleri duraklatıldı: çevrimdışı. İş ortakları kabul edilmeyen siparişleri reddedebilir."
   }
 }

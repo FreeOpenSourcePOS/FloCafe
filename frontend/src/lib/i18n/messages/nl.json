@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} updates konden niet worden bezorgd",
     "retryNow": "Nu opnieuw proberen",
     "clearFailed": "Mislukte wissen",
-    "trackRider": "Bezorging volgen"
+    "trackRider": "Bezorging volgen",
+    "pausedOffline": "Partnerbestellingen gepauzeerd: offline. Partners kunnen niet-geaccepteerde bestellingen weigeren."
   }
 }

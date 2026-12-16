@@ -5667,6 +5667,7 @@
     "queueFailed": "Ba a iya isar da sabuntawa {count} ba",
     "retryNow": "Sake gwadawa yanzu",
     "clearFailed": "Share waɗanda suka gaza",
-    "trackRider": "Bibiyar isarwa"
+    "trackRider": "Bibiyar isarwa",
+    "pausedOffline": "An dakatar da odar abokan hulɗa: babu intanet. Abokan hulɗa na iya ƙin odar da ba a karɓa ba."
   }
 }

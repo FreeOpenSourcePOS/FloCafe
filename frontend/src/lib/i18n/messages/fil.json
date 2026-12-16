@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} update ang hindi naihatid",
     "retryNow": "Subukan ulit ngayon",
     "clearFailed": "I-clear ang nabigo",
-    "trackRider": "Subaybayan ang delivery"
+    "trackRider": "Subaybayan ang delivery",
+    "pausedOffline": "Naka-pause ang mga order ng partner: offline. Maaaring tanggihan ng mga partner ang mga order na hindi natanggap."
   }
 }

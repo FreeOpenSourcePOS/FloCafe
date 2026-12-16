@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} atualizações não puderam ser entregues",
     "retryNow": "Tentar agora",
     "clearFailed": "Limpar falhas",
-    "trackRider": "Acompanhar entrega"
+    "trackRider": "Acompanhar entrega",
+    "pausedOffline": "Pedidos de parceiros pausados: offline. Os parceiros podem recusar pedidos não aceitos."
   }
 }

@@ -5667,6 +5667,7 @@
     "queueFailed": "업데이트 {count}건을 전달하지 못했습니다",
     "retryNow": "지금 다시 시도",
     "clearFailed": "실패 항목 지우기",
-    "trackRider": "배달 추적"
+    "trackRider": "배달 추적",
+    "pausedOffline": "파트너 주문 일시 중지: 오프라인. 수락하지 않은 주문은 파트너가 거절할 수 있습니다."
   }
 }

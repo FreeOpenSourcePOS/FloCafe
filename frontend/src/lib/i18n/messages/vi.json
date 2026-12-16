@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} cập nhật không gửi được",
     "retryNow": "Thử lại ngay",
     "clearFailed": "Xóa các mục lỗi",
-    "trackRider": "Theo dõi giao hàng"
+    "trackRider": "Theo dõi giao hàng",
+    "pausedOffline": "Đơn hàng đối tác đang tạm dừng: ngoại tuyến. Đối tác có thể từ chối đơn chưa được nhận."
   }
 }

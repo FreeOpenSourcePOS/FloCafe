@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} përditësime nuk u dorëzuan",
     "retryNow": "Provo përsëri tani",
     "clearFailed": "Pastro të dështuarat",
-    "trackRider": "Ndiq dërgesën"
+    "trackRider": "Ndiq dërgesën",
+    "pausedOffline": "Porositë e partnerëve janë pezulluar: jashtë linje. Partnerët mund të refuzojnë porositë e papranuara."
   }
 }

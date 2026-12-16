@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { getDatabase, getSettingValue, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { recordAudit } from '../services/audit-log';
+import { webhookDeliveryBlocked } from '../services/integrations/webhooks';
 import { ChannelOrderError } from '../services/channel-orders';
 import { adapterFor } from '../services/partners/adapters';
 import {
@@ -94,6 +95,18 @@ router.get(
     res.json({
       partners: listPartners(getDatabase(), getSettingValue('country') || ''),
     });
+  }),
+);
+
+/** True while a connected partner cannot be reached because the POS is offline. */
+router.get(
+  '/offline',
+  requirePermission('orders.read'),
+  handle((_req, res) => {
+    const connected = getDatabase()
+      .prepare("SELECT 1 FROM partner_connections WHERE enabled = 1 AND status = 'connected'")
+      .get();
+    res.json({ paused: webhookDeliveryBlocked() === 'offline' && Boolean(connected) });
   }),
 );
 

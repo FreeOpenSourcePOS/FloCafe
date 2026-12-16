@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} nganyari ora bisa dikirim",
     "retryNow": "Coba maneh saiki",
     "clearFailed": "Busak sing gagal",
-    "trackRider": "Lacak kiriman"
+    "trackRider": "Lacak kiriman",
+    "pausedOffline": "Pesenan mitra dilereni sedhela: offline. Mitra bisa nolak pesenan sing durung ditampa."
   }
 }

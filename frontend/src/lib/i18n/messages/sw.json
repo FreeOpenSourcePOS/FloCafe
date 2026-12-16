@@ -5667,6 +5667,7 @@
     "queueFailed": "Masasisho {count} hayakuweza kutumwa",
     "retryNow": "Jaribu tena sasa",
     "clearFailed": "Futa yaliyoshindwa",
-    "trackRider": "Fuatilia usafirishaji"
+    "trackRider": "Fuatilia usafirishaji",
+    "pausedOffline": "Maagizo ya washirika yamesitishwa: nje ya mtandao. Washirika wanaweza kukataa maagizo ambayo hayajakubaliwa."
   }
 }

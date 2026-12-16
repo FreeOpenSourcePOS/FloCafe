@@ -5667,6 +5667,7 @@
     "queueFailed": "{count} updates could not be delivered",
     "retryNow": "Retry now",
     "clearFailed": "Clear failed",
-    "trackRider": "Track delivery"
+    "trackRider": "Track delivery",
+    "pausedOffline": "Partner orders paused: offline. Partners may reject orders that are not accepted."
   }
 }

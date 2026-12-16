@@ -53,6 +53,7 @@ Contracts a caller must satisfy. Looked up, not read through.
 | --- | --- |
 | [api.md](reference/api.md) | Endpoint reference for the three servers, and the KDS WebSocket contract. |
 | [connect-protocol.md](reference/connect-protocol.md) | The FloConnect contract between a POS, a relay server and a phone: enrollment, pairing, encrypted reports and the settings API. |
+| [credits-protocol.md](reference/credits-protocol.md) | The wire contract between the POS `flo-credits` provider and the AI credits gateway: signed headers, endpoints, chat stream, error codes and validators. |
 | [gateway-protocol.md](reference/gateway-protocol.md) | The wire contract between a POS and an ordering gateway: enrollment, frames, messages and the relay allow-list. |
 | [payment-providers.md](reference/payment-providers.md) | Generated provider coverage, integration status, currencies, countries and payment methods. |
 | [product-invariants.md](reference/product-invariants.md) | The deliberate product rules, each with where it is enforced and how to verify it. |

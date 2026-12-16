@@ -1,17 +1,19 @@
 import { deflateSync } from 'node:zlib';
 import {
   AI_IMAGE_MAX_BYTES,
+  AI_IMAGE_RESPONSE_MAX_BYTES,
   type AiImageAspect,
   type AiImageErrorCode,
   type AiImageOperation,
 } from '../../../shared/ai-images';
 import type { AiProviderSummary, AiRegistryProviderKind } from '../../../shared/ai';
 import { isDemoMode } from '../../demo/runtime';
-import { AiCodedError, AiError } from '../ai-error';
+import { AiCodedError, AiError, type AiUsageSnapshot } from '../ai-error';
 import { requestJson } from '../ai-provider';
 import { ProviderHttpError } from '../ai-provider-errors';
 import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
 import { aiCatalogueRequest } from './discovery';
+import { creditsImages } from './credits/service';
 
 /** A typed image failure; `code` reaches the client beside the HTTP status. */
 export class AiImageError extends AiError {
@@ -19,8 +21,9 @@ export class AiImageError extends AiError {
     statusCode: number,
     public readonly code: AiImageErrorCode,
     message: string,
+    usage?: AiUsageSnapshot,
   ) {
-    super(statusCode, message);
+    super(statusCode, message, usage);
   }
 }
 
@@ -38,14 +41,19 @@ export type GeneratedImage = { mimeType: string; data: Buffer };
 export type ImageResult = {
   images: GeneratedImage[];
   revisedPrompt: string | null;
-  usage: { inputTokens: number; outputTokens: number; costMicros: number | null };
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    costMicros: number | null;
+    /** Micro-credits the gateway charged for the whole request (Flo Credits only). */
+    creditsChargedMicro?: number;
+  };
   /** Set when a multi-call job stopped early; the images already made are still returned. */
   incomplete?: string;
 };
 
 const TIMEOUT_MS = 180_000;
-/** A decoded image is capped at 10 MB, so its base64 JSON stays under this. */
-const RESPONSE_MAX_BYTES = Math.ceil((AI_IMAGE_MAX_BYTES * 4) / 3) * 4 + 65_536;
+const RESPONSE_MAX_BYTES = AI_IMAGE_RESPONSE_MAX_BYTES;
 
 const OPENAI_SIZES: Partial<Record<AiImageAspect, string>> = {
   '1:1': '1024x1024',
@@ -73,6 +81,8 @@ const SUPPORT: Partial<Record<AiRegistryProviderKind, Support>> = {
     aspects: ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16'],
   },
   mock: { operations: ['generate', 'edit', 'remove_background'], aspects: ALL_ASPECTS },
+  // The gateway protocol carries a prompt and a size only, so it cannot edit a photo.
+  'flo-credits': { operations: ['generate'], aspects: ['1:1', '3:2', '2:3'] },
 };
 
 export function imageSupportFor(provider: AiProviderSummary): Support | null {
@@ -354,6 +364,45 @@ export function assertImageRequestSupported(
   }
 }
 
+/** The gateway's image endpoint: one request for the whole count, charged in credits. */
+async function creditsStyle(req: ImageRequest): Promise<ImageResult> {
+  const size = OPENAI_SIZES[req.aspect ?? '1:1'];
+  const reply = await creditsImages(
+    { model: req.model, prompt: req.prompt, n: req.count, ...(size ? { size } : {}) },
+    { signal: req.signal, timeoutMs: TIMEOUT_MS },
+  );
+  // The gateway already charged this reply; an unreadable image must not hide the charge.
+  const charged: AiUsageSnapshot = {
+    model: req.model,
+    inputTokens: 0,
+    outputTokens: 0,
+    costMicros: 0,
+    creditsChargedMicro: reply.credits_charged,
+  };
+  let images: GeneratedImage[];
+  try {
+    images = reply.data.map((item) => decodeImage(item.b64_json));
+  } catch (error) {
+    if (error instanceof AiImageError) {
+      throw new AiImageError(error.statusCode, error.code, error.message, charged);
+    }
+    throw error;
+  }
+  if (images.length === 0) {
+    throw new AiImageError(502, 'provider_error', 'The provider returned no image', charged);
+  }
+  return {
+    images: images.slice(0, req.count),
+    revisedPrompt: null,
+    usage: {
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicros: null,
+      creditsChargedMicro: reply.credits_charged,
+    },
+  };
+}
+
 // ---- entry point ---------------------------------------------------------------------------
 
 /**
@@ -368,6 +417,7 @@ export async function runImageRequest(
   assertImageRequestSupported(provider, req.operation, req.aspect);
   if (demo) return demoImages(req);
   if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable in Offline mode');
+  if (provider.kind === 'flo-credits') return creditsStyle(req);
   const offline = getOfflineModeAbortSignal();
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const signals: Signals = {

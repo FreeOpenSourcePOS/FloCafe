@@ -18,6 +18,8 @@ export type AiUsageTotals = {
   estimatedCostMicros: number;
   /** Figure the provider itself reported, kept apart from the estimate. */
   reportedCostMicros: number;
+  /** Micro-credits the credits gateway charged; 1,000,000 is one credit. Zero for own-key rows. */
+  creditsChargedMicro: number;
 };
 
 export type AiUsageGroup = AiUsageTotals & { key: string; label?: string };
@@ -70,6 +72,9 @@ export type AiUsageReport = {
   tools: AiToolHistoryRow[];
   monthlyBudgetMicros: number;
   monthSpentMicros: number;
+  /** Monthly cap in micro-credits for Flo Credits requests; 0 means no cap. */
+  monthlyCreditsBudgetMicro: number;
+  monthCreditsSpentMicro: number;
 };
 
 export type AiPriceSource = 'catalogue' | 'manual';

@@ -16,7 +16,7 @@ type Props = {
 export function AiErrorNotice({ error, canRetry, onTryAgain, onNewConversation }: Props) {
   const t = useTranslations('ai');
   const router = useRouter();
-  const presentation = aiErrorPresentation(error.code);
+  const presentation = aiErrorPresentation(error.code, error.provider);
   if (!presentation.messageKey) return null;
   const retryAfterMs = Number(error.details?.retryAfterMs);
   const text =
@@ -37,6 +37,17 @@ export function AiErrorNotice({ error, canRetry, onTryAgain, onNewConversation }
             onClick={() => router.push('/settings?tab=ai')}
           >
             {t('openAiSettings')}
+          </Button>
+        )}
+        {presentation.action === 'credits' && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => router.push('/settings?tab=ai#settings-section-ai-credits')}
+          >
+            {t('creditsTopUp')}
           </Button>
         )}
         {presentation.action === 'newConversation' && (

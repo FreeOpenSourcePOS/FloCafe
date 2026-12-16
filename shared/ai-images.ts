@@ -14,6 +14,8 @@ export const AI_IMAGE_MAX_COUNT = 4;
 export const AI_IMAGE_PROMPT_MAX_CHARS = 2000;
 /** One provider image, decoded; larger output is refused rather than stored. */
 export const AI_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+/** A decoded image is capped at 10 MB, so a reply of up to four base64 images stays under this. */
+export const AI_IMAGE_RESPONSE_MAX_BYTES = Math.ceil((AI_IMAGE_MAX_BYTES * 4) / 3) * 4 + 65_536;
 /** An uploaded or stored source photo for edits, decoded. */
 export const AI_IMAGE_SOURCE_MAX_BYTES = 4 * 1024 * 1024;
 /** Newest assets kept; older ones are deleted when a new one is saved. */
@@ -41,7 +43,12 @@ export type AiImageEstimate = {
   /** Millionths of USD for the whole request; null when the provider publishes no image price. */
   costMicros: number | null;
   /** Where the figure comes from; `unknown` means no price is known and none is invented. */
-  basis: 'per_image' | 'unknown';
+  basis: 'per_image' | 'unknown' | 'credits';
+  /**
+   * Flo Credits only (`basis` is `credits`, `costMicros` is 0): estimated micro-credits from the
+   * gateway catalogue, or null when it lists no price. The server still decides the charge.
+   */
+  creditsMicro?: number | null;
   operations: AiImageOperation[];
   aspects: AiImageAspect[];
 };

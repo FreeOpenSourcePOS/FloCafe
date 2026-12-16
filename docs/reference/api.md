@@ -1727,7 +1727,8 @@ Every failure of an AI route (providers, assignments, chat, streaming, daily sum
 `{ error, code, message, retryable, status, provider?, details? }`, with the HTTP status in `status`.
 `code` is one of `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
 `tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`, `context_limit`,
-`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `offline`, `consent_required`,
+`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `account_suspended`,
+`credits_disabled`, `credits_update_required`, `credits_unavailable`, `offline`, `consent_required`,
 `content_blocked`, `forbidden`, `cancelled`, `invalid_request` or `internal`; the image routes add the
 codes listed under [AI images](#ai-images). `provider` is the name of the saved provider that failed,
 and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
@@ -1747,6 +1748,27 @@ and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
 | `PUT`    | `/tool-settings`                | Body `enabled` (boolean) and/or `disabledReadTools` (switchable tool ids); unknown fields or ids are `400`. A switched-off tool is not offered and is refused when called                                               |
 | `PUT`    | `/assignments/:capability`      | Assign `providerId` and `model`; `acknowledged` for unconfirmed support                                                                                                                                                 |
 | `DELETE` | `/assignments/:capability`      | Clear an assignment                                                                                                                                                                                                     |
+
+### Flo Credits
+
+Under `/api/ai/credits`, 60 requests per minute per user for reads and 10 for redeem and checkout.
+Amounts are micro-credits (1,000,000 is one credit). Viewing needs `ai.manage`; redeem and checkout
+need the owner-only `ai.credits.manage`. `GET /` never refuses: it answers HTTP 200 with
+`available: false`, the `reason` and any cached balance. The other calls refuse when the gateway
+cannot be reached: Offline mode answers HTTP 400 with `offline`; demo mode or a cloud-off store
+answers HTTP 409 `credits_unavailable` (`details.reason`). A stop the server reports comes back from
+the gateway as `credits_disabled` or `credits_update_required`.
+
+| Method | Path        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/`         | `?refresh=0` skips the server call. `{ available, reason, providerId, purchasesAllowed, consent: { required, granted }, balance, refreshError, catalog, budget }`. `reason` is `demo`, `offline`, `cloud_off`, `disabled`, `update_required` or null. `balance` is the cached `{ balanceMicro, asOf, fetchedAt, expiring, welcomeGrant, packages }` or null; `packages` is empty when `purchasesAllowed` is false |
+| `GET`  | `/charges`  | `?limit=`. `{ lines, nextCursor }` of recent ledger lines from the gateway                                                                                                                                                                                                                                                                                                                                        |
+| `POST` | `/redeem`   | `{ code }` returns `{ creditedMicro, balanceMicro }`; audited                                                                                                                                                                                                                                                                                                                                                     |
+| `POST` | `/checkout` | `{ packageId, currency }` returns `{ checkoutUrl, expiresAt }`, which the frontend opens in the system browser; `403 forbidden` in store builds; audited                                                                                                                                                                                                                                                          |
+
+`GET /api/ai/usage` totals carry `creditsChargedMicro`, and the report carries
+`monthlyCreditsBudgetMicro` and `monthCreditsSpentMicro`. The credits budget is the setting
+`ai_monthly_credits_budget_micro` on `PUT /api/ai/settings`.
 
 ### AI usage and pricing
 

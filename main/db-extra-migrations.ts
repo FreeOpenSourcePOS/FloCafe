@@ -570,3 +570,20 @@ export function migration150To159(getDb: () => Database.Database): Entry[] {
     { version: 159, name: 'add_ai_fallback_flag', up: () => aiFallbackFlag(getDb()) },
   ];
 }
+
+/** Migration 160: credits charged by the gateway, kept apart from the dollar cost columns. */
+export function aiCreditsCharged(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_usage)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!existing.has('credits_charged_micro')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN credits_charged_micro INTEGER');
+  }
+}
+
+export function migration150To160(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To159(getDb),
+    { version: 160, name: 'add_ai_credits_charged', up: () => aiCreditsCharged(getDb()) },
+  ];
+}

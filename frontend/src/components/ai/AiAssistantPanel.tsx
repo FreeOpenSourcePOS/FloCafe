@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ImagePlus, MessagesSquare, Trash2, X } from 'lucide-react';
 import type { AiGeneratedAssetView } from '@shared/ai-images';
 import { useLocale, useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { formatCredits } from '@/lib/ai-credits';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
 import { useAiPageContextStore, type AiContextKind } from '@/store/ai-page-context';
@@ -31,6 +32,7 @@ import { AiImageStudio } from './AiImageStudio';
 import { AiMessageBubble } from './AiMessageBubble';
 import { apiErrorMessage, isImeComposing } from './panel-helpers';
 import { useAiChat } from './useAiChat';
+import { useAiLowCredits } from './useAiLowCredits';
 import { useAiOffline } from './useAiOffline';
 import { useAiProposals } from './useAiProposals';
 import { useAiConfirmations } from './useAiConfirmations';
@@ -39,6 +41,7 @@ import { AiConfirmationCards } from './AiConfirmationCards';
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
   const locale = useLocale();
+  const router = useRouter();
   const tTour = useTranslations('tour');
   const pathname = usePathname();
   const tCommon = useTranslations('common');
@@ -84,6 +87,7 @@ export default function AiAssistantPanel() {
     [refreshProposals, upsertConfirmations],
   );
   const offline = useAiOffline(open && allowed);
+  const lowCredits = useAiLowCredits(open && allowed);
   const chat = useAiChat({
     failedText: t('failed'),
     saveFailedText: tCommon('saveFailed'),
@@ -303,6 +307,30 @@ export default function AiAssistantPanel() {
             >
               {t('errOffline')}
             </p>
+          )}
+
+          {lowCredits && (
+            <div
+              role="status"
+              data-testid="ai-low-credits"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-4 py-2 text-xs text-foreground"
+            >
+              <span className="tabular-nums">
+                {t('creditsLow', { amount: formatCredits(lowCredits.balanceMicro, locale) })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  setOpen(false);
+                  router.push('/settings?tab=ai#settings-section-ai-credits');
+                }}
+              >
+                {t('creditsTopUp')}
+              </Button>
+            </div>
           )}
 
           <div

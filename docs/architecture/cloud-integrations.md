@@ -151,6 +151,13 @@ through the outbound URL rules: public DNS for remote hosts, no redirects, a 2 M
 Model lists, connection tests and image generation are separate owner-initiated calls to the same
 host. Details are in [AI assistant](ai-assistant.md).
 
+**Flo Credits.** When cloud services are on, the POS is online and demo mode is off, the built-in
+`flo-credits` provider sends assistant requests through Flo's gateway, signed with the FloAdmin
+identity, so the owner needs no provider key. The request passes through Flo's service to an
+upstream model provider, so it needs the owner's consent first. The gateway base URL is the cloud
+server setting; the balance shown is the last one the server reported. See
+[AI assistant](ai-assistant.md#flo-credits) and [AI credits protocol](../reference/credits-protocol.md).
+
 **Failure behaviour.** A rate limit, 5xx, timeout or dropped connection is retried once on the
 same model after a short pause, then each fallback model of the capability that has its own consent
 is tried once. Nothing is retried after reply text started streaming. Failures are reported with a

@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import { BarChart3 } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import type { AiModelPrice, AiUsageGroup, AiUsageReport } from '@shared/ai-usage';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
+import { formatCredits } from '@/lib/ai-credits';
 import { AiPriceEditor } from './AiPriceEditor';
 
 type GroupBy = 'byProvider' | 'byModel' | 'byCapability' | 'byUser' | 'byDay';
@@ -29,6 +30,7 @@ const fmt = (n: number) => new Intl.NumberFormat().format(n);
 
 export function AiUsageCard({ isActive }: { isActive: boolean }) {
   const t = useTranslations('ai');
+  const locale = useLocale();
   const tCommon = useTranslations('common');
   const [days, setDays] = useState(30);
   const [group, setGroup] = useState<GroupBy>('byModel');
@@ -144,6 +146,13 @@ export function AiUsageCard({ isActive }: { isActive: boolean }) {
                 ? `${formatUsd(report.monthSpentMicros)} / ${formatUsd(report.monthlyBudgetMicros)}`
                 : `${formatUsd(report.monthSpentMicros)} · ${t('usageNoBudget')}`,
             )}
+            {(report.monthCreditsSpentMicro > 0 || report.monthlyCreditsBudgetMicro > 0) &&
+              tile(
+                t('creditsMonth'),
+                report.monthlyCreditsBudgetMicro > 0
+                  ? `${formatCredits(report.monthCreditsSpentMicro, locale)} / ${formatCredits(report.monthlyCreditsBudgetMicro, locale)}`
+                  : `${formatCredits(report.monthCreditsSpentMicro, locale)} · ${t('usageNoBudget')}`,
+              )}
           </div>
           {totals.requestsWithoutTokens > 0 && (
             <p className="text-xs text-muted-foreground">

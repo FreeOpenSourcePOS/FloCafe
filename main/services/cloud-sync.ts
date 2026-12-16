@@ -11,6 +11,7 @@ import {
   isCloudDeletionBlocking,
   validateCloudDeletionResponse,
 } from './cloud-deletion-status';
+import { buildSignedHeaders, sha256Hex } from './cloud-signer';
 import { readCountryProvenance } from './country-provenance';
 import { getInstallSource, getRunMode } from './telemetry';
 import {
@@ -305,14 +306,6 @@ function describeDiagnosticFailure(
       ? PRINT_FAILURE_REASON[failureClass]
       : undefined;
   return reason ? `${reason}.` : classClauseSummary(errorClass);
-}
-
-function sha256Hex(value: string): string {
-  return crypto.createHash('sha256').update(value).digest('hex');
-}
-
-function hmacHex(secret: string, value: string): string {
-  return crypto.createHmac('sha256', secret).update(value).digest('hex');
 }
 
 /** Appends a locally captured failure and keeps the log inside its row cap. */
@@ -3207,29 +3200,6 @@ export class CloudSyncService {
     });
   }
 
-  /** Shared HMAC signing used by every signed HTTP call — see floadmin.md § Identity & request signing. */
-  private buildSignedHeaders(
-    apiKey: string,
-    posHash: string,
-    method: string,
-    signedPath: string,
-    body: string,
-  ): Record<string, string> {
-    const timestamp = new Date().toISOString();
-    const nonce = crypto.randomUUID();
-    const bodyHash = sha256Hex(body);
-    const signatureBase = [method.toUpperCase(), signedPath, timestamp, nonce, bodyHash].join('\n');
-    const signature = hmacHex(apiKey, signatureBase);
-    return {
-      Authorization: `Bearer ${apiKey}`,
-      'X-Flo-POS-Hash': posHash,
-      'X-Flo-Timestamp': timestamp,
-      'X-Flo-Nonce': nonce,
-      'X-Flo-Body-SHA256': bodyHash,
-      'X-Flo-Signature': `sha256=${signature}`,
-    };
-  }
-
   private async signedFetch(
     pathname: string,
     init: RequestInit,
@@ -3263,13 +3233,7 @@ export class CloudSyncService {
     const url = endpoint(serverUrlOverride || cfg.server_url, pathname);
     const body = typeof init.body === 'string' ? init.body : '';
     const signedPath = `${url.pathname}${url.search}`;
-    const signedHeaders = this.buildSignedHeaders(
-      cfg.api_key,
-      cfg.pos_hash,
-      method,
-      signedPath,
-      body,
-    );
+    const signedHeaders = buildSignedHeaders(cfg.api_key, cfg.pos_hash, method, signedPath, body);
 
     return this.trackedFetch(
       url,

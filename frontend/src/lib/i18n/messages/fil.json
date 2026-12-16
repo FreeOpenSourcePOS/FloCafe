@@ -722,7 +722,8 @@
     "whatsapp": "WhatsApp",
     "inventory": "Imbentaryo",
     "auditLog": "Talaan ng audit",
-    "channelOrders": "Mga online na order"
+    "channelOrders": "Mga online na order",
+    "driveThrough": "Serbisyo sa Sasakyan"
   },
   "orders": {
     "manageBills": "Pamahalaan ang mga invoice",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Mga kaarawan ngayong linggo",
     "bdPerkLabel": "Multiplier ng puntos sa kaarawan",
     "bdPerkHelp": "Ang loyalty points na makukuha sa kaarawan ng customer ay imumultiply nito. Ang 1 ay nangangahulugang naka-off.",
-    "orderTypesTitle": "Mga order ayon sa uri"
+    "orderTypesTitle": "Mga order ayon sa uri",
+    "dtWaitingCars": "Mga naghihintay na sasakyan",
+    "dtNoWaiting": "Walang naghihintay na sasakyan",
+    "dtWaitingMinutes": "Naghihintay nang {minutes} min",
+    "dtWaitingTooLong": "Matagal nang naghihintay: {minutes} min",
+    "dtLoadFailed": "Hindi ma-load ang mga naghihintay na sasakyan"
   },
   "printTest": {
     "amt": "Halaga",
@@ -2959,7 +2965,9 @@
     "dtEnable": "I-enable ang mga order sa sasakyan",
     "dtShowPlate": "Itanong ang plaka sa linya",
     "dtPrintPlate": "I-print ang plaka sa mga tiket",
-    "logoUnsupportedWarning": "Hindi makapag-print ng larawan ang {printer}, kaya walang logo ang mga bill nito."
+    "logoUnsupportedWarning": "Hindi makapag-print ng larawan ang {printer}, kaya walang logo ang mga bill nito.",
+    "dtRequiredFields": "Mga kinakailangang field",
+    "dtAlertMinutes": "Alerto sa paghihintay pagkalipas ng (minuto, 0 para i-off)"
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",

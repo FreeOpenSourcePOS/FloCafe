@@ -88,6 +88,7 @@ export const PAGE_PERMISSIONS = [
   ['/order-history-demo', 'dashboard.view'],
   ['/channel-orders', 'channel-orders.manage'],
   ['/orders', 'orders.read'],
+  ['/drive-through', 'orders.read'],
   ['/products', 'catalog.manage'],
   ['/addon-groups', 'catalog.manage'],
   ['/inventory', 'inventory.view'],

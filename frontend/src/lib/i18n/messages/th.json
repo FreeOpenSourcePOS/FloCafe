@@ -722,7 +722,8 @@
     "whatsapp": "WhatsApp",
     "inventory": "สินค้าคงคลัง",
     "auditLog": "บันทึกการตรวจสอบ",
-    "channelOrders": "ออเดอร์ออนไลน์"
+    "channelOrders": "ออเดอร์ออนไลน์",
+    "driveThrough": "ไดร์ฟทรู"
   },
   "orders": {
     "manageBills": "จัดการใบแจ้งหนี้",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "วันเกิดสัปดาห์นี้",
     "bdPerkLabel": "ตัวคูณแต้มวันเกิด",
     "bdPerkHelp": "แต้มสะสมที่ได้ในวันเกิดของลูกค้าจะถูกคูณด้วยค่านี้ ค่า 1 คือปิด",
-    "orderTypesTitle": "ออเดอร์ตามประเภท"
+    "orderTypesTitle": "ออเดอร์ตามประเภท",
+    "dtWaitingCars": "รถที่รออยู่",
+    "dtNoWaiting": "ไม่มีรถที่รออยู่",
+    "dtWaitingMinutes": "รอ {minutes} นาที",
+    "dtWaitingTooLong": "รอนานเกินไป: {minutes} นาที",
+    "dtLoadFailed": "โหลดรถที่รออยู่ไม่ได้"
   },
   "printTest": {
     "amt": "จำนวนเงิน",
@@ -2959,7 +2965,9 @@
     "dtEnable": "เปิดใช้ออเดอร์ไดร์ฟทรู",
     "dtShowPlate": "ถามทะเบียนที่ช่องทาง",
     "dtPrintPlate": "พิมพ์ทะเบียนบนใบสั่ง",
-    "logoUnsupportedWarning": "{printer} พิมพ์รูปภาพไม่ได้ บิลจึงพิมพ์โดยไม่มีโลโก้"
+    "logoUnsupportedWarning": "{printer} พิมพ์รูปภาพไม่ได้ บิลจึงพิมพ์โดยไม่มีโลโก้",
+    "dtRequiredFields": "ช่องที่จำเป็น",
+    "dtAlertMinutes": "แจ้งเตือนการรอหลังจาก (นาที, 0 คือปิด)"
   },
   "setup": {
     "alreadyCompleted": "ตั้งค่าการติดตั้งนี้เสร็จสมบูรณ์แล้ว กำลังกลับไปหน้าเข้าสู่ระบบ…",

@@ -722,7 +722,8 @@
     "whatsapp": "واتساب",
     "inventory": "المخزون",
     "auditLog": "سجل التدقيق",
-    "channelOrders": "الطلبات عبر الإنترنت"
+    "channelOrders": "الطلبات عبر الإنترنت",
+    "driveThrough": "خدمة السيارات"
   },
   "orders": {
     "manageBills": "إدارة الفواتير",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "أعياد ميلاد هذا الأسبوع",
     "bdPerkLabel": "مضاعف نقاط عيد الميلاد",
     "bdPerkHelp": "تُضاعف نقاط الولاء المكتسبة في عيد ميلاد العميل بهذه القيمة. القيمة 1 تعني الإيقاف.",
-    "orderTypesTitle": "الطلبات حسب النوع"
+    "orderTypesTitle": "الطلبات حسب النوع",
+    "dtWaitingCars": "السيارات المنتظرة",
+    "dtNoWaiting": "لا توجد سيارات منتظرة",
+    "dtWaitingMinutes": "انتظار {minutes} د",
+    "dtWaitingTooLong": "انتظار طويل: {minutes} د",
+    "dtLoadFailed": "تعذّر تحميل السيارات المنتظرة"
   },
   "printTest": {
     "amt": "المبلغ",
@@ -2959,7 +2965,9 @@
     "dtEnable": "تفعيل طلبات خدمة السيارات",
     "dtShowPlate": "اطلب اللوحة عند المسار",
     "dtPrintPlate": "اطبع اللوحة على التذاكر",
-    "logoUnsupportedWarning": "لا يمكن للطابعة {printer} طباعة الصور، لذا تُطبع فواتيرها بدون الشعار."
+    "logoUnsupportedWarning": "لا يمكن للطابعة {printer} طباعة الصور، لذا تُطبع فواتيرها بدون الشعار.",
+    "dtRequiredFields": "الحقول المطلوبة",
+    "dtAlertMinutes": "تنبيه الانتظار بعد (بالدقائق، 0 لإيقافه)"
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",

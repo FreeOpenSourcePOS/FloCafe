@@ -722,7 +722,8 @@
     "inventory": "موجودی",
     "tables": "میزها",
     "auditLog": "گزارش حسابرسی",
-    "channelOrders": "سفارش‌های آنلاین"
+    "channelOrders": "سفارش‌های آنلاین",
+    "driveThrough": "درایو‌ثرو"
   },
   "orders": {
     "manageBills": "مدیریت فاکتورها",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "تولدهای این هفته",
     "bdPerkLabel": "ضریب امتیاز تولد",
     "bdPerkHelp": "امتیازهای وفاداری کسب‌شده در روز تولد مشتری در این عدد ضرب می‌شوند. مقدار ۱ یعنی خاموش.",
-    "orderTypesTitle": "سفارش‌ها بر اساس نوع"
+    "orderTypesTitle": "سفارش‌ها بر اساس نوع",
+    "dtWaitingCars": "خودروهای منتظر",
+    "dtNoWaiting": "خودرویی در انتظار نیست",
+    "dtWaitingMinutes": "{minutes} دقیقه انتظار",
+    "dtWaitingTooLong": "انتظار طولانی: {minutes} دقیقه",
+    "dtLoadFailed": "بارگیری خودروهای منتظر انجام نشد"
   },
   "printTest": {
     "amt": "مبلغ",
@@ -2959,7 +2965,9 @@
     "dtEnable": "فعال‌سازی سفارش درایو‌ثرو",
     "dtShowPlate": "درخواست پلاک در خط",
     "dtPrintPlate": "چاپ پلاک روی برگه‌ها",
-    "logoUnsupportedWarning": "چاپگر {printer} نمی تواند تصویر چاپ کند، بنابراین صورتحساب ها بدون لوگو چاپ می شوند."
+    "logoUnsupportedWarning": "چاپگر {printer} نمی تواند تصویر چاپ کند، بنابراین صورتحساب ها بدون لوگو چاپ می شوند.",
+    "dtRequiredFields": "فیلدهای الزامی",
+    "dtAlertMinutes": "هشدار انتظار پس از (دقیقه، 0 آن را خاموش می‌کند)"
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",

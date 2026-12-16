@@ -4,6 +4,8 @@ import { requireAnyPermission, requirePermission } from '../services/authorizati
 import {
   DriveThroughError,
   getDriveThroughConfig,
+  driveThroughQueue,
+  driveThroughSnapshot,
   driveThroughStats,
   getOrderDriveThrough,
   saveDriveThroughConfig,
@@ -41,7 +43,7 @@ router.put('/config', requirePermission('settings.manage'), (req: Request, res: 
 router.get('/orders/:id', requirePermission('orders.read'), (req: Request, res: Response) => {
   const row = getOrderDriveThrough(getDatabase(), Number(req.params.id));
   if (!row) return res.status(404).json({ error: 'Drive-through order not found' });
-  res.json({ driveThrough: row });
+  res.json({ driveThrough: driveThroughSnapshot(getDatabase(), row) });
 });
 
 for (const [path, stage] of [
@@ -51,12 +53,16 @@ for (const [path, stage] of [
   router.post(`/orders/:id/${path}`, guard, (req: Request, res: Response) => {
     try {
       const row = withTxn(() => markDriveThroughStage(getDatabase(), Number(req.params.id), stage));
-      res.json({ driveThrough: row });
+      res.json({ driveThrough: driveThroughSnapshot(getDatabase(), row) });
     } catch (error) {
       fail(res, error);
     }
   });
 }
+
+router.get('/queue', requirePermission('orders.read'), (_req: Request, res: Response) => {
+  res.json(driveThroughQueue(getDatabase()));
+});
 
 /** Cars waiting (arrived or placed, not handed off) plus speed of service by lane. */
 router.get('/stats', guard, (req: Request, res: Response) => {

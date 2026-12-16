@@ -722,7 +722,8 @@
     "inventory": "Inventory",
     "tables": "Tables",
     "auditLog": "Audit log",
-    "channelOrders": "Online orders"
+    "channelOrders": "Online orders",
+    "driveThrough": "Drive-through"
   },
   "orders": {
     "manageBills": "Manage invoices",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Birthdays this week",
     "bdPerkLabel": "Birthday points multiplier",
     "bdPerkHelp": "Loyalty points earned on a customer’s birthday are multiplied by this. 1 means off.",
-    "orderTypesTitle": "Orders by type"
+    "orderTypesTitle": "Orders by type",
+    "dtWaitingCars": "Waiting cars",
+    "dtNoWaiting": "No cars waiting",
+    "dtWaitingMinutes": "Waiting {minutes} min",
+    "dtWaitingTooLong": "Waiting too long: {minutes} min",
+    "dtLoadFailed": "Could not load waiting cars"
   },
   "printTest": {
     "amt": "Amt",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Enable drive-through orders",
     "dtShowPlate": "Ask for the plate at the lane",
     "dtPrintPlate": "Print the plate on tickets",
-    "logoUnsupportedWarning": "{printer} cannot print images, so its bills print without the logo."
+    "logoUnsupportedWarning": "{printer} cannot print images, so its bills print without the logo.",
+    "dtRequiredFields": "Required fields",
+    "dtAlertMinutes": "Waiting alert after (minutes, 0 turns it off)"
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",

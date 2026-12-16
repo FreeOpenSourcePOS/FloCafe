@@ -191,6 +191,8 @@ export interface Customer {
   total_spent?: number;
   last_visit_at?: string | null;
   wallet_balance?: number;
+  nickname?: string | null;
+  birthday?: string | null;
   global_customer_id?: number | null;
   dietary_preferences?: string[] | null;
   favourite_dishes?: string[] | null;
@@ -242,12 +244,13 @@ export interface Order {
   cancellation_reason?: string | null;
   items?: OrderItem[];
   table?: Table;
-  drive_through?: {
-    lane: string | null;
-    call_out_name: string | null;
-    vehicle: string | null;
-    arrived_at: string | null;
-  } | null;
+  /** Lane and car; also attached just before printing a drive-through ticket or bill. */
+  drive_through?:
+    | (import('@/lib/drive-through').DriveThroughPrint & {
+        call_out_name?: string | null;
+        arrived_at?: string | null;
+      })
+    | null;
   customer?: Customer;
   bill?: Bill;
   bills?: Bill[];

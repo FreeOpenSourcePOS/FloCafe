@@ -722,7 +722,8 @@
     "inventory": "Kayan Ajiya",
     "tables": "Tebura",
     "auditLog": "Rajistar bincike",
-    "channelOrders": "Odar ta intanet"
+    "channelOrders": "Odar ta intanet",
+    "driveThrough": "Hidimar Mota"
   },
   "orders": {
     "manageBills": "Sarrafa takardun biya",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Ranakun haihuwa na wannan mako",
     "bdPerkLabel": "Ninkin maki a ranar haihuwa",
     "bdPerkHelp": "Makin amincewa da aka samu a ranar haihuwar abokin ciniki ana ninka shi da wannan. 1 yana nufin a kashe.",
-    "orderTypesTitle": "Oda bisa nau’i"
+    "orderTypesTitle": "Oda bisa nau’i",
+    "dtWaitingCars": "Motocin da ke jira",
+    "dtNoWaiting": "Babu motar da ke jira",
+    "dtWaitingMinutes": "Jira na minti {minutes}",
+    "dtWaitingTooLong": "Jira ya yi tsawo: minti {minutes}",
+    "dtLoadFailed": "An kasa ɗora motocin da ke jira"
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Kunna odar hidimar mota",
     "dtShowPlate": "Tambayi lambar mota a layi",
     "dtPrintPlate": "Buga lambar mota a tikiti",
-    "logoUnsupportedWarning": "{printer} ba ya iya buga hotuna, saboda haka ana buga takardun kuɗinsa ba tare da tambari ba."
+    "logoUnsupportedWarning": "{printer} ba ya iya buga hotuna, saboda haka ana buga takardun kuɗinsa ba tare da tambari ba.",
+    "dtRequiredFields": "Filayen da ake buƙata",
+    "dtAlertMinutes": "Faɗakarwar jira bayan (mintuna, 0 yana kashewa)"
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",

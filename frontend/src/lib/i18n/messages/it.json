@@ -722,7 +722,8 @@
     "inventory": "Scorte",
     "tables": "Tavoli",
     "auditLog": "Registro di controllo",
-    "channelOrders": "Ordini online"
+    "channelOrders": "Ordini online",
+    "driveThrough": "Servizio in auto"
   },
   "orders": {
     "manageBills": "Gestisci fatture",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Compleanni di questa settimana",
     "bdPerkLabel": "Moltiplicatore punti compleanno",
     "bdPerkHelp": "I punti fedeltà guadagnati nel giorno del compleanno del cliente sono moltiplicati per questo valore. 1 significa disattivato.",
-    "orderTypesTitle": "Ordini per tipo"
+    "orderTypesTitle": "Ordini per tipo",
+    "dtWaitingCars": "Auto in attesa",
+    "dtNoWaiting": "Nessuna auto in attesa",
+    "dtWaitingMinutes": "In attesa da {minutes} min",
+    "dtWaitingTooLong": "Attesa troppo lunga: {minutes} min",
+    "dtLoadFailed": "Impossibile caricare le auto in attesa"
   },
   "printTest": {
     "amt": "Importo",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Attiva ordini in auto",
     "dtShowPlate": "Chiedi la targa in corsia",
     "dtPrintPlate": "Stampa la targa sugli scontrini",
-    "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo."
+    "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo.",
+    "dtRequiredFields": "Campi obbligatori",
+    "dtAlertMinutes": "Avviso di attesa dopo (minuti, 0 lo disattiva)"
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",

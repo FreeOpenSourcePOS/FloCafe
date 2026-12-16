@@ -722,7 +722,8 @@
     "inventory": "Stock",
     "tables": "Tables",
     "auditLog": "Journal d’audit",
-    "channelOrders": "Commandes en ligne"
+    "channelOrders": "Commandes en ligne",
+    "driveThrough": "Drive"
   },
   "orders": {
     "manageBills": "Gérer les factures",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Anniversaires de la semaine",
     "bdPerkLabel": "Multiplicateur de points d’anniversaire",
     "bdPerkHelp": "Les points de fidélité gagnés le jour de l’anniversaire du client sont multipliés par cette valeur. 1 signifie désactivé.",
-    "orderTypesTitle": "Commandes par type"
+    "orderTypesTitle": "Commandes par type",
+    "dtWaitingCars": "Voitures en attente",
+    "dtNoWaiting": "Aucune voiture en attente",
+    "dtWaitingMinutes": "En attente depuis {minutes} min",
+    "dtWaitingTooLong": "Attente trop longue : {minutes} min",
+    "dtLoadFailed": "Impossible de charger les voitures en attente"
   },
   "printTest": {
     "amt": "Montant",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Activer les commandes au drive",
     "dtShowPlate": "Demander la plaque à la voie",
     "dtPrintPlate": "Imprimer la plaque sur les tickets",
-    "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo."
+    "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo.",
+    "dtRequiredFields": "Champs obligatoires",
+    "dtAlertMinutes": "Alerte d’attente après (minutes, 0 pour désactiver)"
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",

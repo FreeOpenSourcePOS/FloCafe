@@ -722,7 +722,8 @@
     "inventory": "इन्वेंटरी",
     "tables": "टेबल",
     "auditLog": "ऑडिट लॉग",
-    "channelOrders": "ऑनलाइन ऑर्डर"
+    "channelOrders": "ऑनलाइन ऑर्डर",
+    "driveThrough": "ड्राइव-थ्रू"
   },
   "orders": {
     "manageBills": "इनवॉइस प्रबंधित करें",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "इस सप्ताह के जन्मदिन",
     "bdPerkLabel": "जन्मदिन पॉइंट गुणक",
     "bdPerkHelp": "ग्राहक के जन्मदिन पर मिलने वाले लॉयल्टी पॉइंट इस संख्या से गुणा होते हैं। 1 का मतलब बंद है।",
-    "orderTypesTitle": "प्रकार के अनुसार ऑर्डर"
+    "orderTypesTitle": "प्रकार के अनुसार ऑर्डर",
+    "dtWaitingCars": "प्रतीक्षारत गाड़ियाँ",
+    "dtNoWaiting": "कोई गाड़ी प्रतीक्षा में नहीं",
+    "dtWaitingMinutes": "{minutes} मिनट से प्रतीक्षा",
+    "dtWaitingTooLong": "बहुत देर से प्रतीक्षा: {minutes} मिनट",
+    "dtLoadFailed": "प्रतीक्षारत गाड़ियाँ लोड नहीं हो सकीं"
   },
   "printTest": {
     "amt": "राशि",
@@ -2959,7 +2965,9 @@
     "dtEnable": "ड्राइव-थ्रू ऑर्डर चालू करें",
     "dtShowPlate": "लेन पर प्लेट पूछें",
     "dtPrintPlate": "टिकट पर प्लेट प्रिंट करें",
-    "logoUnsupportedWarning": "{printer} चित्र प्रिंट नहीं कर सकता, इसलिए इसके बिल लोगो के बिना छपते हैं।"
+    "logoUnsupportedWarning": "{printer} चित्र प्रिंट नहीं कर सकता, इसलिए इसके बिल लोगो के बिना छपते हैं।",
+    "dtRequiredFields": "ज़रूरी फ़ील्ड",
+    "dtAlertMinutes": "प्रतीक्षा चेतावनी (मिनट बाद, 0 से बंद)"
   },
   "setup": {
     "alreadyCompleted": "इस इंस्टाल पर सेटअप पहले ही पूरा हो चुका है. लॉगिन करने के लिए पुनः निर्देशित किया जा रहा है...",

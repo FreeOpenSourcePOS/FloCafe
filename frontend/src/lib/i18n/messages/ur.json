@@ -722,7 +722,8 @@
     "inventory": "اسٹاک",
     "tables": "میزیں",
     "auditLog": "آڈٹ لاگ",
-    "channelOrders": "آن لائن آرڈرز"
+    "channelOrders": "آن لائن آرڈرز",
+    "driveThrough": "ڈرائیو تھرو"
   },
   "orders": {
     "manageBills": "انوائسز کا انتظام کریں",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "اس ہفتے کی سالگرہیں",
     "bdPerkLabel": "سالگرہ پوائنٹس ضرب",
     "bdPerkHelp": "کسٹمر کی سالگرہ پر حاصل ہونے والے لائلٹی پوائنٹس اس سے ضرب ہوتے ہیں۔ 1 کا مطلب بند ہے۔",
-    "orderTypesTitle": "اقسام کے لحاظ سے آرڈرز"
+    "orderTypesTitle": "اقسام کے لحاظ سے آرڈرز",
+    "dtWaitingCars": "انتظار میں گاڑیاں",
+    "dtNoWaiting": "کوئی گاڑی انتظار میں نہیں",
+    "dtWaitingMinutes": "{minutes} منٹ سے انتظار",
+    "dtWaitingTooLong": "بہت دیر سے انتظار: {minutes} منٹ",
+    "dtLoadFailed": "انتظار والی گاڑیاں لوڈ نہیں ہو سکیں"
   },
   "printTest": {
     "amt": "رقم",
@@ -2959,7 +2965,9 @@
     "dtEnable": "ڈرائیو تھرو آرڈرز فعال کریں",
     "dtShowPlate": "لین پر نمبر پلیٹ پوچھیں",
     "dtPrintPlate": "ٹکٹوں پر نمبر پلیٹ پرنٹ کریں",
-    "logoUnsupportedWarning": "{printer} تصاویر پرنٹ نہیں کر سکتا، اس لیے اس کے بل لوگو کے بغیر چھپتے ہیں۔"
+    "logoUnsupportedWarning": "{printer} تصاویر پرنٹ نہیں کر سکتا، اس لیے اس کے بل لوگو کے بغیر چھپتے ہیں۔",
+    "dtRequiredFields": "لازمی خانے",
+    "dtAlertMinutes": "انتظار کا الرٹ (منٹ بعد، 0 سے بند)"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",

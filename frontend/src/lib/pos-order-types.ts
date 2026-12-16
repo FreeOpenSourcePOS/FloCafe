@@ -25,19 +25,32 @@ export const makeTypeFilter =
 export const supportsSendToPayment = (type: string) =>
   type === 'takeaway' || type === 'dine_in' || type === 'drive_through';
 
-const OFF: DriveThroughConfig = { enabled: false, show_plate: false, print_plate: false };
+const OFF: DriveThroughConfig = {
+  enabled: false,
+  show_plate: false,
+  print_plate: false,
+  required_fields: [],
+  alert_minutes: 5,
+};
 
-/** Loads the owner's drive-through settings once per mount; off until proven on. */
+/** Fired after the owner saves the settings so mounted consumers such as the sidebar follow. */
+export const DRIVE_THROUGH_CONFIG_EVENT = 'flo:drive-through-config';
+
+/** Loads the owner's drive-through settings on mount and after a save; off until proven on. */
 export function useDriveThroughConfig(): DriveThroughConfig {
   const [config, setConfig] = useState<DriveThroughConfig>(OFF);
   useEffect(() => {
     let alive = true;
-    api
-      .get('/drive-through/config')
-      .then(({ data }) => alive && setConfig(data.config ?? OFF))
-      .catch(() => undefined);
+    const load = () =>
+      api
+        .get('/drive-through/config')
+        .then(({ data }) => alive && setConfig(data.config ?? OFF))
+        .catch(() => undefined);
+    void load();
+    window.addEventListener(DRIVE_THROUGH_CONFIG_EVENT, load);
     return () => {
       alive = false;
+      window.removeEventListener(DRIVE_THROUGH_CONFIG_EVENT, load);
     };
   }, []);
   return config;

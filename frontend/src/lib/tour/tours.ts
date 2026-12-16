@@ -757,7 +757,6 @@ const SETTINGS_TABS: readonly {
     body: 'See your version number and licence information.',
   },
 ];
-
 // Mirrors which tabs the Settings page renders; every other tab shows for any settings.view holder.
 const TAB_ACCESS: Readonly<
   Record<string, { permission?: PermissionId; anyPermission?: readonly PermissionId[] }>
@@ -970,6 +969,7 @@ export const PAGE_TOURS: readonly Tour[] = [...PAGES.map(pageTour), settingsTour
 export const TOUR_EXEMPTIONS: readonly TourExemption[] = [
   { route: '/print-test', reason: 'Developer print diagnostics, not part of staff workflows.' },
   { route: '/order-history-demo', reason: 'Fixture page used only by automated tests.' },
+  { route: '/drive-through', reason: 'Opt-in waiting-car list with no setup steps.' },
 ];
 
 export const FULL_TOUR_ID = 'full';

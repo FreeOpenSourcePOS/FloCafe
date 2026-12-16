@@ -722,7 +722,8 @@
     "inventory": "재고",
     "tables": "테이블",
     "auditLog": "감사 로그",
-    "channelOrders": "온라인 주문"
+    "channelOrders": "온라인 주문",
+    "driveThrough": "드라이브스루"
   },
   "orders": {
     "manageBills": "청구서 관리",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "이번 주 생일",
     "bdPerkLabel": "생일 포인트 배율",
     "bdPerkHelp": "고객 생일에 적립되는 포인트에 이 배율이 곱해집니다. 1은 꺼짐입니다.",
-    "orderTypesTitle": "유형별 주문"
+    "orderTypesTitle": "유형별 주문",
+    "dtWaitingCars": "대기 중인 차량",
+    "dtNoWaiting": "대기 중인 차량이 없습니다",
+    "dtWaitingMinutes": "{minutes}분 대기",
+    "dtWaitingTooLong": "대기 시간 초과: {minutes}분",
+    "dtLoadFailed": "대기 중인 차량을 불러오지 못했습니다"
   },
   "printTest": {
     "amt": "금액",
@@ -2959,7 +2965,9 @@
     "dtEnable": "드라이브스루 주문 사용",
     "dtShowPlate": "차선에서 번호판 묻기",
     "dtPrintPlate": "주문서에 번호판 인쇄",
-    "logoUnsupportedWarning": "{printer}은(는) 이미지를 인쇄할 수 없어 계산서가 로고 없이 인쇄됩니다."
+    "logoUnsupportedWarning": "{printer}은(는) 이미지를 인쇄할 수 없어 계산서가 로고 없이 인쇄됩니다.",
+    "dtRequiredFields": "필수 항목",
+    "dtAlertMinutes": "대기 알림 시간(분, 0이면 끔)"
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",

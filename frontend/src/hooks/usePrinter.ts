@@ -60,6 +60,7 @@ import {
 } from '@/hooks/useReceiptSettingsSync';
 import { getCountryByCode, getCurrencySymbol, resolveTenantCurrency } from '@/lib/countries';
 import { PrinterOperationError, toPrinterOperationError } from '@/lib/operation-failure';
+import { withDriveThroughBill, withDriveThroughPrint } from '@/lib/drive-through-fetch';
 
 export {
   PrintCancelledOnTenantChangeError,
@@ -347,7 +348,7 @@ export const usePrinterStore = create<PrinterState>()(
         await printerService.disconnect();
       },
 
-      printBill: async (bill, tenant, opts, reservedWindow) => {
+      printBill: async (rawBill, tenant, opts, reservedWindow) => {
         set({ lastError: null });
         let windowTransferred = false;
         let activeConnectionType = 'unknown';
@@ -361,6 +362,8 @@ export const usePrinterStore = create<PrinterState>()(
           throw new PrintCancelledOnTenantChangeError();
         };
         try {
+          const bill =
+            rawBill.order?.type === 'drive_through' ? await withDriveThroughBill(rawBill) : rawBill;
           const readyForTenant = await ensureReceiptSettingsLoaded(authTenantIdAtStart).catch(() =>
             isSameTenant(),
           );
@@ -397,9 +400,7 @@ export const usePrinterStore = create<PrinterState>()(
           } = usePosSettingsStore.getState();
 
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
-          // One width for every path this bill can take. The byte encoders, the
-          // raster document, and the browser page all render the same bill, so
-          // they resolve the configured printer once rather than each guessing.
+          // One paper width for every path this bill can take, resolved once rather than per renderer.
           const resolveBillColumns = () =>
             columnsForConfiguredPrinter(
               (get().webusbPrinter ?? (prefersTerminalUsbPrinter() ? null : get().hardwarePrinter))
@@ -506,8 +507,7 @@ export const usePrinterStore = create<PrinterState>()(
             return await dispatchBillToHost(initialHw);
           }
 
-          // Await startup silent reconnect before choosing host vs local WebUSB
-          // or falling back to browser print.
+          // Await startup silent reconnect before choosing host, local WebUSB or browser print.
           await printerService.awaitPendingReconnect();
           throwIfTenantChanged();
           const hw = get().hardwarePrinter;
@@ -754,8 +754,7 @@ export const usePrinterStore = create<PrinterState>()(
             : await resolveReadyBillPrintLanguages();
           throwIfTenantChanged();
 
-          // Fall back to browser print when no WebUSB thermal transport is connected.
-          // Await any in-flight startup reconnect before checking connection status.
+          // Await any startup reconnect, then fall back to browser print without a WebUSB transport.
           await printerService.awaitPendingReconnect();
           throwIfTenantChanged();
           const noThermalTransport = !printerService.isConnected && get().printMethod === 'escpos';
@@ -857,7 +856,7 @@ export const usePrinterStore = create<PrinterState>()(
         }
       },
 
-      printKot: async (order, opts) => {
+      printKot: async (rawOrder, opts) => {
         set({ lastError: null });
         let activeConnectionType = 'unknown';
         const authTenantIdAtStart = useAuthStore.getState().currentTenant?.id ?? null;
@@ -883,6 +882,8 @@ export const usePrinterStore = create<PrinterState>()(
           set({ lastError: err.message });
           throw err;
         }
+        const order =
+          rawOrder.type === 'drive_through' ? await withDriveThroughPrint(rawOrder) : rawOrder;
         const candidateItems = opts?.items ?? order.items;
         const eligibleKotItems = Array.isArray(candidateItems)
           ? candidateItems.filter((item) => isKitchenItem(item) && isKotItemPending(item?.status))
@@ -937,8 +938,7 @@ export const usePrinterStore = create<PrinterState>()(
           const failedLanguages = await ensurePrintLanguagesLoaded([kotLanguage]);
           throwIfTenantChanged();
 
-          // Await startup silent reconnect before checking isConnected
-          // to avoid premature browser print fallbacks.
+          // Await startup reconnect before checking isConnected, to avoid a premature browser print.
           await printerService.awaitPendingReconnect();
           throwIfTenantChanged();
           if (get().printMethod === 'escpos' && printerService.isConnected) {
@@ -963,9 +963,12 @@ export const usePrinterStore = create<PrinterState>()(
               try {
                 const response = await api.get<{ order: Order }>(`/orders/${orderForPrint.id}`);
                 throwIfTenantChanged();
-                rasterOrder = orderForPrint.items
-                  ? { ...response.data.order, items: orderForPrint.items }
-                  : response.data.order;
+                const items = orderForPrint.items ?? response.data.order.items;
+                rasterOrder = {
+                  ...response.data.order,
+                  items,
+                  drive_through: orderForPrint.drive_through,
+                };
               } catch (error) {
                 if (isPrintCancelledOnTenantChangeError(error)) throw error;
                 throwIfTenantChanged();
@@ -1080,8 +1083,7 @@ export const usePrinterStore = create<PrinterState>()(
             ] as PrintWarning[];
           }
 
-          // Browser fallback: render semantic KOT HTML when hardware or WebUSB is unavailable.
-          // Ensure target KOT language bundle is loaded to avoid fallback to English labels.
+          // Browser fallback: semantic KOT HTML; load the KOT language first to avoid English labels.
           const paperWidth = (get().paperWidth || 80) === 80 ? 80 : 58;
           const { generateKotHtml } = await import('@/lib/printer/kot-web-print');
           throwIfTenantChanged();
@@ -1151,8 +1153,7 @@ export const usePrinterStore = create<PrinterState>()(
           const orderForPrint = (opts as { items?: OrderItem[] } | undefined)?.items
             ? { ...order, items: (opts as { items?: OrderItem[] }).items }
             : order;
-          // Same rule as the backend route: the delivery override, or the
-          // receipt setting when the override is off.
+          // Same rule as the backend route: delivery override, else the receipt setting.
           const slipContact =
             billDeliveryShowCustomerPhoneAlways || billShowCustomerPhone
               ? contact
@@ -1169,8 +1170,7 @@ export const usePrinterStore = create<PrinterState>()(
             })),
             special_instructions: item.special_instructions ?? null,
           }));
-          // The order-level note travels with the order, not the items, so it is
-          // read from the order row rather than the per-item instructions above.
+          // The order-level note is read from the order row, not the per-item instructions.
           const slipOrder = {
             order_number: String(orderForPrint.order_number ?? ''),
             created_at: String(orderForPrint.created_at ?? ''),
@@ -1224,8 +1224,7 @@ export const usePrinterStore = create<PrinterState>()(
             if (warnings) return warnings;
           }
 
-          // Await startup silent reconnect before choosing host vs local WebUSB
-          // or falling back to browser print.
+          // Await startup silent reconnect before choosing host, local WebUSB or browser print.
           await printerService.awaitPendingReconnect();
           throwIfTenantChanged();
           const terminalUsbPreferred = prefersTerminalUsbPrinter();

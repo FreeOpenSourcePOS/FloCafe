@@ -722,7 +722,8 @@
     "whatsapp": "WhatsApp",
     "inventory": "Stok",
     "auditLog": "Denetim günlüğü",
-    "channelOrders": "Çevrimiçi siparişler"
+    "channelOrders": "Çevrimiçi siparişler",
+    "driveThrough": "Arabaya servis"
   },
   "orders": {
     "manageBills": "Faturaları yönet",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Bu haftanın doğum günleri",
     "bdPerkLabel": "Doğum günü puan çarpanı",
     "bdPerkHelp": "Müşterinin doğum gününde kazanılan sadakat puanları bununla çarpılır. 1 kapalı demektir.",
-    "orderTypesTitle": "Türe göre siparişler"
+    "orderTypesTitle": "Türe göre siparişler",
+    "dtWaitingCars": "Bekleyen araçlar",
+    "dtNoWaiting": "Bekleyen araç yok",
+    "dtWaitingMinutes": "{minutes} dk bekliyor",
+    "dtWaitingTooLong": "Çok uzun bekliyor: {minutes} dk",
+    "dtLoadFailed": "Bekleyen araçlar yüklenemedi"
   },
   "printTest": {
     "amt": "Tutar",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Arabaya servis siparişlerini aç",
     "dtShowPlate": "Şeritte plakayı sor",
     "dtPrintPlate": "Plakayı fişlerde yazdır",
-    "logoUnsupportedWarning": "{printer} görsel yazdıramaz, bu yüzden adisyonlar logosuz yazdırılır."
+    "logoUnsupportedWarning": "{printer} görsel yazdıramaz, bu yüzden adisyonlar logosuz yazdırılır.",
+    "dtRequiredFields": "Zorunlu alanlar",
+    "dtAlertMinutes": "Bekleme uyarısı süresi (dakika, 0 kapatır)"
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",

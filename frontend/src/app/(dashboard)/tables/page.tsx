@@ -37,6 +37,7 @@ import {
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import FloorWaitingStrip from '@/components/drive-through/FloorWaitingStrip';
 
 const statusColors: Record<string, string> = {
   available: 'bg-green-500',
@@ -780,6 +781,7 @@ export default function TablesPage() {
         </div>
       </div>
 
+      <FloorWaitingStrip />
       {/* Plan view: floorplan editor stays mounted so unsaved drag edits
           survive view switches between Plan and List. */}
       <div className={view === 'plan' ? '' : 'hidden'}>

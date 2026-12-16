@@ -722,7 +722,8 @@
     "inventory": "Persediaan",
     "tables": "Meja",
     "auditLog": "Log audit",
-    "channelOrders": "Pesanan daring"
+    "channelOrders": "Pesanan daring",
+    "driveThrough": "Drive-thru"
   },
   "orders": {
     "manageBills": "Kelola faktur",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Ulang tahun minggu ini",
     "bdPerkLabel": "Pengali poin ulang tahun",
     "bdPerkHelp": "Poin loyalitas yang diperoleh pada ulang tahun pelanggan dikalikan dengan nilai ini. 1 berarti mati.",
-    "orderTypesTitle": "Pesanan menurut jenis"
+    "orderTypesTitle": "Pesanan menurut jenis",
+    "dtWaitingCars": "Mobil yang menunggu",
+    "dtNoWaiting": "Tidak ada mobil yang menunggu",
+    "dtWaitingMinutes": "Menunggu {minutes} mnt",
+    "dtWaitingTooLong": "Menunggu terlalu lama: {minutes} mnt",
+    "dtLoadFailed": "Tidak dapat memuat mobil yang menunggu"
   },
   "printTest": {
     "amt": "Jml",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Aktifkan pesanan drive-thru",
     "dtShowPlate": "Tanyakan pelat di jalur",
     "dtPrintPlate": "Cetak pelat pada tiket",
-    "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo."
+    "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo.",
+    "dtRequiredFields": "Kolom wajib",
+    "dtAlertMinutes": "Peringatan tunggu setelah (menit, 0 untuk mematikan)"
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",

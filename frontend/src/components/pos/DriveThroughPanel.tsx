@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
 import { useCartStore } from '@/store/cart';
-import { VEHICLE_COLOURS, type DriveThroughConfig } from '@/lib/drive-through';
+import {
+  VEHICLE_COLOURS,
+  type DriveThroughConfig,
+  type RequirableField,
+} from '@/lib/drive-through';
 import type { Customer } from '@/lib/types';
 
 interface RegularVehicle {
@@ -81,6 +85,8 @@ export default function DriveThroughPanel({
   };
 
   if (!active || orderType !== 'drive_through') return null;
+  const required = (field: RequirableField) => config.required_fields.includes(field);
+  const mark = (field: RequirableField) => (required(field) ? ' *' : '');
   return (
     <div className="space-y-3 p-3" data-testid="drive-through-panel">
       <div>
@@ -119,9 +125,11 @@ export default function DriveThroughPanel({
         <div>
           <label htmlFor="dt-name" className="block text-xs font-medium text-muted-foreground mb-1">
             {t('dtCallOutName')}
+            {mark('call_out_name')}
           </label>
           <input
             id="dt-name"
+            aria-required={required('call_out_name')}
             value={dt.call_out_name}
             maxLength={80}
             onChange={(e) => setDriveThrough({ call_out_name: e.target.value })}
@@ -131,9 +139,11 @@ export default function DriveThroughPanel({
         <div>
           <label htmlFor="dt-lane" className="block text-xs font-medium text-muted-foreground mb-1">
             {t('dtLane')}
+            {mark('lane')}
           </label>
           <input
             id="dt-lane"
+            aria-required={required('lane')}
             value={dt.lane}
             maxLength={20}
             inputMode="numeric"
@@ -145,6 +155,7 @@ export default function DriveThroughPanel({
       <fieldset>
         <legend className="block text-xs font-medium text-muted-foreground mb-1">
           {t('dtColour')}
+          {mark('vehicle_colour')}
         </legend>
         <div className="flex flex-wrap gap-2">
           {VEHICLE_COLOURS.filter((c) => c !== 'grey').map((colour) => {
@@ -168,9 +179,11 @@ export default function DriveThroughPanel({
         <div>
           <label htmlFor="dt-make" className="block text-xs font-medium text-muted-foreground mb-1">
             {t('dtMake')}
+            {mark('vehicle_make')}
           </label>
           <input
             id="dt-make"
+            aria-required={required('vehicle_make')}
             value={[dt.vehicle_make, dt.vehicle_model].filter(Boolean).join(' ')}
             maxLength={120}
             onChange={(e) => {
@@ -187,9 +200,11 @@ export default function DriveThroughPanel({
               className="block text-xs font-medium text-muted-foreground mb-1"
             >
               {t('dtPlate')}
+              {mark('vehicle_plate')}
             </label>
             <input
               id="dt-plate"
+              aria-required={required('vehicle_plate')}
               value={dt.vehicle_plate}
               maxLength={20}
               dir="ltr"

@@ -28,7 +28,8 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import type { Customer } from '@/lib/types';
 import { countryName } from '@/lib/countries';
 import { dialCodeFor, normalizeOptionalPhone } from '@/lib/phone';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
+import { formatBirthday } from '@/lib/iso-date';
 import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -67,6 +68,7 @@ export default function CustomersPage() {
   const tCustomers = useTranslations('customers');
   const tOrders = useTranslations('orders');
   const tPos = useTranslations('pos');
+  const locale = useLocale();
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
   const fmt = useFormatCurrency();
@@ -364,6 +366,12 @@ export default function CustomersPage() {
                 {tCustomer('phone')}{' '}
                 <SortIcon field="phone" sortField={sortField} sortOrder={sortOrder} />
               </th>
+              <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
+                {tPos('profileNickname')}
+              </th>
+              <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
+                {tPos('profileBirthday')}
+              </th>
               <th
                 className="text-center p-4 text-xs font-medium text-muted-foreground uppercase cursor-pointer hover:bg-muted group transition-colors"
                 onClick={() => onSort('last_visit')}
@@ -444,6 +452,12 @@ export default function CustomersPage() {
                       </div>
                     )}
                   </div>
+                </td>
+                <td className="p-4 text-sm text-muted-foreground" dir="auto">
+                  {c.nickname || '—'}
+                </td>
+                <td className="p-4 text-sm text-muted-foreground whitespace-nowrap">
+                  {formatBirthday(c.birthday, locale) || '—'}
                 </td>
                 <td className="p-4 text-center text-sm text-muted-foreground whitespace-nowrap">
                   {c.last_visit_at ? formatDate(c.last_visit_at) : '—'}

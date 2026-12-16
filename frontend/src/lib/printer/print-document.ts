@@ -31,6 +31,7 @@ import { resolveTaxComponents } from './tax-components';
 import { shouldShowCustomerNumber } from '@print/document';
 import type { Bill, Order, OrderItem } from '@/lib/types';
 import { formatItemHeading } from './item-heading';
+import { driveThroughKotNotes, driveThroughPrintLines } from '@/lib/drive-through';
 import { isExcludedFromBillReceipt } from '../../../../shared/order-item-status';
 
 /** Business contact facts and visibility flags for one bill print run. */
@@ -315,7 +316,12 @@ export function buildFrontendBillDocument(
     ...(opts.columns !== undefined ? { columns: opts.columns } : {}),
     ...(opts.trimDecimals !== undefined ? { trimDecimals: opts.trimDecimals } : {}),
   });
-  return buildBillDocument(printData, printContext);
+  const laneLabel = printLabelResolver('pos.dtLane', languages[0]);
+  const partnerLines = driveThroughPrintLines(bill.order, laneLabel);
+  return buildBillDocument(
+    { ...printData, order: { ...printData.order, partnerLines } },
+    printContext,
+  );
 }
 
 /**
@@ -382,12 +388,16 @@ export function buildFrontendKotDocument(
         orderShape.customer_name,
         orderShape.customerName,
       ),
-      orderNotes: firstText(
-        order.special_instructions,
-        orderShape.order_notes,
-        orderShape.orderNotes,
-        orderShape.notes,
-      ).trim(),
+      orderNotes: driveThroughKotNotes(
+        order,
+        firstText(
+          order.special_instructions,
+          orderShape.order_notes,
+          orderShape.orderNotes,
+          orderShape.notes,
+        ).trim(),
+        printLabelResolver('pos.dtLane', opts.language),
+      ),
     },
     items: items
       .filter((item) => isKotItemPending(item.status))

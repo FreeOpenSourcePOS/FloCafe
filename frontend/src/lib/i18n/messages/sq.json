@@ -722,7 +722,8 @@
     "whatsapp": "WhatsApp",
     "inventory": "Inventari",
     "auditLog": "Regjistri i auditimit",
-    "channelOrders": "Porositë online"
+    "channelOrders": "Porositë online",
+    "driveThrough": "Shërbim në makinë"
   },
   "orders": {
     "manageBills": "Menaxho faturat",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Ditëlindjet e kësaj jave",
     "bdPerkLabel": "Shumëzuesi i pikëve të ditëlindjes",
     "bdPerkHelp": "Pikët e besnikërisë të fituara në ditëlindjen e klientit shumëzohen me këtë vlerë. 1 do të thotë i çaktivizuar.",
-    "orderTypesTitle": "Porositë sipas llojit"
+    "orderTypesTitle": "Porositë sipas llojit",
+    "dtWaitingCars": "Makina në pritje",
+    "dtNoWaiting": "Asnjë makinë në pritje",
+    "dtWaitingMinutes": "Në pritje {minutes} min",
+    "dtWaitingTooLong": "Pritje shumë e gjatë: {minutes} min",
+    "dtLoadFailed": "Makinat në pritje nuk u ngarkuan"
   },
   "printTest": {
     "amt": "Shuma",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Aktivizo porositë në makinë",
     "dtShowPlate": "Kërko targën në korsi",
     "dtPrintPlate": "Printo targën në bileta",
-    "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo."
+    "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo.",
+    "dtRequiredFields": "Fushat e detyrueshme",
+    "dtAlertMinutes": "Sinjalizim pritjeje pas (minuta, 0 e çaktivizon)"
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",

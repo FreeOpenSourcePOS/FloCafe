@@ -29,6 +29,7 @@ const { customerRoutes } = require('../main/routes/customers');
 const { orderTypeReportRoutes } = require('../main/routes/order-type-report');
 const { driveThroughRoutes } = require('../main/routes/drive-through');
 const { dtKds, driveThroughTicketFields } = require('../main/services/drive-through');
+const { receiptExtraLines } = require('../main/services/receipt-extra-lines');
 const { renderKotViaDocument } = require('../main/printers/document-kot');
 const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 
@@ -217,6 +218,53 @@ async function main() {
   assertEqualOrThrow(row.nickname, 'Newbie', 'nickname stored');
   assertEqualOrThrow(row.marketing_consent ?? null, null, 'consent is never imported');
   check('customer CSV profile columns');
+
+  const dtConfig = (patch: object) =>
+    request(app).put('/api/drive-through/config').set(auth).send(patch);
+  for (const patch of [
+    { required_fields: ['plate'] },
+    { required_fields: 'lane' },
+    { alert_minutes: -1 },
+    { alert_minutes: 2.5 },
+    { alert_minutes: 241 },
+  ]) {
+    assertEqualOrThrow((await dtConfig(patch)).status, 400, `refused ${JSON.stringify(patch)}`);
+  }
+  await dtConfig({ required_fields: ['lane', 'vehicle_make'], alert_minutes: 1 });
+  const missing = await create({ type: 'drive_through', items, drive_through: { lane: '2' } });
+  assertEqualOrThrow(missing.status, 400, 'required make enforced');
+  const complete = await create({
+    type: 'drive_through',
+    items,
+    drive_through: { lane: '2', vehicle_model: 'Swift', vehicle_plate: 'ZZ 11' },
+  });
+  assertEqualOrThrow(complete.status, 201, 'model satisfies the make requirement');
+  const cid = Number(complete.body.order?.id ?? complete.body.id);
+  check('owner-required fields');
+
+  db.prepare(
+    "UPDATE order_drive_through SET arrived_at = '2000-01-01 00:00:00' WHERE order_id = ?",
+  ).run(cid);
+  const queue = await request(app).get('/api/drive-through/queue').set(auth);
+  assertEqualOrThrow(queue.body.alert_minutes, 1, 'alert threshold');
+  const car = queue.body.cars.find((c: any) => c.order_id === cid);
+  assertOrThrow(!!car && car.lane === '2' && car.waiting_seconds > 60, 'waiting car listed');
+  assertOrThrow(!JSON.stringify(queue.body).includes('ZZ 11'), 'queue never carries the plate');
+
+  const snapshot = () => request(app).get(`/api/drive-through/orders/${cid}`).set(auth);
+  await dtConfig({ print_plate: false });
+  assertOrThrow(!JSON.stringify((await snapshot()).body).includes('ZZ 11'), 'plate withheld');
+  const billLines = () => receiptExtraLines(db, { id: cid, type: 'drive_through' }, 'en').join('|');
+  assertOrThrow(billLines().includes('2') && billLines().includes('Swift'), 'bill lane and car');
+  assertOrThrow(!billLines().includes('ZZ 11'), 'bill hides the plate by default');
+  await dtConfig({ show_plate: true, print_plate: true });
+  assertEqualOrThrow((await snapshot()).body.driveThrough.print_plate, 'ZZ 11', 'print plate');
+  assertOrThrow(billLines().includes('ZZ 11'), 'bill prints the plate when enabled');
+
+  await request(app).post(`/api/drive-through/orders/${cid}/handed-off`).set(auth);
+  const after = await request(app).get('/api/drive-through/queue').set(auth);
+  assertOrThrow(!after.body.cars.some((c: any) => c.order_id === cid), 'handed-off car leaves');
+  check('queue, snapshot and bill lines');
 
   closeDatabase();
   console.log('all drive-through order api checks passed');

@@ -722,7 +722,8 @@
     "inventory": "在庫",
     "tables": "テーブル",
     "auditLog": "監査ログ",
-    "channelOrders": "オンライン注文"
+    "channelOrders": "オンライン注文",
+    "driveThrough": "ドライブスルー"
   },
   "orders": {
     "manageBills": "請求書を管理",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "今週の誕生日",
     "bdPerkLabel": "誕生日ポイント倍率",
     "bdPerkHelp": "お客様の誕生日に獲得するポイントにこの倍率を掛けます。1はオフです。",
-    "orderTypesTitle": "種別ごとの注文"
+    "orderTypesTitle": "種別ごとの注文",
+    "dtWaitingCars": "待機中の車",
+    "dtNoWaiting": "待機中の車はありません",
+    "dtWaitingMinutes": "{minutes}分待ち",
+    "dtWaitingTooLong": "長時間待ち：{minutes}分",
+    "dtLoadFailed": "待機中の車を読み込めませんでした"
   },
   "printTest": {
     "amt": "金額",
@@ -2959,7 +2965,9 @@
     "dtEnable": "ドライブスルー注文を有効にする",
     "dtShowPlate": "レーンでナンバーを尋ねる",
     "dtPrintPlate": "伝票にナンバーを印刷する",
-    "logoUnsupportedWarning": "{printer} は画像を印刷できないため、会計伝票はロゴなしで印刷されます。"
+    "logoUnsupportedWarning": "{printer} は画像を印刷できないため、会計伝票はロゴなしで印刷されます。",
+    "dtRequiredFields": "必須項目",
+    "dtAlertMinutes": "待ち時間の警告（分、0で無効）"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

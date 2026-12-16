@@ -491,7 +491,14 @@
     "partialCost": "Partial cost",
     "ingredientCostLabel": "Cost: {amount}",
     "profitMarginLabel": "Profit: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Daily Sales Report"
+    "dailySalesWhatsAppTitle": "Daily Sales Report",
+    "reportPartnerSales": "Partner sales",
+    "reportChannelSales": "Sales by channel and partner",
+    "partnerCommission": "Commission",
+    "partnerDeliveryCost": "Delivery cost",
+    "partnerRiderCash": "Cash returned by riders",
+    "partnerNet": "Net",
+    "partnerPayout": "Expected payout"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe recorded {count, plural, one {# problem} other {# problems}} on this device. Send error reports automatically? They help us find bugs in FloCafe and contain no customer or payment data.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Drive-through",
     "dtEnable": "Enable drive-through orders",
     "dtShowPlate": "Ask for the plate at the lane",
-    "dtPrintPlate": "Print the plate on tickets"
+    "dtPrintPlate": "Print the plate on tickets",
+    "logoUnsupportedWarning": "{printer} cannot print images, so its bills print without the logo."
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Cancel rider",
     "minutes": "{minutes} min",
     "noPartner": "No delivery partner is connected.",
+    "riderCash": "Rider cash",
+    "riderCashAmount": "Cash returned by the rider",
+    "riderCashAlreadyPaid": "{amount} is already recorded as a cash payment on this order, so it is not added to the drawer again.",
+    "riderCashInDrawer": "Added to the drawer from the rider: {amount}",
+    "riderCashNotPosted": "This amount was saved earlier without a drawer entry. Save to add it.",
+    "riderCashNoShift": "Open a shift before recording rider cash.",
+    "riderCashDayClosed": "This day is closed. The drawer can no longer change.",
     "rider": "Rider {name}",
     "statusRequested": "Requested",
     "statusAssigned": "Rider assigned",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} updates waiting to reach the partner",
     "queueFailed": "{count} updates could not be delivered",
     "retryNow": "Retry now",
-    "clearFailed": "Clear failed"
+    "clearFailed": "Clear failed",
+    "trackRider": "Track delivery",
+    "pausedOffline": "Partner orders paused: offline. Partners may reject orders that are not accepted."
   }
 }

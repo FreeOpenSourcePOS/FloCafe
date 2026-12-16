@@ -33,6 +33,18 @@ export interface ZReportExtrasSnapshot {
   readonly cancellationCount: number;
   readonly cancelledCents: number;
   readonly salesByOrderType: readonly { type: string; count: number; totalCents: number }[];
+  readonly partnerSales?: readonly ZReportPartnerSnapshot[];
+}
+
+export interface ZReportPartnerSnapshot {
+  readonly name: string;
+  readonly orders: number;
+  readonly salesCents: number;
+  readonly commissionCents: number;
+  readonly deliveryCostCents: number;
+  readonly riderCashCents: number;
+  readonly netCents: number;
+  readonly payoutCents: number;
 }
 
 /** Stored cash-closure truth normalized for the print document builder. */
@@ -116,6 +128,11 @@ export interface ZReportDocument {
   readonly extras: {
     readonly rows: readonly ZReportExtrasRow[];
     readonly orderTypes: ZReportSection<ZReportPaymentRow>;
+    /** Per partner: a sales row (count = orders) followed by its fee, net and payout rows. */
+    readonly partners: {
+      readonly heading: SemanticLabel;
+      readonly rows: readonly ZReportExtrasRow[];
+    };
   } | null;
   readonly direction: DirectionSpec;
   readonly languages: ResolvedPrintLanguages;
@@ -269,6 +286,28 @@ export function buildZReportDocument(
     });
   });
 
+  const partnerFigures = [
+    ['dashboard.partnerCommission', 'commissionCents'],
+    ['dashboard.partnerDeliveryCost', 'deliveryCostCents'],
+    ['dashboard.partnerRiderCash', 'riderCashCents'],
+    ['dashboard.partnerNet', 'netCents'],
+    ['dashboard.partnerPayout', 'payoutCents'],
+  ] as const;
+  const partnerRows = (data.extras?.partnerSales ?? []).flatMap((partner) => [
+    Object.freeze({
+      label: literalLabel(partner.name),
+      count: numberOrZero(partner.orders),
+      cents: numberOrZero(partner.salesCents),
+    }),
+    ...partnerFigures.map(([concept, field]) =>
+      Object.freeze({
+        label: label(context, concept),
+        count: null,
+        cents: numberOrZero(partner[field]),
+      }),
+    ),
+  ]);
+
   return Object.freeze({
     version: 1 as const,
     kind: isX ? ('x' as const) : ('z' as const),
@@ -281,6 +320,10 @@ export function buildZReportDocument(
               heading: label(context, 'dashboard.reportSalesByOrderType'),
               none: label(context, 'print.zReport.none'),
               rows: Object.freeze(orderTypeRows),
+            }),
+            partners: Object.freeze({
+              heading: label(context, 'dashboard.reportPartnerSales'),
+              rows: Object.freeze(partnerRows),
             }),
           })
         : null,
@@ -380,6 +423,21 @@ export function zExtrasSnapshot(raw: unknown): ZReportExtrasSnapshot | null {
             type: String(row?.type ?? ''),
             count: numberOrZero(row?.count),
             totalCents: numberOrZero(row?.total_cents ?? row?.totalCents),
+          }),
+      ),
+    ),
+    partnerSales: Object.freeze(
+      (Array.isArray(r.partnerSales) ? r.partnerSales : []).map(
+        (row: Record<string, unknown> | null) =>
+          Object.freeze({
+            name: String(row?.provider ?? row?.channel ?? ''),
+            orders: numberOrZero(row?.orders),
+            salesCents: numberOrZero(row?.sales_minor),
+            commissionCents: numberOrZero(row?.commission_minor),
+            deliveryCostCents: numberOrZero(row?.delivery_cost_minor),
+            riderCashCents: numberOrZero(row?.rider_cash_returned_minor),
+            netCents: numberOrZero(row?.net_minor),
+            payoutCents: numberOrZero(row?.payout_expected_minor),
           }),
       ),
     ),

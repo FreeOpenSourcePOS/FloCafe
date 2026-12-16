@@ -491,7 +491,14 @@
     "partialCost": "Giá vốn một phần",
     "ingredientCostLabel": "Giá vốn: {amount}",
     "profitMarginLabel": "Lợi nhuận: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Báo cáo doanh thu hằng ngày"
+    "dailySalesWhatsAppTitle": "Báo cáo doanh thu hằng ngày",
+    "reportPartnerSales": "Doanh số đối tác",
+    "reportChannelSales": "Doanh số theo kênh và đối tác",
+    "partnerCommission": "Hoa hồng",
+    "partnerDeliveryCost": "Chi phí giao hàng",
+    "partnerRiderCash": "Tiền mặt tài xế nộp lại",
+    "partnerNet": "Thực thu",
+    "partnerPayout": "Khoản thanh toán dự kiến"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe đã ghi nhận {count, plural, other {# vấn đề}} trên thiết bị này. Tự động gửi báo cáo lỗi? Báo cáo giúp chúng tôi tìm lỗi trong FloCafe và không chứa dữ liệu khách hàng hay thanh toán.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Mua tại xe",
     "dtEnable": "Bật đơn mua tại xe",
     "dtShowPlate": "Hỏi biển số tại làn",
-    "dtPrintPlate": "In biển số trên phiếu"
+    "dtPrintPlate": "In biển số trên phiếu",
+    "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Hủy tài xế",
     "minutes": "{minutes} phút",
     "noPartner": "Chưa kết nối đối tác giao hàng nào.",
+    "riderCash": "Tiền mặt của người giao",
+    "riderCashAmount": "Tiền mặt người giao nộp lại",
+    "riderCashAlreadyPaid": "{amount} đã được ghi là thanh toán tiền mặt của đơn này nên không cộng vào ngăn kéo lần nữa.",
+    "riderCashInDrawer": "Đã cộng vào ngăn kéo từ người giao: {amount}",
+    "riderCashNotPosted": "Số tiền này được lưu trước đó mà chưa ghi vào ngăn kéo. Lưu để cộng vào.",
+    "riderCashNoShift": "Hãy mở ca trước khi ghi tiền mặt của người giao.",
+    "riderCashDayClosed": "Ngày này đã chốt. Không thể thay đổi ngăn kéo nữa.",
     "rider": "Tài xế {name}",
     "statusRequested": "Đã yêu cầu",
     "statusAssigned": "Đã phân công tài xế",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} cập nhật đang chờ gửi đến đối tác",
     "queueFailed": "{count} cập nhật không gửi được",
     "retryNow": "Thử lại ngay",
-    "clearFailed": "Xóa các mục lỗi"
+    "clearFailed": "Xóa các mục lỗi",
+    "trackRider": "Theo dõi giao hàng",
+    "pausedOffline": "Đơn hàng đối tác đang tạm dừng: ngoại tuyến. Đối tác có thể từ chối đơn chưa được nhận."
   }
 }

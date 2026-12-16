@@ -491,7 +491,14 @@
     "partialCost": "పాక్షిక ఖర్చు",
     "ingredientCostLabel": "ఖర్చు: {amount}",
     "profitMarginLabel": "లాభం: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "రోజువారీ అమ్మకాల నివేదిక"
+    "dailySalesWhatsAppTitle": "రోజువారీ అమ్మకాల నివేదిక",
+    "reportPartnerSales": "భాగస్వామి అమ్మకాలు",
+    "reportChannelSales": "ఛానెల్ మరియు భాగస్వామి వారీగా అమ్మకాలు",
+    "partnerCommission": "కమిషన్",
+    "partnerDeliveryCost": "డెలివరీ ఖర్చు",
+    "partnerRiderCash": "రైడర్లు తిరిగి ఇచ్చిన నగదు",
+    "partnerNet": "నికరం",
+    "partnerPayout": "ఆశించిన చెల్లింపు"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ఈ పరికరంలో {count, plural, one {# సమస్య} other {# సమస్యలు}} నమోదు చేసింది. లోప నివేదికలను స్వయంచాలకంగా పంపాలా? అవి FloCafe లోని బగ్లను కనుగొనడంలో మాకు సహాయపడతాయి, వాటిలో కస్టమర్ లేదా చెల్లింపు డేటా ఉండదు.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "డ్రైవ్-త్రూ",
     "dtEnable": "డ్రైవ్-త్రూ ఆర్డర్లను ప్రారంభించండి",
     "dtShowPlate": "లేన్లో ప్లేట్ అడగండి",
-    "dtPrintPlate": "టికెట్లపై ప్లేట్ ముద్రించండి"
+    "dtPrintPlate": "టికెట్లపై ప్లేట్ ముద్రించండి",
+    "logoUnsupportedWarning": "{printer} చిత్రాలను ముద్రించలేదు, కాబట్టి దాని బిల్లులు లోగో లేకుండా ముద్రించబడతాయి."
   },
   "setup": {
     "alreadyCompleted": "ఈ ఇన్స్టాల్లో సెటప్ ఇప్పటికే పూర్తయింది. లాగిన్కు మళ్లిస్తోంది…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "రైడర్ను రద్దు చేయండి",
     "minutes": "{minutes} నిమి",
     "noPartner": "డెలివరీ భాగస్వామి కనెక్ట్ కాలేదు.",
+    "riderCash": "రైడర్ నగదు",
+    "riderCashAmount": "రైడర్ తిరిగి ఇచ్చిన నగదు",
+    "riderCashAlreadyPaid": "{amount} ఈ ఆర్డర్ పై ఇప్పటికే నగదు చెల్లింపుగా నమోదైంది, కాబట్టి డ్రాయర్ లో మళ్లీ చేర్చబడదు.",
+    "riderCashInDrawer": "రైడర్ నుండి డ్రాయర్ లో చేర్చినది: {amount}",
+    "riderCashNotPosted": "ఈ మొత్తం ఇంతకుముందు డ్రాయర్ నమోదు లేకుండా సేవ్ చేయబడింది. చేర్చడానికి సేవ్ చేయండి.",
+    "riderCashNoShift": "రైడర్ నగదు నమోదు చేసే ముందు షిఫ్ట్ తెరవండి.",
+    "riderCashDayClosed": "ఈ రోజు మూసివేయబడింది. డ్రాయర్ ఇక మారదు.",
     "rider": "రైడర్ {name}",
     "statusRequested": "అభ్యర్థించారు",
     "statusAssigned": "రైడర్ కేటాయించారు",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} అప్డేట్లు భాగస్వామికి చేరడానికి వేచి ఉన్నాయి",
     "queueFailed": "{count} అప్డేట్లను పంపలేకపోయాం",
     "retryNow": "ఇప్పుడే మళ్లీ ప్రయత్నించండి",
-    "clearFailed": "విఫలమైనవి తొలగించండి"
+    "clearFailed": "విఫలమైనవి తొలగించండి",
+    "trackRider": "డెలివరీని ట్రాక్ చేయండి",
+    "pausedOffline": "భాగస్వామి ఆర్డర్లు నిలిపివేయబడ్డాయి: ఆఫ్లైన్. అంగీకరించని ఆర్డర్లను భాగస్వాములు తిరస్కరించవచ్చు."
   }
 }

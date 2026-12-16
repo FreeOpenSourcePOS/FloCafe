@@ -491,7 +491,14 @@
     "partialCost": "ต้นทุนบางส่วน",
     "ingredientCostLabel": "ต้นทุน: {amount}",
     "profitMarginLabel": "กำไร: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "รายงานยอดขายรายวัน"
+    "dailySalesWhatsAppTitle": "รายงานยอดขายรายวัน",
+    "reportPartnerSales": "ยอดขายพาร์ทเนอร์",
+    "reportChannelSales": "ยอดขายตามช่องทางและพาร์ทเนอร์",
+    "partnerCommission": "ค่าคอมมิชชัน",
+    "partnerDeliveryCost": "ค่าจัดส่ง",
+    "partnerRiderCash": "เงินสดที่ไรเดอร์นำส่ง",
+    "partnerNet": "ยอดสุทธิ",
+    "partnerPayout": "ยอดโอนที่คาดว่าจะได้รับ"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe บันทึก {count, plural, other {# ปัญหา}} บนอุปกรณ์นี้ ส่งรายงานข้อผิดพลาดโดยอัตโนมัติหรือไม่ รายงานช่วยให้เราหาข้อบกพร่องใน FloCafe และไม่มีข้อมูลลูกค้าหรือการชำระเงิน",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "ไดร์ฟทรู",
     "dtEnable": "เปิดใช้ออเดอร์ไดร์ฟทรู",
     "dtShowPlate": "ถามทะเบียนที่ช่องทาง",
-    "dtPrintPlate": "พิมพ์ทะเบียนบนใบสั่ง"
+    "dtPrintPlate": "พิมพ์ทะเบียนบนใบสั่ง",
+    "logoUnsupportedWarning": "{printer} พิมพ์รูปภาพไม่ได้ บิลจึงพิมพ์โดยไม่มีโลโก้"
   },
   "setup": {
     "alreadyCompleted": "ตั้งค่าการติดตั้งนี้เสร็จสมบูรณ์แล้ว กำลังกลับไปหน้าเข้าสู่ระบบ…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "ยกเลิกไรเดอร์",
     "minutes": "{minutes} นาที",
     "noPartner": "ยังไม่มีพาร์ทเนอร์จัดส่งที่เชื่อมต่อ",
+    "riderCash": "เงินสดจากไรเดอร์",
+    "riderCashAmount": "เงินสดที่ไรเดอร์นำกลับมา",
+    "riderCashAlreadyPaid": "{amount} ถูกบันทึกเป็นการชำระเงินสดของออร์เดอร์นี้แล้ว จึงไม่เพิ่มเข้าลิ้นชักซ้ำ",
+    "riderCashInDrawer": "เพิ่มเข้าลิ้นชักจากไรเดอร์: {amount}",
+    "riderCashNotPosted": "ยอดนี้เคยบันทึกไว้โดยไม่มีรายการในลิ้นชัก กดบันทึกเพื่อเพิ่ม",
+    "riderCashNoShift": "เปิดกะก่อนบันทึกเงินสดจากไรเดอร์",
+    "riderCashDayClosed": "วันนี้ปิดยอดแล้ว เปลี่ยนแปลงลิ้นชักไม่ได้อีก",
     "rider": "ไรเดอร์ {name}",
     "statusRequested": "ร้องขอแล้ว",
     "statusAssigned": "มอบหมายไรเดอร์แล้ว",
@@ -5686,6 +5701,8 @@
     "queuePending": "มี {count} การอัปเดตรอส่งถึงพาร์ตเนอร์",
     "queueFailed": "ส่งการอัปเดต {count} รายการไม่สำเร็จ",
     "retryNow": "ลองอีกครั้งตอนนี้",
-    "clearFailed": "ล้างรายการที่ล้มเหลว"
+    "clearFailed": "ล้างรายการที่ล้มเหลว",
+    "trackRider": "ติดตามการจัดส่ง",
+    "pausedOffline": "พักรับออร์เดอร์พาร์ทเนอร์: ออฟไลน์ พาร์ทเนอร์อาจปฏิเสธออร์เดอร์ที่ยังไม่ได้รับ"
   }
 }

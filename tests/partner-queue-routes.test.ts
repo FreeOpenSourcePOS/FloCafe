@@ -88,6 +88,37 @@ async function main() {
     assertEqualOrThrow(res.status, 200, 'status route answers');
     assertEqualOrThrow(res.body.queue.length, 0, 'empty queue');
 
+    res = await call(base, 'GET', '/offline', 'srv');
+    assertEqualOrThrow(res.body.paused, false, 'not paused while online');
+    db.prepare(
+      `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('offline_mode', 'true', ?)`,
+    ).run(ts);
+    res = await call(base, 'GET', '/offline', 'srv');
+    assertEqualOrThrow(res.body.paused, true, 'order staff see partners paused while offline');
+    db.prepare(`UPDATE partner_connections SET enabled = 0 WHERE provider = 'mock'`).run();
+    res = await call(base, 'GET', '/offline', 'srv');
+    assertEqualOrThrow(res.body.paused, false, 'no notice without a connected partner');
+    db.prepare(`UPDATE partner_connections SET enabled = 1 WHERE provider = 'mock'`).run();
+    db.prepare(`DELETE FROM settings WHERE key = 'offline_mode'`).run();
+
+    // A lost internet connection shows through the gateway connection.
+    const { gatewayConnector } = require('../main/services/gateway/connector');
+    const gatewayStatus = gatewayConnector.status;
+    const link = async (connection: string, lastError: string | null) => {
+      gatewayConnector.status = () => ({ connection, last_error: lastError, last_heartbeat: null });
+      return (await call(base, 'GET', '/offline', 'srv')).body;
+    };
+    assertEqualOrThrow(
+      (await link('disconnected', 'gateway_unreachable')).paused,
+      true,
+      'paused when the gateway is unreachable',
+    );
+    assertEqualOrThrow((await link('connected', null)).paused, false, 'clears on reconnect');
+    assertEqualOrThrow((await link('connecting', null)).paused, false, 'first connect is quiet');
+    assertEqualOrThrow((await link('not_configured', null)).paused, false, 'no gateway, no guess');
+    assertEqualOrThrow((await link('connected', null)).connected, true, 'reports the partner');
+    gatewayConnector.status = gatewayStatus;
+
     const future = Date.now() + 600_000;
     insert('a', 2, future);
     insert('b', MAX_PUSH_ATTEMPTS, 0);

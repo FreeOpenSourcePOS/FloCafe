@@ -491,7 +491,14 @@
     "partialCost": "Costo parcial",
     "ingredientCostLabel": "Costo: {amount}",
     "profitMarginLabel": "Ganancia: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Informe de ventas diarias"
+    "dailySalesWhatsAppTitle": "Informe de ventas diarias",
+    "reportPartnerSales": "Ventas de socios",
+    "reportChannelSales": "Ventas por canal y socio",
+    "partnerCommission": "Comisión",
+    "partnerDeliveryCost": "Costo de entrega",
+    "partnerRiderCash": "Efectivo entregado por repartidores",
+    "partnerNet": "Neto",
+    "partnerPayout": "Pago esperado"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe registró {count, plural, one {# problema} other {# problemas}} en este dispositivo. ¿Enviar informes de errores automáticamente? Nos ayudan a encontrar fallos en FloCafe y no incluyen datos de clientes ni de pagos.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Autoservicio en coche",
     "dtEnable": "Activar pedidos en autoservicio",
     "dtShowPlate": "Pedir la matrícula en el carril",
-    "dtPrintPlate": "Imprimir la matrícula en los tickets"
+    "dtPrintPlate": "Imprimir la matrícula en los tickets",
+    "logoUnsupportedWarning": "{printer} no puede imprimir imágenes, así que sus cuentas salen sin el logotipo."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Cancelar repartidor",
     "minutes": "{minutes} minutos",
     "noPartner": "No hay ningún socio de reparto conectado.",
+    "riderCash": "Efectivo del repartidor",
+    "riderCashAmount": "Efectivo entregado por el repartidor",
+    "riderCashAlreadyPaid": "{amount} ya está registrado como pago en efectivo de este pedido, así que no se suma otra vez a la caja.",
+    "riderCashInDrawer": "Sumado a la caja por el repartidor: {amount}",
+    "riderCashNotPosted": "Este importe se guardó antes sin movimiento de caja. Guarda para sumarlo.",
+    "riderCashNoShift": "Abre un turno antes de registrar efectivo del repartidor.",
+    "riderCashDayClosed": "Este día está cerrado. La caja ya no puede cambiar.",
     "rider": "Repartidor {name}",
     "statusRequested": "Solicitado",
     "statusAssigned": "Repartidor asignado",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} actualizaciones esperando llegar al socio",
     "queueFailed": "{count} actualizaciones no se pudieron entregar",
     "retryNow": "Reintentar ahora",
-    "clearFailed": "Borrar fallidas"
+    "clearFailed": "Borrar fallidas",
+    "trackRider": "Seguir la entrega",
+    "pausedOffline": "Pedidos de socios en pausa: sin conexión. Los socios pueden rechazar los pedidos no aceptados."
   }
 }

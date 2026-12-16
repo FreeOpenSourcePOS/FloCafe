@@ -491,7 +491,14 @@
     "partialCost": "Gharama ya sehemu",
     "ingredientCostLabel": "Gharama: {amount}",
     "profitMarginLabel": "Faida: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Ripoti ya Mauzo ya Kila Siku"
+    "dailySalesWhatsAppTitle": "Ripoti ya Mauzo ya Kila Siku",
+    "reportPartnerSales": "Mauzo ya washirika",
+    "reportChannelSales": "Mauzo kwa njia na mshirika",
+    "partnerCommission": "Kamisheni",
+    "partnerDeliveryCost": "Gharama ya usafirishaji",
+    "partnerRiderCash": "Pesa taslimu zilizorejeshwa na wasafirishaji",
+    "partnerNet": "Halisi",
+    "partnerPayout": "Malipo yanayotarajiwa"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ilirekodi {count, plural, one {tatizo #} other {matatizo #}} kwenye kifaa hiki. Tuma ripoti za hitilafu kiotomatiki? Zinatusaidia kupata hitilafu katika FloCafe na hazina data ya wateja au malipo.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Huduma ya Gari",
     "dtEnable": "Washa oda za huduma ya gari",
     "dtShowPlate": "Uliza namba ya gari njiani",
-    "dtPrintPlate": "Chapisha namba ya gari kwenye tiketi"
+    "dtPrintPlate": "Chapisha namba ya gari kwenye tiketi",
+    "logoUnsupportedWarning": "{printer} haiwezi kuchapisha picha, kwa hivyo bili zake huchapishwa bila nembo."
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Ghairi dereva",
     "minutes": "dakika {minutes}",
     "noPartner": "Hakuna mshirika wa uwasilishaji aliyeunganishwa.",
+    "riderCash": "Pesa za msafirishaji",
+    "riderCashAmount": "Pesa taslimu zilizorudishwa na msafirishaji",
+    "riderCashAlreadyPaid": "{amount} tayari imerekodiwa kama malipo taslimu ya agizo hili, kwa hivyo haiongezwi tena kwenye droo.",
+    "riderCashInDrawer": "Iliyoongezwa kwenye droo kutoka kwa msafirishaji: {amount}",
+    "riderCashNotPosted": "Kiasi hiki kilihifadhiwa awali bila ingizo la droo. Hifadhi ili kukiongeza.",
+    "riderCashNoShift": "Fungua zamu kabla ya kurekodi pesa za msafirishaji.",
+    "riderCashDayClosed": "Siku hii imefungwa. Droo haiwezi kubadilika tena.",
     "rider": "Dereva {name}",
     "statusRequested": "Imeombwa",
     "statusAssigned": "Dereva amepangiwa",
@@ -5686,6 +5701,8 @@
     "queuePending": "Masasisho {count} yanasubiri kumfikia mshirika",
     "queueFailed": "Masasisho {count} hayakuweza kutumwa",
     "retryNow": "Jaribu tena sasa",
-    "clearFailed": "Futa yaliyoshindwa"
+    "clearFailed": "Futa yaliyoshindwa",
+    "trackRider": "Fuatilia usafirishaji",
+    "pausedOffline": "Maagizo ya washirika yamesitishwa: nje ya mtandao. Washirika wanaweza kukataa maagizo ambayo hayajakubaliwa."
   }
 }

@@ -491,7 +491,14 @@
     "partialCost": "Kısmi maliyet",
     "ingredientCostLabel": "Maliyet: {amount}",
     "profitMarginLabel": "Kâr: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Günlük Satış Raporu"
+    "dailySalesWhatsAppTitle": "Günlük Satış Raporu",
+    "reportPartnerSales": "İş ortağı satışları",
+    "reportChannelSales": "Kanal ve iş ortağına göre satışlar",
+    "partnerCommission": "Komisyon",
+    "partnerDeliveryCost": "Teslimat maliyeti",
+    "partnerRiderCash": "Kuryelerin teslim ettiği nakit",
+    "partnerNet": "Net tutar",
+    "partnerPayout": "Beklenen ödeme"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe bu cihazda {count, plural, one {# sorun} other {# sorun}} kaydetti. Hata raporları otomatik olarak gönderilsin mi? FloCafe'teki hataları bulmamıza yardımcı olurlar ve müşteri veya ödeme verisi içermezler.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Arabaya servis",
     "dtEnable": "Arabaya servis siparişlerini aç",
     "dtShowPlate": "Şeritte plakayı sor",
-    "dtPrintPlate": "Plakayı fişlerde yazdır"
+    "dtPrintPlate": "Plakayı fişlerde yazdır",
+    "logoUnsupportedWarning": "{printer} görsel yazdıramaz, bu yüzden adisyonlar logosuz yazdırılır."
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Kuryeyi iptal et",
     "minutes": "{minutes} dakika",
     "noPartner": "Bağlı teslimat ortağı yok.",
+    "riderCash": "Kurye nakdi",
+    "riderCashAmount": "Kuryenin teslim ettiği nakit",
+    "riderCashAlreadyPaid": "{amount} bu siparişte zaten nakit ödeme olarak kayıtlı olduğundan kasaya yeniden eklenmez.",
+    "riderCashInDrawer": "Kuryeden kasaya eklenen: {amount}",
+    "riderCashNotPosted": "Bu tutar daha önce kasa kaydı olmadan saklandı. Eklemek için kaydedin.",
+    "riderCashNoShift": "Kurye nakdini kaydetmeden önce bir vardiya açın.",
+    "riderCashDayClosed": "Bu gün kapatıldı. Kasa artık değiştirilemez.",
     "rider": "Kurye {name}",
     "statusRequested": "İstendi",
     "statusAssigned": "Kurye atandı",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} güncelleme iş ortağına ulaşmayı bekliyor",
     "queueFailed": "{count} güncelleme iletilemedi",
     "retryNow": "Şimdi yeniden dene",
-    "clearFailed": "Başarısızları temizle"
+    "clearFailed": "Başarısızları temizle",
+    "trackRider": "Teslimatı takip et",
+    "pausedOffline": "İş ortağı siparişleri duraklatıldı: çevrimdışı. İş ortakları kabul edilmeyen siparişleri reddedebilir."
   }
 }

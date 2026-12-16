@@ -491,7 +491,14 @@
     "partialCost": "هزینه جزئی",
     "ingredientCostLabel": "هزینه: {amount}",
     "profitMarginLabel": "سود: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "گزارش فروش روزانه"
+    "dailySalesWhatsAppTitle": "گزارش فروش روزانه",
+    "reportPartnerSales": "فروش شرکا",
+    "reportChannelSales": "فروش بر اساس کانال و شریک",
+    "partnerCommission": "کارمزد",
+    "partnerDeliveryCost": "هزینه ارسال",
+    "partnerRiderCash": "وجه نقد تحویلی پیک",
+    "partnerNet": "خالص",
+    "partnerPayout": "واریزی مورد انتظار"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe روی این دستگاه {count, plural, one {# مشکل} other {# مشکل}} ثبت کرد. گزارش‌های خطا به‌صورت خودکار فرستاده شوند؟ این گزارش‌ها به ما کمک می‌کنند خطاهای FloCafe را پیدا کنیم و هیچ دادهٔ مشتری یا پرداختی ندارند.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "درایو‌ثرو",
     "dtEnable": "فعال‌سازی سفارش درایو‌ثرو",
     "dtShowPlate": "درخواست پلاک در خط",
-    "dtPrintPlate": "چاپ پلاک روی برگه‌ها"
+    "dtPrintPlate": "چاپ پلاک روی برگه‌ها",
+    "logoUnsupportedWarning": "چاپگر {printer} نمی تواند تصویر چاپ کند، بنابراین صورتحساب ها بدون لوگو چاپ می شوند."
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "لغو پیک",
     "minutes": "{minutes} دقیقه",
     "noPartner": "هیچ شریک تحویلی متصل نیست.",
+    "riderCash": "وجه نقد پیک",
+    "riderCashAmount": "وجه نقدی که پیک برگرداند",
+    "riderCashAlreadyPaid": "{amount} قبلاً به عنوان پرداخت نقدی این سفارش ثبت شده است، بنابراین دوباره به صندوق اضافه نمی شود.",
+    "riderCashInDrawer": "اضافه شده به صندوق از پیک: {amount}",
+    "riderCashNotPosted": "این مبلغ قبلاً بدون ثبت در صندوق ذخیره شده است. برای افزودن آن ذخیره کنید.",
+    "riderCashNoShift": "پیش از ثبت وجه نقد پیک، یک شیفت باز کنید.",
+    "riderCashDayClosed": "این روز بسته شده است. صندوق دیگر قابل تغییر نیست.",
     "rider": "پیک {name}",
     "statusRequested": "درخواست شد",
     "statusAssigned": "پیک تعیین شد",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} بهروزرسانی در انتظار رسیدن به شریک",
     "queueFailed": "تحویل {count} بهروزرسانی ناموفق بود",
     "retryNow": "اکنون دوباره تلاش کن",
-    "clearFailed": "پاککردن ناموفقها"
+    "clearFailed": "پاککردن ناموفقها",
+    "trackRider": "پیگیری ارسال",
+    "pausedOffline": "سفارش های شرکا متوقف است: آفلاین. شرکا ممکن است سفارش های پذیرفته نشده را رد کنند."
   }
 }

@@ -491,7 +491,14 @@
     "partialCost": "Biaya sebagian",
     "ingredientCostLabel": "Biaya: {amount}",
     "profitMarginLabel": "Laba: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Laporan Penjualan Harian"
+    "dailySalesWhatsAppTitle": "Laporan Penjualan Harian",
+    "reportPartnerSales": "Penjualan mitra",
+    "reportChannelSales": "Penjualan per kanal dan mitra",
+    "partnerCommission": "Komisi",
+    "partnerDeliveryCost": "Biaya pengiriman",
+    "partnerRiderCash": "Uang tunai disetor kurir",
+    "partnerNet": "Bersih",
+    "partnerPayout": "Perkiraan pencairan"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe mencatat {count, plural, other {# masalah}} di perangkat ini. Kirim laporan galat secara otomatis? Laporan ini membantu kami menemukan bug di FloCafe dan tidak berisi data pelanggan atau pembayaran.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Drive-thru",
     "dtEnable": "Aktifkan pesanan drive-thru",
     "dtShowPlate": "Tanyakan pelat di jalur",
-    "dtPrintPlate": "Cetak pelat pada tiket"
+    "dtPrintPlate": "Cetak pelat pada tiket",
+    "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo."
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Batalkan kurir",
     "minutes": "{minutes} menit",
     "noPartner": "Belum ada mitra pengiriman yang terhubung.",
+    "riderCash": "Uang tunai kurir",
+    "riderCashAmount": "Uang tunai yang disetor kurir",
+    "riderCashAlreadyPaid": "{amount} sudah tercatat sebagai pembayaran tunai pada pesanan ini, sehingga tidak ditambahkan lagi ke laci kas.",
+    "riderCashInDrawer": "Ditambahkan ke laci kas dari kurir: {amount}",
+    "riderCashNotPosted": "Jumlah ini sebelumnya disimpan tanpa entri laci kas. Simpan untuk menambahkannya.",
+    "riderCashNoShift": "Buka shift sebelum mencatat uang tunai kurir.",
+    "riderCashDayClosed": "Hari ini sudah ditutup. Laci kas tidak bisa diubah lagi.",
     "rider": "Kurir {name}",
     "statusRequested": "Diminta",
     "statusAssigned": "Kurir ditugaskan",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} pembaruan menunggu dikirim ke mitra",
     "queueFailed": "{count} pembaruan gagal terkirim",
     "retryNow": "Coba lagi sekarang",
-    "clearFailed": "Hapus yang gagal"
+    "clearFailed": "Hapus yang gagal",
+    "trackRider": "Lacak pengiriman",
+    "pausedOffline": "Pesanan mitra dijeda: offline. Mitra dapat menolak pesanan yang belum diterima."
   }
 }

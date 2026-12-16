@@ -491,7 +491,14 @@
     "partialCost": "Частичная себестоимость",
     "ingredientCostLabel": "Себестоимость: {amount}",
     "profitMarginLabel": "Прибыль: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Отчёт о ежедневных продажах"
+    "dailySalesWhatsAppTitle": "Отчёт о ежедневных продажах",
+    "reportPartnerSales": "Продажи партнеров",
+    "reportChannelSales": "Продажи по каналам и партнерам",
+    "partnerCommission": "Комиссия",
+    "partnerDeliveryCost": "Стоимость доставки",
+    "partnerRiderCash": "Наличные, сданные курьерами",
+    "partnerNet": "Чистая сумма",
+    "partnerPayout": "Ожидаемая выплата"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe зарегистрировал {count, plural, one {# проблему} few {# проблемы} many {# проблем} other {# проблемы}} на этом устройстве. Отправлять отчёты об ошибках автоматически? Они помогают нам находить ошибки в FloCafe и не содержат данных о клиентах или платежах.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Автокасса",
     "dtEnable": "Включить заказы через автокассу",
     "dtShowPlate": "Спрашивать номер на полосе",
-    "dtPrintPlate": "Печатать номер на чеках"
+    "dtPrintPlate": "Печатать номер на чеках",
+    "logoUnsupportedWarning": "{printer} не печатает изображения, поэтому счета печатаются без логотипа."
   },
   "setup": {
     "alreadyCompleted": "Настройка этой установки уже завершена. Перенаправление на вход…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Отменить курьера",
     "minutes": "{minutes} мин",
     "noPartner": "Нет подключённых партнёров по доставке.",
+    "riderCash": "Наличные курьера",
+    "riderCashAmount": "Наличные, сданные курьером",
+    "riderCashAlreadyPaid": "{amount} уже учтено как наличная оплата этого заказа и повторно в кассу не добавляется.",
+    "riderCashInDrawer": "Добавлено в кассу от курьера: {amount}",
+    "riderCashNotPosted": "Эта сумма была сохранена ранее без записи в кассе. Сохраните, чтобы добавить её.",
+    "riderCashNoShift": "Откройте смену, прежде чем вносить наличные курьера.",
+    "riderCashDayClosed": "Этот день закрыт. Кассу больше нельзя изменить.",
     "rider": "Курьер {name}",
     "statusRequested": "Запрошено",
     "statusAssigned": "Курьер назначен",
@@ -5686,6 +5701,8 @@
     "queuePending": "Обновлений в ожидании отправки партнёру: {count}",
     "queueFailed": "Не удалось доставить обновлений: {count}",
     "retryNow": "Повторить сейчас",
-    "clearFailed": "Очистить неудачные"
+    "clearFailed": "Очистить неудачные",
+    "trackRider": "Отследить доставку",
+    "pausedOffline": "Заказы партнеров приостановлены: нет сети. Партнеры могут отклонить непринятые заказы."
   }
 }

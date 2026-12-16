@@ -491,7 +491,14 @@
     "partialCost": "部分已知成本",
     "ingredientCostLabel": "成本: {amount}",
     "profitMarginLabel": "利润: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "每日销售报表"
+    "dailySalesWhatsAppTitle": "每日销售报表",
+    "reportPartnerSales": "合作伙伴销售额",
+    "reportChannelSales": "按渠道和合作伙伴统计的销售额",
+    "partnerCommission": "佣金",
+    "partnerDeliveryCost": "配送成本",
+    "partnerRiderCash": "骑手交回的现金",
+    "partnerNet": "净额",
+    "partnerPayout": "预计结算款"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe 在此设备上记录了 {count, plural, other {# 个问题}}。自动发送错误报告吗？这些报告帮助我们找出 FloCafe 的缺陷，并且不含客户或支付数据。",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "免下车",
     "dtEnable": "启用免下车订单",
     "dtShowPlate": "在车道询问车牌",
-    "dtPrintPlate": "在小票上打印车牌"
+    "dtPrintPlate": "在小票上打印车牌",
+    "logoUnsupportedWarning": "{printer} 无法打印图像，因此账单打印时不含徽标。"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "取消骑手",
     "minutes": "{minutes} 分钟",
     "noPartner": "未连接任何配送合作伙伴。",
+    "riderCash": "骑手现金",
+    "riderCashAmount": "骑手交回的现金",
+    "riderCashAlreadyPaid": "{amount} 已记为此订单的现金付款，因此不会再次计入钱箱。",
+    "riderCashInDrawer": "已从骑手处计入钱箱：{amount}",
+    "riderCashNotPosted": "此金额此前保存时未记入钱箱。保存即可计入。",
+    "riderCashNoShift": "请先开班，再记录骑手现金。",
+    "riderCashDayClosed": "当天已结账，钱箱无法再更改。",
     "rider": "骑手 {name}",
     "statusRequested": "已请求",
     "statusAssigned": "已分配骑手",
@@ -5686,6 +5701,8 @@
     "queuePending": "有 {count} 条更新等待发送给合作伙伴",
     "queueFailed": "有 {count} 条更新无法送达",
     "retryNow": "立即重试",
-    "clearFailed": "清除失败项"
+    "clearFailed": "清除失败项",
+    "trackRider": "跟踪配送",
+    "pausedOffline": "合作伙伴订单已暂停：离线。合作伙伴可能会拒绝未被接受的订单。"
   }
 }

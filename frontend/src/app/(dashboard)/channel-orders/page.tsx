@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type { ChannelOrder } from '@shared/channel-orders';
 import type { TableAssist } from '@shared/table-qr';
+import { PartnerOfflineNotice } from '@/components/orders/PartnerOfflineNotice';
 import { ChannelOrderCard } from '@/components/channel-orders/ChannelOrderCard';
 import { errorMessage } from '@/components/settings/integrations/shared';
 import { Toggle } from '@/components/settings/Toggle';
@@ -117,6 +118,7 @@ export default function ChannelOrdersPage() {
           </label>
         </div>
       </header>
+      <PartnerOfflineNotice />
       {summary?.paused && (
         <p role="status" className="rounded-lg border border-amber-500 bg-amber-500/10 p-3 text-sm">
           {t('pausedNotice')}

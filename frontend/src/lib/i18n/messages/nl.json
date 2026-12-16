@@ -491,7 +491,14 @@
     "partialCost": "Gedeeltelijke kostprijs",
     "ingredientCostLabel": "Kostprijs: {amount}",
     "profitMarginLabel": "Winst: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Dagelijks verkooprapport"
+    "dailySalesWhatsAppTitle": "Dagelijks verkooprapport",
+    "reportPartnerSales": "Partneromzet",
+    "reportChannelSales": "Omzet per kanaal en partner",
+    "partnerCommission": "Commissie",
+    "partnerDeliveryCost": "Bezorgkosten",
+    "partnerRiderCash": "Door bezorgers ingeleverd contant geld",
+    "partnerNet": "Netto",
+    "partnerPayout": "Verwachte uitbetaling"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe heeft {count, plural, one {# probleem} other {# problemen}} op dit apparaat vastgelegd. Foutrapporten automatisch versturen? Ze helpen ons fouten in FloCafe te vinden en bevatten geen klant- of betaalgegevens.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Autoloket",
     "dtEnable": "Autoloketbestellingen inschakelen",
     "dtShowPlate": "Kenteken vragen aan de rijstrook",
-    "dtPrintPlate": "Kenteken op bonnen afdrukken"
+    "dtPrintPlate": "Kenteken op bonnen afdrukken",
+    "logoUnsupportedWarning": "{printer} kan geen afbeeldingen afdrukken, dus bonnen worden zonder logo afgedrukt."
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Bezorger annuleren",
     "minutes": "{minutes} minuten",
     "noPartner": "Geen bezorgpartner verbonden.",
+    "riderCash": "Contant geld van bezorger",
+    "riderCashAmount": "Door de bezorger ingeleverd contant geld",
+    "riderCashAlreadyPaid": "{amount} is al als contante betaling op deze bestelling geregistreerd en wordt dus niet nogmaals aan de kassalade toegevoegd.",
+    "riderCashInDrawer": "Door de bezorger aan de kassalade toegevoegd: {amount}",
+    "riderCashNotPosted": "Dit bedrag is eerder opgeslagen zonder kasboeking. Sla op om het toe te voegen.",
+    "riderCashNoShift": "Open een dienst voordat je contant geld van de bezorger registreert.",
+    "riderCashDayClosed": "Deze dag is afgesloten. De kassalade kan niet meer worden gewijzigd.",
     "rider": "Bezorger {name}",
     "statusRequested": "Aangevraagd",
     "statusAssigned": "Bezorger toegewezen",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} updates wachten om de partner te bereiken",
     "queueFailed": "{count} updates konden niet worden bezorgd",
     "retryNow": "Nu opnieuw proberen",
-    "clearFailed": "Mislukte wissen"
+    "clearFailed": "Mislukte wissen",
+    "trackRider": "Bezorging volgen",
+    "pausedOffline": "Partnerbestellingen gepauzeerd: offline. Partners kunnen niet-geaccepteerde bestellingen weigeren."
   }
 }

@@ -491,7 +491,14 @@
     "partialCost": "Teilweise Kosten",
     "ingredientCostLabel": "Kosten: {amount}",
     "profitMarginLabel": "Gewinn: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Tagesumsatzbericht"
+    "dailySalesWhatsAppTitle": "Tagesumsatzbericht",
+    "reportPartnerSales": "Partnerumsatz",
+    "reportChannelSales": "Umsatz nach Kanal und Partner",
+    "partnerCommission": "Provision",
+    "partnerDeliveryCost": "Lieferkosten",
+    "partnerRiderCash": "Von Fahrern abgegebenes Bargeld",
+    "partnerNet": "Netto",
+    "partnerPayout": "Erwartete Auszahlung"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe hat {count, plural, one {# Problem} other {# Probleme}} auf diesem Gerät aufgezeichnet. Fehlerberichte automatisch senden? Sie helfen uns, Fehler in FloCafe zu finden, und enthalten keine Kunden- oder Zahlungsdaten.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Drive-in",
     "dtEnable": "Drive-in-Bestellungen aktivieren",
     "dtShowPlate": "Kennzeichen an der Spur abfragen",
-    "dtPrintPlate": "Kennzeichen auf Belegen drucken"
+    "dtPrintPlate": "Kennzeichen auf Belegen drucken",
+    "logoUnsupportedWarning": "{printer} kann keine Bilder drucken, daher werden Rechnungen ohne Logo gedruckt."
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Fahrer stornieren",
     "minutes": "{minutes} Minuten",
     "noPartner": "Kein Lieferpartner verbunden.",
+    "riderCash": "Fahrerbargeld",
+    "riderCashAmount": "Vom Fahrer abgegebenes Bargeld",
+    "riderCashAlreadyPaid": "{amount} ist bereits als Barzahlung dieser Bestellung erfasst und wird nicht erneut in die Kasse gebucht.",
+    "riderCashInDrawer": "Vom Fahrer in die Kasse gebucht: {amount}",
+    "riderCashNotPosted": "Dieser Betrag wurde früher ohne Kassenbuchung gespeichert. Speichern, um ihn zu buchen.",
+    "riderCashNoShift": "Öffnen Sie eine Schicht, bevor Sie Fahrerbargeld erfassen.",
+    "riderCashDayClosed": "Dieser Tag ist abgeschlossen. Die Kasse kann nicht mehr geändert werden.",
     "rider": "Fahrer {name}",
     "statusRequested": "Angefordert",
     "statusAssigned": "Fahrer zugewiesen",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} Aktualisierungen warten auf Zustellung an den Partner",
     "queueFailed": "{count} Aktualisierungen konnten nicht zugestellt werden",
     "retryNow": "Jetzt erneut versuchen",
-    "clearFailed": "Fehlgeschlagene löschen"
+    "clearFailed": "Fehlgeschlagene löschen",
+    "trackRider": "Lieferung verfolgen",
+    "pausedOffline": "Partnerbestellungen pausiert: offline. Partner können nicht angenommene Bestellungen ablehnen."
   }
 }

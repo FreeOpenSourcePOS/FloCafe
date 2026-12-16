@@ -491,7 +491,14 @@
     "partialCost": "अंशतः खर्च",
     "ingredientCostLabel": "खर्च: {amount}",
     "profitMarginLabel": "नफा: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "दैनिक विक्री अहवाल"
+    "dailySalesWhatsAppTitle": "दैनिक विक्री अहवाल",
+    "reportPartnerSales": "पार्टनर विक्री",
+    "reportChannelSales": "चॅनेल आणि पार्टनरनुसार विक्री",
+    "partnerCommission": "कमिशन",
+    "partnerDeliveryCost": "डिलिव्हरी खर्च",
+    "partnerRiderCash": "रायडरने परत दिलेली रोख",
+    "partnerNet": "निव्वळ",
+    "partnerPayout": "अपेक्षित पेआउट"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ने या डिव्हाइसवर {count, plural, one {# समस्या} other {# समस्या}} नोंदवली. त्रुटी अहवाल आपोआप पाठवायचे? हे आम्हाला FloCafe मधील बग शोधण्यास मदत करतात आणि त्यात ग्राहक किंवा पेमेंट डेटा नसतो.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "ड्राइव्ह-थ्रू",
     "dtEnable": "ड्राइव्ह-थ्रू ऑर्डर सुरू करा",
     "dtShowPlate": "लेनवर प्लेट विचारा",
-    "dtPrintPlate": "तिकिटांवर प्लेट छापा"
+    "dtPrintPlate": "तिकिटांवर प्लेट छापा",
+    "logoUnsupportedWarning": "{printer} प्रतिमा प्रिंट करू शकत नाही, त्यामुळे त्याची बिले लोगोशिवाय छापली जातात."
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "रायडर रद्द करा",
     "minutes": "{minutes} मि",
     "noPartner": "कोणताही डिलिव्हरी भागीदार जोडलेला नाही.",
+    "riderCash": "रायडरची रोकड",
+    "riderCashAmount": "रायडरने परत आणलेली रोकड",
+    "riderCashAlreadyPaid": "{amount} या ऑर्डरवर आधीच रोख पेमेंट म्हणून नोंदलेले आहे, त्यामुळे गल्ल्यात पुन्हा जोडले जात नाही.",
+    "riderCashInDrawer": "रायडरकडून गल्ल्यात जोडले: {amount}",
+    "riderCashNotPosted": "ही रक्कम आधी गल्ल्याच्या नोंदीशिवाय जतन केली होती. जोडण्यासाठी जतन करा.",
+    "riderCashNoShift": "रायडरची रोकड नोंदवण्यापूर्वी शिफ्ट सुरू करा.",
+    "riderCashDayClosed": "हा दिवस बंद झाला आहे. गल्ला आता बदलता येणार नाही.",
     "rider": "रायडर {name}",
     "statusRequested": "विनंती केली",
     "statusAssigned": "रायडर नेमला",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} अपडेट भागीदारापर्यंत पोहोचण्याची वाट पाहत आहेत",
     "queueFailed": "{count} अपडेट पाठवता आले नाहीत",
     "retryNow": "आता पुन्हा प्रयत्न करा",
-    "clearFailed": "अयशस्वी हटवा"
+    "clearFailed": "अयशस्वी हटवा",
+    "trackRider": "डिलिव्हरी ट्रॅक करा",
+    "pausedOffline": "पार्टनर ऑर्डर थांबल्या आहेत: ऑफलाइन. न स्वीकारलेल्या ऑर्डर पार्टनर नाकारू शकतात."
   }
 }

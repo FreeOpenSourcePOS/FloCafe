@@ -491,7 +491,14 @@
     "partialCost": "Costo parziale",
     "ingredientCostLabel": "Costo: {amount}",
     "profitMarginLabel": "Profitto: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Report vendite giornaliere"
+    "dailySalesWhatsAppTitle": "Report vendite giornaliere",
+    "reportPartnerSales": "Vendite dei partner",
+    "reportChannelSales": "Vendite per canale e partner",
+    "partnerCommission": "Commissione",
+    "partnerDeliveryCost": "Costo di consegna",
+    "partnerRiderCash": "Contanti consegnati dai rider",
+    "partnerNet": "Netto",
+    "partnerPayout": "Accredito previsto"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ha registrato {count, plural, one {# problema} other {# problemi}} su questo dispositivo. Inviare automaticamente i rapporti di errore? Ci aiutano a trovare i bug di FloCafe e non contengono dati di clienti o pagamenti.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Servizio in auto",
     "dtEnable": "Attiva ordini in auto",
     "dtShowPlate": "Chiedi la targa in corsia",
-    "dtPrintPlate": "Stampa la targa sugli scontrini"
+    "dtPrintPlate": "Stampa la targa sugli scontrini",
+    "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo."
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Annulla fattorino",
     "minutes": "{minutes} minuti",
     "noPartner": "Nessun partner di consegna collegato.",
+    "riderCash": "Contanti del fattorino",
+    "riderCashAmount": "Contanti consegnati dal fattorino",
+    "riderCashAlreadyPaid": "{amount} è già registrato come pagamento in contanti di questo ordine, quindi non viene aggiunto di nuovo alla cassa.",
+    "riderCashInDrawer": "Aggiunto alla cassa dal fattorino: {amount}",
+    "riderCashNotPosted": "Questo importo era stato salvato senza movimento di cassa. Salva per aggiungerlo.",
+    "riderCashNoShift": "Apri un turno prima di registrare i contanti del fattorino.",
+    "riderCashDayClosed": "Questa giornata è chiusa. La cassa non può più cambiare.",
     "rider": "Fattorino {name}",
     "statusRequested": "Richiesta",
     "statusAssigned": "Fattorino assegnato",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} aggiornamenti in attesa di raggiungere il partner",
     "queueFailed": "{count} aggiornamenti non sono stati consegnati",
     "retryNow": "Riprova ora",
-    "clearFailed": "Cancella i falliti"
+    "clearFailed": "Cancella i falliti",
+    "trackRider": "Traccia consegna",
+    "pausedOffline": "Ordini dei partner in pausa: offline. I partner possono rifiutare gli ordini non accettati."
   }
 }

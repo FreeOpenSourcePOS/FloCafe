@@ -491,7 +491,14 @@
     "partialCost": "一部原価のみ",
     "ingredientCostLabel": "原価: {amount}",
     "profitMarginLabel": "利益: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "日次売上レポート"
+    "dailySalesWhatsAppTitle": "日次売上レポート",
+    "reportPartnerSales": "パートナー売上",
+    "reportChannelSales": "チャネル・パートナー別売上",
+    "partnerCommission": "手数料",
+    "partnerDeliveryCost": "配達費用",
+    "partnerRiderCash": "配達員からの返金現金",
+    "partnerNet": "純額",
+    "partnerPayout": "入金予定額"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe はこの端末で {count, plural, other {# 件の問題}} を記録しました。エラーレポートを自動で送信しますか？レポートは FloCafe の不具合を見つけるのに役立ち、顧客データや支払いデータは含まれません。",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "ドライブスルー",
     "dtEnable": "ドライブスルー注文を有効にする",
     "dtShowPlate": "レーンでナンバーを尋ねる",
-    "dtPrintPlate": "伝票にナンバーを印刷する"
+    "dtPrintPlate": "伝票にナンバーを印刷する",
+    "logoUnsupportedWarning": "{printer} は画像を印刷できないため、会計伝票はロゴなしで印刷されます。"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "ライダーをキャンセル",
     "minutes": "{minutes}分",
     "noPartner": "接続中の配達パートナーはありません。",
+    "riderCash": "配達員の現金",
+    "riderCashAmount": "配達員が持ち帰った現金",
+    "riderCashAlreadyPaid": "{amount} はこの注文の現金支払いとして記録済みのため、ドロワーに再度加算されません。",
+    "riderCashInDrawer": "配達員からドロワーに加算した額: {amount}",
+    "riderCashNotPosted": "この金額は以前、ドロワーに記録せず保存されました。加算するには保存してください。",
+    "riderCashNoShift": "配達員の現金を記録する前にシフトを開始してください。",
+    "riderCashDayClosed": "この日は締め済みです。ドロワーは変更できません。",
     "rider": "ライダー {name}",
     "statusRequested": "依頼済み",
     "statusAssigned": "ライダー割り当て済み",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count}件の更新がパートナーへの送信待ちです",
     "queueFailed": "{count}件の更新を配信できませんでした",
     "retryNow": "今すぐ再試行",
-    "clearFailed": "失敗分を消去"
+    "clearFailed": "失敗分を消去",
+    "trackRider": "配達を追跡",
+    "pausedOffline": "パートナー注文は一時停止中です（オフライン）。受け付けていない注文はパートナー側で拒否される場合があります。"
   }
 }

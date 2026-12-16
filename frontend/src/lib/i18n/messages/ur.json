@@ -491,7 +491,14 @@
     "partialCost": "جزوی لاگت",
     "ingredientCostLabel": "لاگت: {amount}",
     "profitMarginLabel": "منافع: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "روزانہ فروخت کی رپورٹ"
+    "dailySalesWhatsAppTitle": "روزانہ فروخت کی رپورٹ",
+    "reportPartnerSales": "پارٹنر سیلز",
+    "reportChannelSales": "چینل اور پارٹنر کے لحاظ سے سیلز",
+    "partnerCommission": "کمیشن",
+    "partnerDeliveryCost": "ڈیلیوری لاگت",
+    "partnerRiderCash": "رائڈرز کی واپس کی گئی نقد رقم",
+    "partnerNet": "خالص",
+    "partnerPayout": "متوقع ادائیگی"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe نے اس ڈیوائس پر {count, plural, one {# مسئلہ} other {# مسائل}} ریکارڈ کیا۔ خرابی کی رپورٹیں خودکار بھیجیں؟ یہ ہمیں FloCafe میں بگز تلاش کرنے میں مدد کرتی ہیں اور ان میں گاہک یا ادائیگی کا کوئی ڈیٹا نہیں ہوتا۔",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "ڈرائیو تھرو",
     "dtEnable": "ڈرائیو تھرو آرڈرز فعال کریں",
     "dtShowPlate": "لین پر نمبر پلیٹ پوچھیں",
-    "dtPrintPlate": "ٹکٹوں پر نمبر پلیٹ پرنٹ کریں"
+    "dtPrintPlate": "ٹکٹوں پر نمبر پلیٹ پرنٹ کریں",
+    "logoUnsupportedWarning": "{printer} تصاویر پرنٹ نہیں کر سکتا، اس لیے اس کے بل لوگو کے بغیر چھپتے ہیں۔"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "رائیڈر منسوخ کریں",
     "minutes": "{minutes} منٹ",
     "noPartner": "کوئی ڈیلیوری پارٹنر منسلک نہیں۔",
+    "riderCash": "رائیڈر کی نقدی",
+    "riderCashAmount": "رائیڈر کی واپس کی گئی نقدی",
+    "riderCashAlreadyPaid": "{amount} اس آرڈر پر پہلے ہی نقد ادائیگی کے طور پر درج ہے، اس لیے دراز میں دوبارہ شامل نہیں ہوتی۔",
+    "riderCashInDrawer": "رائیڈر سے دراز میں شامل کیا گیا: {amount}",
+    "riderCashNotPosted": "یہ رقم پہلے دراز کے اندراج کے بغیر محفوظ ہوئی تھی۔ شامل کرنے کے لیے محفوظ کریں۔",
+    "riderCashNoShift": "رائیڈر کی نقدی درج کرنے سے پہلے شفٹ کھولیں۔",
+    "riderCashDayClosed": "یہ دن بند ہو چکا ہے۔ دراز اب تبدیل نہیں ہو سکتی۔",
     "rider": "رائیڈر {name}",
     "statusRequested": "درخواست کی گئی",
     "statusAssigned": "رائیڈر مقرر",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} اپ ڈیٹس پارٹنر تک پہنچنے کے انتظار میں ہیں",
     "queueFailed": "{count} اپ ڈیٹس پہنچائی نہیں جا سکیں",
     "retryNow": "ابھی دوبارہ کوشش کریں",
-    "clearFailed": "ناکام صاف کریں"
+    "clearFailed": "ناکام صاف کریں",
+    "trackRider": "ڈیلیوری ٹریک کریں",
+    "pausedOffline": "پارٹنر آرڈرز رکے ہوئے ہیں: آف لائن۔ پارٹنر قبول نہ کیے گئے آرڈرز مسترد کر سکتے ہیں۔"
   }
 }

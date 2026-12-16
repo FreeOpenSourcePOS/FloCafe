@@ -491,7 +491,14 @@
     "partialCost": "Часткова собівартість",
     "ingredientCostLabel": "Собівартість: {amount}",
     "profitMarginLabel": "Прибуток: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Щоденний звіт про продажі"
+    "dailySalesWhatsAppTitle": "Щоденний звіт про продажі",
+    "reportPartnerSales": "Продажі партнерів",
+    "reportChannelSales": "Продажі за каналами та партнерами",
+    "partnerCommission": "Комісія",
+    "partnerDeliveryCost": "Вартість доставки",
+    "partnerRiderCash": "Готівка, здана кур'єрами",
+    "partnerNet": "Чиста сума",
+    "partnerPayout": "Очікувана виплата"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe зафіксував {count, plural, one {# проблему} few {# проблеми} many {# проблем} other {# проблеми}} на цьому пристрої. Надсилати звіти про помилки автоматично? Вони допомагають нам знаходити помилки у FloCafe і не містять даних про клієнтів або платежі.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Автокаса",
     "dtEnable": "Увімкнути замовлення через автокасу",
     "dtShowPlate": "Питати номер на смузі",
-    "dtPrintPlate": "Друкувати номер на чеках"
+    "dtPrintPlate": "Друкувати номер на чеках",
+    "logoUnsupportedWarning": "{printer} не друкує зображення, тому рахунки друкуються без логотипа."
   },
   "setup": {
     "alreadyCompleted": "Налаштування на цьому пристрої вже завершено. Перенаправлення на екран входу…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Скасувати кур’єра",
     "minutes": "{minutes} хв",
     "noPartner": "Немає підключених партнерів з доставки.",
+    "riderCash": "Готівка кур’єра",
+    "riderCashAmount": "Готівка, здана кур’єром",
+    "riderCashAlreadyPaid": "{amount} уже записано як готівкову оплату цього замовлення, тому в касу повторно не додається.",
+    "riderCashInDrawer": "Додано в касу від кур’єра: {amount}",
+    "riderCashNotPosted": "Цю суму збережено раніше без запису в касі. Збережіть, щоб додати її.",
+    "riderCashNoShift": "Відкрийте зміну, перш ніж записувати готівку кур’єра.",
+    "riderCashDayClosed": "Цей день закрито. Касу більше не можна змінити.",
     "rider": "Кур’єр {name}",
     "statusRequested": "Запитано",
     "statusAssigned": "Кур’єра призначено",
@@ -5686,6 +5701,8 @@
     "queuePending": "Оновлень, що очікують надсилання партнеру: {count}",
     "queueFailed": "Не вдалося доставити оновлень: {count}",
     "retryNow": "Повторити зараз",
-    "clearFailed": "Очистити невдалі"
+    "clearFailed": "Очистити невдалі",
+    "trackRider": "Відстежити доставку",
+    "pausedOffline": "Замовлення партнерів призупинено: офлайн. Партнери можуть відхилити неприйняті замовлення."
   }
 }

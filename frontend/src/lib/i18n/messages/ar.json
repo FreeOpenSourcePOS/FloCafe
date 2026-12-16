@@ -491,7 +491,14 @@
     "partialCost": "تكلفة جزئية",
     "ingredientCostLabel": "التكلفة: {amount}",
     "profitMarginLabel": "الربح: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "تقرير المبيعات اليومية"
+    "dailySalesWhatsAppTitle": "تقرير المبيعات اليومية",
+    "reportPartnerSales": "مبيعات الشركاء",
+    "reportChannelSales": "المبيعات حسب القناة والشريك",
+    "partnerCommission": "العمولة",
+    "partnerDeliveryCost": "تكلفة التوصيل",
+    "partnerRiderCash": "النقد الذي أعاده السائقون",
+    "partnerNet": "الصافي",
+    "partnerPayout": "الدفعة المتوقعة"
   },
   "diagnosticsPrompt": {
     "body": "سجّل FloCafe {count, plural, one {مشكلة واحدة} two {مشكلتين} few {# مشاكل} many {# مشكلة} other {# مشكلة}} على هذا الجهاز. هل تُرسَل تقارير الأخطاء تلقائياً؟ تساعدنا في إيجاد الأخطاء في FloCafe ولا تحتوي على بيانات عملاء أو مدفوعات.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "خدمة السيارات",
     "dtEnable": "تفعيل طلبات خدمة السيارات",
     "dtShowPlate": "اطلب اللوحة عند المسار",
-    "dtPrintPlate": "اطبع اللوحة على التذاكر"
+    "dtPrintPlate": "اطبع اللوحة على التذاكر",
+    "logoUnsupportedWarning": "لا يمكن للطابعة {printer} طباعة الصور، لذا تُطبع فواتيرها بدون الشعار."
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "إلغاء المندوب",
     "minutes": "{minutes} د",
     "noPartner": "لا يوجد شريك توصيل متصل.",
+    "riderCash": "نقد المندوب",
+    "riderCashAmount": "النقد الذي أعاده المندوب",
+    "riderCashAlreadyPaid": "تم تسجيل {amount} بالفعل كدفعة نقدية لهذا الطلب، لذا لن تُضاف إلى الدرج مرة أخرى.",
+    "riderCashInDrawer": "المضاف إلى الدرج من المندوب: {amount}",
+    "riderCashNotPosted": "حُفظ هذا المبلغ سابقًا دون قيد في الدرج. احفظ لإضافته.",
+    "riderCashNoShift": "افتح وردية قبل تسجيل نقد المندوب.",
+    "riderCashDayClosed": "هذا اليوم مغلق. لم يعد بالإمكان تغيير الدرج.",
     "rider": "المندوب {name}",
     "statusRequested": "تم الطلب",
     "statusAssigned": "تم تعيين مندوب",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} تحديثات بانتظار الوصول إلى الشريك",
     "queueFailed": "تعذّر تسليم {count} تحديثات",
     "retryNow": "إعادة المحاولة الآن",
-    "clearFailed": "مسح الفاشلة"
+    "clearFailed": "مسح الفاشلة",
+    "trackRider": "تتبع التوصيل",
+    "pausedOffline": "طلبات الشركاء متوقفة: لا يوجد اتصال. قد يرفض الشركاء الطلبات التي لم يتم قبولها."
   }
 }

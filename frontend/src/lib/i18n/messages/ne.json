@@ -491,7 +491,14 @@
     "partialCost": "आंशिक लागत",
     "ingredientCostLabel": "लागत: {amount}",
     "profitMarginLabel": "नाफा: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "दैनिक बिक्री प्रतिवेदन"
+    "dailySalesWhatsAppTitle": "दैनिक बिक्री प्रतिवेदन",
+    "reportPartnerSales": "साझेदार बिक्री",
+    "reportChannelSales": "च्यानल र साझेदार अनुसार बिक्री",
+    "partnerCommission": "कमिसन",
+    "partnerDeliveryCost": "डेलिभरी लागत",
+    "partnerRiderCash": "राइडरले फिर्ता गरेको नगद",
+    "partnerNet": "खुद रकम",
+    "partnerPayout": "अपेक्षित भुक्तानी"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ले यो यन्त्रमा {count, plural, one {# समस्या} other {# समस्या}} रेकर्ड गर्‍यो। त्रुटि रिपोर्ट स्वतः पठाउने? यीले हामीलाई FloCafe का बग भेट्टाउन मद्दत गर्छन् र यीमा ग्राहक वा भुक्तानी डेटा हुँदैन।",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "ड्राइभ-थ्रु",
     "dtEnable": "ड्राइभ-थ्रु अर्डर सक्रिय गर्नुहोस्",
     "dtShowPlate": "लेनमा प्लेट सोध्नुहोस्",
-    "dtPrintPlate": "टिकटमा प्लेट छाप्नुहोस्"
+    "dtPrintPlate": "टिकटमा प्लेट छाप्नुहोस्",
+    "logoUnsupportedWarning": "{printer} ले तस्बिर प्रिन्ट गर्न सक्दैन, त्यसैले यसका बिल लोगो बिना छापिन्छन्।"
   },
   "setup": {
     "alreadyCompleted": "यस स्थापनामा सेटअप पहिले नै पूरा भइसकेको छ। लगइन गर्न रिडिरेक्ट गर्दै...",
@@ -5671,6 +5679,13 @@
     "cancelRider": "राइडर रद्द गर्नुहोस्",
     "minutes": "{minutes} मिनेट",
     "noPartner": "कुनै डेलिभरी साझेदार जोडिएको छैन।",
+    "riderCash": "राइडरको नगद",
+    "riderCashAmount": "राइडरले फिर्ता ल्याएको नगद",
+    "riderCashAlreadyPaid": "{amount} यस अर्डरमा पहिले नै नगद भुक्तानीका रूपमा दर्ता छ, त्यसैले ड्रअरमा फेरि थपिँदैन।",
+    "riderCashInDrawer": "राइडरबाट ड्रअरमा थपिएको: {amount}",
+    "riderCashNotPosted": "यो रकम पहिले ड्रअर प्रविष्टि बिना सेभ गरिएको थियो। थप्न सेभ गर्नुहोस्।",
+    "riderCashNoShift": "राइडरको नगद दर्ता गर्नुअघि सिफ्ट खोल्नुहोस्।",
+    "riderCashDayClosed": "यो दिन बन्द भइसकेको छ। ड्रअर अब परिवर्तन हुन सक्दैन।",
     "rider": "राइडर {name}",
     "statusRequested": "अनुरोध गरियो",
     "statusAssigned": "राइडर तोकियो",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} अपडेट साझेदारसम्म पुग्न कुर्दै छन्",
     "queueFailed": "{count} अपडेट पठाउन सकिएन",
     "retryNow": "अहिले फेरि प्रयास गर्नुहोस्",
-    "clearFailed": "असफल हटाउनुहोस्"
+    "clearFailed": "असफल हटाउनुहोस्",
+    "trackRider": "डेलिभरी ट्र्याक गर्नुहोस्",
+    "pausedOffline": "साझेदार अर्डर रोकिएका छन्: अफलाइन। स्वीकार नगरिएका अर्डर साझेदारले अस्वीकार गर्न सक्छन्।"
   }
 }

@@ -491,7 +491,14 @@
     "partialCost": "আংশিক খরচ",
     "ingredientCostLabel": "খরচ: {amount}",
     "profitMarginLabel": "লাভ: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "দৈনিক বিক্রয় প্রতিবেদন"
+    "dailySalesWhatsAppTitle": "দৈনিক বিক্রয় প্রতিবেদন",
+    "reportPartnerSales": "পার্টনার বিক্রয়",
+    "reportChannelSales": "চ্যানেল ও পার্টনার অনুযায়ী বিক্রয়",
+    "partnerCommission": "কমিশন",
+    "partnerDeliveryCost": "ডেলিভারি খরচ",
+    "partnerRiderCash": "রাইডারদের ফেরত দেওয়া নগদ",
+    "partnerNet": "নিট",
+    "partnerPayout": "প্রত্যাশিত পেআউট"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe এই ডিভাইসে {count, plural, one {#টি সমস্যা} other {#টি সমস্যা}} রেকর্ড করেছে। ত্রুটি রিপোর্ট স্বয়ংক্রিয়ভাবে পাঠাবেন? এগুলো আমাদের FloCafe-এ বাগ খুঁজে পেতে সাহায্য করে এবং এতে কোনো গ্রাহক বা পেমেন্ট ডেটা থাকে না।",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "ড্রাইভ-থ্রু",
     "dtEnable": "ড্রাইভ-থ্রু অর্ডার চালু করুন",
     "dtShowPlate": "লেনে প্লেট জিজ্ঞাসা করুন",
-    "dtPrintPlate": "টিকিটে প্লেট প্রিন্ট করুন"
+    "dtPrintPlate": "টিকিটে প্লেট প্রিন্ট করুন",
+    "logoUnsupportedWarning": "{printer} ছবি প্রিন্ট করতে পারে না, তাই এর বিল লোগো ছাড়াই ছাপা হয়।"
   },
   "setup": {
     "alreadyCompleted": "এই ইনস্টলে সেটআপ ইতিমধ্যেই সম্পন্ন হয়েছে। লগইন করার জন্য পুনঃনির্দেশ করা হচ্ছে...",
@@ -5671,6 +5679,13 @@
     "cancelRider": "রাইডার বাতিল করুন",
     "minutes": "{minutes} মিনিট",
     "noPartner": "কোনো ডেলিভারি পার্টনার সংযুক্ত নেই।",
+    "riderCash": "রাইডারের নগদ",
+    "riderCashAmount": "রাইডার ফেরত দেওয়া নগদ",
+    "riderCashAlreadyPaid": "{amount} এই অর্ডারে আগেই নগদ পেমেন্ট হিসেবে নথিভুক্ত, তাই ড্রয়ারে আবার যোগ হবে না।",
+    "riderCashInDrawer": "রাইডার থেকে ড্রয়ারে যোগ হয়েছে: {amount}",
+    "riderCashNotPosted": "এই পরিমাণ আগে ড্রয়ার এন্ট্রি ছাড়াই সংরক্ষিত হয়েছিল। যোগ করতে সংরক্ষণ করুন।",
+    "riderCashNoShift": "রাইডারের নগদ নথিভুক্ত করার আগে একটি শিফট খুলুন।",
+    "riderCashDayClosed": "এই দিনটি বন্ধ। ড্রয়ার আর বদলানো যাবে না।",
     "rider": "রাইডার {name}",
     "statusRequested": "অনুরোধ করা হয়েছে",
     "statusAssigned": "রাইডার নির্ধারিত",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count}টি আপডেট অংশীদারের কাছে পৌঁছানোর অপেক্ষায়",
     "queueFailed": "{count}টি আপডেট পাঠানো যায়নি",
     "retryNow": "এখনই আবার চেষ্টা করুন",
-    "clearFailed": "ব্যর্থগুলি মুছুন"
+    "clearFailed": "ব্যর্থগুলি মুছুন",
+    "trackRider": "ডেলিভারি ট্র্যাক করুন",
+    "pausedOffline": "পার্টনার অর্ডার স্থগিত: অফলাইন। গ্রহণ না করা অর্ডার পার্টনার বাতিল করতে পারে।"
   }
 }

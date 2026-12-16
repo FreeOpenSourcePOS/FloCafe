@@ -491,7 +491,14 @@
     "partialCost": "ਅੰਸ਼ਕ ਲਾਗਤ",
     "ingredientCostLabel": "ਲਾਗਤ: {amount}",
     "profitMarginLabel": "ਮੁਨਾਫ਼ਾ: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "ਰੋਜ਼ਾਨਾ ਵਿਕਰੀ ਰਿਪੋਰਟ"
+    "dailySalesWhatsAppTitle": "ਰੋਜ਼ਾਨਾ ਵਿਕਰੀ ਰਿਪੋਰਟ",
+    "reportPartnerSales": "ਪਾਰਟਨਰ ਵਿਕਰੀ",
+    "reportChannelSales": "ਚੈਨਲ ਅਤੇ ਪਾਰਟਨਰ ਅਨੁਸਾਰ ਵਿਕਰੀ",
+    "partnerCommission": "ਕਮਿਸ਼ਨ",
+    "partnerDeliveryCost": "ਡਿਲੀਵਰੀ ਲਾਗਤ",
+    "partnerRiderCash": "ਰਾਈਡਰਾਂ ਵੱਲੋਂ ਵਾਪਸ ਕੀਤੀ ਨਕਦੀ",
+    "partnerNet": "ਸ਼ੁੱਧ",
+    "partnerPayout": "ਉਮੀਦ ਕੀਤੀ ਅਦਾਇਗੀ"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ਨੇ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ {count, plural, one {# ਸਮੱਸਿਆ} other {# ਸਮੱਸਿਆਵਾਂ}} ਦਰਜ ਕੀਤੀ। ਗਲਤੀ ਦੀਆਂ ਰਿਪੋਰਟਾਂ ਆਪਣੇ ਆਪ ਭੇਜਣੀਆਂ? ਇਹ ਸਾਨੂੰ FloCafe ਵਿੱਚ ਬੱਗ ਲੱਭਣ ਵਿੱਚ ਮਦਦ ਕਰਦੀਆਂ ਹਨ ਅਤੇ ਇਹਨਾਂ ਵਿੱਚ ਗਾਹਕ ਜਾਂ ਭੁਗਤਾਨ ਦਾ ਕੋਈ ਡਾਟਾ ਨਹੀਂ ਹੁੰਦਾ।",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "ਡਰਾਈਵ-ਥਰੂ",
     "dtEnable": "ਡਰਾਈਵ-ਥਰੂ ਆਰਡਰ ਚਾਲੂ ਕਰੋ",
     "dtShowPlate": "ਲੇਨ ਤੇ ਪਲੇਟ ਪੁੱਛੋ",
-    "dtPrintPlate": "ਟਿਕਟਾਂ ਤੇ ਪਲੇਟ ਛਾਪੋ"
+    "dtPrintPlate": "ਟਿਕਟਾਂ ਤੇ ਪਲੇਟ ਛਾਪੋ",
+    "logoUnsupportedWarning": "{printer} ਤਸਵੀਰਾਂ ਪ੍ਰਿੰਟ ਨਹੀਂ ਕਰ ਸਕਦਾ, ਇਸ ਲਈ ਇਸ ਦੇ ਬਿੱਲ ਲੋਗੋ ਤੋਂ ਬਿਨਾਂ ਛਪਦੇ ਹਨ।"
   },
   "setup": {
     "alreadyCompleted": "ਇਸ ਇੰਸਟਾਲ ਉੱਤੇ ਸੈੱਟਅੱਪ ਪਹਿਲਾਂ ਹੀ ਪੂਰਾ ਹੋ ਚੁੱਕਾ ਹੈ। ਲੌਗਇਨ ਉੱਤੇ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "ਰਾਈਡਰ ਰੱਦ ਕਰੋ",
     "minutes": "{minutes} ਮਿੰਟ",
     "noPartner": "ਕੋਈ ਡਿਲੀਵਰੀ ਭਾਈਵਾਲ ਜੁੜਿਆ ਨਹੀਂ ਹੈ।",
+    "riderCash": "ਰਾਈਡਰ ਦੀ ਨਕਦੀ",
+    "riderCashAmount": "ਰਾਈਡਰ ਵੱਲੋਂ ਵਾਪਸ ਲਿਆਂਦੀ ਨਕਦੀ",
+    "riderCashAlreadyPaid": "{amount} ਇਸ ਆਰਡਰ ਉੱਤੇ ਪਹਿਲਾਂ ਹੀ ਨਕਦ ਭੁਗਤਾਨ ਵਜੋਂ ਦਰਜ ਹੈ, ਇਸ ਲਈ ਦਰਾਜ਼ ਵਿੱਚ ਦੁਬਾਰਾ ਨਹੀਂ ਜੋੜਿਆ ਜਾਂਦਾ।",
+    "riderCashInDrawer": "ਰਾਈਡਰ ਤੋਂ ਦਰਾਜ਼ ਵਿੱਚ ਜੋੜਿਆ: {amount}",
+    "riderCashNotPosted": "ਇਹ ਰਕਮ ਪਹਿਲਾਂ ਦਰਾਜ਼ ਇੰਦਰਾਜ ਤੋਂ ਬਿਨਾਂ ਸੰਭਾਲੀ ਗਈ ਸੀ। ਜੋੜਨ ਲਈ ਸੰਭਾਲੋ।",
+    "riderCashNoShift": "ਰਾਈਡਰ ਦੀ ਨਕਦੀ ਦਰਜ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਸ਼ਿਫਟ ਖੋਲ੍ਹੋ।",
+    "riderCashDayClosed": "ਇਹ ਦਿਨ ਬੰਦ ਹੋ ਚੁੱਕਾ ਹੈ। ਦਰਾਜ਼ ਹੁਣ ਨਹੀਂ ਬਦਲ ਸਕਦਾ।",
     "rider": "ਰਾਈਡਰ {name}",
     "statusRequested": "ਬੇਨਤੀ ਕੀਤੀ",
     "statusAssigned": "ਰਾਈਡਰ ਨਿਯੁਕਤ",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} ਅੱਪਡੇਟ ਭਾਈਵਾਲ ਤੱਕ ਪਹੁੰਚਣ ਦੀ ਉਡੀਕ ਵਿੱਚ ਹਨ",
     "queueFailed": "{count} ਅੱਪਡੇਟ ਭੇਜੇ ਨਹੀਂ ਜਾ ਸਕੇ",
     "retryNow": "ਹੁਣੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
-    "clearFailed": "ਅਸਫਲ ਮਿਟਾਓ"
+    "clearFailed": "ਅਸਫਲ ਮਿਟਾਓ",
+    "trackRider": "ਡਿਲੀਵਰੀ ਟਰੈਕ ਕਰੋ",
+    "pausedOffline": "ਪਾਰਟਨਰ ਆਰਡਰ ਰੁਕੇ ਹੋਏ ਹਨ: ਔਫਲਾਈਨ। ਮਨਜ਼ੂਰ ਨਾ ਕੀਤੇ ਆਰਡਰ ਪਾਰਟਨਰ ਰੱਦ ਕਰ ਸਕਦੇ ਹਨ।"
   }
 }

@@ -11,6 +11,19 @@ export interface CashReportExtrasData {
   cancellationCount: number;
   cancelledCents: number;
   salesByOrderType: { type: string; count: number; total_cents: number }[];
+  partnerSales?: ChannelMoneyRow[];
+}
+
+export interface ChannelMoneyRow {
+  channel: string;
+  provider: string | null;
+  orders: number;
+  sales_minor: number;
+  commission_minor: number;
+  delivery_cost_minor: number;
+  rider_cash_returned_minor: number;
+  net_minor: number;
+  payout_expected_minor: number;
 }
 
 type Fmt = (cents: number) => string;
@@ -33,6 +46,46 @@ export function ReportStamp({ kind, zNumber }: { kind: 'x' | 'z'; zNumber?: numb
     >
       {label}
     </div>
+  );
+}
+
+const CHANNEL_FIGURES = [
+  ['partnerCommission', 'commission_minor'],
+  ['partnerDeliveryCost', 'delivery_cost_minor'],
+  ['partnerRiderCash', 'rider_cash_returned_minor'],
+  ['partnerNet', 'net_minor'],
+  ['partnerPayout', 'payout_expected_minor'],
+] as const;
+
+/** Sales and fees per channel; amounts are integer minor units. */
+export function ChannelMoneyList({ rows, fmtCents }: { rows: ChannelMoneyRow[]; fmtCents: Fmt }) {
+  const t = useTranslations('dashboard');
+  return (
+    <ul className="divide-y divide-border rounded-lg border border-border">
+      {rows.map((row) => (
+        <li key={row.channel} className="space-y-1 px-3 py-2 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-foreground" dir="auto">
+              {row.provider ?? row.channel}
+              <span className="ms-2 text-[11px] text-muted-foreground">x{row.orders}</span>
+            </span>
+            <Ltr>
+              <span className="tabular-nums text-foreground">{fmtCents(row.sales_minor)}</span>
+            </Ltr>
+          </div>
+          <dl className="grid gap-x-4 text-xs text-muted-foreground sm:grid-cols-2">
+            {CHANNEL_FIGURES.map(([key, field]) => (
+              <div key={key} className="flex justify-between gap-2">
+                <dt>{t(key)}</dt>
+                <dd className="tabular-nums">
+                  <Ltr>{fmtCents(row[field])}</Ltr>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -77,6 +130,7 @@ export function CashReportExtrasSection({
     );
   }
   const typeRows = extras?.salesByOrderType ?? [];
+  const partnerRows = extras?.partnerSales ?? [];
   const typeLabel = (type: string) =>
     type in ORDER_TYPE_LABEL_KEYS ? tOrders(ORDER_TYPE_LABEL_KEYS[type as OrderType]) : type;
 
@@ -108,6 +162,14 @@ export function CashReportExtrasSection({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {partnerRows.length > 0 && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-muted-foreground">
+            {t('reportPartnerSales')}
+          </p>
+          <ChannelMoneyList rows={partnerRows} fmtCents={fmtCents} />
         </div>
       )}
     </div>

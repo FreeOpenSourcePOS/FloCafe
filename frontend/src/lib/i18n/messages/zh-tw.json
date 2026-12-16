@@ -491,7 +491,14 @@
     "partialCost": "部分已知成本",
     "ingredientCostLabel": "成本: {amount}",
     "profitMarginLabel": "利潤: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "每日銷售報表"
+    "dailySalesWhatsAppTitle": "每日銷售報表",
+    "reportPartnerSales": "合作夥伴銷售額",
+    "reportChannelSales": "依通路與合作夥伴統計的銷售額",
+    "partnerCommission": "佣金",
+    "partnerDeliveryCost": "外送成本",
+    "partnerRiderCash": "外送員繳回的現金",
+    "partnerNet": "淨額",
+    "partnerPayout": "預計撥款"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe 在這部裝置上記錄了 {count, plural, other {# 個問題}}。自動傳送錯誤報告嗎？這些報告幫助我們找出 FloCafe 的缺陷，而且不含顧客或付款資料。",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "得來速",
     "dtEnable": "啟用得來速訂單",
     "dtShowPlate": "在車道詢問車牌",
-    "dtPrintPlate": "在單據上列印車牌"
+    "dtPrintPlate": "在單據上列印車牌",
+    "logoUnsupportedWarning": "{printer} 無法列印圖片，因此帳單列印時不含標誌。"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "取消外送員",
     "minutes": "{minutes} 分鐘",
     "noPartner": "未連線任何外送合作夥伴。",
+    "riderCash": "外送員現金",
+    "riderCashAmount": "外送員交回的現金",
+    "riderCashAlreadyPaid": "{amount} 已記為此訂單的現金付款，因此不會再次計入錢箱。",
+    "riderCashInDrawer": "已從外送員處計入錢箱：{amount}",
+    "riderCashNotPosted": "此金額先前儲存時未記入錢箱。儲存即可計入。",
+    "riderCashNoShift": "請先開班，再記錄外送員現金。",
+    "riderCashDayClosed": "當日已結帳，錢箱無法再變更。",
     "rider": "外送員 {name}",
     "statusRequested": "已請求",
     "statusAssigned": "已指派外送員",
@@ -5686,6 +5701,8 @@
     "queuePending": "有 {count} 項更新等待傳送給合作夥伴",
     "queueFailed": "有 {count} 項更新無法送達",
     "retryNow": "立即重試",
-    "clearFailed": "清除失敗項目"
+    "clearFailed": "清除失敗項目",
+    "trackRider": "追蹤外送",
+    "pausedOffline": "合作夥伴訂單已暫停：離線。合作夥伴可能會拒絕未接受的訂單。"
   }
 }

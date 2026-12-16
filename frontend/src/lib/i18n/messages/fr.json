@@ -491,7 +491,14 @@
     "partialCost": "Coût partiel",
     "ingredientCostLabel": "Coût : {amount}",
     "profitMarginLabel": "Bénéfice : {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Rapport des ventes quotidiennes"
+    "dailySalesWhatsAppTitle": "Rapport des ventes quotidiennes",
+    "reportPartnerSales": "Ventes partenaires",
+    "reportChannelSales": "Ventes par canal et partenaire",
+    "partnerCommission": "Commission partenaire",
+    "partnerDeliveryCost": "Coût de livraison",
+    "partnerRiderCash": "Espèces remises par les livreurs",
+    "partnerNet": "Montant net",
+    "partnerPayout": "Versement attendu"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe a enregistré {count, plural, one {# problème} other {# problèmes}} sur cet appareil. Envoyer automatiquement les rapports d'erreur ? Ils nous aident à trouver les bogues de FloCafe et ne contiennent aucune donnée client ni de paiement.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Drive",
     "dtEnable": "Activer les commandes au drive",
     "dtShowPlate": "Demander la plaque à la voie",
-    "dtPrintPlate": "Imprimer la plaque sur les tickets"
+    "dtPrintPlate": "Imprimer la plaque sur les tickets",
+    "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Annuler le coursier",
     "minutes": "{minutes} minutes",
     "noPartner": "Aucun partenaire de livraison connecté.",
+    "riderCash": "Espèces du livreur",
+    "riderCashAmount": "Espèces rapportées par le livreur",
+    "riderCashAlreadyPaid": "{amount} est déjà enregistré comme paiement en espèces sur cette commande et n’est donc pas ajouté une seconde fois à la caisse.",
+    "riderCashInDrawer": "Ajouté à la caisse depuis le livreur : {amount}",
+    "riderCashNotPosted": "Ce montant a été enregistré auparavant sans mouvement de caisse. Enregistrez pour l’ajouter.",
+    "riderCashNoShift": "Ouvrez un service avant d’enregistrer les espèces du livreur.",
+    "riderCashDayClosed": "Cette journée est clôturée. La caisse ne peut plus changer.",
     "rider": "Coursier {name}",
     "statusRequested": "Demandée",
     "statusAssigned": "Coursier assigné",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} mises à jour en attente d'envoi au partenaire",
     "queueFailed": "{count} mises à jour n'ont pas pu être livrées",
     "retryNow": "Réessayer maintenant",
-    "clearFailed": "Effacer les échecs"
+    "clearFailed": "Effacer les échecs",
+    "trackRider": "Suivre la livraison",
+    "pausedOffline": "Commandes partenaires en pause : hors ligne. Les partenaires peuvent refuser les commandes non acceptées."
   }
 }

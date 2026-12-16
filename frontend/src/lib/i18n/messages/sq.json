@@ -491,7 +491,14 @@
     "partialCost": "Kosto e pjesshme",
     "ingredientCostLabel": "Kosto: {amount}",
     "profitMarginLabel": "Fitimi: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Raporti i shitjeve ditore"
+    "dailySalesWhatsAppTitle": "Raporti i shitjeve ditore",
+    "reportPartnerSales": "Shitjet e partnerëve",
+    "reportChannelSales": "Shitjet sipas kanalit dhe partnerit",
+    "partnerCommission": "Komisioni",
+    "partnerDeliveryCost": "Kostoja e dërgesës",
+    "partnerRiderCash": "Paratë e dorëzuara nga korrierët",
+    "partnerNet": "Neto",
+    "partnerPayout": "Pagesa e pritshme"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe regjistroi {count, plural, one {# problem} other {# probleme}} në këtë pajisje. Të dërgohen raportet e gabimeve automatikisht? Ato na ndihmojnë të gjejmë gabime në FloCafe dhe nuk përmbajnë të dhëna klientësh ose pagesash.",
@@ -2951,7 +2958,8 @@
     "dtSettingsTitle": "Shërbim në makinë",
     "dtEnable": "Aktivizo porositë në makinë",
     "dtShowPlate": "Kërko targën në korsi",
-    "dtPrintPlate": "Printo targën në bileta"
+    "dtPrintPlate": "Printo targën në bileta",
+    "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -5671,6 +5679,13 @@
     "cancelRider": "Anulo korrierin",
     "minutes": "{minutes} minuta",
     "noPartner": "Nuk ka partner dërgese të lidhur.",
+    "riderCash": "Paratë e shpërndarësit",
+    "riderCashAmount": "Para të gatshme të kthyera nga shpërndarësi",
+    "riderCashAlreadyPaid": "{amount} është regjistruar tashmë si pagesë me para në këtë porosi, ndaj nuk shtohet sërish në arkë.",
+    "riderCashInDrawer": "Shtuar në arkë nga shpërndarësi: {amount}",
+    "riderCashNotPosted": "Kjo shumë u ruajt më parë pa shënim në arkë. Ruajeni për ta shtuar.",
+    "riderCashNoShift": "Hapni një turn para se të regjistroni paratë e shpërndarësit.",
+    "riderCashDayClosed": "Kjo ditë është mbyllur. Arka nuk mund të ndryshojë më.",
     "rider": "Korrieri {name}",
     "statusRequested": "Kërkuar",
     "statusAssigned": "Korrieri u caktua",
@@ -5686,6 +5701,8 @@
     "queuePending": "{count} përditësime po presin t'i arrijnë partnerit",
     "queueFailed": "{count} përditësime nuk u dorëzuan",
     "retryNow": "Provo përsëri tani",
-    "clearFailed": "Pastro të dështuarat"
+    "clearFailed": "Pastro të dështuarat",
+    "trackRider": "Ndiq dërgesën",
+    "pausedOffline": "Porositë e partnerëve janë pezulluar: jashtë linje. Partnerët mund të refuzojnë porositë e papranuara."
   }
 }

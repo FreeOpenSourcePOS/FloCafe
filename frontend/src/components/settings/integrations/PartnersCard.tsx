@@ -18,6 +18,7 @@ import {
 import { INPUT_CLASS, errorMessage } from './shared';
 import { PartnerMappingList } from './PartnerMappingList';
 import { PartnerQueueLine } from './PartnerQueueLine';
+import { PartnerOfflineNotice } from '@/components/orders/PartnerOfflineNotice';
 
 function ConnectForm({ partner, onDone }: { partner: PartnerCard; onDone: () => void }) {
   const t = useTranslations('partners');
@@ -168,6 +169,7 @@ export function PartnersCard() {
   return (
     <SettingsSectionCard as="section" className="space-y-4 text-sm">
       <SettingsSectionHeader title={t('title')} description={t('description')} />
+      <PartnerOfflineNotice />
       <PartnerMappingList pending={pending} onChange={load} />
       <ul className="space-y-3">
         {partners.map((partner) => (

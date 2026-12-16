@@ -40,6 +40,8 @@ import { printerService } from '@/lib/printer/PrinterService';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import type { PrinterTextSize } from '@print/text-size';
+import { LogoPrintWarning } from './LogoPrintWarning';
+import { normalizePrinterWidthValue } from '@/lib/printer/paper-width';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).filter(
@@ -228,14 +230,6 @@ export function PrintersSettingsTab({
   const [installedPrintersOpen, setInstalledPrintersOpen] = useState(false);
   const [cashDrawerMethodsOpen, setCashDrawerMethodsOpen] = useState(false);
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
-
-  const normalizePrinterWidthValue = (value?: string | null): string => {
-    if (value === '58mm') return 'cols-32';
-    if (value === '58mm-36') return 'cols-36';
-    if (value === '80mm-42') return 'cols-42';
-    if (value === '80mm') return 'cols-48';
-    return /^cols-(32|36|40|42|44|48)$/.test(value || '') ? value! : 'cols-42';
-  };
 
   const printWidthLabel = (value?: string | null): string => {
     const cols = normalizePrinterWidthValue(value).replace('cols-', '');
@@ -1367,6 +1361,11 @@ export function PrintersSettingsTab({
                   />
                 </div>
               ))}
+
+              <LogoPrintWarning
+                enabled={printingForm.billShowLogo && printingForm.printMethod === 'escpos'}
+                printers={hwPrinters}
+              />
 
               {/* Unconditional: a merchant turning Customer Number off must
                     still see what the slip will do. Beside the toggle it contradicts. */}

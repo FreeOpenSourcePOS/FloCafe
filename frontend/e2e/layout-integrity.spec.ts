@@ -3682,6 +3682,34 @@ test('staff modals close on Escape, ignore non-Escape keys, restore trigger focu
   }
 });
 
+test('a staff dialog stays open on Escape until its save settles', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/staff', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await held;
+    await route.fulfill({ status: 500, json: { error: 'held save' } });
+  });
+  await loginAsOwner(page);
+  await page.goto(`${BASE}/staff`);
+  await page.getByRole('button', { name: 'Add Staff', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Add Staff' });
+  await dialog.getByPlaceholder('Name').fill('Pending Save');
+  await dialog.getByPlaceholder('Email').fill('pending-save@example.test');
+  await dialog.locator('input[type="password"]').nth(0).fill('Held-Passw0rd!');
+  await dialog.locator('input[type="password"]').nth(1).fill('Held-Passw0rd!');
+  await dialog.locator('button[type="submit"]').click();
+  await expect(dialog.locator('button[type="submit"]')).toBeDisabled();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+
+  release();
+  await expect(dialog.locator('button[type="submit"]')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 /**
  * Measured collapse rows and cart table placement (#1152).
  *

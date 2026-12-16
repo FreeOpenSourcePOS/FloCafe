@@ -31,6 +31,9 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
   const tCommon = useTranslations('common');
   const tPos = useTranslations('pos');
   const [config, setConfig] = useState<DriveThroughConfig | null>(null);
+  // One save at a time: each request replaces values that the next edit is built from.
+  const [saving, setSaving] = useState(false);
+  const [minutesDraft, setMinutesDraft] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -46,6 +49,7 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
     value: DriveThroughConfig[K],
   ) => {
     const previous = config;
+    setSaving(true);
     setConfig({ ...config, [key]: value });
     try {
       const { data } = await api.put('/drive-through/config', { [key]: value });
@@ -54,8 +58,19 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
     } catch {
       setConfig(previous);
       toast.error(tCommon('saveFailed'));
+    } finally {
+      setSaving(false);
     }
   };
+
+  const saveMinutes = (value: number) => {
+    const minutes = Math.min(240, Math.max(0, Math.round(value || 0)));
+    setMinutesDraft(null);
+    if (minutes !== config.alert_minutes) void update('alert_minutes', minutes);
+  };
+  const locked = !isOwner || !config.enabled || saving;
+  const stepClass =
+    'min-h-11 min-w-11 rounded-lg border border-border text-lg font-medium disabled:opacity-50';
 
   return (
     <section
@@ -69,7 +84,7 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
             <input
               type="checkbox"
               checked={config[key]}
-              disabled={!isOwner || (key !== 'enabled' && !config.enabled)}
+              disabled={!isOwner || saving || (key !== 'enabled' && !config.enabled)}
               onChange={(e) => void update(key, e.target.checked)}
               className="rounded border-border text-brand focus:ring-brand"
             />
@@ -77,7 +92,7 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
           </label>
         ))}
       </div>
-      <fieldset className="mt-3" disabled={!isOwner || !config.enabled}>
+      <fieldset className="mt-3" disabled={locked}>
         <legend className="text-sm text-foreground mb-1">{t('dtRequiredFields')}</legend>
         <div className="flex flex-wrap gap-x-4">
           {REQUIRABLE_FIELDS.filter((f) => f !== 'vehicle_plate' || config.show_plate).map(
@@ -102,22 +117,38 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
           )}
         </div>
       </fieldset>
-      <label className="mt-3 flex flex-wrap items-center gap-2 text-sm min-h-11">
-        {t('dtAlertMinutes')}
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm min-h-11">
+        <label htmlFor="drive-through-alert-minutes">{t('dtAlertMinutes')}</label>
+        <button
+          type="button"
+          className={stepClass}
+          aria-label={`${t('dtAlertMinutes')}: -1`}
+          disabled={locked || config.alert_minutes <= 0}
+          onClick={() => saveMinutes(config.alert_minutes - 1)}
+        >
+          -
+        </button>
         <input
+          id="drive-through-alert-minutes"
           type="number"
           min={0}
           max={240}
-          defaultValue={config.alert_minutes}
-          disabled={!isOwner || !config.enabled}
-          onBlur={(e) => {
-            const minutes = Math.min(240, Math.max(0, Math.round(Number(e.target.value) || 0)));
-            e.target.value = String(minutes);
-            if (minutes !== config.alert_minutes) void update('alert_minutes', minutes);
-          }}
+          value={minutesDraft ?? String(config.alert_minutes)}
+          disabled={locked}
+          onChange={(e) => setMinutesDraft(e.target.value)}
+          onBlur={(e) => saveMinutes(Number(e.target.value))}
           className="min-h-11 w-24 rounded-lg border border-border bg-background px-3 text-foreground tabular-nums"
         />
-      </label>
+        <button
+          type="button"
+          className={stepClass}
+          aria-label={`${t('dtAlertMinutes')}: +1`}
+          disabled={locked || config.alert_minutes >= 240}
+          onClick={() => saveMinutes(config.alert_minutes + 1)}
+        >
+          +
+        </button>
+      </div>
     </section>
   );
 }

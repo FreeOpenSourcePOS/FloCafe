@@ -35,6 +35,7 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import FloorWaitingStrip from '@/components/drive-through/FloorWaitingStrip';
 import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
 import ReserveModal from '@/components/tables/ReserveModal';
 
 const statusColors: Record<string, string> = {
@@ -254,6 +255,7 @@ export default function TablesPage() {
     return String((nums.length ? Math.max(...nums) : 0) + 1);
   };
 
+  const [saving, guardSave] = usePendingAction();
   const closeTableForm = () => {
     setShowForm(false);
     setEditingTable(null);
@@ -1001,7 +1003,7 @@ export default function TablesPage() {
       {/* Add / Edit Table Modal */}
       {showForm && (
         <Overlay
-          onEscape={closeTableForm}
+          onEscape={saving ? undefined : closeTableForm}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
         >
           <div className="bg-card rounded-2xl p-6 w-full max-w-md shadow-xl">
@@ -1017,12 +1019,13 @@ export default function TablesPage() {
               <button
                 type="button"
                 onClick={closeTableForm}
+                disabled={saving}
                 className="text-gray-400 hover:text-muted-foreground"
               >
                 <X size={20} />
               </button>
             </div>
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={(e) => guardSave(handleSave, e)} className="space-y-4">
               <div>
                 <label
                   htmlFor="table-form-name"
@@ -1132,12 +1135,19 @@ export default function TablesPage() {
                 </div>
               )}
               <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={closeTableForm} className="flex-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={closeTableForm}
+                  disabled={saving}
+                  className="flex-1"
+                >
                   {tTables('cancel')}
                 </Button>
                 <Button
                   type="submit"
                   disabled={
+                    saving ||
                     !form.name.trim() ||
                     !Number.isInteger(Number(form.capacity)) ||
                     Number(form.capacity) < 1 ||

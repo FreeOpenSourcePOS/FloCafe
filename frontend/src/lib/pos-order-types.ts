@@ -41,11 +41,14 @@ export function useDriveThroughConfig(): DriveThroughConfig {
   const [config, setConfig] = useState<DriveThroughConfig>(OFF);
   useEffect(() => {
     let alive = true;
-    const load = () =>
-      api
+    let latest = 0;
+    const load = () => {
+      const request = ++latest;
+      return api
         .get('/drive-through/config')
-        .then(({ data }) => alive && setConfig(data.config ?? OFF))
+        .then(({ data }) => alive && request === latest && setConfig(data.config ?? OFF))
         .catch(() => undefined);
+    };
     void load();
     window.addEventListener(DRIVE_THROUGH_CONFIG_EVENT, load);
     return () => {

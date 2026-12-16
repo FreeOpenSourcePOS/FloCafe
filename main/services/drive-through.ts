@@ -359,7 +359,7 @@ function carOf(row: Record<string, string | null>): string {
   return [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ');
 }
 
-/** "Lane 2 · Blue Toyota", with the plate only when the owner enabled printing it. */
+/** "Lane 2 - Blue Toyota", with the plate only when the owner enabled printing it. */
 function laneAndCarLine(db: Db, row: Record<string, string | null>, laneLabel: string): string {
   return [
     row.lane ? `${laneLabel} ${row.lane}` : '',
@@ -367,7 +367,7 @@ function laneAndCarLine(db: Db, row: Record<string, string | null>, laneLabel: s
     getDriveThroughConfig(db).print_plate ? (row.vehicle_plate ?? '') : '',
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(' - ');
 }
 
 /** The lane and car line for a printed bill. */

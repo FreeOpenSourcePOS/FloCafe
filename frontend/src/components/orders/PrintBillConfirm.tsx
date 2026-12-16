@@ -36,7 +36,7 @@ export default function PrintBillConfirm({
           {reprint ? tOrders('reprintReceiptWarning') : tOrders('printReceiptConfirm')}
         </p>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onClose} className="touch-target">
             {tCommon('cancel')}
           </Button>
           <Button
@@ -46,11 +46,11 @@ export default function PrintBillConfirm({
             disabled={previewing}
             title={tOrders('downloadPrintPreview')}
             aria-label={tOrders('downloadPrintPreview')}
-            className="w-9 px-0"
+            className="touch-target px-0"
           >
             {previewing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           </Button>
-          <Button size="sm" onClick={onPrint} disabled={printing}>
+          <Button size="sm" onClick={onPrint} disabled={printing} className="touch-target">
             <Printer size={14} className="me-1.5" />
             {printing
               ? tOrders('printing')

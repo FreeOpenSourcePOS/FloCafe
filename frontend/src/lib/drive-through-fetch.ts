@@ -1,6 +1,8 @@
 import api from '@/lib/api';
 import type { Bill, Order } from '@/lib/types';
 
+const LOOKUP_TIMEOUT_MS = 3_000;
+
 /**
  * Attaches the printable lane and car to a drive-through order, with the call-out name standing in
  * for a missing customer. A failed lookup prints the ticket without them rather than blocking it.
@@ -8,7 +10,9 @@ import type { Bill, Order } from '@/lib/types';
 export async function withDriveThroughPrint<T extends Order>(order: T): Promise<T> {
   if (order?.type !== 'drive_through') return order;
   try {
-    const { data } = await api.get(`/drive-through/orders/${order.id}`);
+    const { data } = await api.get(`/drive-through/orders/${order.id}`, {
+      timeout: LOOKUP_TIMEOUT_MS,
+    });
     const snap = data.driveThrough;
     const vehicle = [snap.vehicle_colour, snap.vehicle_make, snap.vehicle_model]
       .filter(Boolean)

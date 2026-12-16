@@ -68,7 +68,7 @@ export function driveThroughPrintLines(
   if (!info) return [];
   const line = [info.lane ? `${laneLabel} ${info.lane}` : '', info.vehicle, info.plate]
     .filter(Boolean)
-    .join(' · ');
+    .join(' - '); // ASCII: thermal profiles drop rows they cannot encode
   return line ? [line] : [];
 }
 

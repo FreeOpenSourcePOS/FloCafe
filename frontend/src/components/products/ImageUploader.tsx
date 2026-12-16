@@ -78,9 +78,12 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
     };
   }, []);
 
+  const [applying, setApplying] = useState(false);
+
   const handleCropSave = useCallback(async () => {
     if (!cropSrc) return;
 
+    setApplying(true);
     try {
       const img = new Image();
       img.src = cropSrc;
@@ -109,6 +112,8 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
       toast.error(t('imageCropFailed'));
       setMode('idle');
       setCropSrc(null);
+    } finally {
+      setApplying(false);
     }
   }, [cropSrc, onChange, t]);
 
@@ -175,7 +180,7 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
   if (mode === 'cropping' && cropSrc) {
     return (
       <Overlay
-        onEscape={closeCrop}
+        onEscape={applying ? undefined : closeCrop}
         className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
       >
         <div className="bg-card rounded-2xl max-w-lg w-full overflow-hidden">
@@ -184,6 +189,7 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
             <button
               type="button"
               onClick={closeCrop}
+              disabled={applying}
               className="text-gray-400 hover:text-muted-foreground"
             >
               <X size={20} />
@@ -213,6 +219,7 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
             <button
               type="button"
               onClick={handleCropSave}
+              disabled={applying}
               className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand/90 transition-colors"
             >
               <Check size={16} />

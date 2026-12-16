@@ -40,6 +40,7 @@ import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/Bulk
 import { ImportBatchesButton } from '@/components/removal/ImportBatchesButton';
 import { tenantCan } from '@/lib/permissions';
 import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
 
 function SortIcon({
   field,
@@ -95,6 +96,7 @@ export default function CustomersPage() {
   const tRemoval = useTranslations('removal');
   const canRemoveCustomers = tenantCan(currentTenant, 'customers.cleanup');
   const profileForm = useCustomerProfileForm();
+  const [saving, guardSave] = usePendingAction();
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
   const [form, setForm] = useState({
@@ -729,7 +731,7 @@ export default function CustomersPage() {
 
       {showForm && (
         <Overlay
-          onEscape={() => setShowForm(false)}
+          onEscape={saving ? undefined : () => setShowForm(false)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
         >
           <div
@@ -742,11 +744,15 @@ export default function CustomersPage() {
               <h2 id="customer-form-modal-title" className="text-lg font-bold">
                 {editingCustomer ? tCustomer('edit') : tCustomer('add')}
               </h2>
-              <button onClick={() => setShowForm(false)} aria-label={tCommon('close')}>
+              <button
+                onClick={() => setShowForm(false)}
+                disabled={saving}
+                aria-label={tCommon('close')}
+              >
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={(e) => guardSave(handleSave, e)} className="space-y-4">
               <input
                 type="text"
                 placeholder={tCustomer('name')}
@@ -798,7 +804,7 @@ export default function CustomersPage() {
                 vehicles={profileForm.vehicles}
                 onVehiclesChange={profileForm.setVehicles}
               />
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={saving}>
                 {editingCustomer ? tCustomer('update') : tCustomer('add')}
               </Button>
             </form>

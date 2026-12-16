@@ -1,4 +1,4 @@
-import type { PrintWarning } from './warnings';
+import { wrapPrinterText, type PrintWarning } from './warnings';
 
 type LinePrinter<T> = (
   enc: T,
@@ -21,6 +21,9 @@ export function printExtraLines<T extends { newline(): unknown }>(
 ): void {
   for (const line of lines ?? []) {
     const text = typeof line === 'string' ? line : line.text;
-    print(enc, text, warnings, false, arabicShaping, undefined, cols).newline();
+    // Shaped text is cut, not wrapped, by the writer below, so split long values first.
+    for (const row of wrapPrinterText(text, cols)) {
+      print(enc, row, warnings, false, arabicShaping, undefined, cols).newline();
+    }
   }
 }

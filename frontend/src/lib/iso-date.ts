@@ -17,7 +17,8 @@ export function formatBirthday(value: string | null | undefined, locale: string)
   return new Intl.DateTimeFormat(locale, {
     day: 'numeric',
     month: 'short',
-    ...(year === '-' ? {} : { year: 'numeric' }),
+    // A yearless date has no equivalent in another calendar, so it stays Gregorian.
+    ...(year === '-' ? { calendar: 'gregory' } : { year: 'numeric' }),
     timeZone: 'UTC',
   }).format(date);
 }

@@ -63,6 +63,7 @@ import { ClearCatalogButton } from '@/components/removal/ClearCatalogButton';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { useDeclareAiPageContext, productsPageContext } from '@/store/ai-page-context';
 import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
 import BulkTaxModal from '@/components/products/BulkTaxModal';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
@@ -261,6 +262,7 @@ export default function ProductsPage() {
   const [bulkTaxCategoryId, setBulkTaxCategoryId] = useState('');
   const [bulkTaxApplying, setBulkTaxApplying] = useState(false);
   const [savingAddonGroup, setSavingAddonGroup] = useState(false);
+  const [savingForm, guardForm] = usePendingAction();
   const addonGroupSaveInFlight = useRef(false);
   const [reorderingCategories, setReorderingCategories] = useState(false);
   const categoryReorderInFlight = useRef(false);
@@ -1571,7 +1573,7 @@ export default function ProductsPage() {
           {/* Product Form Modal */}
           {showForm && (
             <Overlay
-              onEscape={resetForm}
+              onEscape={savingForm ? undefined : resetForm}
               className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
             >
               <div className="bg-card dark:bg-popover border border-border rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1581,6 +1583,7 @@ export default function ProductsPage() {
                   </h2>
                   <button
                     onClick={resetForm}
+                    disabled={savingForm}
                     aria-label={tCommon('close')}
                     className="text-gray-400 hover:text-muted-foreground"
                   >
@@ -1592,7 +1595,7 @@ export default function ProductsPage() {
                   grid rows keep every control inside the popup. */}
                   <form
                     id="product-form"
-                    onSubmit={handleSubmit}
+                    onSubmit={(e) => guardForm(handleSubmit, e)}
                     className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-x-6"
                   >
                     <div>
@@ -2307,10 +2310,10 @@ export default function ProductsPage() {
                   </form>
                 </div>
                 <div className="flex shrink-0 justify-end gap-3 border-t border-border p-4">
-                  <Button type="button" variant="outline" onClick={resetForm}>
+                  <Button type="button" variant="outline" onClick={resetForm} disabled={savingForm}>
                     {tCommon('cancel')}
                   </Button>
-                  <Button type="submit" form="product-form">
+                  <Button type="submit" form="product-form" disabled={savingForm}>
                     {editingProduct ? t('updateProduct') : t('createProduct')}
                   </Button>
                 </div>
@@ -2499,7 +2502,7 @@ export default function ProductsPage() {
 
           {showForm && (
             <Overlay
-              onEscape={resetCategoryForm}
+              onEscape={savingForm ? undefined : resetCategoryForm}
               className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
             >
               <div className="bg-card rounded-2xl p-6 w-full max-w-md">
@@ -2509,13 +2512,14 @@ export default function ProductsPage() {
                   </h2>
                   <button
                     onClick={resetCategoryForm}
+                    disabled={savingForm}
                     aria-label={tCommon('close')}
                     className="text-gray-400 hover:text-muted-foreground"
                   >
                     <X size={20} />
                   </button>
                 </div>
-                <form onSubmit={handleCategorySubmit} className="space-y-4">
+                <form onSubmit={(e) => guardForm(handleCategorySubmit, e)} className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-foreground mb-1">
                       {t('fieldName')}
@@ -2631,7 +2635,7 @@ export default function ProductsPage() {
                     />
                     <span className="text-sm text-foreground">{t('fieldActive')}</span>
                   </label>
-                  <Button type="submit" className="w-full">
+                  <Button type="submit" className="w-full" disabled={savingForm}>
                     {editingCategory ? tCommon('update') : tCommon('create')}
                   </Button>
                 </form>

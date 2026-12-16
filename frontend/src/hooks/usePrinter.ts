@@ -884,6 +884,7 @@ export const usePrinterStore = create<PrinterState>()(
         }
         const order =
           rawOrder.type === 'drive_through' ? await withDriveThroughPrint(rawOrder) : rawOrder;
+        throwIfTenantChanged();
         const candidateItems = opts?.items ?? order.items;
         const eligibleKotItems = Array.isArray(candidateItems)
           ? candidateItems.filter((item) => isKitchenItem(item) && isKotItemPending(item?.status))

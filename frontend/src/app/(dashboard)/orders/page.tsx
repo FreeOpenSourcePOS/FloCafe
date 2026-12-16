@@ -84,6 +84,7 @@ import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
 import PrintBillConfirm from '@/components/orders/PrintBillConfirm';
 
 type OrdersKey = keyof AppConfig['Messages']['orders'];
@@ -360,6 +361,7 @@ export default function OrdersPage() {
     }[]
   >([]);
   const [addingItems, setAddingItems] = useState(false);
+  const [applyingDiscount, guardDiscount] = usePendingAction();
   const [appendOutcomeUnknown, setAppendOutcomeUnknown] = useState(false);
   const [addonPickerProduct, setAddonPickerProduct] = useState<Product | null>(null);
   const addItemsAttemptRef = useRef<AppendAttempt | null>(null);
@@ -2972,7 +2974,7 @@ export default function OrdersPage() {
       {/* Discount Modal */}
       {discountModal && (
         <Overlay
-          onEscape={() => setDiscountModal(null)}
+          onEscape={applyingDiscount ? undefined : () => setDiscountModal(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
         >
           <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-sm mx-4">
@@ -3139,13 +3141,15 @@ export default function OrdersPage() {
                   setDiscountModal(null);
                   setDiscountApproverId(null);
                 }}
+                disabled={applyingDiscount}
               >
                 {tCommon('cancel')}
               </Button>
               <Button
                 size="sm"
-                onClick={handleApplyDiscount}
+                onClick={() => guardDiscount(handleApplyDiscount)}
                 disabled={
+                  applyingDiscount ||
                   discountModal.value <= 0 ||
                   (discountRequiresApproval &&
                     (!discountPin ||

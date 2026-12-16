@@ -14,8 +14,8 @@ import { useWaitingCars } from './useWaitingCars';
 export default function FloorWaitingStrip() {
   const t = useTranslations('pos');
   const canRead = useAuthStore((s) => tenantCan(s.currentTenant, 'orders.read'));
-  const { cars, alertMinutes } = useWaitingCars(api, '', canRead);
-  if (!cars?.length) return null;
+  const { cars, alertMinutes, failed } = useWaitingCars(api, '', canRead);
+  if (!canRead || (!failed && !cars?.length)) return null;
   return (
     <Link
       href="/drive-through"
@@ -23,7 +23,12 @@ export default function FloorWaitingStrip() {
       className="mb-3 flex min-h-11 flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2 text-sm"
     >
       <Car size={16} aria-label={t('dtWaitingCars')} />
-      {cars.map((car) => (
+      {failed && (
+        <span className="text-xs text-destructive" role="alert">
+          {t('dtLoadFailed')}
+        </span>
+      )}
+      {cars?.map((car) => (
         <span
           key={car.order_id}
           dir="auto"

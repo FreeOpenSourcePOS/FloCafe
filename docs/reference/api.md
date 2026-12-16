@@ -725,6 +725,11 @@ recipe) plus a `reviewToken`. A commit without the matching `reviewToken` for th
 options returns `409` with `code: "review_required"`. A commit returns `201` with the counts and a
 `batchId`.
 
+The Inventory page's **CSV** button, on the Supplies and Recipes tabs, drives these routes. It shows
+only with `catalog.import-export`, on a page that itself needs `inventory.manage`. The dialog
+downloads a blank template (the header line), the sample file (`/template/:type`) and the current
+data, reviews the file with `dryRun` before committing, and lists past imports with undo.
+
 ### Drive-through and customer profile
 
 Routers: `main/routes/drive-through.ts` (`/api/drive-through`) and `main/routes/customer-profile.ts` (mounted under `/api/customers`).

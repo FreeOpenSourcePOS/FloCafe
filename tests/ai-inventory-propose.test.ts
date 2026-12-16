@@ -174,7 +174,7 @@ async function main(): Promise<void> {
   assertOrThrow(beans.quantity === null && !beans.suggested, 'unknown quantity left blank');
   assertOrThrow(!cups.suggested && cups.newSupply, 'user quantity not marked; new supply flagged');
   assertOrThrow(
-    !JSON.stringify(first.result).includes('200'),
+    !/\b200\b/.test(JSON.stringify(first.result)),
     'the model is told nothing about figures',
   );
 

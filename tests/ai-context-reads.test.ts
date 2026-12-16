@@ -48,8 +48,9 @@ async function main(): Promise<void> {
   addUser('srv-b', 'server', ['ai.use']);
   addUser('cashier-i', 'cashier', ['ai.use']);
 
+  const startedAt = Date.now();
   const stamp = (minutesAgo: number) =>
-    new Date(Date.now() - minutesAgo * 60_000).toISOString().replace('T', ' ').slice(0, 19);
+    new Date(startedAt - minutesAgo * 60_000).toISOString().replace('T', ' ').slice(0, 19);
   const insertOrder = (id: number, number: string, total = 20) =>
     db
       .prepare(

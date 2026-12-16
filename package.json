@@ -317,7 +317,7 @@
     "test:birthday-messages": "node tests/run-electron-node-test.cjs tests/birthday-messages.test.ts",
     "test:kds-partner-snapshot": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/kds-partner-snapshot.test.ts",
     "test:partner-ticket-print": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/partner-ticket-print.test.ts",
-    "test:partner-hub": "node tests/run-electron-node-test.cjs tests/partner-hub.test.ts && node tests/run-electron-node-test.cjs tests/partner-push-queue.test.ts && node tests/run-electron-node-test.cjs tests/partner-queue-routes.test.ts && node tests/run-electron-node-test.cjs tests/partner-menu-sync.test.ts && node tests/run-electron-node-test.cjs tests/partner-custom-api.test.ts",
+    "test:partner-hub": "node tests/run-electron-node-test.cjs tests/partner-hub.test.ts && node tests/run-electron-node-test.cjs tests/partner-addons-dispatch.test.ts && node tests/run-electron-node-test.cjs tests/partner-push-queue.test.ts && node tests/run-electron-node-test.cjs tests/partner-queue-routes.test.ts && node tests/run-electron-node-test.cjs tests/partner-menu-sync.test.ts && node tests/run-electron-node-test.cjs tests/partner-custom-api.test.ts",
     "test:ai-conversations": "node tests/run-electron-node-test.cjs tests/ai-conversations.test.ts",
     "test:ai-credits-adapter": "node tests/run-electron-node-test.cjs tests/ai-credits-adapter.test.ts",
     "test:ai-provider-registry": "node tests/run-electron-node-test.cjs tests/ai-provider-registry.test.ts",

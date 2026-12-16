@@ -34,7 +34,43 @@ export interface PendingMapping {
   id: string;
   provider: string;
   external_order_id: string;
-  unmapped: { kind: 'item' | 'modifier'; external_id: string; name: string }[];
+  unmapped: {
+    kind: 'item' | 'modifier';
+    external_id: string;
+    name: string;
+    items?: { external_id: string; product_id: string | null }[];
+  }[];
+}
+
+export interface DispatchSettings {
+  default_provider: string;
+  fallback_provider: string;
+  policy: 'manual' | 'when_accepted' | 'when_ready';
+  auto_dispatch_unpaid: boolean;
+}
+
+export interface MappingProduct {
+  id: string;
+  name: string;
+  addon_groups?: { id: string; name: string; addons?: { id: string; name: string }[] }[];
+}
+
+/** The add-ons every one of these products offers, labelled with their group. */
+export function sharedAddons(
+  products: readonly MappingProduct[],
+  productIds: readonly string[],
+): { id: string; label: string }[] {
+  const offered = productIds.map((id) =>
+    (products.find((p) => p.id === id)?.addon_groups ?? []).flatMap((group) =>
+      (group.addons ?? []).map((addon) => ({
+        id: addon.id,
+        label: `${group.name}: ${addon.name}`,
+      })),
+    ),
+  );
+  return (offered[0] ?? []).filter((addon) =>
+    offered.every((list) => list.some((other) => other.id === addon.id)),
+  );
 }
 
 export interface DeliveryJob {

@@ -17,6 +17,7 @@ import {
 } from '@/lib/partners';
 import { INPUT_CLASS, errorMessage } from './shared';
 import { PartnerMappingList } from './PartnerMappingList';
+import { PartnerDispatchSettings } from './PartnerDispatchSettings';
 import { PartnerQueueLine } from './PartnerQueueLine';
 import { PartnerOfflineNotice } from '@/components/orders/PartnerOfflineNotice';
 
@@ -171,6 +172,7 @@ export function PartnersCard() {
       <SettingsSectionHeader title={t('title')} description={t('description')} />
       <PartnerOfflineNotice />
       <PartnerMappingList pending={pending} onChange={load} />
+      <PartnerDispatchSettings partners={partners} />
       <ul className="space-y-3">
         {partners.map((partner) => (
           <li key={partner.id} className="space-y-2 rounded-lg border border-border p-3">

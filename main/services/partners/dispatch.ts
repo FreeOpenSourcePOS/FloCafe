@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase, now, withTxn } from '../../db';
+import { getCurrencyMinorUnitFactor } from '../../countries';
+import { getTenantCurrency } from '../refund';
 import { recordAudit } from '../audit-log';
 import { adapterFor } from './adapters';
 import { PartnerError } from './credentials';
 import { getConnection, requireCapability } from './connections';
+import { readDispatchSettings } from './dispatch-settings';
 import type { PartnerDispatchRequest, PartnerJobUpdate, PartnerQuote } from './types';
 
 type Db = ReturnType<typeof getDatabase>;
@@ -124,18 +127,23 @@ export function applyJobUpdate(db: Db, provider: string, jobId: string, update: 
   });
 }
 
-/** Dispatches an order to a logistics partner. Fees are integer minor units. */
-export async function dispatchDelivery(
-  db: Db,
-  orderId: number,
-  provider: string,
-  options: { customer_fee_minor?: number } = {},
-) {
-  const order = deliveryOrder(db, orderId);
-  requireCapability(db, provider, 'outboundDispatch');
-  const adapter = adapterFor(provider);
-  if (!adapter?.dispatch)
-    throw new PartnerError(409, 'This partner cannot dispatch', 'unsupported');
+/** The customer fee given at dispatch, else what the order already charges for delivery. */
+function customerFeeMinor(db: Db, order: Row, given: unknown): number {
+  if (given === undefined || given === null) {
+    const factor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
+    return Math.max(0, Math.round(Number(order.delivery_charge || 0) * factor));
+  }
+  if (!Number.isSafeInteger(given) || (given as number) < 0) {
+    throw new PartnerError(
+      400,
+      'customer_fee_minor must be a non-negative integer',
+      'invalid_input',
+    );
+  }
+  return given as number;
+}
+
+function assertNoActiveJob(db: Db, orderId: number): void {
   if (activeJob(db, orderId)) {
     throw new PartnerError(
       409,
@@ -143,10 +151,27 @@ export async function dispatchDelivery(
       'already_dispatched',
     );
   }
+}
+
+/** Dispatches an order to a logistics partner. Fees are integer minor units. */
+export async function dispatchDelivery(
+  db: Db,
+  orderId: number,
+  provider: string,
+  options: { customer_fee_minor?: unknown } = {},
+) {
+  const order = deliveryOrder(db, orderId);
+  requireCapability(db, provider, 'outboundDispatch');
+  const adapter = adapterFor(provider);
+  if (!adapter?.dispatch)
+    throw new PartnerError(409, 'This partner cannot dispatch', 'unsupported');
+  assertNoActiveJob(db, orderId);
+  const customerFee = customerFeeMinor(db, order, options.customer_fee_minor);
   const request = requestFor(order);
   const quote = adapter.quote ? await adapter.quote(request) : null;
+  // Checked again because another dispatch may have started while the quote was awaited.
+  assertNoActiveJob(db, orderId);
   const jobId = randomUUID();
-  const customerFee = Math.max(0, Math.trunc(Number(options.customer_fee_minor ?? 0)));
   const ts = now();
   db.prepare(
     `INSERT INTO delivery_jobs (id, order_id, provider, status, quote_minor, customer_fee_minor,
@@ -176,6 +201,42 @@ export async function dispatchDelivery(
     ).run((error instanceof Error ? error.message : 'Dispatch failed').slice(0, 300), now(), jobId);
   }
   return db.prepare('SELECT * FROM delivery_jobs WHERE id = ?').get(jobId) as Row;
+}
+
+/** Errors about the order or the request itself, which another partner cannot fix. */
+const NOT_PARTNER_FAULTS = new Set([
+  'not_found',
+  'not_delivery',
+  'already_dispatched',
+  'invalid_input',
+]);
+
+/** Dispatches to `provider`; a failed request to the default partner goes to the fallback. */
+export async function dispatchWithFallback(
+  db: Db,
+  orderId: number,
+  provider: string,
+  options: { customer_fee_minor?: unknown } = {},
+): Promise<Row> {
+  const { default_provider, fallback_provider } = readDispatchSettings();
+  const fallback =
+    provider === default_provider && fallback_provider !== provider ? fallback_provider : '';
+  if (!fallback) return dispatchDelivery(db, orderId, provider, options);
+  let failed: Row | undefined;
+  try {
+    const job = await dispatchDelivery(db, orderId, provider, options);
+    if (job.status !== 'failed') return job;
+    failed = job;
+  } catch (error) {
+    if (error instanceof PartnerError && NOT_PARTNER_FAULTS.has(error.code ?? '')) throw error;
+    console.warn('[Partners] Default delivery partner failed, using the fallback:', error);
+  }
+  try {
+    return await dispatchDelivery(db, orderId, fallback, options);
+  } catch (error) {
+    if (failed) return failed;
+    throw error;
+  }
 }
 
 export async function cancelDelivery(db: Db, jobId: string) {

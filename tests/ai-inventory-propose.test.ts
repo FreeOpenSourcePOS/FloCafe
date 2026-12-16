@@ -174,7 +174,10 @@ async function main(): Promise<void> {
   assertOrThrow(beans.quantity === null && !beans.suggested, 'unknown quantity left blank');
   assertOrThrow(!cups.suggested && cups.newSupply, 'user quantity not marked; new supply flagged');
   assertOrThrow(
-    !JSON.stringify(first.result).includes('200'),
+    !JSON.stringify(first.result)
+      .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, '')
+      .replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?/g, '')
+      .includes('200'),
     'the model is told nothing about figures',
   );
 

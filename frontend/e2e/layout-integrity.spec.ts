@@ -3583,9 +3583,10 @@ test('staff modals close on Escape, ignore non-Escape keys, restore trigger focu
 }) => {
   await page.addInitScript(() => {
     const activeKeydownListeners = new Set<EventListenerOrEventListenerObject>();
-    const origAdd = window.addEventListener.bind(window);
-    const origRemove = window.removeEventListener.bind(window);
-    window.addEventListener = function (
+    // The shared overlay stack listens on the document.
+    const origAdd = document.addEventListener.bind(document);
+    const origRemove = document.removeEventListener.bind(document);
+    document.addEventListener = function (
       type: string,
       listener: EventListenerOrEventListenerObject | null,
       options?: boolean | AddEventListenerOptions,
@@ -3593,7 +3594,7 @@ test('staff modals close on Escape, ignore non-Escape keys, restore trigger focu
       if (type === 'keydown' && listener) activeKeydownListeners.add(listener);
       return origAdd(type, listener as EventListener, options);
     };
-    window.removeEventListener = function (
+    document.removeEventListener = function (
       type: string,
       listener: EventListenerOrEventListenerObject | null,
       options?: boolean | EventListenerOptions,

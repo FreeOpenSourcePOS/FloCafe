@@ -58,11 +58,14 @@ export default function WaitingCarList({
             )}
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="text-2xl font-bold text-foreground tabular-nums">
+              <span className="min-w-0 text-xl font-bold text-foreground tabular-nums">
                 <Ltr>{car.order_number}</Ltr>
               </span>
               {car.lane && (
-                <span className="rounded-md bg-muted px-2 py-1 text-sm font-medium" dir="auto">
+                <span
+                  className="shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-sm font-medium"
+                  dir="auto"
+                >
                   {t('dtLane')} {car.lane}
                 </span>
               )}

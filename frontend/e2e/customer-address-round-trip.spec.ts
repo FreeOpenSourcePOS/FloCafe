@@ -216,7 +216,7 @@ test('Customers page modal creates, edits, clears, preserves unchanged legacy ad
 
   const row = page.locator('tbody tr').filter({ hasText: customerName }).first();
   await expect(row).toBeVisible();
-  await row.locator('td').nth(6).locator('button').click();
+  await row.locator('td').nth(8).locator('button').click();
 
   const editModal = page
     .locator('div.fixed.inset-0')
@@ -247,7 +247,7 @@ test('Customers page modal creates, edits, clears, preserves unchanged legacy ad
   await expect(editModal).toBeHidden();
   await listRefreshPromise;
 
-  await row.locator('td').nth(6).locator('button').click();
+  await row.locator('td').nth(8).locator('button').click();
   await expect(editModal).toBeVisible();
   await expect(editModal.getByLabel('Customer address')).toHaveValue(updatedAddress);
   await expect(editModal.getByLabel('Notes (optional)')).toHaveValue(updatedNotes);
@@ -290,7 +290,7 @@ test('Customers page modal creates, edits, clears, preserves unchanged legacy ad
   await page.reload();
   const reloadedRow = page.locator('tbody tr').filter({ hasText: customerName }).first();
   await expect(reloadedRow).toBeVisible();
-  await reloadedRow.locator('td').nth(6).locator('button').click();
+  await reloadedRow.locator('td').nth(8).locator('button').click();
   await expect(editModal).toBeVisible();
   await expect(editModal.getByLabel('Customer address')).toHaveValue(legacyLongAddress);
 
@@ -314,7 +314,7 @@ test('Customers page modal creates, edits, clears, preserves unchanged legacy ad
 
   const renamedRow = page.locator('tbody tr').filter({ hasText: renamedCustomer }).first();
   await expect(renamedRow).toBeVisible();
-  await renamedRow.locator('td').nth(6).locator('button').click();
+  await renamedRow.locator('td').nth(8).locator('button').click();
   await expect(editModal).toBeVisible();
 
   const overLimitAddress = 'A'.repeat(350);

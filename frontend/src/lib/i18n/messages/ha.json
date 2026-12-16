@@ -491,7 +491,14 @@
     "partialCost": "Farashin wani ɓangare",
     "ingredientCostLabel": "Farashin samarwa: {amount}",
     "profitMarginLabel": "Riba: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Rahoton Ciniki na Yau da Kullum"
+    "dailySalesWhatsAppTitle": "Rahoton Ciniki na Yau da Kullum",
+    "reportPartnerSales": "Cinikin abokan hulɗa",
+    "reportChannelSales": "Ciniki ta hanya da abokin hulɗa",
+    "partnerCommission": "Kwamishan",
+    "partnerDeliveryCost": "Kuɗin isarwa",
+    "partnerRiderCash": "Tsabar kuɗin da masu kai kaya suka dawo da su",
+    "partnerNet": "Ragowar kuɗi",
+    "partnerPayout": "Kuɗin da ake sa ran biya"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ya rubuta {count, plural, one {matsala #} other {matsaloli #}} a wannan na'urar. A aika rahoton kuskure kai tsaye? Suna taimaka mana mu sami kurakurai a FloCafe kuma ba su da bayanan abokin ciniki ko biyan kuɗi.",

@@ -491,7 +491,14 @@
     "partialCost": "Coût partiel",
     "ingredientCostLabel": "Coût : {amount}",
     "profitMarginLabel": "Bénéfice : {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Rapport des ventes quotidiennes"
+    "dailySalesWhatsAppTitle": "Rapport des ventes quotidiennes",
+    "reportPartnerSales": "Ventes partenaires",
+    "reportChannelSales": "Ventes par canal et partenaire",
+    "partnerCommission": "Commission partenaire",
+    "partnerDeliveryCost": "Coût de livraison",
+    "partnerRiderCash": "Espèces remises par les livreurs",
+    "partnerNet": "Montant net",
+    "partnerPayout": "Versement attendu"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe a enregistré {count, plural, one {# problème} other {# problèmes}} sur cet appareil. Envoyer automatiquement les rapports d'erreur ? Ils nous aident à trouver les bogues de FloCafe et ne contiennent aucune donnée client ni de paiement.",

@@ -491,7 +491,14 @@
     "partialCost": "Gedeeltelijke kostprijs",
     "ingredientCostLabel": "Kostprijs: {amount}",
     "profitMarginLabel": "Winst: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Dagelijks verkooprapport"
+    "dailySalesWhatsAppTitle": "Dagelijks verkooprapport",
+    "reportPartnerSales": "Partneromzet",
+    "reportChannelSales": "Omzet per kanaal en partner",
+    "partnerCommission": "Commissie",
+    "partnerDeliveryCost": "Bezorgkosten",
+    "partnerRiderCash": "Door bezorgers ingeleverd contant geld",
+    "partnerNet": "Netto",
+    "partnerPayout": "Verwachte uitbetaling"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe heeft {count, plural, one {# probleem} other {# problemen}} op dit apparaat vastgelegd. Foutrapporten automatisch versturen? Ze helpen ons fouten in FloCafe te vinden en bevatten geen klant- of betaalgegevens.",

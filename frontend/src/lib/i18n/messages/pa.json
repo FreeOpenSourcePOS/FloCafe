@@ -491,7 +491,14 @@
     "partialCost": "ਅੰਸ਼ਕ ਲਾਗਤ",
     "ingredientCostLabel": "ਲਾਗਤ: {amount}",
     "profitMarginLabel": "ਮੁਨਾਫ਼ਾ: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "ਰੋਜ਼ਾਨਾ ਵਿਕਰੀ ਰਿਪੋਰਟ"
+    "dailySalesWhatsAppTitle": "ਰੋਜ਼ਾਨਾ ਵਿਕਰੀ ਰਿਪੋਰਟ",
+    "reportPartnerSales": "ਪਾਰਟਨਰ ਵਿਕਰੀ",
+    "reportChannelSales": "ਚੈਨਲ ਅਤੇ ਪਾਰਟਨਰ ਅਨੁਸਾਰ ਵਿਕਰੀ",
+    "partnerCommission": "ਕਮਿਸ਼ਨ",
+    "partnerDeliveryCost": "ਡਿਲੀਵਰੀ ਲਾਗਤ",
+    "partnerRiderCash": "ਰਾਈਡਰਾਂ ਵੱਲੋਂ ਵਾਪਸ ਕੀਤੀ ਨਕਦੀ",
+    "partnerNet": "ਸ਼ੁੱਧ",
+    "partnerPayout": "ਉਮੀਦ ਕੀਤੀ ਅਦਾਇਗੀ"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ਨੇ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ {count, plural, one {# ਸਮੱਸਿਆ} other {# ਸਮੱਸਿਆਵਾਂ}} ਦਰਜ ਕੀਤੀ। ਗਲਤੀ ਦੀਆਂ ਰਿਪੋਰਟਾਂ ਆਪਣੇ ਆਪ ਭੇਜਣੀਆਂ? ਇਹ ਸਾਨੂੰ FloCafe ਵਿੱਚ ਬੱਗ ਲੱਭਣ ਵਿੱਚ ਮਦਦ ਕਰਦੀਆਂ ਹਨ ਅਤੇ ਇਹਨਾਂ ਵਿੱਚ ਗਾਹਕ ਜਾਂ ਭੁਗਤਾਨ ਦਾ ਕੋਈ ਡਾਟਾ ਨਹੀਂ ਹੁੰਦਾ।",

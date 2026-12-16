@@ -491,7 +491,14 @@
     "partialCost": "Ragad sebagian",
     "ingredientCostLabel": "Ragad: {amount}",
     "profitMarginLabel": "Bathi: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Laporan Dodolan Saben Dina"
+    "dailySalesWhatsAppTitle": "Laporan Dodolan Saben Dina",
+    "reportPartnerSales": "Dodolan mitra",
+    "reportChannelSales": "Dodolan miturut saluran lan mitra",
+    "partnerCommission": "Komisi",
+    "partnerDeliveryCost": "Ragad kiriman",
+    "partnerRiderCash": "Dhuwit kontan sing disetor kurir",
+    "partnerNet": "Resik",
+    "partnerPayout": "Pambayaran sing dikarepake"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe nyathet {count, plural, other {# masalah}} ing piranti iki. Ngirim laporan kesalahan kanthi otomatis? Laporan iki mbantu kita nemokake bug ing FloCafe lan ora ngemot data pelanggan utawa pambayaran.",

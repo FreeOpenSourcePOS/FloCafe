@@ -491,7 +491,14 @@
     "partialCost": "Частичная себестоимость",
     "ingredientCostLabel": "Себестоимость: {amount}",
     "profitMarginLabel": "Прибыль: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Отчёт о ежедневных продажах"
+    "dailySalesWhatsAppTitle": "Отчёт о ежедневных продажах",
+    "reportPartnerSales": "Продажи партнеров",
+    "reportChannelSales": "Продажи по каналам и партнерам",
+    "partnerCommission": "Комиссия",
+    "partnerDeliveryCost": "Стоимость доставки",
+    "partnerRiderCash": "Наличные, сданные курьерами",
+    "partnerNet": "Чистая сумма",
+    "partnerPayout": "Ожидаемая выплата"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe зарегистрировал {count, plural, one {# проблему} few {# проблемы} many {# проблем} other {# проблемы}} на этом устройстве. Отправлять отчёты об ошибках автоматически? Они помогают нам находить ошибки в FloCafe и не содержат данных о клиентах или платежах.",

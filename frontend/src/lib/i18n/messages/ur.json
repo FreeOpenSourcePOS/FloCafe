@@ -491,7 +491,14 @@
     "partialCost": "جزوی لاگت",
     "ingredientCostLabel": "لاگت: {amount}",
     "profitMarginLabel": "منافع: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "روزانہ فروخت کی رپورٹ"
+    "dailySalesWhatsAppTitle": "روزانہ فروخت کی رپورٹ",
+    "reportPartnerSales": "پارٹنر سیلز",
+    "reportChannelSales": "چینل اور پارٹنر کے لحاظ سے سیلز",
+    "partnerCommission": "کمیشن",
+    "partnerDeliveryCost": "ڈیلیوری لاگت",
+    "partnerRiderCash": "رائڈرز کی واپس کی گئی نقد رقم",
+    "partnerNet": "خالص",
+    "partnerPayout": "متوقع ادائیگی"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe نے اس ڈیوائس پر {count, plural, one {# مسئلہ} other {# مسائل}} ریکارڈ کیا۔ خرابی کی رپورٹیں خودکار بھیجیں؟ یہ ہمیں FloCafe میں بگز تلاش کرنے میں مدد کرتی ہیں اور ان میں گاہک یا ادائیگی کا کوئی ڈیٹا نہیں ہوتا۔",

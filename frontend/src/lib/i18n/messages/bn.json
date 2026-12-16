@@ -491,7 +491,14 @@
     "partialCost": "আংশিক খরচ",
     "ingredientCostLabel": "খরচ: {amount}",
     "profitMarginLabel": "লাভ: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "দৈনিক বিক্রয় প্রতিবেদন"
+    "dailySalesWhatsAppTitle": "দৈনিক বিক্রয় প্রতিবেদন",
+    "reportPartnerSales": "পার্টনার বিক্রয়",
+    "reportChannelSales": "চ্যানেল ও পার্টনার অনুযায়ী বিক্রয়",
+    "partnerCommission": "কমিশন",
+    "partnerDeliveryCost": "ডেলিভারি খরচ",
+    "partnerRiderCash": "রাইডারদের ফেরত দেওয়া নগদ",
+    "partnerNet": "নিট",
+    "partnerPayout": "প্রত্যাশিত পেআউট"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe এই ডিভাইসে {count, plural, one {#টি সমস্যা} other {#টি সমস্যা}} রেকর্ড করেছে। ত্রুটি রিপোর্ট স্বয়ংক্রিয়ভাবে পাঠাবেন? এগুলো আমাদের FloCafe-এ বাগ খুঁজে পেতে সাহায্য করে এবং এতে কোনো গ্রাহক বা পেমেন্ট ডেটা থাকে না।",

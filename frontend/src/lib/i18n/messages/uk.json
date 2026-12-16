@@ -491,7 +491,14 @@
     "partialCost": "Часткова собівартість",
     "ingredientCostLabel": "Собівартість: {amount}",
     "profitMarginLabel": "Прибуток: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Щоденний звіт про продажі"
+    "dailySalesWhatsAppTitle": "Щоденний звіт про продажі",
+    "reportPartnerSales": "Продажі партнерів",
+    "reportChannelSales": "Продажі за каналами та партнерами",
+    "partnerCommission": "Комісія",
+    "partnerDeliveryCost": "Вартість доставки",
+    "partnerRiderCash": "Готівка, здана кур'єрами",
+    "partnerNet": "Чиста сума",
+    "partnerPayout": "Очікувана виплата"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe зафіксував {count, plural, one {# проблему} few {# проблеми} many {# проблем} other {# проблеми}} на цьому пристрої. Надсилати звіти про помилки автоматично? Вони допомагають нам знаходити помилки у FloCafe і не містять даних про клієнтів або платежі.",

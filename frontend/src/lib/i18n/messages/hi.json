@@ -491,7 +491,14 @@
     "partialCost": "आंशिक लागत",
     "ingredientCostLabel": "लागत: {amount}",
     "profitMarginLabel": "लाभ: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "दैनिक बिक्री रिपोर्ट"
+    "dailySalesWhatsAppTitle": "दैनिक बिक्री रिपोर्ट",
+    "reportPartnerSales": "पार्टनर बिक्री",
+    "reportChannelSales": "चैनल और पार्टनर के अनुसार बिक्री",
+    "partnerCommission": "कमीशन",
+    "partnerDeliveryCost": "डिलीवरी लागत",
+    "partnerRiderCash": "राइडरों द्वारा लौटाई गई नकदी",
+    "partnerNet": "शुद्ध",
+    "partnerPayout": "अपेक्षित भुगतान"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ने इस डिवाइस पर {count, plural, one {# समस्या} other {# समस्याएँ}} दर्ज कीं। त्रुटि रिपोर्ट अपने आप भेजें? ये हमें FloCafe में बग ढूँढने में मदद करती हैं और इनमें ग्राहक या भुगतान का कोई डेटा नहीं होता।",

@@ -491,7 +491,14 @@
     "partialCost": "ต้นทุนบางส่วน",
     "ingredientCostLabel": "ต้นทุน: {amount}",
     "profitMarginLabel": "กำไร: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "รายงานยอดขายรายวัน"
+    "dailySalesWhatsAppTitle": "รายงานยอดขายรายวัน",
+    "reportPartnerSales": "ยอดขายพาร์ทเนอร์",
+    "reportChannelSales": "ยอดขายตามช่องทางและพาร์ทเนอร์",
+    "partnerCommission": "ค่าคอมมิชชัน",
+    "partnerDeliveryCost": "ค่าจัดส่ง",
+    "partnerRiderCash": "เงินสดที่ไรเดอร์นำส่ง",
+    "partnerNet": "ยอดสุทธิ",
+    "partnerPayout": "ยอดโอนที่คาดว่าจะได้รับ"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe บันทึก {count, plural, other {# ปัญหา}} บนอุปกรณ์นี้ ส่งรายงานข้อผิดพลาดโดยอัตโนมัติหรือไม่ รายงานช่วยให้เราหาข้อบกพร่องใน FloCafe และไม่มีข้อมูลลูกค้าหรือการชำระเงิน",

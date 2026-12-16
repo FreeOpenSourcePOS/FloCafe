@@ -491,7 +491,14 @@
     "partialCost": "Gharama ya sehemu",
     "ingredientCostLabel": "Gharama: {amount}",
     "profitMarginLabel": "Faida: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Ripoti ya Mauzo ya Kila Siku"
+    "dailySalesWhatsAppTitle": "Ripoti ya Mauzo ya Kila Siku",
+    "reportPartnerSales": "Mauzo ya washirika",
+    "reportChannelSales": "Mauzo kwa njia na mshirika",
+    "partnerCommission": "Kamisheni",
+    "partnerDeliveryCost": "Gharama ya usafirishaji",
+    "partnerRiderCash": "Pesa taslimu zilizorejeshwa na wasafirishaji",
+    "partnerNet": "Halisi",
+    "partnerPayout": "Malipo yanayotarajiwa"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ilirekodi {count, plural, one {tatizo #} other {matatizo #}} kwenye kifaa hiki. Tuma ripoti za hitilafu kiotomatiki? Zinatusaidia kupata hitilafu katika FloCafe na hazina data ya wateja au malipo.",

@@ -491,7 +491,14 @@
     "partialCost": "பகுதிச் செலவு",
     "ingredientCostLabel": "செலவு: {amount}",
     "profitMarginLabel": "லாபம்: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "தினசரி விற்பனை அறிக்கை"
+    "dailySalesWhatsAppTitle": "தினசரி விற்பனை அறிக்கை",
+    "reportPartnerSales": "கூட்டாளர் விற்பனை",
+    "reportChannelSales": "வழி மற்றும் கூட்டாளர் வாரியாக விற்பனை",
+    "partnerCommission": "கமிஷன்",
+    "partnerDeliveryCost": "டெலிவரி செலவு",
+    "partnerRiderCash": "டெலிவரி ஊழியர்கள் ஒப்படைத்த பணம்",
+    "partnerNet": "நிகரம்",
+    "partnerPayout": "எதிர்பார்க்கப்படும் பட்டுவாடா"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe இந்தச் சாதனத்தில் {count, plural, one {# சிக்கல்} other {# சிக்கல்கள்}} பதிவு செய்தது. பிழை அறிக்கைகளைத் தானாக அனுப்பவா? அவை FloCafe-இல் உள்ள பிழைகளைக் கண்டறிய எங்களுக்கு உதவுகின்றன, வாடிக்கையாளர் அல்லது கட்டணத் தரவு எதுவும் அவற்றில் இல்லை.",

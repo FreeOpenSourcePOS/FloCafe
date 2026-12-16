@@ -44,6 +44,7 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { isIsoDate } from '@/lib/iso-date';
 import { OrderTypesCard } from '@/components/dashboard/OrderTypesCard';
+import { ChannelSalesCard } from '@/components/dashboard/ChannelSalesCard';
 import { TopProductRow, type TopProduct } from '@/components/dashboard/TopProductRow';
 import { PriceExceptionsCard } from '@/components/dashboard/PriceExceptionsCard';
 import { Button } from '@/components/ui/button';
@@ -1223,6 +1224,8 @@ export default function DashboardPage() {
           <div className="mt-5">
             <OrderTypesCard startDate={range.startDate} endDate={range.endDate} />
           </div>
+
+          <ChannelSalesCard startDate={range.startDate} endDate={range.endDate} />
 
           <div className="mt-5">
             <PriceExceptionsCard startDate={range.startDate} endDate={range.endDate} />

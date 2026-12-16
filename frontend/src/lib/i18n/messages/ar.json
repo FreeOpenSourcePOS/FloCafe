@@ -491,7 +491,14 @@
     "partialCost": "تكلفة جزئية",
     "ingredientCostLabel": "التكلفة: {amount}",
     "profitMarginLabel": "الربح: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "تقرير المبيعات اليومية"
+    "dailySalesWhatsAppTitle": "تقرير المبيعات اليومية",
+    "reportPartnerSales": "مبيعات الشركاء",
+    "reportChannelSales": "المبيعات حسب القناة والشريك",
+    "partnerCommission": "العمولة",
+    "partnerDeliveryCost": "تكلفة التوصيل",
+    "partnerRiderCash": "النقد الذي أعاده السائقون",
+    "partnerNet": "الصافي",
+    "partnerPayout": "الدفعة المتوقعة"
   },
   "diagnosticsPrompt": {
     "body": "سجّل FloCafe {count, plural, one {مشكلة واحدة} two {مشكلتين} few {# مشاكل} many {# مشكلة} other {# مشكلة}} على هذا الجهاز. هل تُرسَل تقارير الأخطاء تلقائياً؟ تساعدنا في إيجاد الأخطاء في FloCafe ولا تحتوي على بيانات عملاء أو مدفوعات.",

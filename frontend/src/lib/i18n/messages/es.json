@@ -491,7 +491,14 @@
     "partialCost": "Costo parcial",
     "ingredientCostLabel": "Costo: {amount}",
     "profitMarginLabel": "Ganancia: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Informe de ventas diarias"
+    "dailySalesWhatsAppTitle": "Informe de ventas diarias",
+    "reportPartnerSales": "Ventas de socios",
+    "reportChannelSales": "Ventas por canal y socio",
+    "partnerCommission": "Comisión",
+    "partnerDeliveryCost": "Costo de entrega",
+    "partnerRiderCash": "Efectivo entregado por repartidores",
+    "partnerNet": "Neto",
+    "partnerPayout": "Pago esperado"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe registró {count, plural, one {# problema} other {# problemas}} en este dispositivo. ¿Enviar informes de errores automáticamente? Nos ayudan a encontrar fallos en FloCafe y no incluyen datos de clientes ni de pagos.",

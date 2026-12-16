@@ -491,7 +491,14 @@
     "partialCost": "一部原価のみ",
     "ingredientCostLabel": "原価: {amount}",
     "profitMarginLabel": "利益: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "日次売上レポート"
+    "dailySalesWhatsAppTitle": "日次売上レポート",
+    "reportPartnerSales": "パートナー売上",
+    "reportChannelSales": "チャネル・パートナー別売上",
+    "partnerCommission": "手数料",
+    "partnerDeliveryCost": "配達費用",
+    "partnerRiderCash": "配達員からの返金現金",
+    "partnerNet": "純額",
+    "partnerPayout": "入金予定額"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe はこの端末で {count, plural, other {# 件の問題}} を記録しました。エラーレポートを自動で送信しますか？レポートは FloCafe の不具合を見つけるのに役立ち、顧客データや支払いデータは含まれません。",

@@ -491,7 +491,14 @@
     "partialCost": "部分已知成本",
     "ingredientCostLabel": "成本: {amount}",
     "profitMarginLabel": "利潤: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "每日銷售報表"
+    "dailySalesWhatsAppTitle": "每日銷售報表",
+    "reportPartnerSales": "合作夥伴銷售額",
+    "reportChannelSales": "依通路與合作夥伴統計的銷售額",
+    "partnerCommission": "佣金",
+    "partnerDeliveryCost": "外送成本",
+    "partnerRiderCash": "外送員繳回的現金",
+    "partnerNet": "淨額",
+    "partnerPayout": "預計撥款"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe 在這部裝置上記錄了 {count, plural, other {# 個問題}}。自動傳送錯誤報告嗎？這些報告幫助我們找出 FloCafe 的缺陷，而且不含顧客或付款資料。",

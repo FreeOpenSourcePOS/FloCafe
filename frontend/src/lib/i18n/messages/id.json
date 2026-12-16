@@ -491,7 +491,14 @@
     "partialCost": "Biaya sebagian",
     "ingredientCostLabel": "Biaya: {amount}",
     "profitMarginLabel": "Laba: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Laporan Penjualan Harian"
+    "dailySalesWhatsAppTitle": "Laporan Penjualan Harian",
+    "reportPartnerSales": "Penjualan mitra",
+    "reportChannelSales": "Penjualan per kanal dan mitra",
+    "partnerCommission": "Komisi",
+    "partnerDeliveryCost": "Biaya pengiriman",
+    "partnerRiderCash": "Uang tunai disetor kurir",
+    "partnerNet": "Bersih",
+    "partnerPayout": "Perkiraan pencairan"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe mencatat {count, plural, other {# masalah}} di perangkat ini. Kirim laporan galat secara otomatis? Laporan ini membantu kami menemukan bug di FloCafe dan tidak berisi data pelanggan atau pembayaran.",

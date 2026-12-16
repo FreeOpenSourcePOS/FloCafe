@@ -491,7 +491,14 @@
     "partialCost": "Bahagyang gastos",
     "ingredientCostLabel": "Gastos: {amount}",
     "profitMarginLabel": "Tubo: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Ulat ng Pang-araw-araw na Benta"
+    "dailySalesWhatsAppTitle": "Ulat ng Pang-araw-araw na Benta",
+    "reportPartnerSales": "Benta sa mga partner",
+    "reportChannelSales": "Benta ayon sa channel at partner",
+    "partnerCommission": "Komisyon",
+    "partnerDeliveryCost": "Gastos sa paghahatid",
+    "partnerRiderCash": "Cash na ibinalik ng mga rider",
+    "partnerNet": "Netong halaga",
+    "partnerPayout": "Inaasahang payout"
   },
   "diagnosticsPrompt": {
     "body": "May {count, plural, one {# problemang} other {# problemang}} na naitala ang FloCafe sa device na ito. Awtomatikong ipadala ang mga ulat ng error? Tinutulungan nila kaming makahanap ng mga bug sa FloCafe at wala silang data ng customer o bayad.",

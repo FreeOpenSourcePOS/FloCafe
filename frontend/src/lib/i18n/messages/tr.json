@@ -491,7 +491,14 @@
     "partialCost": "Kısmi maliyet",
     "ingredientCostLabel": "Maliyet: {amount}",
     "profitMarginLabel": "Kâr: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Günlük Satış Raporu"
+    "dailySalesWhatsAppTitle": "Günlük Satış Raporu",
+    "reportPartnerSales": "İş ortağı satışları",
+    "reportChannelSales": "Kanal ve iş ortağına göre satışlar",
+    "partnerCommission": "Komisyon",
+    "partnerDeliveryCost": "Teslimat maliyeti",
+    "partnerRiderCash": "Kuryelerin teslim ettiği nakit",
+    "partnerNet": "Net tutar",
+    "partnerPayout": "Beklenen ödeme"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe bu cihazda {count, plural, one {# sorun} other {# sorun}} kaydetti. Hata raporları otomatik olarak gönderilsin mi? FloCafe'teki hataları bulmamıza yardımcı olurlar ve müşteri veya ödeme verisi içermezler.",

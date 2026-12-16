@@ -491,7 +491,14 @@
     "partialCost": "هزینه جزئی",
     "ingredientCostLabel": "هزینه: {amount}",
     "profitMarginLabel": "سود: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "گزارش فروش روزانه"
+    "dailySalesWhatsAppTitle": "گزارش فروش روزانه",
+    "reportPartnerSales": "فروش شرکا",
+    "reportChannelSales": "فروش بر اساس کانال و شریک",
+    "partnerCommission": "کارمزد",
+    "partnerDeliveryCost": "هزینه ارسال",
+    "partnerRiderCash": "وجه نقد تحویلی پیک",
+    "partnerNet": "خالص",
+    "partnerPayout": "واریزی مورد انتظار"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe روی این دستگاه {count, plural, one {# مشکل} other {# مشکل}} ثبت کرد. گزارش‌های خطا به‌صورت خودکار فرستاده شوند؟ این گزارش‌ها به ما کمک می‌کنند خطاهای FloCafe را پیدا کنیم و هیچ دادهٔ مشتری یا پرداختی ندارند.",

@@ -491,7 +491,14 @@
     "partialCost": "పాక్షిక ఖర్చు",
     "ingredientCostLabel": "ఖర్చు: {amount}",
     "profitMarginLabel": "లాభం: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "రోజువారీ అమ్మకాల నివేదిక"
+    "dailySalesWhatsAppTitle": "రోజువారీ అమ్మకాల నివేదిక",
+    "reportPartnerSales": "భాగస్వామి అమ్మకాలు",
+    "reportChannelSales": "ఛానెల్ మరియు భాగస్వామి వారీగా అమ్మకాలు",
+    "partnerCommission": "కమిషన్",
+    "partnerDeliveryCost": "డెలివరీ ఖర్చు",
+    "partnerRiderCash": "రైడర్లు తిరిగి ఇచ్చిన నగదు",
+    "partnerNet": "నికరం",
+    "partnerPayout": "ఆశించిన చెల్లింపు"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe ఈ పరికరంలో {count, plural, one {# సమస్య} other {# సమస్యలు}} నమోదు చేసింది. లోప నివేదికలను స్వయంచాలకంగా పంపాలా? అవి FloCafe లోని బగ్లను కనుగొనడంలో మాకు సహాయపడతాయి, వాటిలో కస్టమర్ లేదా చెల్లింపు డేటా ఉండదు.",

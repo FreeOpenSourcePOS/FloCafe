@@ -127,6 +127,7 @@ import {
   type SemanticLabel,
   type ThermalLayoutContext,
   type ZReportDocument,
+  type ZReportExtrasRow,
   type ZReportPrintData,
 } from '../../shared/print';
 import {
@@ -4721,8 +4722,8 @@ function buildZReportDocumentLines(
   pushCountRows(zDocument.staff.rows);
   sections.push('');
 
-  if (zDocument.extras) {
-    for (const row of zDocument.extras.rows) {
+  const pushExtrasRows = (rows: readonly ZReportExtrasRow[]): void => {
+    for (const row of rows) {
       const count = row.count === null ? '' : ` (${row.count})`;
       pushZReportRow(
         sections,
@@ -4735,10 +4736,18 @@ function buildZReportDocumentLines(
         rasterGroups,
       );
     }
+  };
+  if (zDocument.extras) {
+    pushExtrasRows(zDocument.extras.rows);
     if (zDocument.extras.orderTypes.rows.length > 0) {
       sections.push('');
       pushZReportSectionHeading(sections, zDocument.extras.orderTypes.heading, zContext);
       pushCountRows(zDocument.extras.orderTypes.rows);
+    }
+    if (zDocument.extras.partners.rows.length > 0) {
+      sections.push('');
+      pushZReportSectionHeading(sections, zDocument.extras.partners.heading, zContext);
+      pushExtrasRows(zDocument.extras.partners.rows);
     }
     sections.push('');
   }

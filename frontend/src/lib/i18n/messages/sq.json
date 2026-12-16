@@ -491,7 +491,14 @@
     "partialCost": "Kosto e pjesshme",
     "ingredientCostLabel": "Kosto: {amount}",
     "profitMarginLabel": "Fitimi: {profit} ({margin})",
-    "dailySalesWhatsAppTitle": "Raporti i shitjeve ditore"
+    "dailySalesWhatsAppTitle": "Raporti i shitjeve ditore",
+    "reportPartnerSales": "Shitjet e partnerëve",
+    "reportChannelSales": "Shitjet sipas kanalit dhe partnerit",
+    "partnerCommission": "Komisioni",
+    "partnerDeliveryCost": "Kostoja e dërgesës",
+    "partnerRiderCash": "Paratë e dorëzuara nga korrierët",
+    "partnerNet": "Neto",
+    "partnerPayout": "Pagesa e pritshme"
   },
   "diagnosticsPrompt": {
     "body": "FloCafe regjistroi {count, plural, one {# problem} other {# probleme}} në këtë pajisje. Të dërgohen raportet e gabimeve automatikisht? Ato na ndihmojnë të gjejmë gabime në FloCafe dhe nuk përmbajnë të dhëna klientësh ose pagesash.",

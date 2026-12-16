@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Mua tại xe",
     "dtEnable": "Bật đơn mua tại xe",
     "dtShowPlate": "Hỏi biển số tại làn",
-    "dtPrintPlate": "In biển số trên phiếu"
+    "dtPrintPlate": "In biển số trên phiếu",
+    "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

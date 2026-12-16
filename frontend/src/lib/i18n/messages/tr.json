@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Arabaya servis",
     "dtEnable": "Arabaya servis siparişlerini aç",
     "dtShowPlate": "Şeritte plakayı sor",
-    "dtPrintPlate": "Plakayı fişlerde yazdır"
+    "dtPrintPlate": "Plakayı fişlerde yazdır",
+    "logoUnsupportedWarning": "{printer} görsel yazdıramaz, bu yüzden adisyonlar logosuz yazdırılır."
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",

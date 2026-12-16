@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Huduma ya Gari",
     "dtEnable": "Washa oda za huduma ya gari",
     "dtShowPlate": "Uliza namba ya gari njiani",
-    "dtPrintPlate": "Chapisha namba ya gari kwenye tiketi"
+    "dtPrintPlate": "Chapisha namba ya gari kwenye tiketi",
+    "logoUnsupportedWarning": "{printer} haiwezi kuchapisha picha, kwa hivyo bili zake huchapishwa bila nembo."
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",

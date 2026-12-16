@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Servizio in auto",
     "dtEnable": "Attiva ordini in auto",
     "dtShowPlate": "Chiedi la targa in corsia",
-    "dtPrintPlate": "Stampa la targa sugli scontrini"
+    "dtPrintPlate": "Stampa la targa sugli scontrini",
+    "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo."
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",

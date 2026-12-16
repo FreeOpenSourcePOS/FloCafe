@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "드라이브스루",
     "dtEnable": "드라이브스루 주문 사용",
     "dtShowPlate": "차선에서 번호판 묻기",
-    "dtPrintPlate": "주문서에 번호판 인쇄"
+    "dtPrintPlate": "주문서에 번호판 인쇄",
+    "logoUnsupportedWarning": "{printer}은(는) 이미지를 인쇄할 수 없어 계산서가 로고 없이 인쇄됩니다."
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",

@@ -202,6 +202,8 @@ without raster data) and the business-name line is hidden, the classic and compa
 the business name centred in larger text instead of leaving a gap. Kitchen tickets do not use the
 bill logo setting.
 
+When the logo is on, the print method is ESC/POS and the default printer's profile cannot print raster images, Settings → Printers warns that bills print without the logo.
+
 ### Order number banners
 
 The business setting `bill_show_large_order_number` controls whether customer receipts and kitchen

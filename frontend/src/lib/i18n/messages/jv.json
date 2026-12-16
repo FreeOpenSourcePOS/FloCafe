@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Drive-thru",
     "dtEnable": "Aktifake pesenan drive-thru",
     "dtShowPlate": "Takon plat ing jalur",
-    "dtPrintPlate": "Cithak plat ing tiket"
+    "dtPrintPlate": "Cithak plat ing tiket",
+    "logoUnsupportedWarning": "{printer} ora bisa nyetak gambar, mula tagihane dicetak tanpa logo."
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

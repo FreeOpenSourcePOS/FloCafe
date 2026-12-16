@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Shërbim në makinë",
     "dtEnable": "Aktivizo porositë në makinë",
     "dtShowPlate": "Kërko targën në korsi",
-    "dtPrintPlate": "Printo targën në bileta"
+    "dtPrintPlate": "Printo targën në bileta",
+    "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",

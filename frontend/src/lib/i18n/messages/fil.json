@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Serbisyo sa Sasakyan",
     "dtEnable": "I-enable ang mga order sa sasakyan",
     "dtShowPlate": "Itanong ang plaka sa linya",
-    "dtPrintPlate": "I-print ang plaka sa mga tiket"
+    "dtPrintPlate": "I-print ang plaka sa mga tiket",
+    "logoUnsupportedWarning": "Hindi makapag-print ng larawan ang {printer}, kaya walang logo ang mga bill nito."
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",

@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Drive-through",
     "dtEnable": "Enable drive-through orders",
     "dtShowPlate": "Ask for the plate at the lane",
-    "dtPrintPlate": "Print the plate on tickets"
+    "dtPrintPlate": "Print the plate on tickets",
+    "logoUnsupportedWarning": "{printer} cannot print images, so its bills print without the logo."
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",

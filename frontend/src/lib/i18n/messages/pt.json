@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Drive-thru",
     "dtEnable": "Ativar pedidos drive-thru",
     "dtShowPlate": "Pedir a placa na faixa",
-    "dtPrintPlate": "Imprimir a placa nos tickets"
+    "dtPrintPlate": "Imprimir a placa nos tickets",
+    "logoUnsupportedWarning": "{printer} não imprime imagens, por isso as contas saem sem o logotipo."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",

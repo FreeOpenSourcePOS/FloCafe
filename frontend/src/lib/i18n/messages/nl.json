@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Autoloket",
     "dtEnable": "Autoloketbestellingen inschakelen",
     "dtShowPlate": "Kenteken vragen aan de rijstrook",
-    "dtPrintPlate": "Kenteken op bonnen afdrukken"
+    "dtPrintPlate": "Kenteken op bonnen afdrukken",
+    "logoUnsupportedWarning": "{printer} kan geen afbeeldingen afdrukken, dus bonnen worden zonder logo afgedrukt."
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",

@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Drive-thru",
     "dtEnable": "Aktifkan pesanan drive-thru",
     "dtShowPlate": "Tanyakan pelat di jalur",
-    "dtPrintPlate": "Cetak pelat pada tiket"
+    "dtPrintPlate": "Cetak pelat pada tiket",
+    "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo."
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",

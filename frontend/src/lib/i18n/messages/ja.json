@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "ドライブスルー",
     "dtEnable": "ドライブスルー注文を有効にする",
     "dtShowPlate": "レーンでナンバーを尋ねる",
-    "dtPrintPlate": "伝票にナンバーを印刷する"
+    "dtPrintPlate": "伝票にナンバーを印刷する",
+    "logoUnsupportedWarning": "{printer} は画像を印刷できないため、会計伝票はロゴなしで印刷されます。"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

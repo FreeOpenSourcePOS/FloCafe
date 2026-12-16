@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Hidimar Mota",
     "dtEnable": "Kunna odar hidimar mota",
     "dtShowPlate": "Tambayi lambar mota a layi",
-    "dtPrintPlate": "Buga lambar mota a tikiti"
+    "dtPrintPlate": "Buga lambar mota a tikiti",
+    "logoUnsupportedWarning": "{printer} ba ya iya buga hotuna, saboda haka ana buga takardun kuɗinsa ba tare da tambari ba."
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",

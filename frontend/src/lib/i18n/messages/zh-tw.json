@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "得來速",
     "dtEnable": "啟用得來速訂單",
     "dtShowPlate": "在車道詢問車牌",
-    "dtPrintPlate": "在單據上列印車牌"
+    "dtPrintPlate": "在單據上列印車牌",
+    "logoUnsupportedWarning": "{printer} 無法列印圖片，因此帳單列印時不含標誌。"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",

@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Autoservicio en coche",
     "dtEnable": "Activar pedidos en autoservicio",
     "dtShowPlate": "Pedir la matrícula en el carril",
-    "dtPrintPlate": "Imprimir la matrícula en los tickets"
+    "dtPrintPlate": "Imprimir la matrícula en los tickets",
+    "logoUnsupportedWarning": "{printer} no puede imprimir imágenes, así que sus cuentas salen sin el logotipo."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",

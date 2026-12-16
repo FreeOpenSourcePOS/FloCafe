@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Drive-in",
     "dtEnable": "Drive-in-Bestellungen aktivieren",
     "dtShowPlate": "Kennzeichen an der Spur abfragen",
-    "dtPrintPlate": "Kennzeichen auf Belegen drucken"
+    "dtPrintPlate": "Kennzeichen auf Belegen drucken",
+    "logoUnsupportedWarning": "{printer} kann keine Bilder drucken, daher werden Rechnungen ohne Logo gedruckt."
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

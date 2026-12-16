@@ -2931,7 +2931,8 @@
     "dtSettingsTitle": "Drive",
     "dtEnable": "Activer les commandes au drive",
     "dtShowPlate": "Demander la plaque à la voie",
-    "dtPrintPlate": "Imprimer la plaque sur les tickets"
+    "dtPrintPlate": "Imprimer la plaque sur les tickets",
+    "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",

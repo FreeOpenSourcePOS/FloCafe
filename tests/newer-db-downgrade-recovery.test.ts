@@ -3662,32 +3662,39 @@ async function run(): Promise<void> {
           stdio: ['ignore', 'pipe', 'pipe'],
         },
       );
-      let output = '';
+      let stdout = '';
+      let stderr = '';
       child.stdout.on('data', (chunk: Buffer) => {
-        output += chunk.toString();
+        stdout += chunk.toString();
       });
       child.stderr.on('data', (chunk: Buffer) => {
-        output += chunk.toString();
+        stderr += chunk.toString();
       });
       const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>(
         (resolve, reject) => {
           const timer = setTimeout(
-            () => reject(new Error(`startup-failure child (${mode}) timed out: ${output}`)),
+            () =>
+              reject(
+                new Error(
+                  `startup-failure child (${mode}) timed out: ${stderr ? `${stdout}\n${stderr}` : stdout}`,
+                ),
+              ),
             20_000,
           );
           child.once('error', (error) => {
             clearTimeout(timer);
             reject(error);
           });
-          child.once('exit', (exitCode, exitSignal) => {
+          child.once('close', (exitCode, exitSignal) => {
             clearTimeout(timer);
             resolve([exitCode, exitSignal]);
           });
         },
       );
+      const output = stderr ? `${stdout}\n${stderr}` : stdout;
       assert.equal(signal, null, `startup-failure child (${mode}) exited by signal: ${output}`);
       assert.equal(code, 0, `startup-failure child (${mode}) failed: ${output}`);
-      const resultLine = output.trim().split('\n').at(-1) || '';
+      const resultLine = stdout.trim().split('\n').at(-1) || '';
       assert.equal(
         JSON.parse(resultLine).passed,
         true,

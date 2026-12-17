@@ -114,6 +114,7 @@ export interface PartnerAdapter {
   pollInboundOrders?(credentials: Record<string, string>): Promise<PartnerInboundOrder[]>;
   pushOrderStatus?(externalOrderId: string, status: string): Promise<void>;
   quote?(request: PartnerDispatchRequest): Promise<PartnerQuote>;
+  /** Throw PartnerError only when no rider will come; other errors count as unconfirmed. */
   dispatch?(request: PartnerDispatchRequest): Promise<PartnerJobUpdate>;
   cancel?(externalId: string): Promise<PartnerJobUpdate>;
   /** Delivers a queued signed webhook body to the partner's own endpoint. */

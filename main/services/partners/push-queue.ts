@@ -3,6 +3,9 @@ import { adapterFor } from './adapters';
 import { readPartnerCredentials } from './credentials';
 import { getConnection } from './connections';
 import { pushMenuNow, pushStoreOpenNow } from './menu-push';
+import { failUnconfirmedJob, receiverId } from './job-state';
+import { parseOutboundUrl } from '../../security/outbound-url';
+import { app } from 'electron';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -32,6 +35,8 @@ export type QueuedPush =
       event: string;
       /** The exact JSON body; signed afresh on every attempt. */
       body: string;
+      /** receiverId() of the address the first attempt went to. */
+      target: string;
     }
   | { kind: 'menu'; provider: string; key: string }
   | { kind: 'store'; provider: string; key: string; open: boolean };
@@ -48,7 +53,7 @@ export function enqueuePartnerPush(db: Db, push: QueuedPush, error: unknown): vo
     push.kind === 'status'
       ? { gatewayOrderId: push.gatewayOrderId, status: push.status }
       : push.kind === 'webhook'
-        ? { event: push.event, body: push.body }
+        ? { event: push.event, body: push.body, target: push.target }
         : push.kind === 'availability'
           ? { items: push.items }
           : push.kind === 'store'
@@ -75,6 +80,52 @@ export function enqueuePartnerPush(db: Db, push: QueuedPush, error: unknown): vo
     text,
     push.provider,
   );
+}
+
+interface QueueRow {
+  id: number;
+  provider: string;
+  kind: string;
+  payload_json: string;
+}
+
+interface QueuedDispatch {
+  jobId: string;
+  target?: string;
+}
+
+/** The delivery request a queued row carries, if it carries one. */
+function queuedDispatch(row: QueueRow): QueuedDispatch | null {
+  if (row.kind !== 'webhook') return null;
+  const payload = JSON.parse(row.payload_json);
+  if (payload.event !== 'delivery.requested') return null;
+  return { jobId: String(JSON.parse(payload.body).data.job_id), target: payload.target };
+}
+
+function currentReceiver(provider: string): string {
+  const url = readPartnerCredentials(provider)?.webhook_url;
+  try {
+    return receiverId(url ? parseOutboundUrl(url, !app.isPackaged).href : '');
+  } catch {
+    return '';
+  }
+}
+
+/** A stored delivery request goes out only while the grant, receiver and job still match. */
+function dropStaleDispatch(db: Db, row: QueueRow, dispatch: QueuedDispatch): boolean {
+  const connection = getConnection(db, row.provider);
+  const job = db.prepare('SELECT status FROM delivery_jobs WHERE id = ?').get(dispatch.jobId) as
+    | { status: string }
+    | undefined;
+  let reason: string | null = null;
+  if (job?.status !== 'requested') reason = 'the job is no longer waiting';
+  else if (!connection?.enabled || !connection.capabilities.outboundDispatch)
+    reason = 'rider dispatch was turned off';
+  else if (dispatch.target !== currentReceiver(row.provider)) reason = 'the receiver changed';
+  if (!reason) return false;
+  db.prepare('DELETE FROM partner_push_queue WHERE id = ?').run(row.id);
+  failUnconfirmedJob(db, dispatch.jobId, reason);
+  return true;
 }
 
 async function deliver(row: Record<string, any>): Promise<void> {
@@ -104,8 +155,10 @@ export async function processPartnerPushQueue(db: Db = getDatabase()): Promise<n
       .prepare(
         'SELECT * FROM partner_push_queue WHERE attempts < ? AND next_attempt_at <= ? ORDER BY id LIMIT 50',
       )
-      .all(MAX_PUSH_ATTEMPTS, Date.now()) as Record<string, any>[];
+      .all(MAX_PUSH_ATTEMPTS, Date.now()) as (QueueRow & { attempts: number })[];
     for (const row of due) {
+      const dispatch = queuedDispatch(row);
+      if (dispatch && dropStaleDispatch(db, row, dispatch)) continue;
       if (!getConnection(db, row.provider)?.enabled) {
         db.prepare('DELETE FROM partner_push_queue WHERE id = ?').run(row.id);
         continue;
@@ -131,6 +184,8 @@ export async function processPartnerPushQueue(db: Db = getDatabase()): Promise<n
           attempts >= MAX_PUSH_ATTEMPTS ? `Gave up after ${attempts} attempts: ${text}` : text,
           row.provider,
         );
+        if (dispatch && attempts >= MAX_PUSH_ATTEMPTS)
+          failUnconfirmedJob(db, dispatch.jobId, `no answer after ${attempts} attempts`);
       }
     }
   } catch (error) {

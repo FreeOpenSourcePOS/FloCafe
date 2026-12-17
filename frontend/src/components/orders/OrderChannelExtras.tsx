@@ -22,7 +22,7 @@ export default function OrderChannelExtras({
       <DriveThroughOrderChip order={order} />
       <PartnerOrderChip orderId={Number(order.id)} platform={order.online_platform} />
       {showDispatch && order.type === 'delivery' && (
-        <PartnerDispatchButton orderId={Number(order.id)} />
+        <PartnerDispatchButton orderId={Number(order.id)} deliveryCharge={order.delivery_charge} />
       )}
       {showDispatch && order.type === 'delivery' && canMoveDrawer && (
         <RiderCashControl orderId={Number(order.id)} />

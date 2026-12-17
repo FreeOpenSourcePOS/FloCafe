@@ -18,9 +18,11 @@ import { PartnerError } from '../services/partners/credentials';
 import {
   cancelDelivery,
   deliveryJobsForOrder,
-  dispatchDelivery,
+  dispatchWithFallback,
   quoteDelivery,
 } from '../services/partners/dispatch';
+import { startPartnerAutoDispatch } from '../services/partners/auto-dispatch';
+import { readDispatchSettings, saveDispatchSettings } from '../services/partners/dispatch-settings';
 import {
   ingestPartnerOrder,
   listPendingMappings,
@@ -48,6 +50,7 @@ import { nextMockOrder } from '../services/partners/mock-adapter';
 /** Accept and reject decisions on partner orders are pushed back to the partner. */
 startPartnerStatusPush();
 startPartnerStockSync();
+startPartnerAutoDispatch();
 startPartnerPushRetry();
 startPartnerMenuSync();
 
@@ -120,6 +123,31 @@ router.get(
       .get();
     const blocked = webhookDeliveryBlocked() === 'offline' || gatewayUnreachable();
     res.json({ connected: Boolean(connected), paused: blocked && Boolean(connected) });
+  }),
+);
+
+router.get(
+  '/dispatch-settings',
+  requirePermission('orders.read'),
+  handle((_req, res) => {
+    res.json({ settings: readDispatchSettings() });
+  }),
+);
+
+router.put(
+  '/dispatch-settings',
+  manage,
+  handle((req, res) => {
+    const settings = saveDispatchSettings(getDatabase(), req.body ?? {});
+    withTxn(() =>
+      recordAudit({
+        action: 'partner.updated',
+        entityId: 'dispatch',
+        entityName: 'dispatch',
+        details: { ...settings },
+      }),
+    );
+    res.json({ settings });
   }),
 );
 
@@ -371,15 +399,15 @@ router.post(
     const provider = String(req.body?.provider ?? '');
     if (!getConnection(getDatabase(), provider))
       throw new PartnerError(404, 'Partner is not connected');
-    const job = await dispatchDelivery(getDatabase(), Number(String(req.params.id)), provider, {
+    const job = await dispatchWithFallback(getDatabase(), Number(String(req.params.id)), provider, {
       customer_fee_minor: req.body?.customer_fee_minor,
     });
     withTxn(() =>
       recordAudit({
         action: 'delivery_job.created',
         entityId: String(job.id),
-        entityName: `delivery:${provider}`,
-        details: { order_id: Number(String(req.params.id)), provider },
+        entityName: `delivery:${job.provider}`,
+        details: { order_id: Number(String(req.params.id)), provider: job.provider },
       }),
     );
     res.status(201).json({ delivery: job });

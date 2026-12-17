@@ -1186,9 +1186,11 @@ A permission named after `+` is one the staff member accountable for the key mus
   and `price`. Categories, groups and options start active; a product starts unavailable unless
   `available: true` is sent.
 - **Stale writes.** Changing an existing menu record needs `updated_at`, the time of the change in the
-  caller's system (`400` `updated_at_required`); an older one is `409` `stale_write`. A request that
-  matches the stored values needs none and changes nothing. Inventory writes check `updated_at` only
-  when it is sent.
+  caller's system (`400` `updated_at_required`; a future time is `400` `invalid_timestamp`). It is
+  compared with the `updated_at` of the caller's last write, or with a later POS change, and an older
+  one is `409` `stale_write`. Send it on creation too, so that edits queued behind the create are
+  accepted. A request that matches the stored values needs none and changes nothing. Inventory writes
+  check `updated_at` only when it is sent.
 - **Owner field groups.** Prices, availability, names/descriptions/tags and images follow the same
   Settings switches as product sync (`403` `field_group_disabled`).
 - **Retiring.** Send `available: false`. Nothing is deleted. Options left out of `options` are
@@ -1201,7 +1203,7 @@ A permission named after `+` is one the staff member accountable for the key mus
 - **Links.** Only the named links of the one product change. `remove_ids` takes FloCafe group ids,
   for links that have no reference. Links inherited from a category appear in `GET /menu` as
   `category_addon_groups` and are not changed by this operation.
-- **Preview.** `?validate_only=true` runs the same authorization and validation in a rolled-back
+- **Preview.** `?validate_only=true` (refused by other write routes) runs the same authorization and validation in a rolled-back
   transaction. It needs no `Idempotency-Key` and counts against the write limit. New records have
   `id: null`.
 - **Atomicity.** Each request is one transaction: a group and all its options are written together or

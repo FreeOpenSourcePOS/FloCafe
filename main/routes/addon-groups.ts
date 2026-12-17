@@ -389,7 +389,7 @@ router.get(
   },
 );
 
-function auditAddonSnapshot(db: ReturnType<typeof getDatabase>, groupId: string) {
+export function auditAddonSnapshot(db: ReturnType<typeof getDatabase>, groupId: string) {
   return db
     .prepare(
       'SELECT id, name, price, max_quantity, is_active FROM addons WHERE addon_group_id = ? ORDER BY id',

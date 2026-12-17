@@ -236,19 +236,20 @@ export function deleteMapping(context: WriteContext, body: unknown) {
          WHERE external_system = ? AND entity_type = ? AND external_id = ?`,
       )
       .run(context.key.externalSystem, type, externalId).changes;
-    getDatabase()
+    const durable = getDatabase()
       .prepare(
         `DELETE FROM integration_mappings
          WHERE external_system = ? AND entity_type = ? AND external_id = ?`,
       )
-      .run(context.key.externalSystem, `menu_${type}`, externalId);
-    if (changes > 0) {
+      .run(context.key.externalSystem, `menu_${type}`, externalId).changes;
+    const removed = changes + durable > 0;
+    if (removed) {
       recordAudit({
         action: 'integration_mapping.deleted',
         details: { entity_type: type, external_id: externalId },
       });
     }
-    return changes > 0;
+    return removed;
   });
   return { deleted };
 }

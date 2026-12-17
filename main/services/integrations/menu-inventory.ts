@@ -1,7 +1,4 @@
-/**
- * Inventory links, recipes and add-on stock. Kept apart from menu writes so a
- * menu key can neither read nor change any of it. Costs are never exposed.
- */
+/** Inventory links, recipes and add-on stock, kept out of reach of menu keys. */
 import type { PermissionId } from '../../../shared/permissions';
 import { getDatabase, now } from '../../db';
 import { applyAddonStockAdjustment } from '../../routes/addon-groups';
@@ -12,6 +9,7 @@ import { IntegrationError } from './errors';
 import type { Input } from './input';
 import { invokeProductWrite } from './menu-catalog';
 import {
+  changedAt,
   Checks,
   commitOrPreview,
   invalid,
@@ -21,6 +19,7 @@ import {
   referencesById,
   refuseOlder,
   requiredReference,
+  stampRecord,
   strictInput,
   type Row,
 } from './menu-common';
@@ -219,9 +218,8 @@ export function linkProductInventory(
       target !== (product.inventory_product_id ?? null) ||
       (target && quantity !== product.inventory_deduction_quantity)
     ) {
-      if (input.updated_at !== undefined) {
-        refuseOlder(input.updated_at, product.updated_at, rawReference);
-      }
+      const before = changedAt('product', product.id, product.updated_at);
+      if (input.updated_at !== undefined) refuseOlder(input.updated_at, before, rawReference);
       try {
         invokeProductWrite(context, product.id, {
           inventory_product_id: target,
@@ -231,6 +229,10 @@ export function linkProductInventory(
         if (!(error instanceof IntegrationError) || error.statusCode >= 500) throw error;
         throw invalid('inventory_product_id', error.message);
       }
+      const saved = getDatabase()
+        .prepare('SELECT updated_at FROM products WHERE id = ?')
+        .get(product.id) as Row;
+      stampRecord('product', product.id, input.updated_at ?? before, saved.updated_at);
     }
     return readAssociation(system, rawReference);
   });
@@ -283,9 +285,9 @@ export function linkVariantInventory(
       (column) => next[column] !== (variant[column] ?? null),
     );
     if (changed) {
-      if (input.updated_at !== undefined) {
-        refuseOlder(input.updated_at, variant.updated_at, rawReference);
-      }
+      const before = changedAt('product_variant', variant.id, variant.updated_at);
+      if (input.updated_at !== undefined) refuseOlder(input.updated_at, before, rawReference);
+      const at = now();
       db.prepare(
         `UPDATE product_variants SET inventory_product_id = ?, inventory_deduction_quantity = ?,
            recipe_multiplier = ?, updated_at = ? WHERE id = ?`,
@@ -293,9 +295,10 @@ export function linkVariantInventory(
         next.inventory_product_id,
         next.inventory_deduction_quantity,
         next.recipe_multiplier,
-        now(),
+        at,
         variant.id,
       );
+      stampRecord('product_variant', variant.id, input.updated_at ?? before, at);
       recordAudit({
         action: 'product.updated',
         entityId: product.id,
@@ -350,8 +353,9 @@ export function upsertRecipe(
       });
     }
     checks.throwIfAny();
-    if (before && input.updated_at !== undefined) {
-      refuseOlder(input.updated_at, before.updated_at, rawReference);
+    const beforeTime = before ? changedAt('recipe', product.id, before.updated_at) : undefined;
+    if (beforeTime !== undefined && input.updated_at !== undefined) {
+      refuseOlder(input.updated_at, beforeTime, rawReference);
     }
     const next = {
       yieldQuantity: (input.yield_quantity as number | undefined) ?? before?.yield_quantity,
@@ -369,6 +373,8 @@ export function upsertRecipe(
     if (!same) {
       try {
         const saved = saveRecipe(db, { productId: product.id, ...next });
+        const at = getRecipeByProduct(db, product.id)!.updated_at;
+        stampRecord('recipe', product.id, input.updated_at ?? beforeTime, at);
         recordAudit({
           action: 'recipe.updated',
           entityId: product.id,
@@ -409,17 +415,22 @@ export function updateAddonStock(
         checks.add(isAmount(input[field]), field, 'a non-negative number');
     }
     checks.throwIfAny();
-    if (input.updated_at !== undefined)
-      refuseOlder(input.updated_at, addon.updated_at, rawReference);
+    const before = changedAt('addon', addon.id, addon.updated_at);
+    if (input.updated_at !== undefined) refuseOlder(input.updated_at, before, rawReference);
     const tracked =
       input.track_inventory === undefined ? addon.track_inventory : input.track_inventory ? 1 : 0;
     const threshold = input.low_stock_threshold ?? addon.low_stock_threshold;
-    if (tracked !== addon.track_inventory || threshold !== addon.low_stock_threshold) {
+    const settingsChanged =
+      tracked !== addon.track_inventory || threshold !== addon.low_stock_threshold;
+    const stockChanged =
+      input.stock_quantity !== undefined &&
+      input.stock_quantity !== Number(addon.stock_quantity ?? 0);
+    if (settingsChanged) {
       db.prepare(
         'UPDATE addons SET track_inventory = ?, low_stock_threshold = ?, updated_at = ? WHERE id = ?',
       ).run(tracked, threshold, now(), addon.id);
     }
-    if (input.stock_quantity !== undefined) {
+    if (stockChanged) {
       applyAddonStockAdjustment(
         db,
         addon.id,
@@ -428,12 +439,16 @@ export function updateAddonStock(
         'manual_adjustment',
       );
     }
-    recordAudit({
-      action: 'addon_group.updated',
-      entityId: addon.addon_group_id,
-      entityName: addon.name,
-      details: { addon_id: addon.id, stock_settings: true },
-    });
+    if (settingsChanged || stockChanged) {
+      const saved = db.prepare('SELECT updated_at FROM addons WHERE id = ?').get(addon.id) as Row;
+      stampRecord('addon', addon.id, input.updated_at ?? before, saved.updated_at);
+      recordAudit({
+        action: 'addon_group.updated',
+        entityId: addon.addon_group_id,
+        entityName: addon.name,
+        details: { addon_id: addon.id, stock_settings: true },
+      });
+    }
     return stockSettings(
       db.prepare('SELECT * FROM addons WHERE id = ?').get(addon.id) as Row,
       rawReference,

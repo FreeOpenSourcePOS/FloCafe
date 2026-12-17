@@ -753,7 +753,12 @@ function serve(route: Route) {
       return;
     }
     // A preview writes nothing, so it claims no Idempotency-Key.
-    const preview = Boolean(route.previewable) && validateOnly(req);
+    const preview = validateOnly(req);
+    if (preview && !route.previewable) {
+      throw new IntegrationError(400, 'validation_failed', 'This route has no preview', {
+        field: 'validate_only',
+      });
+    }
     const idempotencyKey = preview ? '' : requireIdempotencyKey(req.get('Idempotency-Key'));
     const reply = await inTurn(key.externalSystem, () => {
       refreshAccess(request);

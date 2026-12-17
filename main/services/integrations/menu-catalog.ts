@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { MenuFieldGroup } from '../../../shared/integrations';
 import { getDatabase, now } from '../../db';
-import { effectiveMinSelection } from '../../routes/addon-groups';
+import { auditAddonSnapshot, effectiveMinSelection } from '../../routes/addon-groups';
 import { productRoutes, validateTaxCategoryId } from '../../routes/products';
 import { recordAudit } from '../audit-log';
 import { CategoryInputError, createCategoryRecord, updateCategoryRecord } from '../category-writes';
@@ -10,6 +10,7 @@ import { IntegrationError } from './errors';
 import type { Input } from './input';
 import { expectSuccess, invokeRouteSync, routeHandler } from './invoke';
 import {
+  changedAt,
   Checks,
   commitOrPreview,
   groupsOf,
@@ -26,6 +27,7 @@ import {
   requireUpdatedAt,
   requiredReference,
   saveReference,
+  stampRecord,
   strictInput,
   type Row,
 } from './menu-common';
@@ -261,12 +263,19 @@ export function upsertCategory(
     // The category writers read is_active as a boolean.
     if ('is_active' in values) values.is_active = values.is_active === 1;
     let id = row?.id as string | undefined;
+    // A write that names no time leaves the record's change time where it was.
+    const sentAt =
+      input.updated_at ?? (row ? changedAt('category', row.id, row.updated_at) : undefined);
     try {
       if (!row) {
         id = createCategoryRecord(db, values);
       } else if (changed.length > 0) {
         requireUpdatedAt(input.updated_at, externalReference);
-        refuseOlder(input.updated_at, row.updated_at, externalReference);
+        refuseOlder(
+          input.updated_at,
+          changedAt('category', row.id, row.updated_at),
+          externalReference,
+        );
         updateCategoryRecord(db, row.id, values);
       }
     } catch (error) {
@@ -274,6 +283,10 @@ export function upsertCategory(
       throw error;
     }
     saveReference(system, 'category', id!, externalReference);
+    if (!row || changed.length > 0) {
+      const saved = db.prepare('SELECT updated_at FROM categories WHERE id = ?').get(id) as Row;
+      stampRecord('category', id!, sentAt, saved.updated_at);
+    }
     return {
       id,
       external_reference: externalReference,
@@ -481,30 +494,41 @@ export function upsertAddonGroup(
 
     const modifiesExisting =
       row && (changed.length > 0 || plans.some((plan) => !plan.existing || plan.fields.length > 0));
+    const groupTime = row ? changedAt('addon_group', row.id, row.updated_at) : undefined;
+    const optionTimes = plans.map((plan) =>
+      plan.existing ? changedAt('addon', plan.existing.id, plan.existing.updated_at) : undefined,
+    );
     if (modifiesExisting) {
       requireUpdatedAt(input.updated_at, externalReference);
-      const latest = [row.updated_at, ...plans.map((plan) => plan.existing?.updated_at)]
-        .filter((value): value is string => typeof value === 'string')
-        .sort()
-        .pop();
-      refuseOlder(input.updated_at, latest, externalReference);
+      for (const time of [groupTime!, ...optionTimes]) {
+        if (time !== undefined) refuseOlder(input.updated_at, time, externalReference);
+      }
     }
+    const optionsBefore = row ? auditAddonSnapshot(db, row.id) : [];
 
     const id = (row?.id as string | undefined) ?? randomUUID();
     if (!row) insertRow('addon_groups', { id, ...columns });
     else writeRow('addon_groups', id, Object.fromEntries(changed.map((c) => [c, columns[c]])));
     saveReference(system, 'addon_group', id, externalReference);
 
-    const written = plans.map((plan) => {
+    const written = plans.map((plan, index) => {
       const addonId = (plan.existing?.id as string | undefined) ?? randomUUID();
       if (!plan.existing) insertRow('addons', { id: addonId, addon_group_id: id, ...plan.values });
       else writeRow('addons', addonId, plan.values);
       saveReference(system, 'addon', addonId, plan.reference);
+      if (!plan.existing || plan.fields.length > 0) {
+        const option = db.prepare('SELECT updated_at FROM addons WHERE id = ?').get(addonId) as Row;
+        const sentAt = input.updated_at ?? optionTimes[index];
+        stampRecord('addon', addonId, sentAt, option.updated_at);
+      }
       return { id: addonId, external_reference: plan.reference, created: !plan.existing };
     });
 
     const saved = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(id) as Row;
     checkSelectionBounds(saved);
+    if (!row || changed.length > 0) {
+      stampRecord('addon_group', id, input.updated_at ?? groupTime, saved.updated_at);
+    }
 
     if (!row || modifiesExisting) {
       const repriced = plans.some((plan) => plan.existing && plan.fields.includes('price'));
@@ -517,7 +541,12 @@ export function upsertAddonGroup(
         ...(repriced ? { events: ['menu.addon_group.updated' as const] } : {}),
         entityId: id,
         entityName: saved.name,
-        ...(row ? { before: row, after: saved } : {}),
+        ...(row
+          ? {
+              before: { ...row, addons: optionsBefore },
+              after: { ...saved, addons: auditAddonSnapshot(db, id) },
+            }
+          : {}),
         details: { options: written.map((option) => option.id) },
       });
     }
@@ -697,19 +726,28 @@ export function upsertMenuProduct(
     requireGroups(gated);
 
     let id = row?.id as string | undefined;
+    const readTime = () =>
+      (getDatabase().prepare('SELECT updated_at FROM products WHERE id = ?').get(id) as Row)
+        .updated_at;
     if (!row) {
       id = String(invokeProductWrite(context, null, routeBody).product.id);
       saveReference(system, 'product', id, externalReference);
+      stampRecord('product', id, input.updated_at, readTime());
     } else {
       if (changed.length > 0) {
         requireUpdatedAt(input.updated_at, externalReference);
         const updatedAt = changeTime(input.updated_at);
         refuseStale('product', row, gated, updatedAt);
         if (changed.some((field) => !FIELD_GROUPS[field])) {
-          refuseOlder(input.updated_at, row.updated_at, externalReference);
+          refuseOlder(
+            input.updated_at,
+            changedAt('product', row.id, row.updated_at),
+            externalReference,
+          );
         }
         invokeProductWrite(context, id!, routeBody);
         stampChanges('product', id!, gated, updatedAt);
+        stampRecord('product', id!, updatedAt, readTime());
       }
       saveReference(system, 'product', id!, externalReference);
       refreshMapping(system, 'product', id!);
@@ -787,7 +825,10 @@ export function changeProductAddonGroups(
     const added = add.filter((id) => insert.run(product.id, id).changes > 0);
     const removed = remove.filter((id) => drop.run(product.id, id).changes > 0);
     if (added.length > 0 || removed.length > 0) {
-      db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(now(), product.id);
+      const sentAt = changedAt('product', product.id, product.updated_at);
+      const at = now();
+      db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(at, product.id);
+      stampRecord('product', product.id, sentAt, at);
       recordAudit({
         action: 'product.updated',
         entityId: product.id,

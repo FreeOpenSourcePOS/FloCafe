@@ -3,8 +3,8 @@ import type { MappingEntityType, MenuFieldGroup } from '../../../shared/integrat
 import { getDatabase, withTxn } from '../../db';
 import { IntegrationError } from './errors';
 import { objectInput, type Input } from './input';
-import { saveDurableReference, saveMapping } from './menu-sync';
-import { isoTime, storedTime } from './read';
+import { changeTime, saveDurableReference, saveMapping } from './menu-sync';
+import { isoTime } from './read';
 
 export type Row = Record<string, any>;
 export type ReferenceType = Extract<
@@ -132,18 +132,52 @@ export function strictInput(value: unknown, allowed: readonly string[], field = 
   return objectInput(value, allowed, field);
 }
 
-/** The POS keeps the newer change: a write older than the record is refused. */
+type ChangeRecord = ReferenceType | 'recipe';
+
+/** The record's last change time: the caller's own, unless the POS changed it since. */
+export function changedAt(type: ChangeRecord, id: string, rowUpdatedAt: unknown): string {
+  const rows = getDatabase()
+    .prepare(
+      `SELECT field_group, changed_at FROM menu_field_changes
+       WHERE entity_type = ? AND entity_id = ? AND field_group IN ('sent_at', 'written_at')`,
+    )
+    .all(type, id) as { field_group: string; changed_at: string }[];
+  const stamp = new Map(rows.map((row) => [row.field_group, row.changed_at]));
+  const row = typeof rowUpdatedAt === 'string' ? rowUpdatedAt : '';
+  return stamp.get('written_at') === row ? (stamp.get('sent_at') ?? row) : row;
+}
+
+/** Records when the caller made a write, so its queued later edits are not refused. */
+export function stampRecord(
+  type: ChangeRecord,
+  id: string,
+  sentAt: unknown,
+  rowUpdatedAt: unknown,
+): void {
+  if (sentAt === undefined || typeof rowUpdatedAt !== 'string') return;
+  // Either a caller's ISO time or a change time already in storage form.
+  const sent = String(sentAt).includes('T') ? changeTime(sentAt) : String(sentAt);
+  const write = getDatabase().prepare(
+    `INSERT INTO menu_field_changes (entity_type, entity_id, field_group, changed_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT (entity_type, entity_id, field_group)
+     DO UPDATE SET changed_at = excluded.changed_at`,
+  );
+  write.run(type, id, 'sent_at', sent < rowUpdatedAt ? sent : rowUpdatedAt);
+  write.run(type, id, 'written_at', rowUpdatedAt);
+}
+
+/** The POS keeps the newer change; a future time is refused outright. */
 export function refuseOlder(
   updatedAt: unknown,
-  recordUpdatedAt: unknown,
+  recordChangedAt: string,
   externalReference: string,
 ): void {
-  const stored = storedTime(updatedAt, 'updated_at');
-  if (typeof recordUpdatedAt === 'string' && stored < recordUpdatedAt) {
+  if (changeTime(updatedAt) < recordChangedAt) {
     throw new IntegrationError(409, 'stale_write', 'The POS holds a newer change', {
       field: 'updated_at',
       external_reference: externalReference,
-      pos_updated_at: isoTime(recordUpdatedAt),
+      pos_updated_at: isoTime(recordChangedAt),
     });
   }
 }
@@ -170,10 +204,7 @@ class Preview {
   constructor(readonly body: Record<string, unknown>) {}
 }
 
-/**
- * Runs one write atomically. A preview runs exactly the same code and then rolls
- * it back. Every refusal names the external reference it was about.
- */
+/** Runs one write atomically; a preview runs the same code and rolls it back. */
 export function commitOrPreview(
   validateOnly: boolean,
   externalReference: string,

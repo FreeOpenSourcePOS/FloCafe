@@ -178,6 +178,27 @@ async function main() {
   await ok('PUT', '/menu/categories/inactive', { name: 'Retired', available: false });
   assert.equal(count(`SELECT is_active AS n FROM categories WHERE name = 'Retired'`), 0);
 
+  // The caller's own queued edits are accepted; POS edits and future times are not.
+  const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+  const queued = '/menu/categories/queued';
+  await ok('PUT', queued, { name: 'Queued', updated_at: ago(60) });
+  await ok('PUT', queued, { name: 'Queued 2', updated_at: ago(50) });
+  await ok('PUT', queued, { name: 'Queued 3', updated_at: ago(40) });
+  await refused('PUT', queued, { name: 'Old', updated_at: ago(45) }, 409, 'stale_write');
+  db.prepare(
+    `UPDATE categories SET updated_at = datetime('now', '+1 second') WHERE name = 'Queued 3'`,
+  ).run();
+  await refused('PUT', queued, { name: 'Lost', updated_at: ago(30) }, 409, 'stale_write');
+  const future = new Date(Date.now() + 86_400_000).toISOString();
+  await refused('PUT', queued, { name: 'Later', updated_at: future }, 400, 'invalid_timestamp');
+  await refused(
+    'PUT',
+    '/mappings?validate_only=true',
+    { entity_type: 'category', entity_id: drinks.id, external_id: 'x' },
+    400,
+    'validation_failed',
+  );
+
   // Add-on groups.
   const milk = {
     name: 'Milk',
@@ -404,6 +425,19 @@ async function main() {
   );
   const oat = await ok('GET', '/inventory/addon-options/oat/stock', undefined, stock);
   assert.deepEqual([oat.track_inventory, oat.stock_quantity], [true, 7]);
+
+  const audits = () => count(`SELECT COUNT(*) AS n FROM audit_log`);
+  const audited = audits();
+  await ok('PUT', '/inventory/addon-options/oat/stock', { stock_quantity: 7 }, stock);
+  assert.equal(audits(), audited, 'an unchanged stock write is not audited');
+  await refused(
+    'PUT',
+    '/inventory/addon-options/oat/stock',
+    { stock_quantity: 1, updated_at: future },
+    400,
+    'invalid_timestamp',
+    stock,
+  );
 
   // A menu upsert leaves all of it alone.
   await ok('PUT', '/menu/products/latte', { name: 'Flat white', updated_at: later() });

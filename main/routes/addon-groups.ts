@@ -184,7 +184,7 @@ function parseAddonInventoryFields(
  * A stock change is a ledger event, never a silent overwrite: the add-on pool has
  * to reconcile against its own movements or restore validation rejects the store.
  */
-function applyAddonStockAdjustment(
+export function applyAddonStockAdjustment(
   db: ReturnType<typeof getDatabase>,
   addonId: string,
   requestedStock: number,

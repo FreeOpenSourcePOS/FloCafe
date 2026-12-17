@@ -48,7 +48,7 @@ const ENTITY_TABLES: Readonly<Record<MappingEntityType, string>> = {
     'addons WHERE is_active = 1 AND EXISTS (SELECT 1 FROM addon_groups g WHERE g.id = addons.addon_group_id AND g.is_active = 1) AND',
 };
 
-function requireGroups(groups: Iterable<MenuFieldGroup>): void {
+export function requireGroups(groups: Iterable<MenuFieldGroup>): void {
   const enabled = new Set(menuWriteGroups());
   for (const group of groups) {
     if (!enabled.has(group)) {
@@ -62,7 +62,7 @@ function requireGroups(groups: Iterable<MenuFieldGroup>): void {
   }
 }
 
-function changeTime(value: unknown): string {
+export function changeTime(value: unknown): string {
   const stored = storedTime(value, 'updated_at');
   if (Date.parse(`${stored.replace(' ', 'T')}Z`) > Date.now() + MAX_CLOCK_SKEW_MS) {
     throw new IntegrationError(400, 'invalid_timestamp', 'updated_at is in the future');
@@ -71,7 +71,7 @@ function changeTime(value: unknown): string {
 }
 
 /** The newer change wins. A tie goes to the website, which is the later arrival. */
-function refuseStale(
+export function refuseStale(
   entity: 'product' | 'product_variant',
   row: Row,
   groups: Iterable<MenuFieldGroup>,
@@ -94,7 +94,7 @@ function refuseStale(
 }
 
 /** Orders later website writes by when the website made them, not when they arrived. */
-function stampChanges(
+export function stampChanges(
   entity: 'product' | 'product_variant',
   id: string,
   groups: Iterable<MenuFieldGroup>,
@@ -127,7 +127,7 @@ function entityHash(type: MappingEntityType, id: string): string | null {
   return createHash('sha256').update(JSON.stringify(synced)).digest('hex');
 }
 
-function saveMapping(
+export function saveMapping(
   system: string,
   type: MappingEntityType,
   entityId: string,
@@ -146,7 +146,7 @@ function saveMapping(
   ).run(type, entityId, system, externalId, entityHash(type, entityId), now());
 }
 
-function refreshMapping(system: string, type: MappingEntityType, entityId: string): void {
+export function refreshMapping(system: string, type: MappingEntityType, entityId: string): void {
   getDatabase()
     .prepare(
       `UPDATE integration_mappings SET last_synced_hash = ?, updated_at = ?
@@ -155,10 +155,34 @@ function refreshMapping(system: string, type: MappingEntityType, entityId: strin
     .run(entityHash(type, entityId), now(), system, type, entityId);
 }
 
+/**
+ * Add-on mappings are dropped when the record is retired. This second entry
+ * survives, so a later upsert finds the retired record instead of duplicating it.
+ */
+export function saveDurableReference(
+  system: string,
+  type: MappingEntityType,
+  entityId: string,
+  externalId: string,
+): void {
+  if (type !== 'addon' && type !== 'addon_group') return;
+  const db = getDatabase();
+  const durable = `menu_${type}`;
+  db.prepare(
+    `DELETE FROM integration_mappings
+     WHERE external_system = ? AND entity_type = ? AND (entity_id = ? OR external_id = ?)`,
+  ).run(system, durable, entityId, externalId);
+  db.prepare(
+    `INSERT INTO integration_mappings
+       (entity_type, entity_id, external_system, external_id, last_synced_hash, updated_at)
+     VALUES (?, ?, ?, ?, NULL, ?)`,
+  ).run(durable, entityId, system, externalId, now());
+}
+
 export function listMappings(system: string) {
   const rows = getDatabase()
     .prepare(
-      `SELECT * FROM integration_mappings WHERE external_system = ?
+      `SELECT * FROM integration_mappings WHERE external_system = ? AND entity_type NOT LIKE 'menu\\_%' ESCAPE '\\'
        ORDER BY entity_type, external_id`,
     )
     .all(system) as Row[];
@@ -191,6 +215,7 @@ export function putMapping(context: WriteContext, body: unknown) {
   }
   withTxn(() => {
     saveMapping(context.key.externalSystem, type, entityId, externalId);
+    saveDurableReference(context.key.externalSystem, type, entityId, externalId);
     recordAudit({
       action: 'integration_mapping.updated',
       entityId,
@@ -211,6 +236,12 @@ export function deleteMapping(context: WriteContext, body: unknown) {
          WHERE external_system = ? AND entity_type = ? AND external_id = ?`,
       )
       .run(context.key.externalSystem, type, externalId).changes;
+    getDatabase()
+      .prepare(
+        `DELETE FROM integration_mappings
+         WHERE external_system = ? AND entity_type = ? AND external_id = ?`,
+      )
+      .run(context.key.externalSystem, `menu_${type}`, externalId);
     if (changes > 0) {
       recordAudit({
         action: 'integration_mapping.deleted',

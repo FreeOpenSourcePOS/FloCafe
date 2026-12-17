@@ -18,7 +18,7 @@ const errorResponse = {
 
 function operation(route: ApiRoute) {
   const parameters = [
-    ...[...route.path.matchAll(/:([A-Za-z]+)/g)].map(([, name]) => ({
+    ...[...route.path.matchAll(/:([A-Za-z_]+)/g)].map(([, name]) => ({
       name,
       in: 'path',
       required: true,
@@ -57,7 +57,7 @@ function operation(route: ApiRoute) {
 export function buildOpenApi(routes: readonly ApiRoute[]) {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const route of routes) {
-    const path = route.path.replace(/:([A-Za-z]+)/g, '{$1}');
+    const path = route.path.replace(/:([A-Za-z_]+)/g, '{$1}');
     paths[path] = { ...paths[path], [route.method]: operation(route) };
   }
   return {

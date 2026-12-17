@@ -1304,7 +1304,7 @@ export default function FloorplanEditor({
         <Overlay
           onEscape={formSaving ? undefined : closeForm}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onClick={closeForm}
+          onClick={formSaving ? undefined : closeForm}
         >
           <div
             className="bg-card text-foreground rounded-2xl p-6 w-full max-w-sm shadow-2xl"
@@ -1437,7 +1437,7 @@ export default function FloorplanEditor({
         <Overlay
           onEscape={floorFormSaving ? undefined : () => setFloorFormOpen(false)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onClick={() => setFloorFormOpen(false)}
+          onClick={floorFormSaving ? undefined : () => setFloorFormOpen(false)}
         >
           <div
             className="bg-card text-foreground rounded-2xl p-6 w-full max-w-sm shadow-2xl"
@@ -1524,7 +1524,7 @@ export default function FloorplanEditor({
         <Overlay
           onEscape={floorActionSaving ? undefined : () => setFloorRenameOpen(null)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onClick={() => setFloorRenameOpen(null)}
+          onClick={floorActionSaving ? undefined : () => setFloorRenameOpen(null)}
         >
           <div
             className="bg-card text-foreground rounded-2xl p-6 w-full max-w-sm shadow-2xl"
@@ -1595,7 +1595,7 @@ export default function FloorplanEditor({
         <Overlay
           onEscape={floorActionSaving ? undefined : () => setFloorDeleteTarget(null)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onClick={() => setFloorDeleteTarget(null)}
+          onClick={floorActionSaving ? undefined : () => setFloorDeleteTarget(null)}
         >
           <div
             className="bg-card text-foreground rounded-2xl p-6 w-full max-w-sm shadow-2xl"

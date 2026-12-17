@@ -381,6 +381,33 @@ test('floorplan editor: live order status refreshes while editing', async ({ pag
   await waitForOrderStatus('preparing');
 });
 
+test('floorplan editor: a form stays open on backdrop click while it saves', async ({ page }) => {
+  await login(page);
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/tables', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    await route.fulfill({ status: 500, json: { error: 'held' } });
+  });
+
+  await page.getByTestId('floorplan-add').click();
+  const form = page.getByTestId('floorplan-table-form');
+  await form.getByRole('button', { name: 'Create Table' }).click();
+  await expect(form.getByRole('button', { name: 'Saving' })).toBeDisabled();
+
+  await page.mouse.click(5, 5);
+  await expect(form).toBeVisible();
+
+  // The failed save unlocks the form, and the backdrop closes it again.
+  release();
+  await expect(form.getByRole('button', { name: 'Create Table' })).toBeEnabled();
+  await page.mouse.click(5, 5);
+  await expect(form).toBeHidden();
+});
+
 test('list view: Add Table keeps the selected floor', async ({ page }) => {
   await login(page);
 

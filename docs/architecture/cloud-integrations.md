@@ -798,7 +798,11 @@ availability, names and descriptions, images. All are off by default.
 - A new product needs prices and descriptions allowed, and starts unavailable unless availability is
   also allowed.
 - `integration_mappings` links POS records to external ids. Deleting or archiving a record clears its
-  mappings.
+  mappings. Add-on groups and options keep a second entry, so
+  [sync by external reference](../reference/api.md#menu-sync-by-external-reference) can revive a
+  retired one.
+- Inventory links, recipes and add-on stock have their own `inventory:` scopes. Menu scopes neither
+  read nor change them.
 
 **Events.** `GET /events` reads `integration_events`, which keeps at most 20,000 rows and 14 days. A
 reader behind `oldest_available_seq` has to read the records again. Names of people and free text are

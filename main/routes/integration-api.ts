@@ -36,6 +36,24 @@ import {
   updateVariant,
   upsertProduct,
 } from '../services/integrations/menu-sync';
+import {
+  changeProductAddonGroups,
+  readMenu,
+  upsertAddonGroup,
+  upsertCategory,
+  upsertMenuProduct,
+} from '../services/integrations/menu-catalog';
+import {
+  linkProductInventory,
+  linkVariantInventory,
+  listSupplies,
+  readAddonStock,
+  readAssociation,
+  readRecipe,
+  requireStaffPermission,
+  updateAddonStock,
+  upsertRecipe,
+} from '../services/integrations/menu-inventory';
 import { buildOpenApi, type ApiRoute } from '../services/integrations/openapi';
 import {
   createOrder,
@@ -78,7 +96,8 @@ type ApiRequest = Request & {
 type Reader = (req: ApiRequest, key: VerifiedKey, res: Response) => unknown;
 type Writer = (context: WriteContext, req: ApiRequest) => unknown | Promise<unknown>;
 
-type Route = ApiRoute & ({ method: 'get'; read: Reader } | { write: Writer; created?: boolean });
+type Route = ApiRoute &
+  ({ method: 'get'; read: Reader } | { write: Writer; created?: boolean; previewable?: boolean });
 
 const text = { type: 'string' };
 const number = { type: 'number' };
@@ -102,6 +121,25 @@ const paymentSchema = {
 const pageQuery = ['limit', 'cursor', 'updated_since'];
 
 const id = (req: Request, name = 'id') => String(req.params[name]);
+const reference = (req: Request) => id(req, 'external_reference');
+
+/** `?validate_only=true` runs the same checks and writes nothing. */
+function validateOnly(req: Request): boolean {
+  const value = req.query.validate_only;
+  if (value === undefined || value === 'false') return false;
+  if (value === 'true') return true;
+  throw new IntegrationError(400, 'validation_failed', 'validate_only must be true or false', {
+    field: 'validate_only',
+  });
+}
+
+const nullableText = { type: 'string', nullable: true };
+const linkBody = {
+  inventory_product_external_reference: nullableText,
+  inventory_product_id: nullableText,
+  deduction_quantity: number,
+  updated_at: { type: 'string', format: 'date-time' },
+};
 
 export const INTEGRATION_ROUTES: readonly Route[] = [
   {
@@ -115,8 +153,8 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     method: 'get',
     path: '/store',
     scope: null,
-    summary: 'Store name, currency and time settings',
-    read: () => storeInfo(),
+    summary: 'Store name, currency, time settings and the menu write contract version',
+    read: () => ({ ...storeInfo(), menu_write_version: 1 }),
   },
   {
     method: 'get',
@@ -423,6 +461,188 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     required: ['entity_type', 'external_id'],
     write: (context, req) => deleteMapping(context, req.body),
   },
+  {
+    method: 'get',
+    path: '/menu',
+    scope: 'menu:read',
+    summary: 'The whole menu with ids, external references and product links',
+    read: (_req, key) => readMenu(key.externalSystem),
+  },
+  {
+    method: 'put',
+    path: '/menu/categories/:external_reference',
+    scope: 'menu:write',
+    summary: 'Create or update a category',
+    previewable: true,
+    body: {
+      name: text,
+      description: nullableText,
+      parent_external_reference: nullableText,
+      sort_order: number,
+      available: flag,
+      updated_at: productFields.updated_at,
+    },
+    write: (context, req) => upsertCategory(context, reference(req), req.body, validateOnly(req)),
+  },
+  {
+    method: 'put',
+    path: '/menu/addon-groups/:external_reference',
+    scope: 'menu:write',
+    summary: 'Create or update an add-on group and its options',
+    previewable: true,
+    body: {
+      name: text,
+      description: nullableText,
+      required: flag,
+      min_selection: number,
+      max_selection: number,
+      allow_multiple_quantities: flag,
+      sort_order: number,
+      available: flag,
+      updated_at: productFields.updated_at,
+      options: list({
+        type: 'object',
+        required: ['external_reference'],
+        properties: {
+          external_reference: text,
+          name: text,
+          price: number,
+          max_quantity: { type: 'integer', nullable: true },
+          tax_category_id: nullableText,
+          tax_behavior: text,
+          inherit_parent_tax_category: flag,
+          sort_order: number,
+          available: flag,
+        },
+      }),
+    },
+    write: (context, req) => upsertAddonGroup(context, reference(req), req.body, validateOnly(req)),
+  },
+  {
+    method: 'put',
+    path: '/menu/products/:external_reference',
+    scope: 'menu:write',
+    summary: 'Create or update a product',
+    previewable: true,
+    body: {
+      ...productFields,
+      description: nullableText,
+      image: { ...productFields.image, nullable: true },
+      category_external_reference: nullableText,
+      sku: nullableText,
+      tax_category_id: nullableText,
+      tax_behavior: text,
+      sort_order: number,
+    },
+    write: (context, req) =>
+      upsertMenuProduct(context, reference(req), req.body, validateOnly(req)),
+  },
+  {
+    method: 'post',
+    path: '/menu/products/:external_reference/addon-groups',
+    scope: 'menu:write',
+    summary: 'Add or remove add-on group links without touching unnamed links',
+    previewable: true,
+    body: {
+      add_external_references: list(text),
+      remove_external_references: list(text),
+      remove_ids: list(text),
+    },
+    write: (context, req) =>
+      changeProductAddonGroups(context, reference(req), req.body, validateOnly(req)),
+  },
+  {
+    method: 'get',
+    path: '/inventory/supplies',
+    scope: 'inventory:read',
+    summary: 'Supplies (needs supplies.manage)',
+    read: (req: ApiRequest) => {
+      requireStaffPermission(req.apiUserId!, 'supplies.manage');
+      return listSupplies();
+    },
+  },
+  {
+    method: 'get',
+    path: '/inventory/products/:external_reference/association',
+    scope: 'inventory:read',
+    summary: 'Inventory links of a product and its variants',
+    read: (req, key) => readAssociation(key.externalSystem, reference(req)),
+  },
+  {
+    method: 'get',
+    path: '/inventory/products/:external_reference/recipe',
+    scope: 'inventory:read',
+    summary: 'Recipe of a product (needs supplies.manage)',
+    read: (req: ApiRequest, key) => {
+      requireStaffPermission(req.apiUserId!, 'supplies.manage');
+      return readRecipe(key.externalSystem, reference(req));
+    },
+  },
+  {
+    method: 'get',
+    path: '/inventory/addon-options/:external_reference/stock',
+    scope: 'inventory:read',
+    summary: 'Stock settings of an add-on option',
+    read: (req, key) => readAddonStock(key.externalSystem, reference(req)),
+  },
+  {
+    method: 'put',
+    path: '/inventory/products/:external_reference/link',
+    scope: 'inventory:write',
+    summary: 'Link a product to its inventory product (needs catalog.manage)',
+    previewable: true,
+    body: linkBody,
+    write: (context, req) =>
+      linkProductInventory(context, reference(req), req.body, validateOnly(req)),
+  },
+  {
+    method: 'put',
+    path: '/inventory/products/:external_reference/variants/:variant_reference/link',
+    scope: 'inventory:write',
+    summary: 'Link a variant and set its recipe multiplier (needs catalog.manage)',
+    previewable: true,
+    body: { ...linkBody, recipe_multiplier: number },
+    write: (context, req) =>
+      linkVariantInventory(
+        context,
+        reference(req),
+        id(req, 'variant_reference'),
+        req.body,
+        validateOnly(req),
+      ),
+  },
+  {
+    method: 'put',
+    path: '/inventory/products/:external_reference/recipe',
+    scope: 'inventory:write',
+    summary: 'Create or update a recipe (needs supplies.manage)',
+    previewable: true,
+    body: {
+      yield_quantity: number,
+      active: flag,
+      updated_at: productFields.updated_at,
+      items: list({
+        type: 'object',
+        required: ['supply_id', 'quantity', 'unit'],
+        properties: { supply_id: text, quantity: number, unit: text },
+      }),
+    },
+    write: (context, req) => upsertRecipe(context, reference(req), req.body, validateOnly(req)),
+  },
+  {
+    method: 'put',
+    path: '/inventory/addon-options/:external_reference/stock',
+    scope: 'inventory:write',
+    summary: 'Change the stock settings of an add-on option',
+    previewable: true,
+    body: {
+      track_inventory: flag,
+      stock_quantity: number,
+      low_stock_threshold: number,
+      updated_at: productFields.updated_at,
+    },
+    write: (context, req) => updateAddonStock(context, reference(req), req.body, validateOnly(req)),
+  },
 ];
 
 const ROUTE_PATTERNS = INTEGRATION_ROUTES.map((route) => ({
@@ -431,7 +651,7 @@ const ROUTE_PATTERNS = INTEGRATION_ROUTES.map((route) => ({
     `^${INTEGRATION_API_BASE}${route.path
       .toLowerCase()
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replace(/:[a-z]+/g, '[^/]+')}/?$`,
+      .replace(/:[a-z_]+/g, '[^/]+')}/?$`,
   ),
 }));
 
@@ -532,7 +752,14 @@ function serve(route: Route) {
       if (!res.headersSent) res.json(body);
       return;
     }
-    const idempotencyKey = requireIdempotencyKey(req.get('Idempotency-Key'));
+    // A preview writes nothing, so it claims no Idempotency-Key.
+    const preview = validateOnly(req);
+    if (preview && !route.previewable) {
+      throw new IntegrationError(400, 'validation_failed', 'This route has no preview', {
+        field: 'validate_only',
+      });
+    }
+    const idempotencyKey = preview ? '' : requireIdempotencyKey(req.get('Idempotency-Key'));
     const reply = await inTurn(key.externalSystem, () => {
       refreshAccess(request);
       const current = request.apiKey!;
@@ -547,6 +774,13 @@ function serve(route: Route) {
         userId: request.apiUserId!,
         idempotencyKey,
       };
+      if (preview) {
+        return Promise.resolve(route.write(context, request)).then((body) => ({
+          status: 200,
+          body,
+          replayed: false,
+        }));
+      }
       return runIdempotent(
         key.id,
         idempotencyKey,

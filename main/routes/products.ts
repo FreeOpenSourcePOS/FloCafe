@@ -622,7 +622,7 @@ function validateInventoryLinkFields(
   return null;
 }
 
-function validateTaxCategoryId(categoryId: unknown): string | null {
+export function validateTaxCategoryId(categoryId: unknown): string | null {
   if (categoryId === null || categoryId === undefined || categoryId === '') return null;
   if (typeof categoryId !== 'string') return 'tax_category_id must be a string or null';
 

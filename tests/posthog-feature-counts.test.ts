@@ -196,18 +196,28 @@ async function run() {
   const aiProvider = db.prepare(
     `INSERT INTO ai_providers (id, name, kind, created_at, updated_at) VALUES (?, 'p', ?, ?, ?)`,
   );
+  // The built-in Flo Credits row alone does not activate the registry until a provider or assignment exists.
+  aiProvider.run('flo-credits', 'flo-credits', ago(70), ago(70));
+  assertEqualOrThrow(
+    readDailyUsageSummary().ai_provider_kind,
+    'openrouter',
+    'a lone Flo Credits row keeps single-provider settings active',
+  );
+
   aiProvider.run('p-local', 'local', ago(70), ago(70));
   aiProvider.run('p-router', 'openrouter', ago(70), ago(70));
   aiProvider.run('p-mock', 'mock', ago(70), ago(70));
   aiProvider.run('p-odd', 'https://shop.example.test/v1', ago(70), ago(70));
-  const assignChat = (providerId: string) =>
+  const assignCapability = (capability: string, providerId: string, enabled = 1) =>
     db
       .prepare(
-        `INSERT INTO ai_capability_assignments (capability, provider_id, model, updated_at)
-         VALUES ('chat', ?, 'm', ?)
-         ON CONFLICT(capability) DO UPDATE SET provider_id = excluded.provider_id`,
+        `INSERT INTO ai_capability_assignments (capability, provider_id, model, enabled, updated_at)
+         VALUES (?, ?, 'm', ?, ?)
+         ON CONFLICT(capability) DO UPDATE SET provider_id = excluded.provider_id, enabled = excluded.enabled`,
       )
-      .run(providerId, ago());
+      .run(capability, providerId, enabled, ago());
+  const assignChat = (providerId: string, enabled = 1) =>
+    assignCapability('chat', providerId, enabled);
 
   // Once the registry holds a provider, only a provider assigned to chat counts.
   assertEqualOrThrow(
@@ -261,6 +271,20 @@ async function run() {
   assignChat('p-odd');
   const odd = readDailyUsageSummary();
   assertOrThrow(!('ai_provider_kind' in odd), 'an unknown provider kind is dropped');
+  // Flo Credits needs no local key when assigned to chat.
+  assignChat('flo-credits');
+  const credits = readDailyUsageSummary();
+  assertEqualOrThrow(credits.ai_configured, true, 'Flo Credits assigned to chat is configured');
+  assertEqualOrThrow(
+    credits.ai_provider_kind,
+    'flo-credits',
+    'Flo Credits travels as its allowlisted kind',
+  );
+  // A disabled chat assignment is not configured.
+  assignChat('flo-credits', 0);
+  const disabledChat = readDailyUsageSummary();
+  assertEqualOrThrow(disabledChat.ai_configured, false, 'a disabled assignment is not configured');
+  assertOrThrow(!('ai_provider_kind' in disabledChat), 'a disabled assignment sends no kind');
 
   // Until the tool registry's migration ships, the table is missing and both keys stay out.
   if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'ai_tool_calls'`).get()) {
@@ -416,6 +440,7 @@ async function run() {
   );
 
   // A preview never reaches the provider, so it is not a message that was sent.
+  assignCapability('vision', 'p-local');
   const preview = await chat([{ name: 'a.png', mimeType: 'image/png', dataBase64: png }]);
   assertEqualOrThrow(preview.status, 200, 'a preview is answered');
   assertEqualOrThrow(

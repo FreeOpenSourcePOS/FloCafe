@@ -1,17 +1,17 @@
 import { getDatabase, getSettingValue } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { businessDateForInstant, dayBoundsInTimezone } from '../../../shared/business-date';
-import {
-  AI_CONFIGURABLE_PROVIDERS,
-  type AiConfigurableProviderKind,
-  type AiProviderKind,
-} from '../../../shared/ai';
-import { AI_CREDENTIAL_ID_SETTING_KEY, readAiCredential } from '../ai-credentials';
+import type { AiProviderKind } from '../../../shared/ai';
 import { AiError } from '../ai-error';
 import { createAiProvider } from '../ai-provider';
 import { isOfflineMode } from '../offline-mode';
 import { resolveStoreTimezone } from '../scheduled-orders';
-import { aiRegistryActive } from './chat-target';
+import {
+  aiRegistryActive,
+  isConfigurableProvider,
+  readBoundAiCredential,
+  resolveConfiguredProvider,
+} from './chat-provider-policy';
 
 export const DEFAULT_AI_SETTINGS = {
   ai_provider: 'openrouter',
@@ -57,16 +57,7 @@ export function setting(key: keyof typeof DEFAULT_AI_SETTINGS, fallback?: string
   return fallback !== undefined ? fallback : DEFAULT_AI_SETTINGS[key];
 }
 
-export function isConfigurableProvider(value: unknown): value is AiConfigurableProviderKind {
-  return (
-    typeof value === 'string' && (AI_CONFIGURABLE_PROVIDERS as readonly string[]).includes(value)
-  );
-}
-
-export function resolveConfiguredProvider(): AiConfigurableProviderKind {
-  const raw = setting('ai_provider', 'openrouter');
-  return isConfigurableProvider(raw) ? raw : 'openrouter';
-}
+export { isConfigurableProvider, readBoundAiCredential, resolveConfiguredProvider };
 
 export function resolveEffectiveProviderKind(): AiProviderKind {
   return isDemoMode() ? 'mock' : resolveConfiguredProvider();
@@ -120,15 +111,6 @@ export function reserveMonthlyBudget(
   const reserved = requestCap > 0 ? Math.min(requestCap, remaining) : remaining;
   budgetState.inFlightReservedMicros += reserved;
   return reserved;
-}
-
-export function readBoundAiCredential(provider: string, baseUrl: string) {
-  if (isDemoMode()) return null;
-  return readAiCredential({
-    provider,
-    baseUrl,
-    credentialId: getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
-  });
 }
 
 export function resolveProviderForRequest(providerKind: AiProviderKind) {

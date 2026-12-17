@@ -299,7 +299,7 @@ export class ConnectConnector {
       this.onClose(socket, 0);
     });
     socket.on('error', (error: NodeJS.ErrnoException) => {
-      this.link.ending(`error_${error.code ?? 'unknown'}`);
+      if (this.socket === socket) this.link.ending(`error_${error.code ?? 'unknown'}`);
       this.lastError ??= 'unreachable';
     });
     socket.on('close', (code) => this.onClose(socket, code));
@@ -432,6 +432,7 @@ export class ConnectConnector {
         profile: readLiveReportProfile(),
       }));
     } catch {
+      if (this.socket !== socket) return;
       this.lastError = 'store_not_configured';
       this.link.ending('hello_failed');
       socket.terminate();

@@ -29,8 +29,10 @@ export class Link {
   ended(code?: number): void {
     const upMs = this.upSince === null ? null : performance.now() - this.upSince;
     const up = upMs === null ? '' : ` up_s=${Math.round(upMs / 1000)}`;
-    const closed = code === undefined ? '' : ` code=${code}`;
-    console.log(`[Connect] socket closed${closed} reason=${this.cause ?? 'remote_close'}${up}`);
+    // `none`: the POS closed the socket itself, or the handshake was refused.
+    console.log(
+      `[Connect] socket closed code=${code || 'none'} reason=${this.cause ?? 'remote_close'}${up}`,
+    );
     if (upMs !== null && upMs >= STABLE_MS) this.attempts = 0;
     this.upSince = null;
     this.cause = null;

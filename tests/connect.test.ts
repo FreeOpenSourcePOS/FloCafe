@@ -1233,6 +1233,20 @@ async function main() {
     connectConnector.settingsChanged();
     await until('a settings change reconnects without waiting', up);
     assertOrThrow((await drop()) <= 2_600, 'a settings change resets the backoff');
+    server.wss.options.verifyClient = (_info: unknown, done: any) => done(false, 401);
+    connectConnector.resume();
+    await until('the refusal is logged', () => logged.some((line) => /refused_401/.test(line)));
+    delete server.wss.options.verifyClient;
+    await flushEventLoop(10);
+    connectConnector.resume();
+    await until('connected after the refusal', up);
+    const from = logged.length;
+    server.conn.terminate();
+    await until('the next drop is logged', () => logged.length > from);
+    assertOrThrow(
+      /code=1006 reason=remote_close/.test(logged[from]),
+      'a refused handshake leaves no reason behind for the next socket',
+    );
     connectConnector.resume();
     await until('connected again after the flapping test', up);
   } finally {
@@ -1240,11 +1254,15 @@ async function main() {
     console.log = realLog;
   }
   assertOrThrow(
+    logged.every((line) => !/code=0 /.test(line)),
+    'a refused handshake logs no close code',
+  );
+  assertOrThrow(
     logged.some((line) => /socket closed code=1006 reason=remote_close up_s=\d+/.test(line)),
     'a drop logs its close code and reason',
   );
   assertOrThrow(
-    logged.some((line) => /reason=resume/.test(line)),
+    logged.some((line) => /code=none reason=resume/.test(line)),
     'a socket the POS closes logs why',
   );
   assertOrThrow(

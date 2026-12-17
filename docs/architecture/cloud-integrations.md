@@ -373,7 +373,7 @@ onto another terminal brings its seed, so both terminals share a device id.
   expenses (`expenses_written_24h`), and stock adjustments (`inventory_adjustments_24h`). It
   counts the big features the same way. The AI assistant:
   whether chat has a provider it can use (`ai_configured`), and that provider's kind
-  (`ai_provider_kind`, sent only with `ai_configured`: the id only, and only when this build knows
+  (`ai_provider_kind`, sent only when `ai_configured` is true: the id only, and only when this build knows
   it, so never a key or a URL). Chat uses the provider assigned to it once saved providers exist,
   else the single-provider settings, so `openai`, `gemini`, and `flo-credits` appear only with saved providers. A
   provider that needs a key counts only when its key reads back, and the demo provider never counts. Then come

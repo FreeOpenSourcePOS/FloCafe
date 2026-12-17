@@ -313,6 +313,24 @@ async function run() {
     3,
     'timeout, error and invalid failed; denied and disabled are refusals',
   );
+  const toolPlan = (sql: string) =>
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[])
+      .map((row) => row.detail)
+      .join(' ');
+  const totalPlan = toolPlan(
+    "SELECT COUNT(*) AS n FROM ai_tool_calls WHERE created_at >= datetime('now', '-1 day')",
+  );
+  const failedPlan = toolPlan(
+    "SELECT COUNT(*) AS n FROM ai_tool_calls WHERE created_at >= datetime('now', '-1 day') AND status IN ('error', 'timeout', 'invalid')",
+  );
+  assertOrThrow(
+    totalPlan.includes('idx_ai_tool_calls_created_status') && totalPlan.includes('SEARCH'),
+    `ai_tool_calls_24h uses time-range index (got: ${totalPlan})`,
+  );
+  assertOrThrow(
+    failedPlan.includes('idx_ai_tool_calls_created_status') && failedPlan.includes('SEARCH'),
+    `ai_tool_calls_failed_24h uses time-range index (got: ${failedPlan})`,
+  );
 
   // A menu import counts when it answered 2xx, and only on the import path.
   readUsageCounters();

@@ -612,3 +612,22 @@ export function migration150To161(getDb: () => Database.Database): Entry[] {
     { version: 161, name: 'add_partner_rider_cash_ledger', up: () => riderCashLedger(getDb()) },
   ];
 }
+
+/** Migration 162: time-window index on AI tool call audits for daily telemetry counts. */
+export function aiToolCallsCreatedIndex(db: Database.Database): void {
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_ai_tool_calls_created_status
+      ON ai_tool_calls(created_at, status);
+  `);
+}
+
+export function migration150To162(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To161(getDb),
+    {
+      version: 162,
+      name: 'add_ai_tool_calls_created_index',
+      up: () => aiToolCallsCreatedIndex(getDb()),
+    },
+  ];
+}

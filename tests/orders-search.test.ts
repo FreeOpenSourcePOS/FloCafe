@@ -360,6 +360,7 @@ test('OrdersPage renders Load More and fetches the next page when search is empt
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
     '@/components/removal/RemovalDialog': { RemovalDialog: () => null },
+    '@/components/drive-through/FloorWaitingStrip': { __esModule: true, default: () => null },
   };
 
   moduleApi._load = function (request: string, parent: any, isMain: boolean) {
@@ -796,6 +797,7 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
     '@/components/removal/RemovalDialog': { RemovalDialog: () => null },
+    '@/components/drive-through/FloorWaitingStrip': { __esModule: true, default: () => null },
   };
 
   moduleApi._load = function (request: string, parent: any, isMain: boolean) {
@@ -1304,6 +1306,7 @@ test('OrdersPage unified tabs, conditional table filter, clear filters, cross-ta
   const setTablesRequired = () => undefined;
   const ButtonStub = (props: Record<string, unknown>) => ({ type: 'button', props });
   const MasterListStub = (props: Record<string, unknown>) => ({ type: 'OrdersMasterList', props });
+  const PrintConfirmStub = () => null;
   const DetailPanelStub = (props: Record<string, unknown>) => ({ type: 'OrderDetailPanel', props });
   const PaymentModalStub = (props: Record<string, unknown>) => ({ type: 'PaymentModal', props });
   const jsxElement = (type: unknown, props: Record<string, unknown>, key?: unknown) => ({
@@ -1313,6 +1316,7 @@ test('OrdersPage unified tabs, conditional table filter, clear filters, cross-ta
   });
 
   const mocks: Record<string, unknown> = {
+    '@/components/orders/PrintBillConfirm': { __esModule: true, default: PrintConfirmStub },
     react: reactHooks,
     'react/jsx-runtime': {
       jsx: jsxElement,
@@ -1977,29 +1981,17 @@ test('OrdersPage unified tabs, conditional table filter, clear filters, cross-ta
       // Print primary bill (501) and split bill (502) from snapshot while order 101 is not in `orders`
       detailEl2.props.onPrint(501);
       tree = renderPage();
-      const confirmPrintBtn1 = collectElements(
-        tree,
-        (el) =>
-          el.type === ButtonStub &&
-          Array.isArray(el.props?.children) &&
-          el.props.children.includes('orders.confirmPrint'),
-      )[0];
+      const confirmPrintBtn1 = collectElements(tree, (el) => el.type === PrintConfirmStub)[0];
       assert.ok(confirmPrintBtn1, 'Print confirmation modal opens for bill 501');
-      await confirmPrintBtn1.props.onClick();
+      await confirmPrintBtn1.props.onPrint();
       tree = renderPage();
 
       const detailEl3 = collectElements(tree, (el) => el.type === DetailPanelStub)[0];
       detailEl3.props.onPrint(502);
       tree = renderPage();
-      const confirmPrintBtn2 = collectElements(
-        tree,
-        (el) =>
-          el.type === ButtonStub &&
-          Array.isArray(el.props?.children) &&
-          el.props.children.includes('orders.confirmPrint'),
-      )[0];
+      const confirmPrintBtn2 = collectElements(tree, (el) => el.type === PrintConfirmStub)[0];
       assert.ok(confirmPrintBtn2, 'Print confirmation modal opens for split bill 502');
-      await confirmPrintBtn2.props.onClick();
+      await confirmPrintBtn2.props.onPrint();
 
       assert.deepEqual(
         toastErrors,
@@ -2381,7 +2373,9 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
     key,
   });
 
+  const PrintConfirmStub = () => null;
   const mocks: Record<string, unknown> = {
+    '@/components/orders/PrintBillConfirm': { __esModule: true, default: PrintConfirmStub },
     react: reactHooks,
     'react/jsx-runtime': {
       jsx: jsxElement,
@@ -2687,14 +2681,8 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       return tree;
     };
 
-    const findConfirmPrintBtn = (t: unknown) =>
-      collectElements(
-        t,
-        (el) =>
-          el.type === ButtonStub &&
-          Array.isArray(el.props?.children) &&
-          el.props.children.includes('orders.confirmPrint'),
-      )[0];
+    const findConfirmPrint = (t: unknown) =>
+      collectElements(t, (el) => el.type === PrintConfirmStub)[0];
 
     try {
       renderPage();
@@ -2707,9 +2695,9 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       // 1. Order for bill 601 is absent from filtered `orders`, yet GET /bills/601 returns 200 -> prints
       cardEl.props.onPrint(601);
       tree = renderPage();
-      const confirmBtn601 = findConfirmPrintBtn(tree);
+      const confirmBtn601 = findConfirmPrint(tree);
       assert.ok(confirmBtn601, 'Print confirmation modal opens for bill 601');
-      await confirmBtn601.props.onClick();
+      await confirmBtn601.props.onPrint();
       tree = renderPage();
 
       assert.deepEqual(
@@ -2737,9 +2725,9 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       // 2. GET /bills/604 returns 404 with no fallbackBill -> toasts billNotFound and closes reservedWindow
       cardEl.props.onPrint(604);
       tree = renderPage();
-      const confirmBtn604 = findConfirmPrintBtn(tree);
+      const confirmBtn604 = findConfirmPrint(tree);
       assert.ok(confirmBtn604, 'Print confirmation modal opens for bill 604');
-      await confirmBtn604.props.onClick();
+      await confirmBtn604.props.onPrint();
       tree = renderPage();
 
       assert.deepEqual(
@@ -2767,7 +2755,7 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       toastErrors.length = 0;
       cardEl.props.onPrint(605);
       tree = renderPage();
-      await findConfirmPrintBtn(tree).props.onClick();
+      await findConfirmPrint(tree).props.onPrint();
       tree = renderPage();
       assert.equal(
         reservedWindows[2]?.closed,
@@ -2784,7 +2772,7 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       toastErrors.length = 0;
       cardEl.props.onPrint(606);
       tree = renderPage();
-      await findConfirmPrintBtn(tree).props.onClick();
+      await findConfirmPrint(tree).props.onPrint();
       assert.equal(
         reservedWindows[3]?.closed,
         true,
@@ -2800,7 +2788,7 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       toastErrors.length = 0;
       cardEl.props.onPrint(607);
       tree = renderPage();
-      await findConfirmPrintBtn(tree).props.onClick();
+      await findConfirmPrint(tree).props.onPrint();
       assert.deepEqual(
         printedBillIds,
         [601],
@@ -2821,7 +2809,7 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       toastErrors.length = 0;
       cardEl.props.onPrint(608);
       tree = renderPage();
-      await findConfirmPrintBtn(tree).props.onClick();
+      await findConfirmPrint(tree).props.onPrint();
       assert.deepEqual(
         printedBillIds,
         [601],

@@ -14,13 +14,28 @@ import { getAiProviderConfig } from './registry';
 const NEEDS_KEY = new Set(['openrouter', 'openai', 'gemini']);
 const MAX_FALLBACKS = 3;
 
+const UNAVAILABLE_TEXT: Record<AiUnavailableReason, string> = {
+  unassigned: 'No model is assigned to it in the AI assistant settings.',
+  disabled: 'Its assignment is turned off in the AI assistant settings.',
+  provider_missing: 'The provider assigned to it was removed.',
+  no_key: 'The provider assigned to it has no API key.',
+  incompatible: 'The assigned model does not support it.',
+  unsupported_model: 'The assigned model cannot do it.',
+  unsupported_provider: 'The assigned provider cannot do it.',
+};
+
 export class CapabilityUnavailableError extends AiError {
   readonly code = 'capability_unavailable';
   constructor(
     public readonly capability: AiCapability,
     public readonly reason: AiUnavailableReason,
   ) {
-    super(409, `capability_unavailable: ${capability} (${reason})`);
+    super(
+      409,
+      `No usable model for ${capability.replace('_', ' ')} (${reason}). ${UNAVAILABLE_TEXT[reason]}`,
+    );
+    this.retryable = false;
+    this.details = { capability, reason };
   }
 }
 
@@ -32,12 +47,27 @@ type Row = {
   enabled: number;
 };
 
+/** A damaged fallback list means no fallbacks; it never stops the assistant from explaining itself. */
+function parseFallbacks(raw: string): AiModelRef[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item) =>
+      typeof item?.providerId === 'string' && typeof item?.model === 'string'
+        ? [{ providerId: item.providerId, model: item.model }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
 function toAssignment(row: Row): AiAssignment {
   return {
     capability: row.capability,
     providerId: row.provider_id,
     model: row.model,
-    fallbacks: JSON.parse(row.fallbacks_json) as AiModelRef[],
+    fallbacks: parseFallbacks(row.fallbacks_json),
     enabled: row.enabled === 1,
   };
 }
@@ -132,11 +162,11 @@ export function resolveAiCapability(
     .get(capability) as Row | undefined;
   if (!row) throw new CapabilityUnavailableError(capability, 'unassigned');
   if (!row.enabled) throw new CapabilityUnavailableError(capability, 'disabled');
-  const provider = getAiProviderConfig(row.provider_id);
+  const provider = getAiProviderConfig(row.provider_id, { includeHidden: true });
   const problem = usable(provider);
   if (problem) throw new CapabilityUnavailableError(capability, problem);
   const fallbacks = toAssignment(row).fallbacks.flatMap((ref) => {
-    const config = getAiProviderConfig(ref.providerId);
+    const config = getAiProviderConfig(ref.providerId, { includeHidden: true });
     return usable(config) ? [] : [{ provider: config!, model: ref.model }];
   });
   return { provider: provider!, model: row.model, fallbacks };

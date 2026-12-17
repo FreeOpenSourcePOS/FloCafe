@@ -26,7 +26,10 @@ process.env.JWT_SECRET = 'test-secret-partner-money';
 const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { seedOwnerUser, assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const money = require('../main/services/partners/money');
-const { computeCashReportExtras } = require('../main/services/cash-report-extras');
+const { computeCashReportExtras, xExportExtras } = require('../main/services/cash-report-extras');
+const exporter = require('../main/services/cash-close-export');
+const { serializeXReportCsv, serializeXReportHtml } = exporter;
+const { buildZReportDocument, zExtrasSnapshot } = require('../shared/print/z-report');
 
 function throwsStatus(fn: () => unknown, status: number, label: string) {
   try {
@@ -127,6 +130,46 @@ function main() {
   );
   assertEqualOrThrow(extras.partnerSales.length, 1, 'Z lists partner channels only');
   assertEqualOrThrow(extras.partnerSales[0].commission_minor, 2000, 'Z commission');
+
+  const exported = xExportExtras(db, '2026-03-10T00:00:00.000Z', '2026-03-11T00:00:00.000Z');
+  assertEqualOrThrow(exported.extras.partnerSales[0].partner, 'mock', 'export names the partner');
+  assertEqualOrThrow(exported.extras.partnerSales[0].commission, 2000 / factor, 'major units');
+  const report = {
+    businessDate: '2026-03-10',
+    paymentMethods: [],
+    staffSales: [],
+    ...exported,
+  };
+  assertOrThrow(
+    serializeXReportCsv(report).includes(`partner,Commission,mock,,2,${2000 / factor}`),
+    'CSV lists partner commission',
+  );
+  assertOrThrow(
+    serializeXReportHtml(report, { currency: 'INR', locale: 'en-IN', timezone: 'UTC' }).includes(
+      'data-partner="mock"',
+    ),
+    'HTML lists the partner',
+  );
+
+  const printed = buildZReportDocument(
+    {
+      paymentMethods: [],
+      taxComponents: [],
+      staffSales: [],
+      extras: zExtrasSnapshot(extras),
+      businessName: '',
+      businessAddress: '',
+      taxRegistrationNumber: '',
+      closedByName: '',
+      businessDate: '2026-03-10',
+      periodStart: '',
+      periodEnd: '',
+    },
+    { languages: ['en'], baseDirection: 'ltr', resolveLabel: (concept: string) => concept },
+  ).extras.partners;
+  assertEqualOrThrow(printed.rows[0].label.primary, 'mock', 'print names the partner');
+  assertEqualOrThrow(printed.rows[0].count, 2, 'print order count');
+  assertEqualOrThrow(printed.rows[1].cents, 2000, 'print commission');
 
   closeDatabase();
   fs.rmSync(testDir, { recursive: true, force: true });

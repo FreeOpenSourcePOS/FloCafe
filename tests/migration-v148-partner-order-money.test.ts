@@ -1,6 +1,7 @@
 /**
  * Migration 148 is additive: an upgrade from v147 keeps existing rows, adds partner_order_money
- * with integer minor-unit columns, and re-running is a no-op.
+ * with integer minor-unit columns, and re-running is a no-op. Migration 161 adds the empty rider
+ * cash ledger the same way.
  *
  * Usage: node tests/run-electron-node-test.cjs tests/migration-v148-partner-order-money.test.ts
  */
@@ -49,6 +50,7 @@ function main() {
   const db = getDatabase();
   assertEqualOrThrow(getCurrentSchemaVersion(), 147, 'store starts at v147');
   assertOrThrow(!tableExists(db, 'partner_order_money'), 'table absent before');
+  assertOrThrow(!tableExists(db, 'partner_rider_cash'), 'rider cash ledger absent before');
   const owner = seedOwnerUser(db);
   db.prepare(
     `INSERT INTO orders (order_number, user_id, type, status, subtotal, tax_amount, total, created_at, updated_at)
@@ -82,7 +84,13 @@ function main() {
     'existing order preserved',
   );
 
+  for (const table of ['partner_rider_cash', 'partner_rider_cash_movements']) {
+    assertOrThrow(tableExists(db, table), `${table} created`);
+    assertEqualOrThrow(db.prepare(`SELECT COUNT(*) c FROM ${table}`).get().c, 0, 'no backfill');
+  }
+
   original.find((m: any) => m.version === 148).up();
+  original.find((m: any) => m.version === 161).up();
   assertEqualOrThrow(db.prepare('SELECT COUNT(*) c FROM orders').get().c, 1, 're-run is a no-op');
 
   closeDatabase();

@@ -56,6 +56,7 @@ import {
   MAX_MOVEMENT_REASON_LENGTH,
   closedDayExists,
   insertCashDrawerMovement,
+  ledgerOwnedMovementError,
   tenantTimezone,
   type CashDrawerMovementType,
 } from '../services/cash-drawer-movements';
@@ -1364,16 +1365,8 @@ router.post(
             throw httpError('Shift is already closed', 409, 'session_already_closed');
           }
         }
-        // Money moved by an expense entry is corrected through the expense
-        // ledger: the reversal writes the offsetting row and keeps this link.
-        if (
-          db.prepare('SELECT id FROM expense_payments WHERE cash_movement_id = ? LIMIT 1').get(id)
-        ) {
-          throw httpError(
-            'This movement belongs to an expense payment; reverse the payment from the expense ledger instead',
-            409,
-          );
-        }
+        const ownedElsewhere = ledgerOwnedMovementError(db, id);
+        if (ownedElsewhere) throw httpError(ownedElsewhere, 409);
         db.prepare(
           `
         UPDATE cash_drawer_movements

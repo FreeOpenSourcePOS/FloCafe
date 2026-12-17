@@ -3,10 +3,15 @@
 export type AiErrorKey =
   | 'errCredentials'
   | 'errModel'
+  | 'errToolCalling'
+  | 'errContentBlocked'
   | 'errRateLimited'
+  | 'errRateLimitedIn'
   | 'errUnreachable'
   | 'errContextLimit'
   | 'errBudget'
+  | 'errInsufficientCredits'
+  | 'errRequestBudget'
   | 'errConsent'
   | 'errOffline'
   | 'errForbidden'
@@ -14,7 +19,7 @@ export type AiErrorKey =
   | 'errNetwork'
   | 'errInternal';
 
-export type AiErrorAction = 'settings' | 'newConversation' | 'none';
+export type AiErrorAction = 'settings' | 'credits' | 'newConversation' | 'none';
 
 export type AiErrorPresentation = {
   /** Key in the `ai` namespace; null means the turn was cancelled and shows no error. */
@@ -27,13 +32,16 @@ export type AiErrorPresentation = {
 const PRESENTATIONS: Record<string, AiErrorPresentation> = {
   invalid_credentials: { messageKey: 'errCredentials', action: 'settings' },
   model_unavailable: { messageKey: 'errModel', action: 'settings' },
-  capability_unavailable: { messageKey: 'errModel', action: 'settings' },
+  capability_unavailable: { messageKey: 'errModel', action: 'settings', useServerMessage: true },
+  tool_calling_unsupported: { messageKey: 'errToolCalling', action: 'settings' },
+  content_blocked: { messageKey: 'errContentBlocked', action: 'none' },
   rate_limited: { messageKey: 'errRateLimited', action: 'none' },
   timeout: { messageKey: 'errUnreachable', action: 'none' },
   provider_unreachable: { messageKey: 'errUnreachable', action: 'none' },
   context_limit: { messageKey: 'errContextLimit', action: 'newConversation' },
   budget_exceeded: { messageKey: 'errBudget', action: 'settings' },
-  insufficient_credits: { messageKey: 'errBudget', action: 'settings' },
+  request_budget_exceeded: { messageKey: 'errRequestBudget', action: 'settings' },
+  insufficient_credits: { messageKey: 'errInsufficientCredits', action: 'credits' },
   consent_required: { messageKey: 'errConsent', action: 'settings' },
   offline: { messageKey: 'errOffline', action: 'none' },
   forbidden: { messageKey: 'errForbidden', action: 'none' },
@@ -44,7 +52,14 @@ const PRESENTATIONS: Record<string, AiErrorPresentation> = {
   cancelled: { messageKey: null, action: 'none' },
 };
 
-export function aiErrorPresentation(code: string): AiErrorPresentation {
+/** The name the Flo Credits provider carries in failures. */
+const FLO_CREDITS_NAME = 'Flo Credits';
+
+/** `provider` is the failing provider's name; another provider's empty account is not Flo Credits. */
+export function aiErrorPresentation(code: string, provider?: string): AiErrorPresentation {
+  if (code === 'insufficient_credits' && provider && provider !== FLO_CREDITS_NAME) {
+    return { messageKey: 'errInternal', action: 'settings', useServerMessage: true };
+  }
   return (
     PRESENTATIONS[code] ?? { messageKey: 'errInternal', action: 'none', useServerMessage: true }
   );

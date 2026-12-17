@@ -43,7 +43,7 @@ How the system is put together and why its boundaries sit where they do.
 | [cloud-integrations.md](architecture/cloud-integrations.md) | The optional network features, including the integration API and webhooks, what each talks to, and how each degrades offline. |
 | [online-payments.md](architecture/online-payments.md) | Hosted-checkout boundaries, provider verification, credentials, money representation and settings. |
 | [demo-mode.md](architecture/demo-mode.md) | The training environment: how it is selected, what it switches off, its data, and its marking. |
-| [ai-assistant.md](architecture/ai-assistant.md) | Provider isolation, permissions, semantic tools, proposals, attachments, voice, history, local MCP server, and backup exclusions for the optional assistant. |
+| [ai-assistant.md](architecture/ai-assistant.md) | Provider isolation, permissions, semantic tools, proposals, attachments, voice, history, local MCP server, errors and fallbacks, degraded operation, and backup exclusions for the optional assistant. |
 
 ## Reference
 
@@ -53,6 +53,7 @@ Contracts a caller must satisfy. Looked up, not read through.
 | --- | --- |
 | [api.md](reference/api.md) | Endpoint reference for the three servers, and the KDS WebSocket contract. |
 | [connect-protocol.md](reference/connect-protocol.md) | The FloConnect contract between a POS, a relay server and a phone: enrollment, pairing, encrypted reports and the settings API. |
+| [credits-protocol.md](reference/credits-protocol.md) | The wire contract between the POS `flo-credits` provider and the AI credits gateway: signed headers, endpoints, chat stream, error codes and validators. |
 | [gateway-protocol.md](reference/gateway-protocol.md) | The wire contract between a POS and an ordering gateway: enrollment, frames, messages and the relay allow-list. |
 | [payment-providers.md](reference/payment-providers.md) | Generated provider coverage, integration status, currencies, countries and payment methods. |
 | [product-invariants.md](reference/product-invariants.md) | The deliberate product rules, each with where it is enforced and how to verify it. |
@@ -99,6 +100,8 @@ was rejected, so a future reader does not re-open a settled question.
 | [0003-desktop-static-export.md](decisions/0003-desktop-static-export.md) | The desktop build is a static export served by Express, with no Next.js server runtime. |
 | [0004-data-only-tax-packs.md](decisions/0004-data-only-tax-packs.md) | Country tax packs are data, never executable plugins. |
 | [0005-owner-configurable-permissions-with-fixed-context-policy.md](decisions/0005-owner-configurable-permissions-with-fixed-context-policy.md) | Permissions are owner-configurable; sensitive context-policy checks are not. |
+| [0006-ai-tool-execution.md](decisions/0006-ai-tool-execution.md) | AI tools run through one registry and executor; financial and destructive actions are prepare-only. |
+| [0007-ai-provider-and-capability-model.md](decisions/0007-ai-provider-and-capability-model.md) | Saved providers, one assignment per capability, owner consent per provider, keys in a vault, typed errors and consented fallbacks. |
 
 ## Operator guides
 

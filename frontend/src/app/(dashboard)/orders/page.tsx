@@ -9,17 +9,7 @@ import api, {
 import { useAuthStore } from '@/store/auth';
 import { useDeclareAiPageContext, ordersPageContext } from '@/store/ai-page-context';
 import { Button } from '@/components/ui/button';
-import {
-  Trash2,
-  Printer,
-  Percent,
-  Banknote,
-  Search,
-  Plus,
-  Loader2,
-  Download,
-  X,
-} from 'lucide-react';
+import { Trash2, Percent, Banknote, Search, Plus, Loader2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PaymentModal from '@/components/pos/PaymentModal';
 import CreateCustomerModal from '@/components/pos/CreateCustomerModal';
@@ -27,6 +17,7 @@ import AddonModal from '@/components/pos/AddonModal';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
+import { extractApiErrorMessage } from '@/lib/api-error';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import type { Order, OrderItem, Bill } from '@/lib/types';
@@ -92,6 +83,9 @@ import { PriceOverrideModal } from '@/components/orders/PriceOverrideModal';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import { ApproverSelect } from '@/components/ApproverSelect';
+import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
+import PrintBillConfirm from '@/components/orders/PrintBillConfirm';
 
 type OrdersKey = keyof AppConfig['Messages']['orders'];
 
@@ -195,17 +189,17 @@ function OrdersTableQuerySync({
 }: {
   onFiltersChange: React.Dispatch<React.SetStateAction<Filters>>;
 }) {
-  const tableParam = useSearchParams()?.get('table')?.trim() || '';
-
+  const params = useSearchParams();
+  const tableParam = params?.get('table')?.trim() || '';
+  const searchParam = params?.get('search')?.trim() || '';
   useEffect(() => {
     onFiltersChange((prev) => {
-      const nextType =
-        tableParam !== '' && prev.type !== '' && prev.type !== 'dine_in' ? '' : prev.type;
-      if (prev.table === tableParam && prev.type === nextType) return prev;
-      return { ...prev, table: tableParam, type: nextType };
+      const type = tableParam && prev.type !== 'dine_in' ? '' : prev.type;
+      const search = searchParam || prev.search;
+      if (prev.table === tableParam && prev.type === type && prev.search === search) return prev;
+      return { ...prev, table: tableParam, type, search };
     });
-  }, [tableParam, onFiltersChange]);
-
+  }, [tableParam, searchParam, params, onFiltersChange]);
   return null;
 }
 
@@ -367,6 +361,7 @@ export default function OrdersPage() {
     }[]
   >([]);
   const [addingItems, setAddingItems] = useState(false);
+  const [applyingDiscount, guardDiscount] = usePendingAction();
   const [appendOutcomeUnknown, setAppendOutcomeUnknown] = useState(false);
   const [addonPickerProduct, setAddonPickerProduct] = useState<Product | null>(null);
   const addItemsAttemptRef = useRef<AppendAttempt | null>(null);
@@ -1728,12 +1723,12 @@ export default function OrdersPage() {
       toast.success(tOrders('itemRemoved'));
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
-      if (isScheduledEditLockedError(error)) {
-        toast.error(tPos('scheduledEditLockedPaid'));
-        fetchOrders(undefined, { refreshLoadedPages: true });
-      } else {
-        toast.error(tOrders('removeItemFailed'));
-      }
+      toast.error(
+        isScheduledEditLockedError(error)
+          ? tPos('scheduledEditLockedPaid')
+          : extractApiErrorMessage(error, tOrders('removeItemFailed')),
+      );
+      fetchOrders(undefined, { refreshLoadedPages: true });
     }
   };
 
@@ -1761,13 +1756,12 @@ export default function OrdersPage() {
       setVoidItemModal(null);
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
-      if (isScheduledEditLockedError(error)) {
-        toast.error(tPos('scheduledEditLockedPaid'));
-        setVoidItemModal(null);
-        fetchOrders(undefined, { refreshLoadedPages: true });
-      } else {
-        toast.error(tOrders('voidItemFailed'));
-      }
+      toast.error(
+        isScheduledEditLockedError(error)
+          ? tPos('scheduledEditLockedPaid')
+          : extractApiErrorMessage(error, tOrders('voidItemFailed')),
+      );
+      fetchOrders(undefined, { refreshLoadedPages: true });
     } finally {
       setVoidingItem(false);
     }
@@ -2757,59 +2751,26 @@ export default function OrdersPage() {
 
       {/* Print Confirmation Modal */}
       {confirmPrintBillId !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card rounded-xl shadow-xl p-6 w-full max-w-sm mx-4">
-            <h2 className="text-lg font-bold text-foreground mb-2">
-              {(printHistory[confirmPrintBillId]?.length ?? 0) > 0
-                ? tOrders('reprintReceiptTitle')
-                : tOrders('printReceiptTitle')}
-            </h2>
-            <p className="text-sm text-muted-foreground mb-6">
-              {(printHistory[confirmPrintBillId]?.length ?? 0) > 0
-                ? tOrders('reprintReceiptWarning')
-                : tOrders('printReceiptConfirm')}
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setConfirmPrintBillId(null)}>
-                {tCommon('cancel')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handleDownloadPrintPreview(confirmPrintBillId)}
-                disabled={previewingBillId === confirmPrintBillId}
-                title={tOrders('downloadPrintPreview')}
-                aria-label={tOrders('downloadPrintPreview')}
-                className="w-9 px-0"
-              >
-                {previewingBillId === confirmPrintBillId ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <Download size={14} />
-                )}
-              </Button>
-              <Button
-                size="sm"
-                onClick={() =>
-                  handlePrint(confirmPrintBillId, { reservedWindow: reservePrintWindowForModal() })
-                }
-                disabled={printingBillId === confirmPrintBillId}
-              >
-                <Printer size={14} className="me-1.5" />
-                {printingBillId === confirmPrintBillId
-                  ? tOrders('printing')
-                  : (printHistory[confirmPrintBillId]?.length ?? 0) > 0
-                    ? tOrders('confirmReprint')
-                    : tOrders('confirmPrint')}
-              </Button>
-            </div>
-          </div>
-        </div>
+        <PrintBillConfirm
+          reprint={(printHistory[confirmPrintBillId]?.length ?? 0) > 0}
+          printing={printingBillId === confirmPrintBillId}
+          previewing={previewingBillId === confirmPrintBillId}
+          onClose={() => setConfirmPrintBillId(null)}
+          onDownload={() => handleDownloadPrintPreview(confirmPrintBillId)}
+          onPrint={() =>
+            handlePrint(confirmPrintBillId, { reservedWindow: reservePrintWindowForModal() })
+          }
+        />
       )}
 
       {/* Cancel Order Modal */}
       {cancelModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <Overlay
+          onEscape={
+            cancellingOrderId === cancelModal.order.id ? undefined : () => setCancelModal(null)
+          }
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+        >
           <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-sm mx-4">
             <h2 className="text-lg font-bold text-foreground mb-4">
               {tOrders('cancel')} #<Ltr>{cancelModal.order.order_number}</Ltr>
@@ -2920,7 +2881,7 @@ export default function OrdersPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {priceOverrideTarget && (
@@ -2943,7 +2904,10 @@ export default function OrdersPage() {
         />
       )}
       {voidItemModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <Overlay
+          onEscape={voidingItem ? undefined : () => setVoidItemModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+        >
           <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-sm mx-4">
             <h2 className="text-lg font-bold text-foreground mb-1">{tOrders('voidItem')}</h2>
             <p className="text-sm text-muted-foreground mb-4">
@@ -3004,12 +2968,15 @@ export default function OrdersPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {/* Discount Modal */}
       {discountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <Overlay
+          onEscape={applyingDiscount ? undefined : () => setDiscountModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+        >
           <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-sm mx-4">
             <h2 className="text-lg font-bold text-foreground mb-4">
               {tOrders('applyDiscountTitle', { number: discountModal.order.order_number })}
@@ -3174,13 +3141,15 @@ export default function OrdersPage() {
                   setDiscountModal(null);
                   setDiscountApproverId(null);
                 }}
+                disabled={applyingDiscount}
               >
                 {tCommon('cancel')}
               </Button>
               <Button
                 size="sm"
-                onClick={handleApplyDiscount}
+                onClick={() => guardDiscount(handleApplyDiscount)}
                 disabled={
+                  applyingDiscount ||
                   discountModal.value <= 0 ||
                   (discountRequiresApproval &&
                     (!discountPin ||
@@ -3196,12 +3165,15 @@ export default function OrdersPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {/* Add Item Modal */}
       {addItemsOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+        <Overlay
+          onEscape={addingItems ? undefined : () => openAddItemsModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+        >
           <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-lg mx-4 max-h-[80vh] flex flex-col">
             <h2 className="text-lg font-bold text-foreground mb-4">
               {tOrders('addItems')} #<Ltr>{addItemsOrder.order_number}</Ltr>
@@ -3337,7 +3309,7 @@ export default function OrdersPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
       {addonPickerProduct && (
         <AddonModal

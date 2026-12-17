@@ -12,6 +12,7 @@ import { addonStockCeiling, isAddonLowStock, isAddonSoldOut } from '@/lib/addon-
 import { activeVariants, isVariantSoldOut, selectDefaultVariant } from '@/lib/product-variants';
 import { cartVariantUnitPrice } from '@/lib/cart-price';
 import type { Product, Addon, AddonGroup, ProductVariant } from '@/lib/types';
+import { Overlay } from '@/components/ui/overlay';
 
 interface Props {
   product: Product;
@@ -302,7 +303,8 @@ export default function AddonModal({
   };
 
   return (
-    <div
+    <Overlay
+      onEscape={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="addon-modal-title"
@@ -677,6 +679,6 @@ export default function AddonModal({
           </Button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

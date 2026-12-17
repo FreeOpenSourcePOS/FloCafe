@@ -263,6 +263,7 @@ export function migration149(getDb: () => Database.Database): Entry[] {
 
 /** AI tables wiped from backups and skipped by export and import, children first. */
 export const AI_ERASE_TABLES = [
+  'ai_generated_assets',
   'ai_capability_assignments',
   'ai_provider_models',
   'ai_providers',
@@ -271,6 +272,9 @@ export const AI_ERASE_TABLES = [
   'ai_proposals',
   'ai_conversations',
   'ai_usage',
+  'ai_tool_calls',
+  'ai_confirmations',
+  'ai_model_pricing',
 ];
 
 /** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
@@ -360,5 +364,251 @@ export function migration150To152(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To151(getDb),
     { version: 152, name: 'add_ai_rich_answers', up: () => aiRichAnswers(getDb()) },
+  ];
+}
+
+/** Migration 153: one audit row per AI tool call (redacted arguments, never prompts). */
+export function aiToolCalls(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_tool_calls (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      run_id TEXT,
+      tool_id TEXT NOT NULL,
+      arguments_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL CHECK (status IN ('ok','error','denied','invalid','disabled','timeout')),
+      error_code TEXT,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      confirmation_id TEXT,
+      model_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_tool_calls_user_created
+      ON ai_tool_calls(user_id, created_at);
+  `);
+}
+
+export function migration150To153(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To152(getDb),
+    { version: 153, name: 'add_ai_tool_calls', up: () => aiToolCalls(getDb()) },
+  ];
+}
+
+/** Migration 154: single-use confirmations for AI tier 2 operations (preview, binding, outcome). */
+export function aiConfirmations(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_confirmations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      conversation_id TEXT,
+      message_id TEXT,
+      run_id TEXT,
+      tool_id TEXT NOT NULL,
+      args_json TEXT NOT NULL,
+      args_hash TEXT NOT NULL,
+      preview_json TEXT NOT NULL,
+      state_hash TEXT NOT NULL,
+      customer_id TEXT,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','executing','executed','failed','cancelled','expired')),
+      result_json TEXT,
+      error_code TEXT,
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_confirmations_user_status
+      ON ai_confirmations(user_id, status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ai_confirmations_conversation
+      ON ai_confirmations(conversation_id);
+  `);
+}
+
+export function migration150To154(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To153(getDb),
+    { version: 154, name: 'add_ai_confirmations', up: () => aiConfirmations(getDb()) },
+  ];
+}
+
+/** Migration 155: per-reply token and provider-reported cost on assistant messages (NULL = unknown). */
+export function aiMessageUsage(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_messages)').all() as { name: string }[]).map((c) => c.name),
+  );
+  for (const name of ['input_tokens', 'output_tokens', 'cost_micros']) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ai_messages ADD COLUMN ${name} INTEGER`);
+  }
+}
+
+export function migration150To155(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To154(getDb),
+    { version: 155, name: 'add_ai_message_usage', up: () => aiMessageUsage(getDb()) },
+  ];
+}
+
+/** Migration 156: generated image assets (bytes kept in the table) and image counts on usage rows. */
+export function aiGeneratedAssets(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_generated_assets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK (operation IN ('generate','edit','remove_background')),
+      prompt TEXT NOT NULL,
+      provider_kind TEXT NOT NULL,
+      model TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      byte_size INTEGER NOT NULL CHECK (byte_size > 0),
+      data BLOB NOT NULL,
+      aspect TEXT,
+      source_asset_id TEXT,
+      source_product_id TEXT,
+      revised_prompt TEXT,
+      estimated_cost_micros INTEGER,
+      reported_cost_micros INTEGER,
+      usage_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ai_generated_assets_created
+      ON ai_generated_assets(created_at DESC);
+  `);
+  const columns = new Set(
+    (db.prepare('PRAGMA table_info(ai_usage)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!columns.has('image_count')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN image_count INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!columns.has('capability')) db.exec('ALTER TABLE ai_usage ADD COLUMN capability TEXT');
+}
+
+export function migration150To156(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To155(getDb),
+    { version: 156, name: 'add_ai_generated_assets', up: () => aiGeneratedAssets(getDb()) },
+  ];
+}
+
+/** Migration 157: the tools, dates and unverified figures behind an analytical reply. */
+export function aiMessageTrace(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_messages)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!existing.has('trace')) db.exec('ALTER TABLE ai_messages ADD COLUMN trace TEXT');
+}
+
+export function migration150To157(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To156(getDb),
+    { version: 157, name: 'add_ai_message_trace', up: () => aiMessageTrace(getDb()) },
+  ];
+}
+
+const AI_USAGE_COLUMNS: [string, string][] = [
+  ['cached_tokens', 'INTEGER'],
+  ['tokens_reported', 'INTEGER'],
+  ['estimated_cost_micros', 'INTEGER'],
+  ['reported_cost_micros', 'INTEGER'],
+  ['duration_ms', 'INTEGER'],
+  ['status', "TEXT NOT NULL DEFAULT 'ok'"],
+  ['error_code', 'TEXT'],
+  ['tool_call_count', 'INTEGER NOT NULL DEFAULT 0'],
+  ['source', "TEXT NOT NULL DEFAULT 'byok'"],
+];
+
+/** Migration 158: full usage rows (NULL = not reported) and model prices with their source. */
+export function aiUsageAndPricing(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_usage)').all() as { name: string }[]).map((c) => c.name),
+  );
+  for (const [name, type] of AI_USAGE_COLUMNS) {
+    if (!existing.has(name)) db.exec(`ALTER TABLE ai_usage ADD COLUMN ${name} ${type}`);
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_created ON ai_usage(created_at);
+    CREATE TABLE IF NOT EXISTS ai_model_pricing (
+      provider_kind TEXT NOT NULL,
+      model_id TEXT NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('catalogue','manual')),
+      input_per_million REAL CHECK (input_per_million IS NULL OR input_per_million >= 0),
+      output_per_million REAL CHECK (output_per_million IS NULL OR output_per_million >= 0),
+      cached_input_per_million REAL
+        CHECK (cached_input_per_million IS NULL OR cached_input_per_million >= 0),
+      image_price REAL CHECK (image_price IS NULL OR image_price >= 0),
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (provider_kind, model_id, source)
+    );
+  `);
+}
+
+export function migration150To158(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To157(getDb),
+    { version: 158, name: 'add_ai_usage_and_pricing', up: () => aiUsageAndPricing(getDb()) },
+  ];
+}
+
+/** Migration 159: which model a fallback replaced, on the usage row and on the reply it answered. */
+export function aiFallbackFlag(db: Database.Database): void {
+  const columns = (table: string) =>
+    new Set(
+      (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name),
+    );
+  if (!columns('ai_usage').has('fallback_from')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN fallback_from TEXT');
+  }
+  if (!columns('ai_messages').has('fallback')) {
+    db.exec('ALTER TABLE ai_messages ADD COLUMN fallback TEXT');
+  }
+}
+
+export function migration150To159(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To158(getDb),
+    { version: 159, name: 'add_ai_fallback_flag', up: () => aiFallbackFlag(getDb()) },
+  ];
+}
+
+/** Migration 160: credits charged by the gateway, kept apart from the dollar cost columns. */
+export function aiCreditsCharged(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(ai_usage)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!existing.has('credits_charged_micro')) {
+    db.exec('ALTER TABLE ai_usage ADD COLUMN credits_charged_micro INTEGER');
+  }
+}
+
+export function migration150To160(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To159(getDb),
+    { version: 160, name: 'add_ai_credits_charged', up: () => aiCreditsCharged(getDb()) },
+  ];
+}
+
+/** Migration 161: rider cash that moves the drawer, and the movements it posted per order. */
+export function riderCashLedger(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_rider_cash (
+      order_id INTEGER PRIMARY KEY,
+      amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS partner_rider_cash_movements (
+      cash_movement_id INTEGER PRIMARY KEY,
+      order_id INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_partner_rider_cash_movements_order
+      ON partner_rider_cash_movements(order_id);
+  `);
+}
+
+export function migration150To161(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To160(getDb),
+    { version: 161, name: 'add_partner_rider_cash_ledger', up: () => riderCashLedger(getDb()) },
   ];
 }

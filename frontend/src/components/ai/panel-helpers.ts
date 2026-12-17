@@ -1,6 +1,7 @@
 import type { AiProposalChange } from '@shared/ai';
+import type { AiAnswerTrace } from '@shared/ai-trace';
 import type { AiUiSpec } from '@shared/ai-ui';
-import type { AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
+import type { AiFallbackNotice, AiSentPreview, AiStreamErrorInfo } from '@/lib/ai-sse';
 import type { AiStreamContext } from '@/lib/ai-stream-client';
 import { AI_CONTEXT_KINDS, type AiContextKind } from '@/store/ai-page-context';
 
@@ -20,11 +21,16 @@ export type AiPanelMessage = {
   tools?: AiToolChip[];
   /** Rich-answer spec: built up from `ui` patches while streaming, or loaded from history. */
   ui?: AiUiSpec;
+  /** Tools, dates and unverified figures of an analytical answer. */
+  trace?: AiAnswerTrace;
   streaming?: boolean;
   /** The user pressed Stop; the partial text is shown but was not saved. */
   stopped?: boolean;
   error?: AiStreamErrorInfo;
-  usage?: { inputTokens: number; outputTokens: number };
+  /** Another model answered because the assigned one failed. */
+  fallback?: AiFallbackNotice;
+  /** costMicros is provider-reported (millionths of USD); 0 or absent means unknown. */
+  usage?: { inputTokens: number; outputTokens: number; costMicros?: number };
   sentPreview?: AiSentPreview;
   /** How to run this turn again when it failed or was stopped. */
   resend?: { content?: string; retryOf?: string; files?: File[]; context?: AiStreamContext };
@@ -113,4 +119,34 @@ export function formatChangeTarget(change: AiProposalChange): string {
     return `${label} · ${change.field}`;
   }
   return `${change.entityType}.${change.field}`;
+}
+
+/** Conversations whose title contains the query, ignoring case and surrounding spaces. */
+export function filterConversationsByTitle<T extends { title: string }>(
+  conversations: readonly T[],
+  query: string,
+): T[] {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return [...conversations];
+  return conversations.filter((c) => c.title.toLocaleLowerCase().includes(needle));
+}
+
+/** USD amount for a provider-reported cost, or null when the cost is unknown (never invented). */
+export function costUsdFromMicros(costMicros: number | undefined): number | null {
+  return typeof costMicros === 'number' && Number.isFinite(costMicros) && costMicros > 0
+    ? costMicros / 1_000_000
+    : null;
+}
+
+/** Usage shown under a saved reply; missing token counts stay unknown rather than zero. */
+export function usageFromHistory(raw: unknown): AiPanelMessage['usage'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+  const usage = {
+    inputTokens: n(r.inputTokens),
+    outputTokens: n(r.outputTokens),
+    costMicros: n(r.costMicros),
+  };
+  return usage.inputTokens || usage.outputTokens ? usage : undefined;
 }

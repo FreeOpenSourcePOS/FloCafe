@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { getDatabase, getSettingValue, withTxn } from '../db';
-import { requirePermission } from '../services/authorization';
+import { hasPermission, requirePermission } from '../services/authorization';
 import { recordAudit } from '../services/audit-log';
+import { webhookDeliveryBlocked } from '../services/integrations/webhooks';
 import { ChannelOrderError } from '../services/channel-orders';
+import { gatewayConnector } from '../services/gateway/connector';
 import { adapterFor } from '../services/partners/adapters';
 import {
   connectPartner,
@@ -16,16 +18,21 @@ import { PartnerError } from '../services/partners/credentials';
 import {
   cancelDelivery,
   deliveryJobsForOrder,
-  dispatchDelivery,
+  dispatchWithFallback,
   quoteDelivery,
 } from '../services/partners/dispatch';
+import { startPartnerAutoDispatch } from '../services/partners/auto-dispatch';
+import { readDispatchSettings, saveDispatchSettings } from '../services/partners/dispatch-settings';
 import {
   ingestPartnerOrder,
   listPendingMappings,
   partnerOrderMetaFor,
   resolvePendingOrder,
 } from '../services/partners/inbound';
+import { suggestItemMappings } from '../services/partners/mapping-suggestions';
 import { partnerOrderMoneyFor, setPartnerOrderMoney } from '../services/partners/money';
+import { riderCashState, setRiderCash } from '../services/partners/rider-cash';
+import type { AuthedRequest } from './cash-sessions';
 import { startPartnerStatusPush } from '../services/partners/status-push';
 import { startPartnerStockSync } from '../services/partners/stock-sync';
 import {
@@ -43,6 +50,7 @@ import { nextMockOrder } from '../services/partners/mock-adapter';
 /** Accept and reject decisions on partner orders are pushed back to the partner. */
 startPartnerStatusPush();
 startPartnerStockSync();
+startPartnerAutoDispatch();
 startPartnerPushRetry();
 startPartnerMenuSync();
 
@@ -93,6 +101,53 @@ router.get(
     res.json({
       partners: listPartners(getDatabase(), getSettingValue('country') || ''),
     });
+  }),
+);
+
+/** A gateway that was reaching the internet, or tried to, and no longer is. */
+function gatewayUnreachable(): boolean {
+  const { connection, last_error, last_heartbeat } = gatewayConnector.status();
+  return (
+    (connection === 'disconnected' || connection === 'connecting') &&
+    Boolean(last_error || last_heartbeat)
+  );
+}
+
+/** Whether a partner is connected, and whether it cannot reach the POS because it is offline. */
+router.get(
+  '/offline',
+  requirePermission('orders.read'),
+  handle((_req, res) => {
+    const connected = getDatabase()
+      .prepare("SELECT 1 FROM partner_connections WHERE enabled = 1 AND status = 'connected'")
+      .get();
+    const blocked = webhookDeliveryBlocked() === 'offline' || gatewayUnreachable();
+    res.json({ connected: Boolean(connected), paused: blocked && Boolean(connected) });
+  }),
+);
+
+router.get(
+  '/dispatch-settings',
+  requirePermission('orders.read'),
+  handle((_req, res) => {
+    res.json({ settings: readDispatchSettings() });
+  }),
+);
+
+router.put(
+  '/dispatch-settings',
+  manage,
+  handle((req, res) => {
+    const settings = saveDispatchSettings(getDatabase(), req.body ?? {});
+    withTxn(() =>
+      recordAudit({
+        action: 'partner.updated',
+        entityId: 'dispatch',
+        entityName: 'dispatch',
+        details: { ...settings },
+      }),
+    );
+    res.json({ settings });
   }),
 );
 
@@ -220,6 +275,16 @@ router.get(
   }),
 );
 
+router.get(
+  '/mappings/pending/suggestions',
+  requirePermission('orders.read'),
+  handle((req, res) => {
+    res.json(
+      suggestItemMappings(getDatabase(), { provider: req.query.provider as string | undefined }),
+    );
+  }),
+);
+
 router.post(
   '/mappings/pending/:id/resolve',
   requirePermission('orders.status.update'),
@@ -267,16 +332,43 @@ router.put(
   manage,
   handle((req, res) => {
     const orderId = Number(req.params.id);
-    const money = setPartnerOrderMoney(getDatabase(), orderId, req.body ?? {}, 'owner');
-    withTxn(() =>
+    const { rider_cash_returned_minor: riderCash, ...fees } = req.body ?? {};
+    const userId = String((req as AuthedRequest).user?.userId || '');
+    if (riderCash !== undefined && !hasPermission(userId, 'cash.movements.manage')) {
+      return res.status(403).json({ error: 'You may not record cash movements' });
+    }
+    const db = getDatabase();
+    const money = withTxn(() => {
+      const saved = setPartnerOrderMoney(db, orderId, fees, 'owner');
+      if (riderCash !== undefined) setRiderCash(db, orderId, riderCash, userId);
       recordAudit({
         action: 'partner.updated',
         entityId: String(orderId),
         entityName: `order:${orderId}`,
         details: { order_id: orderId, money: true },
-      }),
-    );
+      });
+      return riderCash === undefined ? saved : partnerOrderMoneyFor(db, orderId);
+    });
     res.json({ money });
+  }),
+);
+
+const cashMovements = requirePermission('cash.movements.manage');
+
+router.get(
+  '/orders/:id/rider-cash',
+  cashMovements,
+  handle((req, res) => {
+    res.json(riderCashState(getDatabase(), Number(req.params.id)));
+  }),
+);
+
+router.put(
+  '/orders/:id/rider-cash',
+  cashMovements,
+  handle((req, res) => {
+    const userId = String((req as AuthedRequest).user?.userId || '');
+    res.json(setRiderCash(getDatabase(), Number(req.params.id), req.body?.amount_minor, userId));
   }),
 );
 
@@ -307,15 +399,15 @@ router.post(
     const provider = String(req.body?.provider ?? '');
     if (!getConnection(getDatabase(), provider))
       throw new PartnerError(404, 'Partner is not connected');
-    const job = await dispatchDelivery(getDatabase(), Number(String(req.params.id)), provider, {
+    const job = await dispatchWithFallback(getDatabase(), Number(String(req.params.id)), provider, {
       customer_fee_minor: req.body?.customer_fee_minor,
     });
     withTxn(() =>
       recordAudit({
         action: 'delivery_job.created',
         entityId: String(job.id),
-        entityName: `delivery:${provider}`,
-        details: { order_id: Number(String(req.params.id)), provider },
+        entityName: `delivery:${job.provider}`,
+        details: { order_id: Number(String(req.params.id)), provider: job.provider },
       }),
     );
     res.status(201).json({ delivery: job });

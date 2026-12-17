@@ -1021,6 +1021,11 @@ successful build, set `FLO_BROWSER_REUSE_BUILD=1` to rerun against the same comp
 names, for example `npm run test:e2e:browser:parallel -- auth.spec.ts`, to run only those specs
 against one isolated server. The command prints the folder holding every shard's log.
 
+`frontend/e2e/ai-credits.spec.ts` runs its gateway tests only when the E2E server is launched with
+`FLO_CREDITS_BASE_URL` set to a local address (for example `http://127.0.0.1:3994`). The server then
+starts online and registered with the identity of `tests/helpers/mock-credits-gateway.ts`, which the
+spec starts on that port. Without the variable those tests skip and the store stays offline.
+
 ### Lint engine
 
 Oxlint lints both scopes, pinned to an exact version in each `package.json`. `npm run lint:backend`

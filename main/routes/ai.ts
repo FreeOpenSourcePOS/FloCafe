@@ -30,13 +30,17 @@ import {
 } from '../services/ai-proposals';
 import { isDemoMode } from '../demo/runtime';
 import { isOfflineMode } from '../services/offline-mode';
-import { OutboundUrlError } from '../security/outbound-url';
-import { sanitizeLogTail } from '../lib/log-sanitizer';
+import { respondAiError } from '../services/ai/errors';
 import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit } from '../services/audit-log';
 import { aiProviderRoutes } from './ai-providers';
+import { aiUsageRoutes } from './ai-usage';
+import { aiCreditsRoutes } from './ai-credits';
+import { aiDailySummaryRoutes } from './ai-daily-summary';
 import { aiConversationRoutes } from './ai-conversations';
 import { aiStreamRoutes } from './ai-stream';
+import { aiConfirmationRoutes } from './ai-confirmations';
+import { aiImageRoutes } from './ai-images';
 import {
   assertConsentGranted,
   assertNetworkAllowed,
@@ -54,16 +58,36 @@ import {
 } from '../services/ai/chat-support';
 import { parseChatRequest, runAiChatTurn, watchRequestAbort } from '../services/ai/chat-turn';
 import { resolveAiChatTarget } from '../services/ai/chat-target';
+import { savedCreditsVoiceTarget, transcribeWithCredits } from '../services/ai/credits/voice';
 import { AiError } from '../services/ai-error';
 import { AI_VOICE_MAX_SECONDS } from '../../shared/ai';
+import { parseStoredTrace } from '../services/ai/grounding';
 import { parseStoredUiSpec } from '../services/ai/ui-spec';
 
 const router = Router();
 router.use(aiProviderRoutes);
+router.use(aiUsageRoutes);
+router.use('/credits', aiCreditsRoutes);
+router.use(aiDailySummaryRoutes);
 router.use(aiConversationRoutes);
 router.use(aiStreamRoutes);
+router.use(aiConfirmationRoutes);
+router.use('/images', aiImageRoutes);
 
 const SETTING_KEYS = Object.keys(DEFAULT_AI_SETTINGS) as (keyof typeof DEFAULT_AI_SETTINGS)[];
+
+function parseStoredFallback(raw: string | null): Record<string, string> | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Record<string, unknown>;
+    const { from, to, model, code } = value;
+    return [from, to, model, code].every((v) => typeof v === 'string')
+      ? ({ from, to, model, code } as Record<string, string>)
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 function userId(req: Request): string {
   return String((req as Request & { user?: { userId?: string } }).user?.userId || '');
@@ -79,16 +103,7 @@ const limiter = expressRateLimit({
 });
 
 function handleError(res: Response, err: unknown): void {
-  if (err instanceof AiError) {
-    res.status(err.statusCode).json({ error: sanitizeLogTail(err.message) });
-    return;
-  }
-  if (err instanceof OutboundUrlError) {
-    res.status(400).json({ error: sanitizeLogTail(err.message) });
-    return;
-  }
-  res.locals.postHogError = err;
-  res.status(500).json({ error: 'Internal server error' });
+  respondAiError(res, err);
 }
 
 function parseNonNegativeIntSetting(raw: unknown, label: string): string {
@@ -131,6 +146,7 @@ function readAllSettings(): Record<keyof typeof DEFAULT_AI_SETTINGS, string> {
     ai_transcription_model: setting('ai_transcription_model', ''),
     ai_monthly_budget_micros: setting('ai_monthly_budget_micros', '0'),
     ai_request_budget_micros: setting('ai_request_budget_micros', '0'),
+    ai_monthly_credits_budget_micro: setting('ai_monthly_credits_budget_micro', '0'),
     ai_history_limit: setting('ai_history_limit', '30'),
     ai_consent: setting('ai_consent', 'false') === 'true' ? 'true' : 'false',
     ai_features: setting('ai_features', ''),
@@ -243,6 +259,12 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
         nextSettings.ai_monthly_budget_micros = parseNonNegativeIntSetting(
           body.ai_monthly_budget_micros,
           'Monthly budget',
+        );
+      }
+      if (body.ai_monthly_credits_budget_micro !== undefined) {
+        nextSettings.ai_monthly_credits_budget_micro = parseNonNegativeIntSetting(
+          body.ai_monthly_credits_budget_micro,
+          'Monthly credits budget',
         );
       }
       if (body.ai_request_budget_micros !== undefined) {
@@ -423,7 +445,7 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
     const messages = (
       getDatabase()
         .prepare(
-          'SELECT id,role,content,model_id,created_at,ui_spec FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
+          'SELECT id,role,content,model_id,created_at,ui_spec,trace,fallback,input_tokens,output_tokens,cost_micros FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
         )
         .all(conv.id) as {
         id: string;
@@ -432,13 +454,41 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
         model_id: string | null;
         created_at: string;
         ui_spec: string | null;
+        trace: string | null;
+        fallback: string | null;
+        input_tokens: number | null;
+        output_tokens: number | null;
+        cost_micros: number | null;
       }[]
     )
       .reverse()
-      .map(({ ui_spec: uiSpec, ...message }) => {
-        const ui = message.role === 'assistant' ? parseStoredUiSpec(uiSpec) : null;
-        return ui ? { ...message, ui } : message;
-      });
+      .map(
+        ({
+          ui_spec: uiSpec,
+          trace: storedTrace,
+          fallback: storedFallback,
+          input_tokens: inTok,
+          output_tokens: outTok,
+          cost_micros: cost,
+          ...message
+        }) => {
+          if (message.role !== 'assistant') return message;
+          const ui = parseStoredUiSpec(uiSpec);
+          const trace = parseStoredTrace(storedTrace);
+          const fallback = parseStoredFallback(storedFallback);
+          const usage =
+            inTok === null && outTok === null
+              ? null
+              : { inputTokens: inTok ?? 0, outputTokens: outTok ?? 0, costMicros: cost ?? 0 };
+          return {
+            ...message,
+            ...(ui ? { ui } : {}),
+            ...(trace ? { trace } : {}),
+            ...(fallback ? { fallback } : {}),
+            ...(usage ? { usage } : {}),
+          };
+        },
+      );
     res.json({ conversation: conv, messages });
   } catch (err) {
     handleError(res, err);
@@ -551,6 +601,20 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
       const combinedSignal = AbortSignal.any(requestSignals);
 
       const actorId = userId(req);
+      const creditsVoice = isDemoMode() ? null : savedCreditsVoiceTarget();
+      if (creditsVoice) {
+        if (!hasPermission(actorId, 'ai.use')) throw new AiError(403, 'Insufficient permissions');
+        const transcript = await transcribeWithCredits({
+          actorId,
+          target: creditsVoice,
+          audio,
+          durationSeconds,
+          language: typeof req.body.language === 'string' ? req.body.language : '',
+        });
+        if (!hasPermission(actorId, 'ai.use')) throw new AiError(403, 'Insufficient permissions');
+        res.json({ transcript });
+        return;
+      }
       const admission = await withBudgetLock('__store_budget__', () => {
         if (combinedSignal.aborted) {
           throw new AiError(499, 'The AI request was cancelled');

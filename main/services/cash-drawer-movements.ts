@@ -77,3 +77,16 @@ export function insertCashDrawerMovement(db: CashDrawerDb, input: CashDrawerMove
     );
   return Number(result.lastInsertRowid);
 }
+
+/** Why a movement that a ledger owns cannot be voided by hand, or null when it can. */
+export function ledgerOwnedMovementError(db: CashDrawerDb, id: number): string | null {
+  // Money moved by an expense entry or rider cash is corrected through its own
+  // ledger: the reversal writes the offsetting row and keeps the link.
+  if (db.prepare('SELECT 1 FROM expense_payments WHERE cash_movement_id = ? LIMIT 1').get(id)) {
+    return 'This movement belongs to an expense payment; reverse the payment from the expense ledger instead';
+  }
+  if (db.prepare('SELECT 1 FROM partner_rider_cash_movements WHERE cash_movement_id = ?').get(id)) {
+    return 'This movement is rider cash; change the amount on the delivery order instead';
+  }
+  return null;
+}

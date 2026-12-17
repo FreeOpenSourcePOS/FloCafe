@@ -25,6 +25,7 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import type { Order, OrderItem, Bill } from '@/lib/types';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
+import DriveThroughOrderChip from './DriveThroughOrderChip';
 
 // Mock data shaped like Order/Bill types for seamless transition
 // to GET /api/orders endpoint.
@@ -473,6 +474,7 @@ function HistoryOrderCard({
           {order.table && ` · ${tOrders('tableAt', { name: order.table.name })}`}
           {order.guest_count ? ` · ${tOrders('guestCount', { count: order.guest_count })}` : ''}
         </p>
+        <DriveThroughOrderChip order={order} showActions={false} />
       </CardHeader>
 
       <CardContent className="px-4 py-3">

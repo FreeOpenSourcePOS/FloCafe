@@ -7,6 +7,7 @@ import {
   safeActions,
   stripUiFence,
 } from '../frontend/src/lib/ai-ui-spec';
+import { preparedScreenHref, readSearchRequest } from '../frontend/src/lib/prepared-search';
 import { decodeAiStreamFrame } from '../frontend/src/lib/ai-sse';
 import { AI_UI_OPEN_PAGES, type AiUiSpec } from '../shared/ai-ui';
 
@@ -93,5 +94,17 @@ const ok = decodeAiStreamFrame({
 });
 assert.equal(ok?.type, 'ui');
 assert.equal(decodeAiStreamFrame({ event: 'ui', data: '{"x":1}' }), null);
+
+// Opening the same search twice must produce two distinct requests.
+const first = new URL(preparedScreenHref('customers', 'Ravi K', 1), 'http://x').searchParams;
+const again = new URL(preparedScreenHref('customers', 'Ravi K', 2), 'http://x').searchParams;
+assert.equal(readSearchRequest(first)?.search, 'Ravi K');
+assert.notDeepEqual(readSearchRequest(first), readSearchRequest(again), 'repeat open is distinct');
+assert.equal(readSearchRequest(new URLSearchParams('search=%20')), null, 'blank search is ignored');
+assert.equal(
+  preparedScreenHref('categories', 'x', 3),
+  '/products?tab=categories&search=x&opened=3',
+  'categories open the products tab',
+);
 
 console.log('✓ AI rich UI helpers');

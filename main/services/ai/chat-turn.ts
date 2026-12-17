@@ -6,15 +6,21 @@ import { isDemoMode } from '../../demo/runtime';
 import { getHttpRequestSignal } from '../../shutdown';
 import { sanitizeAttachments } from '../ai-attachments';
 import { countAiAttachments } from '../usage-counters';
+import { extractDocumentText } from './document-text';
+import { usageErrorCode } from './usage';
+import { releaseTurnCredits, usageRowsFor } from './turn-usage';
+import { boundHistory } from './history-budget';
 import {
   createDemoMenuProposal,
   persistAiChatTurn,
   recordAiUsage,
   runAiChatToolLoop,
   type AiChatLoopEvents,
+  type AiChatLoopResult,
   type AiChatUsageAccumulator,
 } from '../ai-chat-loop';
 import { AiError } from '../ai-error';
+import type { AiFallbackNotice } from './resilient-chat';
 import type { AiProviderAttachment } from '../ai-provider';
 import type { PreparedAiProposal } from '../ai-proposals';
 import { hasPermission } from '../authorization';
@@ -33,7 +39,10 @@ import {
   usesSavedProviders,
   withBudgetLock,
 } from './chat-support';
+import type { AiAnswerTrace } from '../../../shared/ai-trace';
 import type { AiUiSpec } from '../../../shared/ai-ui';
+import { resolveStoreTimezone } from '../scheduled-orders';
+import { buildAnswerTrace, findUnverifiedFigures } from './grounding';
 import { DEMO_RICH_PROMPT, DEMO_RICH_REPLY, DEMO_TOOL_RESULT } from './ui-spec-demo';
 import {
   extractUiFence,
@@ -42,7 +51,11 @@ import {
   validateAiUiSpec,
   type AiUiToolResult,
 } from './ui-spec';
-import { assertAiProviderConsent, createAiChatProvider, resolveAiChatTarget } from './chat-target';
+import type { AiConfirmationView } from '../../../shared/ai-confirmations';
+import { bindRunToConversation } from './confirmations/store';
+import { confirmationHistoryNote, confirmationViews } from './confirmations/service';
+import { acquireTurnSlot } from './tools/turn-limit';
+import { assertAiProviderConsent, createAiChatProvider, resolveAiTurnTarget } from './chat-target';
 import {
   buildContextSystemMessage,
   buildPageContextText,
@@ -54,6 +67,9 @@ import {
 } from './page-context';
 
 const MAX_HISTORY_TURNS = 20;
+
+const hasImageAttachment = (items: readonly AiProviderAttachment[]) =>
+  items.some((item) => item.mimeType.startsWith('image/'));
 
 export type ParsedChatRequest = {
   prompt: string;
@@ -166,7 +182,7 @@ export function parseChatRequest(
   const model = requestedModel || setting('ai_chat_model', defaultModel).slice(0, 120);
   let previewTarget = { provider: previewProvider as string, model };
   if (previewOnly && usesSavedProviders()) {
-    const target = resolveAiChatTarget();
+    const target = resolveAiTurnTarget(hasImageAttachment(attachments));
     previewTarget = { provider: target.config.name, model: requestedModel || target.model };
   }
   if (requestedConversationId && !retry && !previewOnly) {
@@ -226,28 +242,29 @@ export type AiChatTurnResult = {
   toolsUsed?: { name: string; ok: boolean }[];
   /** The validated rich-answer spec, when the model produced a valid one. */
   ui?: AiUiSpec;
+  /** Tools, dates and unverified figures of an analytical answer. */
+  trace?: AiAnswerTrace;
+  /** Confirmation cards prepared this turn; the person confirms or cancels them in the panel. */
+  confirmations?: AiConfirmationView[];
+  /** A fallback model answered because the assigned one failed. */
+  fallback?: AiFallbackNotice;
+  /** Older turns were condensed because the conversation outgrew the model. */
+  summarised?: boolean;
 };
 
 /**
  * One chat turn: admission, consent, permissions, budget reservation, the tool loop, usage,
  * persistence and proposals. Both the JSON and the streaming route run exactly this.
  */
-export async function runAiChatTurn(input: {
+async function runAiChatTurnInner(input: {
   actorId: string;
   parsed: ParsedChatRequest;
   signal: AbortSignal;
   events?: AiChatLoopEvents;
 }): Promise<AiChatTurnResult> {
   const { actorId, parsed, signal: combinedSignal, events } = input;
-  const {
-    prompt,
-    attachments,
-    requestedModel,
-    requestedConversationId,
-    sentPreview,
-    retry,
-    pageContext,
-  } = parsed;
+  const { prompt, requestedModel, requestedConversationId, sentPreview, retry, pageContext } =
+    parsed;
 
   // Hold the lock ONLY for synchronous admission + budget reservation, never across network I/O.
   const admission = await withBudgetLock('__store_budget__', () => {
@@ -257,7 +274,8 @@ export async function runAiChatTurn(input: {
     if (!hasPermission(actorId, 'ai.use')) {
       throw new AiError(403, 'Insufficient permissions');
     }
-    const target = usesSavedProviders() ? resolveAiChatTarget() : null;
+    const hasImages = hasImageAttachment(parsed.attachments);
+    const target = usesSavedProviders() ? resolveAiTurnTarget(hasImages) : null;
     const liveProviderKind = target ? target.transport : resolveEffectiveProviderKind();
     assertNetworkAllowed(liveProviderKind);
     if (target) assertAiProviderConsent(target.config);
@@ -269,14 +287,28 @@ export async function runAiChatTurn(input: {
     const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
     const liveDefaultModel =
       liveProviderKind === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
-    const liveModel =
-      requestedModel || target?.model || setting('ai_chat_model', liveDefaultModel).slice(0, 120);
-    const reserved = reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
+    const legacyModel =
+      (hasImages && setting('ai_vision_model', '')) || setting('ai_chat_model', liveDefaultModel);
+    const liveModel = requestedModel || target?.model || legacyModel.slice(0, 120);
+    // A Flo Credits primary is held to the credits budget by the provider itself; an own-key
+    // fallback that later runs takes its dollar hold first (`admitDollarEndpoint`).
+    const reserved =
+      target?.config.kind === 'flo-credits'
+        ? 0
+        : reserveMonthlyBudget(liveMonthlyCap, liveRequestCap);
     return {
       providerKind: liveProviderKind,
+      hasImages,
+      usageKind: target ? target.config.kind : liveProviderKind,
       providerLabel: target ? target.config.name : liveProviderKind,
       provider: liveProvider,
       model: liveModel,
+      fallbacks: (target?.fallbacks ?? []).map((fallback) => ({
+        label: fallback.config.name,
+        model: fallback.model,
+        kind: fallback.config.kind,
+        provider: () => createAiChatProvider(fallback),
+      })),
       requestCap: liveRequestCap,
       monthlyCap: liveMonthlyCap,
       reserved,
@@ -289,15 +321,18 @@ export async function runAiChatTurn(input: {
     totalUsage: { inputTokens: 0, outputTokens: 0, costMicros: 0 },
   };
   let currentReservation = admission.reserved;
-  let loopResult = {
+  let loopResult: AiChatLoopResult = {
     finalText: '',
     exceededRequestCap: false,
     exceededMonthlyCap: false,
     hitRoundLimit: false,
     toolsUsed: [] as { name: string; ok: boolean }[],
     toolResults: [] as AiUiToolResult[],
+    confirmationIds: [] as string[],
   };
   let usageId: string | null = null;
+  const startedAt = Date.now();
+  let failureCode: string | null = null;
   const stagedProposals: PreparedAiProposal[] = [];
   const runId = randomUUID();
   let contextKind: AiContextKind = 'general';
@@ -305,6 +340,8 @@ export async function runAiChatTurn(input: {
   let storedContextKind: string | undefined;
 
   try {
+    // Documents are parsed only once admission, permission and the turn slot have passed.
+    const attachments = await extractDocumentText(parsed.attachments);
     let priorMessages: { role: string; content: string }[] = [];
     if (requestedConversationId) {
       priorMessages = (
@@ -319,6 +356,7 @@ export async function runAiChatTurn(input: {
       ).reverse();
       // The pair being retried is not history for its own re-run.
       if (retry) priorMessages = priorMessages.slice(0, -2);
+      priorMessages = boundHistory(priorMessages);
     }
     storedContextKind = requestedConversationId
       ? (
@@ -336,8 +374,11 @@ export async function runAiChatTurn(input: {
       ? buildPageContextText({ userId: actorId, modelId: 'page-context', runId }, pageContext)
       : null;
     const contextMessage = buildContextSystemMessage(contextKind, pageText);
-    if (contextMessage)
-      priorMessages = [{ role: 'system', content: contextMessage }, ...priorMessages];
+    const historyNote = requestedConversationId
+      ? confirmationHistoryNote(actorId, requestedConversationId)
+      : null;
+    const systemNote = [contextMessage, historyNote].filter(Boolean).join('\n');
+    if (systemNote) priorMessages = [{ role: 'system', content: systemNote }, ...priorMessages];
 
     // Counted only here: a preview, a refused request or a retry is not a new message sent.
     if (!retry) countAiAttachments(attachments);
@@ -346,6 +387,14 @@ export async function runAiChatTurn(input: {
       provider: admission.provider,
       providerKind: admission.providerKind,
       model: admission.model,
+      providerLabel: admission.providerLabel,
+      usageKind: admission.usageKind,
+      admitDollarEndpoint: () =>
+        withBudgetLock('__store_budget__', () => {
+          if (admission.monthlyCap <= 0 || currentReservation > 0) return;
+          currentReservation += reserveMonthlyBudget(admission.monthlyCap, admission.requestCap);
+        }),
+      fallbacks: admission.fallbacks,
       prompt,
       priorMessages,
       attachments,
@@ -353,6 +402,7 @@ export async function runAiChatTurn(input: {
       requestCap: admission.requestCap,
       monthlyCap: admission.monthlyCap,
       runId,
+      contextKind,
       stagedProposals,
       usageState,
       events,
@@ -391,19 +441,30 @@ export async function runAiChatTurn(input: {
           return true;
         }),
     });
+  } catch (err) {
+    // A person stopping a request is not a provider failure.
+    const code = usageErrorCode(err);
+    failureCode = code === 'cancelled' ? null : code;
+    throw err;
   } finally {
     await withBudgetLock('__store_budget__', () => {
       try {
-        // Persist completed provider spend across all rounds before releasing the reservation.
-        if (usageState.anyRoundCompleted) {
-          usageId = recordAiUsage(
-            actorId,
-            admission.providerKind,
-            usageState.lastModel,
-            usageState.totalUsage,
-          );
+        // Persist spend across all rounds, and a provider failure, before releasing the reservation.
+        if (usageState.anyRoundCompleted || failureCode) {
+          const rows = usageRowsFor(usageState, admission.usageKind);
+          rows.forEach((row, index) => {
+            const last = index === rows.length - 1;
+            usageId = recordAiUsage(actorId, row.kind, row.model, row.usage, {
+              durationMs: Date.now() - startedAt,
+              toolCallCount: last ? loopResult.toolsUsed.length : 0,
+              capability: admission.hasImages ? 'vision' : 'chat',
+              ...(usageState.fallbackFrom && last ? { fallbackFrom: usageState.fallbackFrom } : {}),
+              ...(failureCode && last ? { status: 'error', errorCode: failureCode } : {}),
+            });
+          });
         }
       } finally {
+        releaseTurnCredits(usageState);
         releaseBudgetReservation(currentReservation);
       }
     });
@@ -449,9 +510,30 @@ export async function runAiChatTurn(input: {
     }
   }
 
+  // The grounding check only annotates: it never blocks or changes the reply.
+  let trace: AiAnswerTrace | null = null;
+  try {
+    const grounding = findUnverifiedFigures(finalText, toolResults, prompt);
+    trace = buildAnswerTrace(
+      toolResults,
+      grounding.unverified,
+      resolveStoreTimezone(getDatabase()),
+    );
+    if (trace && grounding.unverified.length > 0) {
+      console.warn(
+        `[AI] Unverified figures in reply (run ${runId}): ${grounding.unverified.join(', ')}`,
+      );
+    }
+  } catch (err) {
+    console.error('[AI] Grounding check failed:', err instanceof Error ? err.message : err);
+  }
+
+  const confirmationIds = loopResult.confirmationIds;
   const proposalIds = stagedProposals.map((staged) => staged.id);
   if (!finalText.trim()) {
-    if (proposalIds.length > 0) {
+    if (confirmationIds.length > 0) {
+      finalText = 'I prepared an action for you to confirm.';
+    } else if (proposalIds.length > 0) {
       finalText = 'I prepared a change proposal for your review.';
     } else if (hitRoundLimit) {
       finalText =
@@ -468,10 +550,16 @@ export async function runAiChatTurn(input: {
     stagedProposals,
     historyLimit: Number(setting('ai_history_limit', '30')) || 30,
     uiSpec: ui,
+    trace,
+    fallback: loopResult.fallback ?? null,
+    ...(usageState.anyRoundCompleted ? { usage: totalUsage } : {}),
     ...(retry
       ? { replaceMessageIds: [retry.userMessageId, retry.assistantMessageId] as const }
       : {}),
   });
+
+  bindRunToConversation(runId, conversationId, assistantMessageId, retry?.assistantMessageId);
+  const confirmations = confirmationViews(actorId, confirmationIds);
 
   if (uiStatus && usageId) {
     getDatabase().prepare('UPDATE ai_usage SET ui_status = ? WHERE id = ?').run(uiStatus, usageId);
@@ -516,5 +604,21 @@ export async function runAiChatTurn(input: {
     ...(proposalIds.length > 0 ? { proposalIds } : {}),
     ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
     ...(ui ? { ui } : {}),
+    ...(trace ? { trace } : {}),
+    ...(confirmations.length > 0 ? { confirmations } : {}),
+    ...(loopResult.fallback ? { fallback: loopResult.fallback } : {}),
+    ...(loopResult.summarised ? { summarised: true } : {}),
   };
+}
+
+/** Limits each user to a few concurrent turns, then runs the turn. */
+export async function runAiChatTurn(
+  input: Parameters<typeof runAiChatTurnInner>[0],
+): Promise<AiChatTurnResult> {
+  const release = acquireTurnSlot(input.actorId);
+  try {
+    return await runAiChatTurnInner(input);
+  } finally {
+    release();
+  }
 }

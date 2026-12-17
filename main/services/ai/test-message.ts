@@ -1,5 +1,6 @@
 import { isDemoMode } from '../../demo/runtime';
 import { AiError } from '../ai-error';
+import { tagAiProvider } from './errors';
 import { isOfflineMode } from '../offline-mode';
 import { recordAiUsage } from '../ai-chat-loop';
 import { assertAiProviderConsent, createAiChatProvider, transportFor } from './chat-target';
@@ -32,14 +33,19 @@ export async function sendAiTestMessage(
   const transport = transportFor(config.kind);
   const provider = createAiChatProvider({ config, transport, model: model.trim() });
   const started = Date.now();
-  const result = await provider.chat({
-    messages: [{ role: 'user', content: TEST_PROMPT }],
-    model: model.trim(),
-    toolChoice: 'none',
-    timeoutMs: TEST_TIMEOUT_MS,
-  });
+  const result = await provider
+    .chat({
+      messages: [{ role: 'user', content: TEST_PROMPT }],
+      model: model.trim(),
+      toolChoice: 'none',
+      timeoutMs: TEST_TIMEOUT_MS,
+    })
+    .catch((error: unknown) => {
+      tagAiProvider(error, config.name);
+      throw error;
+    });
   // A test is billed like any other request, so it shows in usage and counts toward the budget.
-  recordAiUsage(actorId, transport, result.model, result.usage);
+  recordAiUsage(actorId, config.kind, result.model, result.usage);
   return {
     ok: true,
     reply: result.text.trim().slice(0, 200),

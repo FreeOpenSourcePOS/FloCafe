@@ -149,6 +149,16 @@ function toExportExtras(
       count: row.count,
       total: row.total_cents / factor,
     })),
+    partnerSales: (extras.partnerSales ?? []).map((row) => ({
+      partner: row.provider ?? row.channel,
+      orders: row.orders,
+      sales: row.sales_minor / factor,
+      commission: row.commission_minor / factor,
+      deliveryCost: row.delivery_cost_minor / factor,
+      riderCash: row.rider_cash_returned_minor / factor,
+      net: row.net_minor / factor,
+      payout: row.payout_expected_minor / factor,
+    })),
   };
 }
 

@@ -14,6 +14,7 @@ import { formatTime } from './format-date';
 import { createPrintTranslator } from './print-document';
 import { escapeHtml } from './web-print';
 import { formatItemHeading } from './item-heading';
+import { driveThroughKotNotes } from '@/lib/drive-through';
 
 export interface KotWebPrintOptions {
   /** 58 mm or 80mm paper. Controls font sizing. Default: 58 */
@@ -197,10 +198,13 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
   };
   const showLargeOrderNumber = opts.showLargeOrderNumber !== false;
   const cleanOrderNumber = orderNumber.text.trim().replace(/^#/, '');
-  const orderNotes =
+  const orderNotes = driveThroughKotNotes(
+    order,
     [order.special_instructions, orderShape.order_notes, orderShape.orderNotes, orderShape.notes]
       .find((val): val is string => typeof val === 'string' && val.trim().length > 0)
-      ?.trim() ?? '';
+      ?.trim() ?? '',
+    tr('pos.dtLane'),
+  );
 
   const items = (order.items ?? [])
     .filter((item) => isKotItemPending(item.status))
@@ -248,7 +252,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
       ${orderType ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.type'))}: ${escapeHtml(orderType)}</p>` : ''}
       ${order.customer?.name ? `<p style="margin:2px 0;">${escapeHtml(tr('pos.customer'))}: ${directionalValue(directionalText(String(order.customer.name), base), base)}</p>` : ''}
       <p style="margin:2px 0;">${escapeHtml(`${tr('print.time')}: ${formatTime(createdAt, locale, timezone ? { timeZone: timezone } : undefined)}`)}</p>
-      ${orderNotes ? `<p style="margin:${padding} 0 2px 0;font-weight:bold;">!! ${escapeHtml(tr('print.note'))}: ${directionalValue(directionalText(orderNotes, base), base)}</p>` : ''}
+      ${orderNotes ? `<p style="margin:${padding} 0 2px 0;white-space:pre-line;font-weight:bold;">!! ${escapeHtml(tr('print.note'))}: ${directionalValue(directionalText(orderNotes, base), base)}</p>` : ''}
       <hr style="border:1px dashed #000;margin:${padding} 0;">
       ${itemRows}
       <hr style="border:1px dashed #000;margin:${padding} 0;">

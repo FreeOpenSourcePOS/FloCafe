@@ -24,7 +24,8 @@ executable catalog — every permission id, its area, its shipped default roles,
 owner-configurable, and its risk tier. `authorization.manage` and `staff.privileged.manage` are
 marked `configurable: false`; they are protected and always resolve to the active owner (see
 [Resolution model](#resolution-model)). `orders.item.price_override`, `bills.delete`,
-`offline-mode.manage`, `demo-mode.manage`, `audit.security.view`, and `ai.manage` are also
+`offline-mode.manage`, `demo-mode.manage`, `audit.security.view`, `ai.manage`, and
+`ai.credits.manage` are also
 `configurable: false`: no override can grant them, so they stay with the owner.
 
 For each permission, the effective value for a request resolves in this order:
@@ -152,6 +153,34 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
 | Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
+
+AI proposals never widen what a role can do. The assistant prepares menu product and category
+changes with `catalog.manage`, new customers with `customers.create` and customer edits with
+`customers.edit` and `customers.view`, always on top of `ai.use`, and each is checked again when the
+proposal is listed, applied and undone. Customer proposals are listed only to someone who still holds
+those permissions.
+
+Confirmed AI operations never widen a role either. `inventory.adjust` needs `inventory.manage` (and
+`supplies.manage` for a supply), `inventory.propose` needs `catalog.import-export`, `orders.create` needs `orders.create`, `orders.set_status` needs
+`orders.status.update`, `partners.map_item` needs `orders.read` and `orders.status.update`, `receipts.print` needs `printing.execute` and `invoices.export` needs
+`reports.daily-sales.export`, always on top of `ai.use`. They
+are checked when the assistant prepares the action and again when the person confirms it, and the
+route they run applies its own rules (kitchen stage and station limits, shift and cash gates,
+scheduled-order locks, no approval PIN). Orders are not ownership gated. Cancelling, voiding,
+refunding, discounts, price changes and deletions are never executed by the assistant: it can leave
+a card that opens the normal screen, and `actions.prepare` needs the permission of that screen
+(`refunds.initiate`, `orders.status.update`, `orders.item.cancel`, `orders.item.void`,
+`orders.discount.apply`, `catalog.manage` or the entity's removal permission) on top of `ai.use`.
+
+Provider failures never change who may do what. A fallback model answers only for a provider the
+owner consented to, receives the same tools the user's live permissions allow for that turn, and
+cannot be reached by a role without `ai.use`. Provider settings and assignments, including the
+fallback list, belong to `ai.manage`. So do the usage dashboard and the model price book
+(`GET /api/ai/usage`, `GET`, `PUT` and `DELETE /api/ai/pricing`): they show every user's requests,
+failures and tool activity and can change what the estimates assume, so `ai.use` alone is refused.
+Viewing the Flo Credits balance, catalogue and recent charges needs `ai.manage`; buying credits and
+redeeming a code (`POST /api/ai/credits/checkout`, `POST /api/ai/credits/redeem`) need
+`ai.credits.manage`, which is owner-only like `ai.manage`.
 
 The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
 editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and

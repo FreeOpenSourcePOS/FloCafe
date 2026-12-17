@@ -7,7 +7,7 @@ import {
   type AiProviderSummary,
   type AiRegistryProviderKind,
 } from '../../../shared/ai';
-import { getDatabase, getSettingValue, now, withTxn } from '../../db';
+import { getDatabase, getSettingValue, now, upsertSettings, withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import {
   AI_CREDENTIAL_ID_SETTING_KEY,
@@ -19,6 +19,15 @@ import {
 } from '../ai-credentials';
 import { AiError } from '../ai-error';
 import { validateLocalEndpointUrl, validateRemoteProviderUrl } from '../ai-provider';
+import {
+  creditsAvailable,
+  creditsBaseUrl,
+  creditsConsentAddressCurrent,
+  CREDITS_CONSENT_ADDRESS_KEY,
+  FLO_CREDITS_PROVIDER_ID,
+  FLO_CREDITS_PROVIDER_NAME,
+} from './credits/availability';
+import { getStoredAiModel } from './models';
 import { aiSecretSummary, removeAiSecret, saveAiSecret } from './vault';
 
 export const AI_PROVIDERS_ADOPTED_SETTING_KEY = 'ai_providers_adopted';
@@ -64,7 +73,7 @@ function text(value: unknown, label: string, max: number): string {
 }
 
 function resolveBaseUrl(kind: AiRegistryProviderKind, value: unknown): string {
-  if (kind === 'mock') return '';
+  if (kind === 'mock' || kind === 'flo-credits') return '';
   if (kind === 'openrouter') return OPENROUTER_BASE_URL;
   const raw = text(value ?? '', 'web address', 500) || DEFAULT_BASE_URLS[kind] || '';
   if (!raw) throw new AiError(400, 'Enter the provider web address');
@@ -87,26 +96,62 @@ function summary(row: Row): AiProviderSummary {
     consented: row.consent_at !== null,
     lastTestAt: row.last_test_at,
     lastTestResult: row.last_test_result,
-    ...aiSecretSummary(row.id, { kind: row.kind, baseUrl: row.base_url }),
+    ...(row.kind === 'flo-credits'
+      ? { hasKey: false, keyLastFour: null, headerNames: [], system: true }
+      : aiSecretSummary(row.id, { kind: row.kind, baseUrl: row.base_url })),
   };
 }
 
 function findRow(id: string): Row | undefined {
-  return getDatabase().prepare('SELECT * FROM ai_providers WHERE id = ?').get(id) as
+  const row = getDatabase().prepare('SELECT * FROM ai_providers WHERE id = ?').get(id) as
     | Row
     | undefined;
+  // Flo Credits consent covers the gateway address it was given for; a moved address drops it.
+  if (row?.kind === 'flo-credits' && row.consent_at && !creditsConsentAddressCurrent()) {
+    getDatabase()
+      .prepare('UPDATE ai_providers SET consent_at = NULL, updated_at = ? WHERE id = ?')
+      .run(now(), row.id);
+    upsertSettings({ [CREDITS_CONSENT_ADDRESS_KEY]: '' });
+    return { ...row, consent_at: null };
+  }
+  return row;
 }
 
-export function getAiProviderConfig(id: string): AiProviderSummary | null {
+/** Flo Credits has one built-in row, created when it first becomes usable and hidden when it is not. */
+function ensureCreditsRow(): void {
+  if (findRow(FLO_CREDITS_PROVIDER_ID)) return;
+  const stamp = now();
+  getDatabase()
+    .prepare(
+      `INSERT OR IGNORE INTO ai_providers (id, name, kind, base_url, status, is_default, created_at, updated_at)
+       VALUES (?, ?, 'flo-credits', '', 'connected', 0, ?, ?)`,
+    )
+    .run(FLO_CREDITS_PROVIDER_ID, FLO_CREDITS_PROVIDER_NAME, stamp, stamp);
+}
+
+/**
+ * `includeHidden` is for resolving an assignment that already exists: a hidden Flo Credits then
+ * fails at call time with its own reason (offline, turned off, update required) instead of
+ * looking like a removed provider.
+ */
+export function getAiProviderConfig(
+  id: string,
+  options: { includeHidden?: boolean } = {},
+): AiProviderSummary | null {
+  if (id === FLO_CREDITS_PROVIDER_ID) {
+    if (creditsAvailable()) ensureCreditsRow();
+    else if (!options.includeHidden) return null;
+  }
   const row = findRow(id);
   return row ? summary(row) : null;
 }
 
 export function listAiProviderConfigs(): AiProviderSummary[] {
+  if (creditsAvailable()) ensureCreditsRow();
   const rows = getDatabase()
     .prepare('SELECT * FROM ai_providers ORDER BY created_at, name')
     .all() as Row[];
-  return rows.map(summary);
+  return rows.filter((row) => row.kind !== 'flo-credits' || creditsAvailable()).map(summary);
 }
 
 function write(row: Row, secret: AiProviderInput): void {
@@ -146,6 +191,9 @@ function merged(current: Row, input: AiProviderInput): Row {
     value === undefined ? fallback : text(value ?? '', label, 200) || null;
   const kind = (input.kind ?? current.kind) as AiRegistryProviderKind;
   if (!AI_REGISTRY_PROVIDER_KINDS.includes(kind)) throw new AiError(400, 'Unknown provider type');
+  if ((kind === 'flo-credits') !== (current.kind === 'flo-credits')) {
+    throw new AiError(400, 'Flo Credits is built in and cannot be added or changed this way');
+  }
   const name = input.name === undefined ? current.name : text(input.name, 'name', 80);
   if (!name) throw new AiError(400, 'Enter a name for this provider');
   const baseUrl = resolveBaseUrl(
@@ -175,6 +223,9 @@ function merged(current: Row, input: AiProviderInput): Row {
 }
 
 export function createAiProviderConfig(input: AiProviderInput): AiProviderSummary {
+  if (input.kind === 'flo-credits') {
+    throw new AiError(400, 'Flo Credits is built in and cannot be added or changed this way');
+  }
   const id = randomUUID();
   const blank: Row = {
     id,
@@ -197,6 +248,12 @@ export function createAiProviderConfig(input: AiProviderInput): AiProviderSummar
 export function updateAiProviderConfig(id: string, input: AiProviderInput): AiProviderSummary {
   const current = findRow(id);
   if (!current) throw new AiError(404, 'Provider not found');
+  if (current.kind === 'flo-credits') {
+    const extra = Object.keys(input).filter(
+      (key) => key !== 'consent' && input[key as keyof AiProviderInput] !== undefined,
+    );
+    if (extra.length > 0) throw new AiError(400, 'Only consent can be changed for Flo Credits');
+  }
   const next = merged(current, input);
   // A key entered for one address is never carried to another.
   if (next.kind !== current.kind || next.base_url !== current.base_url) {
@@ -205,6 +262,9 @@ export function updateAiProviderConfig(id: string, input: AiProviderInput): AiPr
     removeAiSecret(id);
   }
   write(next, input);
+  if (next.kind === 'flo-credits') {
+    upsertSettings({ [CREDITS_CONSENT_ADDRESS_KEY]: next.consent_at ? creditsBaseUrl() : '' });
+  }
   return getAiProviderConfig(id)!;
 }
 
@@ -217,6 +277,8 @@ export function assignedCapabilities(providerId: string): AiCapability[] {
 
 export function removeAiProviderConfig(id: string, options: { confirmed?: boolean } = {}): void {
   if (!findRow(id)) throw new AiError(404, 'Provider not found');
+  if (id === FLO_CREDITS_PROVIDER_ID)
+    throw new AiError(400, 'Flo Credits is built in and cannot be removed');
   const used = assignedCapabilities(id);
   if (used.length > 0 && !options.confirmed) {
     throw new AiError(409, `This provider is used for ${used.join(', ')}. Confirm to remove it.`);
@@ -233,7 +295,12 @@ export function removeAiProviderConfig(id: string, options: { confirmed?: boolea
 /** Turns the single-provider settings into configuration number one, once. */
 export function adoptLegacyAiProvider(): AiProviderSummary | null {
   if (isDemoMode() || getSettingValue(AI_PROVIDERS_ADOPTED_SETTING_KEY) === '1') return null;
-  if (getDatabase().prepare('SELECT 1 FROM ai_providers LIMIT 1').get()) return null;
+  // The built-in Flo Credits row alone never counts as a migrated registry.
+  if (
+    getDatabase().prepare("SELECT 1 FROM ai_providers WHERE kind != 'flo-credits' LIMIT 1").get()
+  ) {
+    return null;
+  }
   const kind = getSettingValue('ai_provider') as AiRegistryProviderKind | null;
   if (!kind || !['openrouter', 'openai-compatible', 'local'].includes(kind)) return null;
   const baseUrl = getSettingValue('ai_base_url') || '';
@@ -265,6 +332,12 @@ export function adoptLegacyAiProvider(): AiProviderSummary | null {
       );
       for (const capability of ['chat', 'reasoning'])
         assign.run(capability, provider.id, model, stamp);
+      // Image turns keep working: the chosen vision model, else the chat model unless it cannot see.
+      const vision = getSettingValue('ai_vision_model');
+      if (vision) assign.run('vision', provider.id, vision, stamp);
+      else if (getStoredAiModel(provider.id, model)?.capabilities.vision !== 'unsupported') {
+        assign.run('vision', provider.id, model, stamp);
+      }
       const save = db.prepare(
         `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,

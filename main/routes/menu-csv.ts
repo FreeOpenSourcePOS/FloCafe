@@ -1111,6 +1111,7 @@ router.post(
         failed = 0,
         changedRows = 0;
       const errors: string[] = [];
+      const skippedRows: MenuImportIssue['rows'] = [];
 
       const findExistingProduct = db.prepare(
         `SELECT p.id, p.category_id, p.name, p.sku, p.description, p.tags, p.is_active,
@@ -1345,6 +1346,7 @@ router.post(
           const { target, pending } = resolution;
           const categoryId = target?.id ?? null;
           if (!existingProduct && !pending.length && findDuplicateProduct.get(r.name, categoryId)) {
+            skippedRows.push({ row: i + 2, item: r.name });
             skipped++;
             continue;
           }
@@ -1432,17 +1434,12 @@ router.post(
             updated,
             reactivated,
             skipped,
+            skippedRows,
             failed,
             errors,
             categoriesCreated: catalog.createdIds.size,
             categories: [...categoryGroups.values()],
-            newCategories: [...catalog.createdIds].map((id) => {
-              const category = catalog.byId.get(id)!;
-              return {
-                name: category.name,
-                parent: catalog.byId.get(category.parent_id ?? '')?.name ?? '',
-              };
-            }),
+            newCategories: catalog.newCategories(),
             choices: catalog.choices(),
             categoryIssues: [...categoryIssues.values()],
           };

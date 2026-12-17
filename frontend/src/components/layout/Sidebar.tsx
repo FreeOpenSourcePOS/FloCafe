@@ -22,6 +22,7 @@ import {
   Moon,
   Monitor,
   Boxes,
+  Car,
   Receipt,
   Lock,
   KeyRound,
@@ -47,6 +48,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useThemeModeToggle } from '@/hooks/useThemeModeToggle';
 import type { PermissionId } from '@shared/permissions';
 import { tenantCan } from '@/lib/permissions';
+import { useDriveThroughConfig } from '@/lib/pos-order-types';
 import { AccentThemePicker } from '@/components/layout/AccentTheme';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
@@ -104,6 +106,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     href: '/orders',
     labelKey: 'orders',
     icon: ClipboardList,
+    permission: 'orders.read',
+    businessTypes: null,
+  },
+  {
+    href: '/drive-through',
+    labelKey: 'driveThrough',
+    icon: Car,
     permission: 'orders.read',
     businessTypes: null,
   },
@@ -232,8 +241,10 @@ export default function AppSidebar() {
   }, [canUseChannelOrders, clearChannelOrders, currentTenant?.id, refreshChannelOrders, user?.id]);
 
   const businessType = currentTenant?.business_type || 'restaurant';
+  const driveThrough = useDriveThroughConfig();
   const navItems = ALL_NAV_ITEMS.filter((item) => {
     if (item.href === '/tables' && !tablesRequired) return false;
+    if (item.href === '/drive-through' && !driveThrough.enabled) return false;
     // Hide KDS settings navigation when KDS is disabled.
     if (item.href === '/settings?tab=kds' && !kdsEnabled) return false;
     // WhatsApp integration not enabled on this tenant → hide the nav entry.

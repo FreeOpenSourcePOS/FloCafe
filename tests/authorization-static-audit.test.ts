@@ -103,7 +103,7 @@ function run(): void {
   );
   assert.match(
     orderCard,
-    /\{\s*canCancelItems\s*&&\s*!isPaid/,
+    /<ItemRemovalActions[^>]*?canCancel=\{canCancelItems\}/s,
     'item cancellation is gated on orders.item.cancel',
   );
   assert.match(

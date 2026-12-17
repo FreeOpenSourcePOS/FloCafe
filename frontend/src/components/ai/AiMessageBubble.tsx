@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, RotateCcw } from 'lucide-react';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { AiAnswerTraceView } from './AiAnswerTrace';
 import { AiErrorNotice } from './AiErrorNotice';
 import { AiMarkdown } from './AiMarkdown';
 import { AiToolChips } from './AiToolChips';
 import { AiRichAnswer } from './rich/AiRichAnswer';
 import { stripUiFence } from '@/lib/ai-ui-spec';
-import type { AiPanelMessage } from './panel-helpers';
+import { costUsdFromMicros, type AiPanelMessage } from './panel-helpers';
 
 type Props = {
   message: AiPanelMessage;
@@ -31,6 +32,7 @@ export function AiMessageBubble({
   onNewConversation,
 }: Props) {
   const t = useTranslations('ai');
+  const locale = useLocale();
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | null>(null);
   useEffect(
@@ -64,6 +66,7 @@ export function AiMessageBubble({
     message.streaming && !shownText && !message.ui && (message.tools?.length ?? 0) === 0;
   const settled = !message.streaming && !message.error;
   const preview = message.sentPreview;
+  const cost = costUsdFromMicros(message.usage?.costMicros);
 
   return (
     <div
@@ -77,9 +80,15 @@ export function AiMessageBubble({
       {waiting && <p className="text-muted-foreground">{t('thinking')}</p>}
       {shownText && <AiMarkdown text={shownText} />}
       <AiRichAnswer spec={message.ui} />
+      {settled && message.trace && <AiAnswerTraceView trace={message.trace} />}
       {message.stopped && (
         <p className="text-xs text-muted-foreground" data-testid="ai-stopped">
           {t('stopped')}
+        </p>
+      )}
+      {message.fallback && (
+        <p className="text-xs text-muted-foreground" data-testid="ai-fallback-notice">
+          {t('fallbackNotice', { provider: message.fallback.from, model: message.fallback.model })}
         </p>
       )}
       {message.error && (
@@ -121,6 +130,18 @@ export function AiMessageBubble({
             input: message.usage.inputTokens,
             output: message.usage.outputTokens,
           })}
+          {cost !== null && (
+            <span data-testid="ai-message-cost">
+              {' · '}
+              {t('costEstimated', {
+                cost: new Intl.NumberFormat(locale, {
+                  style: 'currency',
+                  currency: 'USD',
+                  maximumFractionDigits: cost < 0.01 ? 4 : 2,
+                }).format(cost),
+              })}
+            </span>
+          )}
         </p>
       )}
       {!message.streaming && (

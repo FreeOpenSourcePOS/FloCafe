@@ -2,6 +2,7 @@
 
 import { X, Keyboard } from 'lucide-react';
 import { useTranslations } from 'use-intl';
+import { Overlay } from '@/components/ui/overlay';
 
 interface Props {
   open: boolean;
@@ -59,7 +60,8 @@ export default function KeyboardShortcutsModal({ open, onClose }: Props) {
   ];
 
   return (
-    <div
+    <Overlay
+      onEscape={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="keyboard-shortcuts-modal-title"
@@ -135,6 +137,6 @@ export default function KeyboardShortcutsModal({ open, onClose }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

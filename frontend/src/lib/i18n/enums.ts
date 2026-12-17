@@ -169,6 +169,7 @@ export const PERMISSION_LABEL_KEYS = {
   'server-app.use': 'serverApp',
   'ai.use': 'aiUse',
   'ai.manage': 'aiManage',
+  'ai.credits.manage': 'aiCreditsManage',
   'audit.view': 'auditView',
   'audit.security.view': 'auditSecurityView',
   'audit.export': 'auditExport',

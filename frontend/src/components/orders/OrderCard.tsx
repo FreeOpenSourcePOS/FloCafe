@@ -3,6 +3,7 @@
 import OrderChannelExtras from './OrderChannelExtras';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ItemRemovalActions } from './ItemRemovalActions';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -31,7 +32,6 @@ import {
   Info,
   FileText,
   Ban,
-  Trash2,
   Lock,
   XCircle,
   Download,
@@ -754,36 +754,14 @@ export function OrderCard({
                           <Tag size={14} />
                         </button>
                       )}
-                    {/* Touchscreen-accessible item actions for Manager */}
-                    {canCancelItems &&
-                      !isPaid &&
-                      !itemEditLocked &&
-                      !['completed', 'cancelled'].includes(order.status) &&
-                      !itemEditBlocked(item.id) && (
-                        <div className="flex items-center gap-1 ms-1 shrink-0">
-                          {item.status === 'pending' && onDeleteItem && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteItem(order.id, item.id)}
-                              className="size-8 flex items-center justify-center text-red-400 hover:text-red-600 active:scale-95 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors touch-manipulation"
-                              title={tCommon('removeItem')}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
-                          {(item.status === 'preparing' || item.status === 'ready') &&
-                            onVoidItem && (
-                              <button
-                                type="button"
-                                onClick={() => onVoidItem(order.id, item.id, heading)}
-                                className="size-8 flex items-center justify-center text-red-400 hover:text-red-600 active:scale-95 rounded-md hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors touch-manipulation"
-                                title={tOrders('voidItem')}
-                              >
-                                <Ban size={14} />
-                              </button>
-                            )}
-                        </div>
-                      )}
+                    <ItemRemovalActions
+                      order={order}
+                      item={item}
+                      canCancel={canCancelItems}
+                      blocked={itemEditBlocked(item.id)}
+                      onCancel={onDeleteItem ? () => onDeleteItem(order.id, item.id) : undefined}
+                      onVoid={onVoidItem ? () => onVoidItem(order.id, item.id, heading) : undefined}
+                    />
                   </div>
                 </div>
 

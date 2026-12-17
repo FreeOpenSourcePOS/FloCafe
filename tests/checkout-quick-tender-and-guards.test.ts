@@ -508,6 +508,13 @@ function installCheckoutComponentMocks(
 
   Module._load = function (request: string, parent: any, isMain: boolean) {
     if (request === 'react') return harness.hooksReact;
+    // Escape layering has its own suite; here the overlay is just its backdrop element.
+    if (request === '@/components/ui/overlay') {
+      return {
+        Overlay: ({ onEscape: _onEscape, ...props }: Record<string, unknown>) =>
+          harness.jsxRuntime.jsx('div', props),
+      };
+    }
     if (request === 'react/jsx-runtime') return harness.jsxRuntime;
     if (request === 'next-intl' || request === 'use-intl') {
       return {

@@ -27,6 +27,9 @@ import { tenantCan } from '@/lib/permissions';
 import { useDeclareAiPageContext, inventoryPageContext } from '@/store/ai-page-context';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
+import { InventoryHeader } from '@/components/inventory/InventoryHeader';
+import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
 
 const SUPPLY_UNITS = ['each', 'g', 'kg', 'ml', 'l'] as const;
 type SupplyUnit = (typeof SUPPLY_UNITS)[number];
@@ -121,9 +124,7 @@ export default function InventoryPage() {
   const [movements, setMovements] = useState<SupplyMovement[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const movementRequestSequence = useRef(0);
-  // Sequence of the last resolved movement request: pagination only appends to
-  // the list that request produced, so a click racing a first-page refresh
-  // cannot resurrect an older page.
+  // Pagination appends only to this request, so a click racing a refresh cannot revive old pages.
   const movementResolvedSequence = useRef(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
@@ -144,7 +145,6 @@ export default function InventoryPage() {
     unit_cost: '',
     unit_cost_unit: 'each' as SupplyUnit,
   });
-
   const [movementSupply, setMovementSupply] = useState<Supply | null>(null);
   const [movementForm, setMovementForm] = useState({
     movement_type: 'receive',
@@ -154,19 +154,17 @@ export default function InventoryPage() {
     cost_amount: '',
     reason: '',
   });
-
   const [showRecipeForm, setShowRecipeForm] = useState(false);
+  const [saving, guardSave] = usePendingAction();
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [recipeForm, setRecipeForm] = useState({
     product_id: '',
     yield_quantity: '1',
     items: [] as { supply_id: string; quantity: string; unit: SupplyUnit }[],
   });
-
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
 
-  // A first-page refresh owns the movement cursor: leaving it live here would
-  // let Load more supersede the refresh and append an older page.
+  // A first-page refresh owns the cursor, so Load more cannot supersede it with an older page.
   const refresh = useCallback(() => {
     setNextCursor(null);
     setRefreshKey((k) => k + 1);
@@ -403,8 +401,7 @@ export default function InventoryPage() {
     }
   };
 
-  // Recipes come from one unpaginated list, so this filter always sees every
-  // recipe; movements are searched on the server (see the movements request).
+  // Recipes are unpaginated so this filter sees all of them; movements are searched server-side.
   const normalizedRecipeSearch = recipeSearch.trim().toLowerCase();
   const visibleRecipes =
     normalizedRecipeSearch === ''
@@ -427,19 +424,12 @@ export default function InventoryPage() {
 
   return (
     <div className="dashboard-scroll-shell flex h-full min-h-0 flex-col">
-      <div className="mb-6 flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-foreground">{tNav('inventory')}</h1>
-        {tab === 'supplies' && (
-          <Button data-tour="inventory-add-supply" onClick={openAddSupply}>
-            <Plus size={16} className="me-1" /> {t('addSupply')}
-          </Button>
-        )}
-        {tab === 'recipes' && (
-          <Button onClick={openAddRecipe}>
-            <Plus size={16} className="me-1" /> {t('addRecipe')}
-          </Button>
-        )}
-      </div>
+      <InventoryHeader
+        tab={tab}
+        onAddSupply={openAddSupply}
+        onAddRecipe={openAddRecipe}
+        onChanged={refresh}
+      />
 
       <Tabs
         value={tab}
@@ -907,17 +897,20 @@ export default function InventoryPage() {
       </Tabs>
 
       {showSupplyForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={saving ? undefined : () => setShowSupplyForm(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div className="bg-card rounded-2xl p-6 w-full max-w-sm">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">
                 {editingSupply ? t('editSupply') : t('addSupply')}
               </h2>
-              <button onClick={() => setShowSupplyForm(false)}>
+              <button onClick={() => setShowSupplyForm(false)} disabled={saving}>
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
-            <form onSubmit={handleSaveSupply} className="space-y-4">
+            <form onSubmit={(e) => guardSave(handleSaveSupply, e)} className="space-y-4">
               <input
                 type="text"
                 placeholder={t('supplyName')}
@@ -998,25 +991,28 @@ export default function InventoryPage() {
                 }
                 className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand"
               />
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={saving}>
                 {tCommon('save')}
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {movementSupply && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={saving ? undefined : () => setMovementSupply(null)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div className="bg-card rounded-2xl p-6 w-full max-w-sm">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">{t('recordMovement')}</h2>
-              <button onClick={() => setMovementSupply(null)}>
+              <button onClick={() => setMovementSupply(null)} disabled={saving}>
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
             <p className="text-sm text-muted-foreground mb-4">{movementSupply.name}</p>
-            <form onSubmit={handleRecordMovement} className="space-y-4">
+            <form onSubmit={(e) => guardSave(handleRecordMovement, e)} className="space-y-4">
               <select
                 value={movementForm.movement_type}
                 onChange={(e) =>
@@ -1097,26 +1093,29 @@ export default function InventoryPage() {
                   movementForm.movement_type === 'waste'
                 }
               />
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={saving}>
                 {tCommon('save')}
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showRecipeForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={saving ? undefined : () => setShowRecipeForm(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div className="bg-card rounded-2xl p-6 w-full max-w-md max-h-[85vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold">
                 {editingRecipe ? t('editRecipe') : t('addRecipe')}
               </h2>
-              <button onClick={() => setShowRecipeForm(false)}>
+              <button onClick={() => setShowRecipeForm(false)} disabled={saving}>
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
-            <form onSubmit={handleSaveRecipe} className="space-y-4">
+            <form onSubmit={(e) => guardSave(handleSaveRecipe, e)} className="space-y-4">
               <select
                 value={recipeForm.product_id}
                 onChange={(e) => setRecipeForm({ ...recipeForm, product_id: e.target.value })}
@@ -1267,7 +1266,7 @@ export default function InventoryPage() {
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       <RemovalDialog target={removal} onClose={() => setRemoval(null)} onDone={refresh} />

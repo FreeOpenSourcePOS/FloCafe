@@ -385,7 +385,11 @@ async function main() {
       return {
         __esModule: true,
         default: {
-          get: (url: string, config?: any) => getHandler(url, config),
+          // The partner offline notice reads its own route, outside the inbox polls counted below.
+          get: (url: string, config?: any) =>
+            url === '/partners/offline'
+              ? Promise.resolve({ data: { connected: false, paused: false } })
+              : getHandler(url, config),
           post: async (url: string, body?: any) => {
             postCalls.push({ url, body });
             return { data: {} };

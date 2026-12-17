@@ -54,7 +54,28 @@ export interface CashCloseExtrasExport {
   cancellationCount: number;
   cancelled: number;
   salesByOrderType: { type: string; count: number; total: number }[];
+  partnerSales: CashClosePartnerExportRow[];
 }
+
+export interface CashClosePartnerExportRow {
+  partner: string;
+  orders: number;
+  sales: number;
+  commission: number;
+  deliveryCost: number;
+  riderCash: number;
+  net: number;
+  payout: number;
+}
+
+const PARTNER_COLUMNS = [
+  ['sales', 'Sales'],
+  ['commission', 'Commission'],
+  ['deliveryCost', 'Delivery Cost'],
+  ['riderCash', 'Rider Cash Returned'],
+  ['net', 'Net'],
+  ['payout', 'Expected Payout'],
+] as const;
 
 export interface CashCloseShiftExportMeta {
   id: number;
@@ -250,6 +271,11 @@ function serializeCsv(metrics: ReportMetric[], report: CashCloseExportBase): str
   for (const row of report.extras?.salesByOrderType ?? []) {
     lines.push(toCsvRow(['order_type', '', row.type, '', row.count, row.total]));
   }
+  for (const row of report.extras?.partnerSales ?? []) {
+    for (const [key, title] of PARTNER_COLUMNS) {
+      lines.push(toCsvRow(['partner', title, row.partner, '', row.orders, row[key]]));
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
 
@@ -297,6 +323,17 @@ async function serializeXlsx(
     ];
     types.getRow(1).font = { bold: true };
     for (const row of report.extras.salesByOrderType) types.addRow(row);
+
+    if (report.extras.partnerSales.length > 0) {
+      const partners = workbook.addWorksheet('Partner Sales');
+      partners.columns = [
+        { header: 'Partner', key: 'partner', width: 24 },
+        { header: 'Orders', key: 'orders', width: 12 },
+        ...PARTNER_COLUMNS.map(([key, header]) => ({ header, key, width: 20 })),
+      ];
+      partners.getRow(1).font = { bold: true };
+      for (const row of report.extras.partnerSales) partners.addRow(row);
+    }
   }
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
@@ -420,6 +457,28 @@ function serializeHtml(
           <td data-col="type"><span dir="auto" class="bidi-text">${escapeHtml(row.type)}</span></td>
           <td class="num" data-col="count">${formatCountWithExact(row.count, resolved)}</td>
           <td class="num" data-col="total">${formatMoneyWithExact(row.total, resolved)}</td>
+        </tr>`,
+          )
+          .join('\n')}
+      </tbody>
+    </table>
+  </section>`
+      : '';
+
+  const partnerRows = report.extras?.partnerSales ?? [];
+  const partnerSectionHtml =
+    partnerRows.length > 0
+      ? `<section class="report-section" data-section="partner-sales">
+    <h2>Partner Sales</h2>
+    <table>
+      <thead><tr><th>Partner</th><th class="num">Orders</th>${PARTNER_COLUMNS.map(([, title]) => `<th class="num">${title}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${partnerRows
+          .map(
+            (row) => `<tr data-section="partner" data-partner="${escapeHtml(row.partner)}">
+          <td><span dir="auto" class="bidi-text">${escapeHtml(row.partner)}</span></td>
+          <td class="num">${formatCountWithExact(row.orders, resolved)}</td>
+          ${PARTNER_COLUMNS.map(([key]) => `<td class="num" data-col="${key}">${formatMoneyWithExact(row[key], resolved)}</td>`).join('')}
         </tr>`,
           )
           .join('\n')}
@@ -575,6 +634,8 @@ function serializeHtml(
   ${taxSectionHtml}
 
   ${orderTypeSectionHtml}
+
+  ${partnerSectionHtml}
 
   <section class="report-section" data-section="staff">
     <h2>Staff Sales</h2>

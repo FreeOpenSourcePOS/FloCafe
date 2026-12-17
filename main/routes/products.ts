@@ -13,6 +13,10 @@ import { getActiveCountryPack, hasConfiguredTaxCategories } from '../services/ta
 import { adjustProductStock } from '../services/inventory';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
+import {
+  captureProductStockValidation,
+  captureProductValidation,
+} from '../lib/product-validation-capture';
 import * as crypto from 'crypto';
 import * as dns from 'dns';
 import * as https from 'https';
@@ -25,50 +29,6 @@ import type { DomainEventType } from '../../shared/domain-events';
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGE_DATA_URI_LENGTH = 50_000;
 export const MAX_IMAGE_BYTES = 37_500;
-
-function captureProductValidation(
-  capturePoint: 'fc.backend.product.create.validation' | 'fc.backend.product.update.validation',
-  validationCode:
-    | 'required_fields'
-    | 'numeric_fields'
-    | 'weighted_fields'
-    | 'cashback_invalid'
-    | 'tax_behavior_invalid'
-    | 'tax_category_invalid'
-    | 'image_url_invalid'
-    | 'inventory_link_invalid'
-    | 'category_invalid'
-    | 'dietary_tags_invalid'
-    | 'variants_invalid'
-    | 'barcode_conflict'
-    | 'addon_groups_invalid',
-): void {
-  const failure = serializeOperationFailure({
-    capture_point: capturePoint,
-    outcome: 'not_applied',
-    facts: { validation_code: validationCode },
-  });
-  try {
-    if (failure) cloudSync.captureOperationFailure(failure);
-  } catch {
-    // Diagnostics cannot change product validation responses.
-  }
-}
-
-function captureProductStockValidation(
-  validationCode: 'action_required' | 'action_invalid' | 'quantity_invalid',
-): void {
-  const failure = serializeOperationFailure({
-    capture_point: 'fc.backend.product.stock.validation',
-    outcome: 'not_applied',
-    facts: { validation_code: validationCode },
-  });
-  try {
-    if (failure) cloudSync.captureOperationFailure(failure);
-  } catch {
-    // Diagnostics cannot change stock validation responses.
-  }
-}
 
 /** Resolves hostname and rejects loopback/private/metadata/reserved IPs (SSRF guard). */
 async function resolvePublicHostname(hostname: string, signal: AbortSignal): Promise<string> {
@@ -662,7 +622,7 @@ function validateInventoryLinkFields(
   return null;
 }
 
-function validateTaxCategoryId(categoryId: unknown): string | null {
+export function validateTaxCategoryId(categoryId: unknown): string | null {
   if (categoryId === null || categoryId === undefined || categoryId === '') return null;
   if (typeof categoryId !== 'string') return 'tax_category_id must be a string or null';
 
@@ -1128,7 +1088,7 @@ function writeProductVariants(
   }
 }
 
-function validateCategoryId(
+export function validateCategoryId(
   db: ReturnType<typeof getDatabase>,
   categoryId: unknown,
   retainedCategoryId?: string | null,
@@ -1661,233 +1621,252 @@ export function updateSingleProductVariant(
   })();
 }
 
-router.post('/', requirePermission('catalog.manage'), (req: Request, res: Response) => {
-  try {
-    const {
-      category_id,
-      name,
-      sku,
-      barcode,
-      description,
+export class ProductInputError extends Error {}
+
+/** Validates and inserts one product; shared by the products route and AI proposals. */
+export function createProductRecord(
+  db: ReturnType<typeof getDatabase>,
+  body: Record<string, any>,
+  options: {
+    actorUserId: string;
+    audit?: Pick<Parameters<typeof recordAudit>[0], 'actor' | 'source'>;
+    auditDetails?: Record<string, unknown>;
+  },
+): string {
+  const { actorUserId } = options;
+  const {
+    category_id,
+    name,
+    sku,
+    barcode,
+    description,
+    price,
+    cost_price,
+    sale_unit,
+    allow_fractional_quantity,
+    requires_kitchen,
+    weight_precision,
+    inventory_product_id,
+    inventory_deduction_quantity,
+    tax_category_id,
+    tax_behavior,
+    track_inventory,
+    stock_quantity,
+    low_stock_threshold,
+    is_active,
+    image_url,
+    sort_order,
+    cb_percent,
+    tags,
+    dietary_tags,
+    variants,
+    addon_group_ids,
+    reason,
+  } = body;
+  if (requires_kitchen !== undefined && typeof requires_kitchen !== 'boolean') {
+    throw new ProductInputError('requires_kitchen must be a boolean');
+  }
+  const normalizedBarcode = normalizeBarcode(barcode);
+  const productName = normalizeRequiredName(name);
+
+  if (!productName || price === undefined) {
+    captureProductValidation('fc.backend.product.create.validation', 'required_fields');
+    throw new ProductInputError('Name and price are required');
+  }
+  const numericError = validateProductNumericFields(body, true);
+  if (numericError) {
+    captureProductValidation('fc.backend.product.create.validation', 'numeric_fields');
+    throw new ProductInputError(numericError);
+  }
+  const weightedFieldError = validateWeightedProductFields(body);
+  if (weightedFieldError) {
+    captureProductValidation('fc.backend.product.create.validation', 'weighted_fields');
+    throw new ProductInputError(weightedFieldError);
+  }
+
+  if (cb_percent !== undefined && cb_percent !== null) {
+    if (
+      typeof cb_percent !== 'number' ||
+      !Number.isFinite(cb_percent) ||
+      cb_percent < 0 ||
+      cb_percent > 100
+    ) {
+      captureProductValidation('fc.backend.product.create.validation', 'cashback_invalid');
+      throw new ProductInputError('cb_percent must be a number between 0 and 100');
+    }
+  }
+
+  if (
+    tax_behavior !== undefined &&
+    tax_behavior !== null &&
+    !VALID_TAX_BEHAVIORS.includes(tax_behavior)
+  ) {
+    captureProductValidation('fc.backend.product.create.validation', 'tax_behavior_invalid');
+    throw new ProductInputError(`tax_behavior must be one of: ${VALID_TAX_BEHAVIORS.join(', ')}`);
+  }
+  const taxCategoryError = validateTaxCategoryId(tax_category_id);
+  if (taxCategoryError) {
+    captureProductValidation('fc.backend.product.create.validation', 'tax_category_invalid');
+    throw new ProductInputError(taxCategoryError);
+  }
+
+  // Validate image_url at write time (server-side security boundary)
+  const imageValidation = validateImageUrl(image_url);
+  if (!imageValidation.valid) {
+    captureProductValidation('fc.backend.product.create.validation', 'image_url_invalid');
+    throw new ProductInputError(imageValidation.error);
+  }
+
+  const inventoryLinkError = validateInventoryLinkFields(db, body);
+  if (inventoryLinkError) {
+    captureProductValidation('fc.backend.product.create.validation', 'inventory_link_invalid');
+    throw new ProductInputError(inventoryLinkError);
+  }
+  const categoryError = validateCategoryId(db, category_id);
+  if (categoryError) {
+    captureProductValidation('fc.backend.product.create.validation', 'category_invalid');
+    throw new ProductInputError(categoryError);
+  }
+
+  // validateCatalogBarcodes also rejects a barcode another product already
+  // uses: a scan must resolve to exactly one sellable thing.
+  const dietaryTagValidation = normalizeDietaryTags(dietary_tags);
+  if (dietaryTagValidation.error) {
+    captureProductValidation('fc.backend.product.create.validation', 'dietary_tags_invalid');
+    throw new ProductInputError(dietaryTagValidation.error);
+  }
+  const normalizedVariants = variants === undefined ? undefined : normalizeVariants(db, variants);
+  if (normalizedVariants?.error) {
+    captureProductValidation('fc.backend.product.create.validation', 'variants_invalid');
+    throw new ProductInputError(normalizedVariants.error);
+  }
+  const barcodeError = validateCatalogBarcodes(db, {
+    productId: null,
+    productBarcode: normalizedBarcode,
+    // Only rows that stay sellable claim a barcode; an inactive variant
+    // releases the one it holds.
+    variantBarcodes: (normalizedVariants?.variants || [])
+      .filter((variant) => variant.is_active === 1)
+      .map((variant) => variant.barcode),
+    payloadVariantIds: [],
+    deactivatedVariantIds: [],
+  });
+  if (barcodeError) {
+    captureProductValidation('fc.backend.product.create.validation', 'barcode_conflict');
+    throw new ProductInputError(barcodeError);
+  }
+
+  const id = generateShortId('products');
+  const initialStock = stock_quantity ?? 0;
+  const addonGroupValidation = validateAddonGroupIds(db, addon_group_ids);
+  if (addonGroupValidation.error) {
+    captureProductValidation('fc.backend.product.create.validation', 'addon_groups_invalid');
+    throw new ProductInputError(addonGroupValidation.error);
+  }
+  const normalizedAddonGroupIds = addonGroupValidation.ids;
+
+  // Wrap product INSERT + addon_group INSERTs in a transaction
+  // so a partial failure doesn't leave orphaned records
+  const insertProduct = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO products (id, category_id, name, sku, barcode, description, price, cost,
+        sale_unit, allow_fractional_quantity, requires_kitchen, weight_precision,
+        inventory_product_id, inventory_deduction_quantity,
+        tax_type, tax_rate, tax_category_id, tax_behavior, track_inventory, stock_quantity, low_stock_threshold,
+        is_active, image_url, sort_order, cb_percent, tags, dietary_tags, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      normalizeNullableString(category_id),
+      productName,
+      normalizeNullableString(sku),
+      normalizedBarcode,
+      normalizeNullableString(description),
       price,
-      cost_price,
-      sale_unit,
-      allow_fractional_quantity,
-      requires_kitchen,
-      weight_precision,
-      inventory_product_id,
-      inventory_deduction_quantity,
-      tax_category_id,
-      tax_behavior,
-      track_inventory,
-      stock_quantity,
-      low_stock_threshold,
-      is_active,
-      image_url,
-      sort_order,
-      cb_percent,
-      tags,
-      dietary_tags,
-      variants,
-      addon_group_ids,
-      reason,
-    } = req.body;
-    if (requires_kitchen !== undefined && typeof requires_kitchen !== 'boolean') {
-      return res.status(400).json({ error: 'requires_kitchen must be a boolean' });
-    }
-    const normalizedBarcode = normalizeBarcode(barcode);
-    const productName = normalizeRequiredName(name);
+      cost_price || 0,
+      normalizeSaleUnit(sale_unit),
+      allow_fractional_quantity ? 1 : 0,
+      requires_kitchen === false ? 0 : 1,
+      weight_precision ?? 3,
+      inventory_product_id || null,
+      inventory_product_id
+        ? typeof inventory_deduction_quantity === 'number' &&
+          Number.isFinite(inventory_deduction_quantity) &&
+          inventory_deduction_quantity > 0
+          ? inventory_deduction_quantity
+          : 1
+        : null,
+      'none',
+      0,
+      normalizeNullableString(tax_category_id),
+      tax_behavior || 'country_default',
+      track_inventory ? 1 : 0,
+      0,
+      low_stock_threshold || 0,
+      is_active !== false ? 1 : 0,
+      normalizeNullableString(image_url),
+      sort_order || 0,
+      cb_percent !== undefined ? cb_percent : null,
+      JSON.stringify(tags || []),
+      dietaryTagValidation.tags === undefined ? null : JSON.stringify(dietaryTagValidation.tags),
+      now(),
+      now(),
+    );
 
-    if (!productName || price === undefined) {
-      captureProductValidation('fc.backend.product.create.validation', 'required_fields');
-      return res.status(400).json({ error: 'Name and price are required' });
-    }
-    const numericError = validateProductNumericFields(req.body, true);
-    if (numericError) {
-      captureProductValidation('fc.backend.product.create.validation', 'numeric_fields');
-      return res.status(400).json({ error: numericError });
-    }
-    const weightedFieldError = validateWeightedProductFields(req.body);
-    if (weightedFieldError) {
-      captureProductValidation('fc.backend.product.create.validation', 'weighted_fields');
-      return res.status(400).json({ error: weightedFieldError });
-    }
-
-    if (cb_percent !== undefined && cb_percent !== null) {
-      if (
-        typeof cb_percent !== 'number' ||
-        !Number.isFinite(cb_percent) ||
-        cb_percent < 0 ||
-        cb_percent > 100
-      ) {
-        captureProductValidation('fc.backend.product.create.validation', 'cashback_invalid');
-        return res.status(400).json({ error: 'cb_percent must be a number between 0 and 100' });
+    if (normalizedAddonGroupIds && normalizedAddonGroupIds.length > 0) {
+      const insertAgp = db.prepare(
+        'INSERT INTO addon_group_product (addon_group_id, product_id) VALUES (?, ?)',
+      );
+      for (const agId of normalizedAddonGroupIds) {
+        insertAgp.run(agId, id);
       }
     }
 
-    if (
-      tax_behavior !== undefined &&
-      tax_behavior !== null &&
-      !VALID_TAX_BEHAVIORS.includes(tax_behavior)
-    ) {
-      captureProductValidation('fc.backend.product.create.validation', 'tax_behavior_invalid');
-      return res
-        .status(400)
-        .json({ error: `tax_behavior must be one of: ${VALID_TAX_BEHAVIORS.join(', ')}` });
-    }
-    const taxCategoryError = validateTaxCategoryId(tax_category_id);
-    if (taxCategoryError) {
-      captureProductValidation('fc.backend.product.create.validation', 'tax_category_invalid');
-      return res.status(400).json({ error: taxCategoryError });
+    if (initialStock !== 0) {
+      adjustProductStock(db, {
+        productId: id,
+        quantityDelta: initialStock,
+        movementType: 'adjustment',
+        referenceType: 'opening_balance',
+        referenceId: id,
+        reason: stockReason(reason, 'opening'),
+        actorUserId,
+      });
     }
 
-    // Validate image_url at write time (server-side security boundary)
-    const imageValidation = validateImageUrl(image_url);
-    if (!imageValidation.valid) {
-      captureProductValidation('fc.backend.product.create.validation', 'image_url_invalid');
-      return res.status(400).json({ error: imageValidation.error });
+    if (normalizedVariants) {
+      writeProductVariants(
+        db,
+        id,
+        normalizedVariants.variants || [],
+        actorUserId,
+        stockReason(reason, 'Variant opening balance'),
+      );
     }
-
-    const db = getDatabase();
-    const inventoryLinkError = validateInventoryLinkFields(db, req.body);
-    if (inventoryLinkError) {
-      captureProductValidation('fc.backend.product.create.validation', 'inventory_link_invalid');
-      return res.status(400).json({ error: inventoryLinkError });
-    }
-    const categoryError = validateCategoryId(db, category_id);
-    if (categoryError) {
-      captureProductValidation('fc.backend.product.create.validation', 'category_invalid');
-      return res.status(400).json({ error: categoryError });
-    }
-
-    // validateCatalogBarcodes also rejects a barcode another product already
-    // uses: a scan must resolve to exactly one sellable thing.
-    const dietaryTagValidation = normalizeDietaryTags(dietary_tags);
-    if (dietaryTagValidation.error) {
-      captureProductValidation('fc.backend.product.create.validation', 'dietary_tags_invalid');
-      return res.status(400).json({ error: dietaryTagValidation.error });
-    }
-    const normalizedVariants = variants === undefined ? undefined : normalizeVariants(db, variants);
-    if (normalizedVariants?.error) {
-      captureProductValidation('fc.backend.product.create.validation', 'variants_invalid');
-      return res.status(400).json({ error: normalizedVariants.error });
-    }
-    const barcodeError = validateCatalogBarcodes(db, {
-      productId: null,
-      productBarcode: normalizedBarcode,
-      // Only rows that stay sellable claim a barcode; an inactive variant
-      // releases the one it holds.
-      variantBarcodes: (normalizedVariants?.variants || [])
-        .filter((variant) => variant.is_active === 1)
-        .map((variant) => variant.barcode),
-      payloadVariantIds: [],
-      deactivatedVariantIds: [],
+    recordAudit({
+      action: 'product.created',
+      entityId: id,
+      entityName: productName,
+      details: {
+        price,
+        category_id: normalizeNullableString(category_id),
+        ...options.auditDetails,
+      },
+      eventData: { price },
+      ...options.audit,
     });
-    if (barcodeError) {
-      captureProductValidation('fc.backend.product.create.validation', 'barcode_conflict');
-      return res.status(400).json({ error: barcodeError });
-    }
+  });
+  insertProduct();
+  return id;
+}
 
-    const id = generateShortId('products');
-    const initialStock = stock_quantity ?? 0;
+router.post('/', requirePermission('catalog.manage'), (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
     const actorUserId = String(
       (req as Request & { user?: { userId?: string } }).user?.userId || '',
     );
-    const addonGroupValidation = validateAddonGroupIds(db, addon_group_ids);
-    if (addonGroupValidation.error) {
-      captureProductValidation('fc.backend.product.create.validation', 'addon_groups_invalid');
-      return res.status(400).json({ error: addonGroupValidation.error });
-    }
-    const normalizedAddonGroupIds = addonGroupValidation.ids;
-
-    // Wrap product INSERT + addon_group INSERTs in a transaction
-    // so a partial failure doesn't leave orphaned records
-    const insertProduct = db.transaction(() => {
-      db.prepare(`
-        INSERT INTO products (id, category_id, name, sku, barcode, description, price, cost,
-          sale_unit, allow_fractional_quantity, requires_kitchen, weight_precision,
-          inventory_product_id, inventory_deduction_quantity,
-          tax_type, tax_rate, tax_category_id, tax_behavior, track_inventory, stock_quantity, low_stock_threshold,
-          is_active, image_url, sort_order, cb_percent, tags, dietary_tags, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        id,
-        normalizeNullableString(category_id),
-        productName,
-        normalizeNullableString(sku),
-        normalizedBarcode,
-        normalizeNullableString(description),
-        price,
-        cost_price || 0,
-        normalizeSaleUnit(sale_unit),
-        allow_fractional_quantity ? 1 : 0,
-        requires_kitchen === false ? 0 : 1,
-        weight_precision ?? 3,
-        inventory_product_id || null,
-        inventory_product_id
-          ? typeof inventory_deduction_quantity === 'number' &&
-            Number.isFinite(inventory_deduction_quantity) &&
-            inventory_deduction_quantity > 0
-            ? inventory_deduction_quantity
-            : 1
-          : null,
-        'none',
-        0,
-        normalizeNullableString(tax_category_id),
-        tax_behavior || 'country_default',
-        track_inventory ? 1 : 0,
-        0,
-        low_stock_threshold || 0,
-        is_active !== false ? 1 : 0,
-        normalizeNullableString(image_url),
-        sort_order || 0,
-        cb_percent !== undefined ? cb_percent : null,
-        JSON.stringify(tags || []),
-        dietaryTagValidation.tags === undefined ? null : JSON.stringify(dietaryTagValidation.tags),
-        now(),
-        now(),
-      );
-
-      if (normalizedAddonGroupIds && normalizedAddonGroupIds.length > 0) {
-        const insertAgp = db.prepare(
-          'INSERT INTO addon_group_product (addon_group_id, product_id) VALUES (?, ?)',
-        );
-        for (const agId of normalizedAddonGroupIds) {
-          insertAgp.run(agId, id);
-        }
-      }
-
-      if (initialStock !== 0) {
-        adjustProductStock(db, {
-          productId: id,
-          quantityDelta: initialStock,
-          movementType: 'adjustment',
-          referenceType: 'opening_balance',
-          referenceId: id,
-          reason: stockReason(reason, 'opening'),
-          actorUserId,
-        });
-      }
-
-      if (normalizedVariants) {
-        writeProductVariants(
-          db,
-          id,
-          normalizedVariants.variants || [],
-          actorUserId,
-          stockReason(reason, 'Variant opening balance'),
-        );
-      }
-      recordAudit({
-        action: 'product.created',
-        entityId: id,
-        entityName: productName,
-        details: { price, category_id: normalizeNullableString(category_id) },
-        eventData: { price },
-      });
-    });
-    insertProduct();
-
+    const id = createProductRecord(db, req.body, { actorUserId });
     const product = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
     const created = loadProductRelationsBatch(db, [product]).get(id);
     res.status(201).json({
@@ -1897,6 +1876,7 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
       }),
     });
   } catch (error: any) {
+    if (error instanceof ProductInputError) return res.status(400).json({ error: error.message });
     res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;

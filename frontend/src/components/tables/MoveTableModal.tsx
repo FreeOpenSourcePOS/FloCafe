@@ -11,6 +11,7 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { TABLE_STATUS_LABEL_KEYS } from '@/lib/i18n-enums';
 import type { Table, Order } from '@/lib/types';
 import { Ltr } from '@/components/layout/Ltr';
+import { Overlay } from '@/components/ui/overlay';
 
 interface MoveTableModalProps {
   sourceTable: Table;
@@ -148,7 +149,8 @@ export default function MoveTableModal({
   };
 
   return (
-    <div
+    <Overlay
+      onEscape={moving ? undefined : onClose}
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
       role="dialog"
       aria-modal="true"
@@ -360,6 +362,6 @@ export default function MoveTableModal({
           </Button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

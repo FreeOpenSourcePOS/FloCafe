@@ -21,6 +21,8 @@ export type AiToolExecutionContext = {
   runId: string;
   stagedProposals?: PreparedAiProposal[];
   allowedPermissions?: ReadonlySet<PermissionId>;
+  /** When false the call is not written to `ai_tool_calls` or counted against rate limits. */
+  audit?: boolean;
 };
 
 export function hasToolPermission(ctx: AiToolExecutionContext, permission: PermissionId): boolean {
@@ -36,7 +38,14 @@ export type AiToolExecutionResult =
       ok: true;
       toolName: AiSemanticToolName;
       data: Record<string, unknown>;
+      /** The tool capped its rows; the model must not read the list as complete. */
+      truncated?: boolean;
+      asOf?: string;
+      businessDate?: string;
+      /** The redacted arguments the tool ran with. */
+      params?: Record<string, unknown>;
       proposalId?: string;
+      confirmationId?: string;
     }
   | {
       ok: false;

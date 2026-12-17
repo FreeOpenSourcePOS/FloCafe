@@ -22,6 +22,7 @@ import {
   normalizeBusinessDayStartTime,
 } from '@shared/business-date';
 import { ROLE_ACCESS, hasRole } from '@shared/role-permissions';
+import { Overlay } from '@/components/ui/overlay';
 
 // Kept in sync with REFUND_ITEM_ELIGIBLE_STATUSES in main/services/refund.ts.
 const REFUND_ELIGIBLE_ITEM_STATUSES = ['preparing', 'ready', 'served', 'completed'];
@@ -491,7 +492,10 @@ export default function RefundModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <Overlay
+      onEscape={submitting ? undefined : onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+    >
       <div className="bg-card rounded-xl shadow-xl p-6 w-full max-w-sm mx-4 max-h-[90vh] overflow-y-auto">
         <h2 className="text-lg font-bold text-foreground mb-4">
           {t('refundButton')} #{order.order_number}
@@ -738,6 +742,6 @@ export default function RefundModal({
           </Button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

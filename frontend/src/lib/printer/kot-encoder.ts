@@ -27,6 +27,7 @@ import { printLabelResolver } from './print-document';
 import { isKotItemPending } from '@print/document';
 import { layoutStyledUnit } from '@print/layout';
 import { formatItemHeading } from './item-heading';
+import { driveThroughKotNotes } from '@/lib/drive-through';
 
 export interface KotOptions {
   /** 58 mm (32 cols) or 80 mm (42 cols). Default: 58 */
@@ -254,10 +255,13 @@ export function buildKotBytes(
     orderNotes?: unknown;
     notes?: unknown;
   };
-  const orderNotes =
+  const orderNotes = driveThroughKotNotes(
+    order,
     [order.special_instructions, orderShape.order_notes, orderShape.orderNotes, orderShape.notes]
       .find((val): val is string => typeof val === 'string' && val.trim().length > 0)
-      ?.trim() ?? '';
+      ?.trim() ?? '',
+    label('pos.dtLane'),
+  );
   if (orderNotes) {
     const noteLabel = thermalSafeHeaderText(
       label('print.note'),

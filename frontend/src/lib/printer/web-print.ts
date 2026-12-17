@@ -438,6 +438,7 @@ export function generateBillHtml(
         ${meta?.table ? `<tr><td><strong>${escapeHtml(L.table)}</strong> ${escapeHtml(meta.table.name.text)}</td><td></td></tr>` : ''}
         ${customer?.heading ? `<tr><td colspan="2"><strong>${escapeHtml(customer.heading.primary)}</strong></td></tr>` : ''}
         ${customer?.name ? `<tr><td><strong>${escapeHtml(L.customer)}</strong> ${escapeHtml(customer.name.text)}</td><td></td></tr>` : ''}
+        ${(customer?.extraLines ?? []).map((line) => `<tr><td colspan="2">${escapeHtml(line.text)}</td></tr>`).join('')}
         ${customer?.phone ? `<tr><td><strong>${escapeHtml(L.customerNo)}</strong> ${directionalValue(customer.phone, base)}</td><td></td></tr>` : ''}
         ${customer?.address ? `<tr><td><strong>${escapeHtml(L.deliveryAddress)}</strong> ${directionalValue(customer.address, base).replace(/\n/g, '<br>')}</td><td></td></tr>` : ''}
       </table>

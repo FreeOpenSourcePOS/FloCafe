@@ -87,6 +87,12 @@ export function runAsSystem<T>(fn: () => T): T {
   );
 }
 
+/** Runs a confirmed AI operation: audit rows carry source `ai` and the staff member who confirmed. */
+export function runAsAiUser<T>(userId: string, fn: () => T): T {
+  const request = { user: { userId } } as unknown as Request;
+  return storage.run({ request, source: 'ai', ip: null, correlationId: randomUUID() }, fn);
+}
+
 /**
  * What made a change when no staff member did: an API key, or a channel such as
  * the QR ordering page. Writes are attributed to it, not to a person.

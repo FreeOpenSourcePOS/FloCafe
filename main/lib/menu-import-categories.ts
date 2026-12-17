@@ -220,5 +220,10 @@ export function loadMenuImportCategories(db: ReturnType<typeof getDatabase>) {
         const parent = byId.get(category.parent_id ?? '');
         return [{ id, label: parent ? `${parent.name} → ${category.name}` : category.name }];
       }),
+    newCategories: () =>
+      [...createdIds].map((id) => {
+        const category = byId.get(id)!;
+        return { name: category.name, parent: byId.get(category.parent_id ?? '')?.name ?? '' };
+      }),
   };
 }

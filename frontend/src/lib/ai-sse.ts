@@ -1,3 +1,5 @@
+import type { AiConfirmationView } from '@shared/ai-confirmations';
+import type { AiAnswerTrace } from '@shared/ai-trace';
 import type { AiUiPatch, AiUiSpec } from '@shared/ai-ui';
 import type { AiContextKind } from '@/store/ai-page-context';
 /** Server-sent events parser and typed decoder for POST /api/ai/chat/stream. */
@@ -9,7 +11,12 @@ export type AiStreamErrorInfo = {
   message: string;
   retryable: boolean;
   status: number;
+  provider?: string;
+  details?: Record<string, string | number | boolean>;
 };
+
+/** A fallback model answered because the assigned one failed. */
+export type AiFallbackNotice = { from: string; to: string; model: string; code: string };
 
 export type AiSentPreview = {
   provider: string;
@@ -31,6 +38,10 @@ export type AiStreamDone = {
   toolsUsed?: string[];
   /** The validated rich-answer spec, when the reply has one. */
   ui?: AiUiSpec;
+  trace?: AiAnswerTrace;
+  /** Cards for actions the assistant prepared; the person confirms or cancels them. */
+  confirmations?: AiConfirmationView[];
+  fallback?: AiFallbackNotice;
 };
 
 export type AiStreamEvent =
@@ -38,7 +49,9 @@ export type AiStreamEvent =
   | { type: 'tool.start'; id: string; name: string }
   | { type: 'tool.result'; id: string; name: string; ok: boolean; error?: string }
   | { type: 'ui'; patch: AiUiPatch }
+  | { type: 'confirmation.required'; confirmation: AiConfirmationView }
   | { type: 'usage'; inputTokens: number; outputTokens: number; costMicros: number; model: string }
+  | { type: 'fallback'; notice: AiFallbackNotice }
   | { type: 'done'; done: AiStreamDone }
   | { type: 'error'; error: AiStreamErrorInfo };
 
@@ -106,6 +119,10 @@ export function normalizeStreamError(value: unknown, fallbackStatus = 500): AiSt
     message,
     retryable: record.retryable === true,
     status: typeof record.status === 'number' ? record.status : fallbackStatus,
+    ...(typeof record.provider === 'string' ? { provider: record.provider } : {}),
+    ...(isRecord(record.details)
+      ? { details: record.details as Record<string, string | number | boolean> }
+      : {}),
   };
 }
 
@@ -139,6 +156,10 @@ export function decodeAiStreamFrame(frame: SseFrame): AiStreamEvent | null {
       return (data.op === 'replace' || data.op === 'add') && typeof data.path === 'string'
         ? { type: 'ui', patch: data as unknown as AiUiPatch }
         : null;
+    case 'confirmation.required':
+      return typeof data.id === 'string' && typeof data.toolId === 'string'
+        ? { type: 'confirmation.required', confirmation: data as unknown as AiConfirmationView }
+        : null;
     case 'usage':
       return {
         type: 'usage',
@@ -147,6 +168,10 @@ export function decodeAiStreamFrame(frame: SseFrame): AiStreamEvent | null {
         costMicros: num(data.costMicros),
         model: typeof data.model === 'string' ? data.model : '',
       };
+    case 'fallback':
+      return typeof data.from === 'string' && typeof data.to === 'string'
+        ? { type: 'fallback', notice: data as unknown as AiFallbackNotice }
+        : null;
     case 'done':
       return typeof data.message === 'string'
         ? { type: 'done', done: data as unknown as AiStreamDone }

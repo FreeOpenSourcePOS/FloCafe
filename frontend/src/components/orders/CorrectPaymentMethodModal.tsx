@@ -13,6 +13,7 @@ import { PAYMENT_METHODS, type CustomPaymentMethod } from '@/lib/payment-methods
 import type { Bill, Order } from '@/lib/types';
 import toast from 'react-hot-toast';
 import { useTranslations, type AppConfig } from 'use-intl';
+import { Overlay } from '@/components/ui/overlay';
 
 type OrdersKey = keyof AppConfig['Messages']['orders'];
 
@@ -248,7 +249,8 @@ export default function CorrectPaymentMethodModal({ order, bills, onClose, onCor
   };
 
   return (
-    <div
+    <Overlay
+      onEscape={submitting ? undefined : onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       data-testid="correct-payment-method-modal"
     >
@@ -494,6 +496,6 @@ export default function CorrectPaymentMethodModal({ order, bills, onClose, onCor
           </div>
         </form>
       </div>
-    </div>
+    </Overlay>
   );
 }

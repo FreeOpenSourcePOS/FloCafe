@@ -19,3 +19,4 @@ export * from './raster-canvas';
 export * from './warnings';
 export * from './layout';
 export * from './z-report';
+export * from './receipt-logo';

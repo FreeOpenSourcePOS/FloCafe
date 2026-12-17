@@ -9,10 +9,21 @@ export interface DriveThroughDraft {
   customer_vehicle_id: string;
 }
 
+export const REQUIRABLE_FIELDS = [
+  'call_out_name',
+  'lane',
+  'vehicle_colour',
+  'vehicle_make',
+  'vehicle_plate',
+] as const;
+export type RequirableField = (typeof REQUIRABLE_FIELDS)[number];
+
 export interface DriveThroughConfig {
   enabled: boolean;
   show_plate: boolean;
   print_plate: boolean;
+  required_fields: RequirableField[];
+  alert_minutes: number;
 }
 
 export const EMPTY_DRIVE_THROUGH: DriveThroughDraft = {
@@ -40,4 +51,55 @@ export function orderTypeFields(cart: { orderType: string; driveThrough?: DriveT
   if (cart.orderType !== 'drive_through' || !cart.driveThrough) return { type: cart.orderType };
   const entries = Object.entries(cart.driveThrough).filter(([, v]) => v.trim() !== '');
   return { type: cart.orderType, drive_through: Object.fromEntries(entries) };
+}
+
+/** What a ticket or bill may show; `plate` is only set when the owner enabled printing it. */
+export interface DriveThroughPrint {
+  lane: string | null;
+  vehicle: string | null;
+  plate: string | null;
+}
+
+export function driveThroughPrintLines(
+  order: { drive_through?: DriveThroughPrint | null } | null | undefined,
+  laneLabel: string,
+): string[] {
+  const info = order?.drive_through;
+  if (!info) return [];
+  const line = [info.lane ? `${laneLabel} ${info.lane}` : '', info.vehicle, info.plate]
+    .filter(Boolean)
+    .join(' - '); // ASCII: thermal profiles drop rows they cannot encode
+  return line ? [line] : [];
+}
+
+/** Kitchen tickets carry the lane and car line with the order note. */
+export function driveThroughKotNotes(
+  order: { drive_through?: DriveThroughPrint | null },
+  notes: string,
+  laneLabel: string,
+): string {
+  return [notes, ...driveThroughPrintLines(order, laneLabel)].filter(Boolean).join('\n');
+}
+
+export interface WaitingCar {
+  order_id: number;
+  order_number: string;
+  status: string;
+  lane: string | null;
+  call_out_name: string | null;
+  vehicle: string | null;
+  arrived_at: string | null;
+  waiting_seconds: number;
+}
+
+export function waitingMinutes(car: Pick<WaitingCar, 'waiting_seconds'>): number {
+  return Math.floor(car.waiting_seconds / 60);
+}
+
+/** A zero threshold turns the alert off. */
+export function isWaitingTooLong(
+  car: Pick<WaitingCar, 'waiting_seconds'>,
+  alertMinutes: number,
+): boolean {
+  return alertMinutes > 0 && car.waiting_seconds >= alertMinutes * 60;
 }

@@ -142,6 +142,35 @@ with `offline` and serializes them with backup and restore work.
 
 **Demo mode.** Generating, uploading and sharing are refused.
 
+## AI assistant
+
+The assistant is the only outbound traffic that carries store text, and it sends nothing until the
+owner has consented to the specific saved provider. Requests go to that provider's address
+(OpenRouter, OpenAI, Gemini, a custom OpenAI-compatible HTTPS endpoint, or a local or LAN server)
+through the outbound URL rules: public DNS for remote hosts, no redirects, a 2 MB response cap.
+Model lists, connection tests and image generation are separate owner-initiated calls to the same
+host. Details are in [AI assistant](ai-assistant.md).
+
+**Flo Credits.** When cloud services are on, the POS is online and demo mode is off, the built-in
+`flo-credits` provider sends assistant requests through Flo's gateway, signed with the FloAdmin
+identity, so the owner needs no provider key. The request passes through Flo's service to an
+upstream model provider, so it needs the owner's consent first. The gateway base URL is the cloud
+server setting; the balance shown is the last one the server reported. See
+[AI assistant](ai-assistant.md#flo-credits) and [AI credits protocol](../reference/credits-protocol.md).
+
+**Failure behaviour.** A rate limit, 5xx, timeout or dropped connection is retried once on the
+same model after a short pause, then each fallback model of the capability that has its own consent
+is tried once. Nothing is retried after reply text started streaming. Failures are reported with a
+code and a plain message, never a key, header value or provider body. The POS does not depend on
+any of this: orders, billing, the KDS and printing run unchanged when the provider is down.
+
+**Offline behaviour.** In Offline mode the assistant sends nothing: in-flight provider work is
+aborted, new requests answer the `offline` code, and the panel says so while the rest of the POS keeps
+working. Demo mode uses the mock provider and makes no network requests.
+
+**Data.** The key lives only in the encrypted vault file. The `ai_*` tables are never exported, are
+erased from backups and pre-restore copies, and are cleared on restore, import and factory reset.
+
 ## Anonymous telemetry
 
 Posts anonymous usage and error events to `https://telemetry.flopos.com/collect`.
@@ -769,7 +798,11 @@ availability, names and descriptions, images. All are off by default.
 - A new product needs prices and descriptions allowed, and starts unavailable unless availability is
   also allowed.
 - `integration_mappings` links POS records to external ids. Deleting or archiving a record clears its
-  mappings.
+  mappings. Add-on groups and options keep a second entry, so
+  [sync by external reference](../reference/api.md#menu-sync-by-external-reference) can revive a
+  retired one.
+- Inventory links, recipes and add-on stock have their own `inventory:` scopes. Menu scopes neither
+  read nor change them.
 
 **Events.** `GET /events` reads `integration_events`, which keeps at most 20,000 rows and 14 days. A
 reader behind `oldest_available_seq` has to read the records again. Names of people and free text are
@@ -1020,6 +1053,8 @@ npm run test:cloud-account-status
 npm run test:cloud-live-orders-batching
 npm run test:cloud-live-reports
 npm run test:integrations
+npm run test:ai-resilience
+npm run test:ai-degraded-mode
 npm run test:recovery-cloud   # includes tests/cloud-deletion-recovery.test.ts
 npm run test:gateway
 npm run test:error-recovery

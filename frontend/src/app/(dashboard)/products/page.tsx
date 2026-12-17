@@ -1,5 +1,6 @@
 'use client';
 
+import { SearchParamSync } from '@/components/ai/SearchParamSync';
 import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
@@ -17,7 +18,6 @@ import {
   Puzzle,
   FileSpreadsheet,
   Download,
-  Upload,
   CheckCircle,
   AlertCircle,
   AlertTriangle,
@@ -41,6 +41,7 @@ import TagBadge, { tagLabel } from '@/components/pos/DietaryBadge';
 import { parseDbTimestamp } from '@/lib/utils';
 import ImageUploader from '@/components/products/ImageUploader';
 import { MenuCsvFilePicker, useCsvFileCheck } from '@/components/products/MenuCsvFilePicker';
+import { useAiMenuDraft } from '@/components/products/useAiMenuDraft';
 import MenuImportReviewPanel, { MenuImportIssues } from '@/components/products/MenuImportReview';
 import type { MenuCategoryChange, MenuImportReview } from '@shared/menu-import';
 import { menuImportChangedReview, menuImportFailureMessage } from '@/lib/menu-import-errors';
@@ -61,6 +62,9 @@ import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/Bulk
 import { ClearCatalogButton } from '@/components/removal/ClearCatalogButton';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { useDeclareAiPageContext, productsPageContext } from '@/store/ai-page-context';
+import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
+import BulkTaxModal from '@/components/products/BulkTaxModal';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 type ProductsKey = keyof AppConfig['Messages']['products'];
@@ -258,6 +262,7 @@ export default function ProductsPage() {
   const [bulkTaxCategoryId, setBulkTaxCategoryId] = useState('');
   const [bulkTaxApplying, setBulkTaxApplying] = useState(false);
   const [savingAddonGroup, setSavingAddonGroup] = useState(false);
+  const [savingForm, guardForm] = usePendingAction();
   const addonGroupSaveInFlight = useRef(false);
   const [reorderingCategories, setReorderingCategories] = useState(false);
   const categoryReorderInFlight = useRef(false);
@@ -365,11 +370,12 @@ export default function ProductsPage() {
     setMenuReviewChanged(false);
   };
 
-  const openCsvModal = (type: 'categories' | 'products' | 'addons') => {
+  const openCsvModal = (type: 'categories' | 'products' | 'addons', file: File | null = null) => {
     setCsvType(type);
-    selectCsvFile(null);
+    selectCsvFile(file);
     setShowCsvModal(true);
   };
+  useAiMenuDraft((file) => openCsvModal('products', file));
 
   const downloadCsv = async (path: string, filename: string) => {
     try {
@@ -1135,6 +1141,7 @@ export default function ProductsPage() {
   const tabQuerySync = (
     <Suspense fallback={null}>
       <ProductsTabQuerySync onTabChange={setActiveTab} />
+      <SearchParamSync onSearch={setSearch} />
     </Suspense>
   );
 
@@ -1565,7 +1572,10 @@ export default function ProductsPage() {
 
           {/* Product Form Modal */}
           {showForm && (
-            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <Overlay
+              onEscape={savingForm ? undefined : resetForm}
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+            >
               <div className="bg-card dark:bg-popover border border-border rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
                 <div className="flex justify-between items-center p-6 border-b border-border shrink-0">
                   <h2 className="text-lg font-bold">
@@ -1573,6 +1583,7 @@ export default function ProductsPage() {
                   </h2>
                   <button
                     onClick={resetForm}
+                    disabled={savingForm}
                     aria-label={tCommon('close')}
                     className="text-gray-400 hover:text-muted-foreground"
                   >
@@ -1584,7 +1595,7 @@ export default function ProductsPage() {
                   grid rows keep every control inside the popup. */}
                   <form
                     id="product-form"
-                    onSubmit={handleSubmit}
+                    onSubmit={(e) => guardForm(handleSubmit, e)}
                     className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-x-6"
                   >
                     <div>
@@ -2299,15 +2310,15 @@ export default function ProductsPage() {
                   </form>
                 </div>
                 <div className="flex shrink-0 justify-end gap-3 border-t border-border p-4">
-                  <Button type="button" variant="outline" onClick={resetForm}>
+                  <Button type="button" variant="outline" onClick={resetForm} disabled={savingForm}>
                     {tCommon('cancel')}
                   </Button>
-                  <Button type="submit" form="product-form">
+                  <Button type="submit" form="product-form" disabled={savingForm}>
                     {editingProduct ? t('updateProduct') : t('createProduct')}
                   </Button>
                 </div>
               </div>
-            </div>
+            </Overlay>
           )}
         </TabsContent>
 
@@ -2490,7 +2501,10 @@ export default function ProductsPage() {
           </div>
 
           {showForm && (
-            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <Overlay
+              onEscape={savingForm ? undefined : resetCategoryForm}
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+            >
               <div className="bg-card rounded-2xl p-6 w-full max-w-md">
                 <div className="flex justify-between items-center mb-4">
                   <h2 className="text-lg font-bold">
@@ -2498,13 +2512,14 @@ export default function ProductsPage() {
                   </h2>
                   <button
                     onClick={resetCategoryForm}
+                    disabled={savingForm}
                     aria-label={tCommon('close')}
                     className="text-gray-400 hover:text-muted-foreground"
                   >
                     <X size={20} />
                   </button>
                 </div>
-                <form onSubmit={handleCategorySubmit} className="space-y-4">
+                <form onSubmit={(e) => guardForm(handleCategorySubmit, e)} className="space-y-4">
                   <div>
                     <label className="block text-sm font-medium text-foreground mb-1">
                       {t('fieldName')}
@@ -2620,12 +2635,12 @@ export default function ProductsPage() {
                     />
                     <span className="text-sm text-foreground">{t('fieldActive')}</span>
                   </label>
-                  <Button type="submit" className="w-full">
+                  <Button type="submit" className="w-full" disabled={savingForm}>
                     {editingCategory ? tCommon('update') : tCommon('create')}
                   </Button>
                 </form>
               </div>
-            </div>
+            </Overlay>
           )}
         </TabsContent>
 
@@ -2725,7 +2740,10 @@ export default function ProductsPage() {
           </div>
 
           {showAddonModal && (
-            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <Overlay
+              onEscape={resetAddonForm}
+              className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+            >
               <div className="bg-card rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
                 <div className="flex justify-between items-center p-6 border-b border-border shrink-0">
                   <h2 className="text-lg font-bold">
@@ -2961,67 +2979,28 @@ export default function ProductsPage() {
                   </form>
                 </div>
               </div>
-            </div>
+            </Overlay>
           )}
         </TabsContent>
       </Tabs>
 
       {showBulkTaxModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-md">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">{t('assignTaxCategory')}</h2>
-              <button
-                onClick={() => setShowBulkTaxModal(false)}
-                aria-label={tCommon('close')}
-                className="text-gray-400 hover:text-muted-foreground"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            {legacyProducts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t('taxAllAssigned')}</p>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground mb-4">
-                  {t('taxBulkBody', { count: legacyProducts.length })}
-                </p>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  {t('taxRateGroupLabel')}
-                </label>
-                <select
-                  value={bulkTaxCategoryId}
-                  onChange={(e) => setBulkTaxCategoryId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none mb-5"
-                >
-                  <option value="">{t('selectPlaceholder')}</option>
-                  {taxCategories.map((tc) => (
-                    <option key={tc.id} value={tc.id}>
-                      {taxCategoryOptionLabel(tc)}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => setShowBulkTaxModal(false)}>
-                    {tCommon('cancel')}
-                  </Button>
-                  <Button
-                    onClick={handleBulkTaxAssign}
-                    disabled={!bulkTaxCategoryId || bulkTaxApplying}
-                  >
-                    {bulkTaxApplying
-                      ? t('csvImporting')
-                      : t('taxApplyToProducts', { count: legacyProducts.length })}
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <BulkTaxModal
+          count={legacyProducts.length}
+          options={taxCategories.map((tc) => ({ id: tc.id, label: taxCategoryOptionLabel(tc) }))}
+          value={bulkTaxCategoryId}
+          onChange={setBulkTaxCategoryId}
+          applying={bulkTaxApplying}
+          onApply={handleBulkTaxAssign}
+          onClose={() => setShowBulkTaxModal(false)}
+        />
       )}
 
       {showCsvModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={csvUploading ? undefined : () => setShowCsvModal(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -3229,7 +3208,7 @@ export default function ProductsPage() {
               )}
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
       <RemovalDialog
         target={removal}

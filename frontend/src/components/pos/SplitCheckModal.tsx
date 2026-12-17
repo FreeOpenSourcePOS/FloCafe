@@ -15,6 +15,7 @@ import {
   CheckoutQtyBadge,
   type CheckoutHeaderChipItem,
 } from './checkout-ui';
+import { Overlay } from '@/components/ui/overlay';
 
 type SplitMode = 'table' | 'guest';
 
@@ -331,7 +332,8 @@ export function SplitCheckModal({
   ];
 
   return (
-    <div
+    <Overlay
+      onEscape={saving ? undefined : onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="split-check-modal-title"
@@ -796,6 +798,6 @@ export function SplitCheckModal({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

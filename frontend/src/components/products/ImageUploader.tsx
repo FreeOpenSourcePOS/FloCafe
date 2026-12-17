@@ -8,6 +8,7 @@ import { compressCroppedImage, MAX_RAW_FILE_SIZE } from '@/lib/image-utils';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
+import { Overlay } from '@/components/ui/overlay';
 interface ImageUploaderProps {
   /** Current Base64 data URI (or null if no image) */
   value: string | null;
@@ -29,36 +30,44 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
   const [aspect] = useState(1); // Always 1:1
   const [urlInput, setUrlInput] = useState('');
   const [fetching, setFetching] = useState(false);
-  
+
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  const cropAreaRef = useRef<{ x: number; y: number; width: number; height: number }>({ x: 0, y: 0, width: 0, height: 0 });
+  const cropAreaRef = useRef<{ x: number; y: number; width: number; height: number }>({
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+  });
   // Lazy cache-busting timestamp initialized once per mount to prevent
   // refetching image on every render.
   const [cacheBust] = useState(() => Date.now());
 
-  const processFile = useCallback(async (file: File) => {
-    if (file.size > MAX_RAW_FILE_SIZE) {
-      toast.error(t('imageTooLarge', { size: MAX_RAW_FILE_SIZE / 1024 / 1024 }));
-      return;
-    }
-    if (!file.type.startsWith('image/')) {
-      toast.error(t('imageSelectFile'));
-      return;
-    }
+  const processFile = useCallback(
+    async (file: File) => {
+      if (file.size > MAX_RAW_FILE_SIZE) {
+        toast.error(t('imageTooLarge', { size: MAX_RAW_FILE_SIZE / 1024 / 1024 }));
+        return;
+      }
+      if (!file.type.startsWith('image/')) {
+        toast.error(t('imageSelectFile'));
+        return;
+      }
 
-    // Load into crop editor
-    const reader = new FileReader();
-    reader.onload = () => {
-      setCropSrc(reader.result as string);
-      setMode('cropping');
-      setCrop({ x: 0, y: 0 });
-      setZoom(1);
-    };
-    reader.onerror = () => {
-      toast.error(t('imageReadFailed'));
-    };
-    reader.readAsDataURL(file);
-  }, [t]);
+      // Load into crop editor
+      const reader = new FileReader();
+      reader.onload = () => {
+        setCropSrc(reader.result as string);
+        setMode('cropping');
+        setCrop({ x: 0, y: 0 });
+        setZoom(1);
+      };
+      reader.onerror = () => {
+        toast.error(t('imageReadFailed'));
+      };
+      reader.readAsDataURL(file);
+    },
+    [t],
+  );
 
   const handleCropComplete = useCallback((_croppedArea: Area, croppedAreaPixels: Area) => {
     cropAreaRef.current = {
@@ -69,9 +78,12 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
     };
   }, []);
 
+  const [applying, setApplying] = useState(false);
+
   const handleCropSave = useCallback(async () => {
     if (!cropSrc) return;
 
+    setApplying(true);
     try {
       const img = new Image();
       img.src = cropSrc;
@@ -100,6 +112,8 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
       toast.error(t('imageCropFailed'));
       setMode('idle');
       setCropSrc(null);
+    } finally {
+      setApplying(false);
     }
   }, [cropSrc, onChange, t]);
 
@@ -140,11 +154,14 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
     setCropSrc(null);
   }, [onChange]);
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      processFile(acceptedFiles[0]);
-    }
-  }, [processFile]);
+  const onDrop = useCallback(
+    (acceptedFiles: File[]) => {
+      if (acceptedFiles.length > 0) {
+        processFile(acceptedFiles[0]);
+      }
+    },
+    [processFile],
+  );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -154,14 +171,27 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
     noKeyboard: false,
   });
 
+  const closeCrop = () => {
+    setMode('idle');
+    setCropSrc(null);
+  };
+
   // ── Crop modal ──────────────────────────────────────────────────────
   if (mode === 'cropping' && cropSrc) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+      <Overlay
+        onEscape={applying ? undefined : closeCrop}
+        className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+      >
         <div className="bg-card rounded-2xl max-w-lg w-full overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <h3 className="font-semibold text-foreground">{t('cropImage')}</h3>
-            <button type="button" onClick={() => { setMode('idle'); setCropSrc(null); }} className="text-gray-400 hover:text-muted-foreground">
+            <button
+              type="button"
+              onClick={closeCrop}
+              disabled={applying}
+              className="text-gray-400 hover:text-muted-foreground"
+            >
               <X size={20} />
             </button>
           </div>
@@ -186,8 +216,10 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
               onChange={(e) => setZoom(Number(e.target.value))}
               className="flex-1"
             />
-            <button type="button"
+            <button
+              type="button"
               onClick={handleCropSave}
+              disabled={applying}
               className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand/90 transition-colors"
             >
               <Check size={16} />
@@ -195,7 +227,7 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
             </button>
           </div>
         </div>
-      </div>
+      </Overlay>
     );
   }
 
@@ -213,15 +245,20 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
             dir="ltr"
             onKeyDown={(e) => e.key === 'Enter' && handleUrlFetch()}
           />
-          <button type="button"
+          <button
+            type="button"
             onClick={handleUrlFetch}
             disabled={fetching || !urlInput.trim()}
             className="px-3 py-2 bg-brand text-white rounded-lg text-sm hover:bg-brand/90 disabled:opacity-50"
           >
             {fetching ? t('imageFetching') : t('imageFetch')}
           </button>
-          <button type="button"
-            onClick={() => { setMode('idle'); setUrlInput(''); }}
+          <button
+            type="button"
+            onClick={() => {
+              setMode('idle');
+              setUrlInput('');
+            }}
             className="px-3 py-2 text-muted-foreground hover:text-foreground text-sm"
           >
             {tCommon('cancel')}
@@ -233,9 +270,12 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
   }
 
   // ── Idle mode — show current image or upload controls ────────────────
-  const previewUrl = value === 'EXISTING' && productId
-    ? `${api.defaults.baseURL}/products/${productId}/image?t=${cacheBust}`
-    : (value !== 'EXISTING' ? value : null);
+  const previewUrl =
+    value === 'EXISTING' && productId
+      ? `${api.defaults.baseURL}/products/${productId}/image?t=${cacheBust}`
+      : value !== 'EXISTING'
+        ? value
+        : null;
 
   return (
     <div className="space-y-2">
@@ -243,7 +283,8 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
       {previewUrl && (
         <div className="relative w-24 h-24 rounded-lg overflow-hidden border border-border">
           <img src={previewUrl} alt="Product" className="w-full h-full object-cover" />
-          <button type="button"
+          <button
+            type="button"
             onClick={handleRemove}
             className="absolute top-1 end-1 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600"
           >
@@ -258,7 +299,9 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
         <div
           {...getRootProps()}
           className={`w-full flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-xl cursor-pointer transition-colors ${
-            isDragActive ? 'border-brand bg-brand/5 text-brand' : 'border-gray-300 dark:border-border text-muted-foreground hover:border-brand hover:bg-muted'
+            isDragActive
+              ? 'border-brand bg-brand/5 text-brand'
+              : 'border-gray-300 dark:border-border text-muted-foreground hover:border-brand hover:bg-muted'
           }`}
         >
           <input {...getInputProps()} />
@@ -270,13 +313,16 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
 
         <div className="flex items-center gap-2 justify-center">
           <div className="flex-1 h-px bg-gray-200 dark:bg-border"></div>
-          <span className="text-xs text-gray-400 font-medium uppercase px-2">{t('imageOrUse')}</span>
+          <span className="text-xs text-gray-400 font-medium uppercase px-2">
+            {t('imageOrUse')}
+          </span>
           <div className="flex-1 h-px bg-gray-200 dark:bg-border"></div>
         </div>
 
         <div className="flex flex-wrap gap-2 justify-center">
           {/* Camera button (tablet POS) */}
-          <button type="button"
+          <button
+            type="button"
             onClick={() => cameraInputRef.current?.click()}
             className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm text-foreground hover:bg-muted hover:border-gray-400 dark:border-border dark:hover:border-border transition-colors"
           >
@@ -297,7 +343,8 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
           />
 
           {/* URL paste */}
-          <button type="button"
+          <button
+            type="button"
             onClick={() => setMode('url-input')}
             className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm text-foreground hover:bg-muted hover:border-gray-400 dark:border-border dark:hover:border-border transition-colors"
           >

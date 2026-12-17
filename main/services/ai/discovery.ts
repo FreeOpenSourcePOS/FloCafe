@@ -4,7 +4,7 @@ import type { AiModelInfo, AiProviderSummary } from '../../../shared/ai';
 import { getDatabase, now } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { isLocalDevelopmentUrl, publicLookup } from '../../security/outbound-url';
-import { AiError } from '../ai-error';
+import { AiCodedError, AiError } from '../ai-error';
 import {
   createLocalLookup,
   requestJson,
@@ -16,6 +16,8 @@ import { parseAiModelList, saveAiModels } from './models';
 import { sampleAiCatalogue } from './sample-catalogue';
 import { getAiProviderConfig } from './registry';
 import { readAiSecret } from './vault';
+import { creditsCatalogToModels } from './credits/models';
+import { refreshCreditsCatalog } from './credits/service';
 
 /** Model catalogues outgrow the chat response cap; the OpenRouter list alone is near 1 MB. */
 const CATALOGUE_MAX_BYTES = 8 * 1024 * 1024;
@@ -38,7 +40,9 @@ const fetchCatalogue: AiCatalogueFetch = (url, headers, lookup) => {
     lookup,
     () => {
       if (offline.aborted) return new AiError(400, 'AI network calls are unavailable offline');
-      return timeout.aborted ? new AiError(504, 'The AI provider timed out') : null;
+      return timeout.aborted
+        ? new AiCodedError(504, 'timeout', 'The AI provider timed out', { retryable: true })
+        : null;
     },
     CATALOGUE_MAX_BYTES,
   );
@@ -53,6 +57,8 @@ export function aiCatalogueRequest(provider: AiProviderSummary) {
   const url = new URL(base.toString());
   url.pathname = `${base.pathname.replace(/\/+$/, '')}/models`;
   if (provider.kind === 'gemini') url.searchParams.set('pageSize', '1000');
+  // OpenRouter lists text-output models only unless asked, which would hide every image model.
+  if (provider.kind === 'openrouter') url.searchParams.set('output_modalities', 'all');
   const lookup = local
     ? createLocalLookup(base.protocol === 'http:')
     : isLocalDevelopmentUrl(base, !app.isPackaged)
@@ -92,6 +98,17 @@ export async function refreshAiModels(
     return sample;
   }
   if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable offline');
+  if (provider.kind === 'flo-credits') {
+    try {
+      const models = creditsCatalogToModels(await refreshCreditsCatalog());
+      saveAiModels(providerId, models);
+      recordTest(providerId, 'connected', `${models.length} models`);
+      return models;
+    } catch (error) {
+      recordTest(providerId, 'failed', error instanceof Error ? error.message : 'Request failed');
+      throw error;
+    }
+  }
   if ((provider.kind === 'openai' || provider.kind === 'gemini') && !provider.hasKey) {
     throw new AiError(400, 'Enter an API key first');
   }
@@ -101,6 +118,7 @@ export async function refreshAiModels(
     if (provider.kind === 'openrouter' && provider.hasKey) {
       const keyUrl = new URL(request.url);
       keyUrl.pathname = keyUrl.pathname.replace(/models$/, 'key');
+      keyUrl.search = '';
       await fetch(keyUrl, request.headers, request.lookup);
     }
     const body = await fetch(request.url, request.headers, request.lookup);

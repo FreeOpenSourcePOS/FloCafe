@@ -1,12 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
-import { MessagesSquare, Trash2, X } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ImagePlus, MessagesSquare, Trash2, X } from 'lucide-react';
+import type { AiGeneratedAssetView } from '@shared/ai-images';
 import { useLocale, useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { formatCredits } from '@/lib/ai-credits';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
 import { useAiPageContextStore, type AiContextKind } from '@/store/ai-page-context';
@@ -26,14 +28,20 @@ import { RouteStarterChips } from './RouteStarterChips';
 import { AiProposalSection } from './AiProposalSection';
 import { AiComposer } from './AiComposer';
 import { AiConversationList } from './AiConversationList';
+import { AiImageStudio } from './AiImageStudio';
 import { AiMessageBubble } from './AiMessageBubble';
 import { apiErrorMessage, isImeComposing } from './panel-helpers';
 import { useAiChat } from './useAiChat';
+import { useAiLowCredits } from './useAiLowCredits';
+import { useAiOffline } from './useAiOffline';
 import { useAiProposals } from './useAiProposals';
+import { useAiConfirmations } from './useAiConfirmations';
+import { AiConfirmationCards } from './AiConfirmationCards';
 
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
   const locale = useLocale();
+  const router = useRouter();
   const tTour = useTranslations('tour');
   const pathname = usePathname();
   const tCommon = useTranslations('common');
@@ -41,10 +49,13 @@ export default function AiAssistantPanel() {
   const tenant = useAuthStore((state) => state.currentTenant);
   const billLanguagePolicy = usePosSettingsStore((state) => state.billLanguagePolicy);
   const allowed = tenantCan(tenant, 'ai.use');
+  const canMakeImages = tenantCan(tenant, 'catalog.manage');
 
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [showList, setShowList] = useState(false);
+  const [showImages, setShowImages] = useState(false);
+  const [imageSeed, setImageSeed] = useState<AiGeneratedAssetView | null>(null);
   const [clearing, setClearing] = useState(false);
   const [composerKey, setComposerKey] = useState(0);
   const [kindChoice, setKindChoice] = useState<AiContextKind | null>(null);
@@ -57,19 +68,31 @@ export default function AiAssistantPanel() {
 
   const proposalState = useAiProposals();
   const { refresh: refreshProposals } = proposalState;
+  const confirmationState = useAiConfirmations();
+  const { upsert: upsertConfirmations, refresh: refreshConfirmations } = confirmationState;
 
   const refreshListRef = useRef<() => Promise<unknown>>(async () => []);
   const onTurnDone = useCallback(
-    ({ hasProposals }: { hasProposals: boolean }) => {
+    ({
+      hasProposals,
+      confirmations,
+    }: {
+      hasProposals: boolean;
+      confirmations: Parameters<typeof upsertConfirmations>[0];
+    }) => {
       if (hasProposals) void refreshProposals();
+      upsertConfirmations(confirmations);
       void refreshListRef.current();
     },
-    [refreshProposals],
+    [refreshProposals, upsertConfirmations],
   );
+  const offline = useAiOffline(open && allowed);
+  const lowCredits = useAiLowCredits(open && allowed);
   const chat = useAiChat({
     failedText: t('failed'),
     saveFailedText: tCommon('saveFailed'),
     onTurnDone,
+    onConfirmation: (view) => upsertConfirmations([view]),
   });
   const { refreshConversations } = chat;
   useEffect(() => {
@@ -146,6 +169,11 @@ export default function AiAssistantPanel() {
     void hydrate();
   }, [open, allowed, refreshProposals, hydrate]);
 
+  // Cards of the open conversation come back from the server, so pending ones survive a reload.
+  useEffect(() => {
+    if (open && allowed) void refreshConfirmations(chat.conversationId);
+  }, [open, allowed, chat.conversationId, refreshConfirmations]);
+
   // Keep the newest text in view while the reader has not scrolled up.
   useEffect(() => {
     const node = scrollRef.current;
@@ -200,6 +228,7 @@ export default function AiAssistantPanel() {
   const toggleList = () => {
     const next = !showList;
     setShowList(next);
+    if (next) setShowImages(false);
     if (next) void chat.refreshConversations();
   };
 
@@ -229,6 +258,24 @@ export default function AiAssistantPanel() {
               >
                 <MessagesSquare size={16} />
               </Button>
+              {canMakeImages && (
+                <Button
+                  type="button"
+                  variant={showImages ? 'secondary' : 'ghost'}
+                  size="icon"
+                  aria-pressed={showImages}
+                  aria-label={t('imagesTitle')}
+                  title={t('imagesTitle')}
+                  data-testid="ai-images-toggle"
+                  onClick={() => {
+                    setShowImages(!showImages);
+                    setImageSeed(null);
+                    setShowList(false);
+                  }}
+                >
+                  <ImagePlus size={16} />
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -251,6 +298,40 @@ export default function AiAssistantPanel() {
               </Button>
             </div>
           </header>
+
+          {offline && (
+            <p
+              role="status"
+              data-testid="ai-offline-notice"
+              className="border-b border-border bg-muted px-4 py-2 text-xs text-muted-foreground"
+            >
+              {t('errOffline')}
+            </p>
+          )}
+
+          {lowCredits && (
+            <div
+              role="status"
+              data-testid="ai-low-credits"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted px-4 py-2 text-xs text-foreground"
+            >
+              <span className="tabular-nums">
+                {t('creditsLow', { amount: formatCredits(lowCredits.balanceMicro, locale) })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => {
+                  setOpen(false);
+                  router.push('/settings?tab=ai#settings-section-ai-credits');
+                }}
+              >
+                {t('creditsTopUp')}
+              </Button>
+            </div>
+          )}
 
           <div
             ref={scrollRef}
@@ -284,9 +365,18 @@ export default function AiAssistantPanel() {
               />
             ) : (
               <>
+                {showImages && canMakeImages && (
+                  <AiImageStudio
+                    active={open && showImages}
+                    seed={imageSeed}
+                    onProposed={() => void refreshProposals()}
+                  />
+                )}
                 {empty &&
                   proposalState.proposals.length === 0 &&
-                  proposalState.batches.length === 0 && (
+                  proposalState.batches.length === 0 &&
+                  confirmationState.items.length === 0 &&
+                  !showImages && (
                     <div className="space-y-3">
                       <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
                       <RouteStarterChips
@@ -318,6 +408,19 @@ export default function AiAssistantPanel() {
                   onApplyProposal={proposalState.apply}
                   onDiscardProposal={proposalState.discard}
                   onUndoBatch={proposalState.undo}
+                />
+
+                <AiConfirmationCards
+                  items={confirmationState.items}
+                  busyId={confirmationState.busyId}
+                  replying={chat.busy}
+                  onConfirm={(id) => void confirmationState.confirm(id)}
+                  onCancel={(id) => void confirmationState.cancel(id)}
+                  onRegenerate={(asset) => {
+                    setImageSeed({ ...asset });
+                    setShowImages(true);
+                  }}
+                  onProposed={() => void refreshProposals()}
                 />
               </>
             )}

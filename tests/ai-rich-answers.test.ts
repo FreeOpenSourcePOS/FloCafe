@@ -364,6 +364,58 @@ async function main(): Promise<void> {
     'tampered spec not rendered',
   );
 
+  // Per-reply usage: stored on the assistant message, cost 0 stays unknown, history exposes it.
+  assertOrThrow(
+    ['input_tokens', 'output_tokens', 'cost_micros'].every((c) => cols('ai_messages').includes(c)),
+    'ai_messages usage columns exist',
+  );
+  require('../main/db-extra-migrations').aiMessageUsage(db);
+  assertOrThrow(
+    require('../main/db').MIGRATIONS.some((m: any) => m.version === 155),
+    'migration 155 registered',
+  );
+  const { persistAiChatTurn } = require('../main/services/ai-chat-loop');
+  const base = {
+    actorId: owner.userId,
+    prompt: 'cost check',
+    finalText: 'ok',
+    lastModel: 'm',
+    stagedProposals: [],
+    historyLimit: 30,
+  };
+  const priced = persistAiChatTurn({
+    ...base,
+    requestedConversationId: null,
+    usage: { inputTokens: 120, outputTokens: 30, costMicros: 4200 },
+  });
+  const local = persistAiChatTurn({
+    ...base,
+    requestedConversationId: null,
+    usage: { inputTokens: 50, outputTokens: 10, costMicros: 0 },
+  });
+  const read = async (r: { conversationId: string; assistantMessageId: string }) =>
+    (await request(app).get(`/api/ai/history/${r.conversationId}`)).body.messages.find(
+      (m: any) => m.id === r.assistantMessageId,
+    );
+  assertEqualOrThrow(
+    JSON.stringify((await read(priced)).usage),
+    JSON.stringify({ inputTokens: 120, outputTokens: 30, costMicros: 4200 }),
+    'history returns tokens and cost',
+  );
+  assertEqualOrThrow(
+    JSON.stringify((await read(local)).usage),
+    JSON.stringify({ inputTokens: 50, outputTokens: 10, costMicros: 0 }),
+    'unknown cost is returned as 0, never invented',
+  );
+  assertEqualOrThrow(
+    db.prepare('SELECT cost_micros c FROM ai_messages WHERE id = ?').get(local.assistantMessageId)
+      .c,
+    null,
+    'unknown cost stored as NULL',
+  );
+  const noUsage = persistAiChatTurn({ ...base, requestedConversationId: null });
+  assertEqualOrThrow((await read(noUsage)).usage, undefined, 'no usage when none was recorded');
+
   // A typed figure is flagged on the usage row and the element.
   script.push(answer(`Total.${fenced(one('text', { text: 'Sales 4,321.00' }))}`));
   const flagged = parseSse((await stream({ message: 'Typed figure' })).body).at(-1)!.data;
@@ -389,6 +441,56 @@ async function main(): Promise<void> {
     'invalid',
     'usage flagged invalid',
   );
+
+  // Grounding: an analytical reply is annotated, never changed, and the annotation is persisted.
+  assertOrThrow(cols('ai_messages').includes('trace'), 'ai_messages.trace exists');
+  require('../main/db-extra-migrations').aiMessageTrace(db);
+  assertOrThrow(
+    require('../main/db').MIGRATIONS.some((m: any) => m.version === 157),
+    'migration 157 registered',
+  );
+  const groundedReply = 'Net sales were 4,321.00 across 0 orders on 2026-12-14, the 2nd shift.';
+  script.push((_req, res) => toolRound(res), answer(groundedReply));
+  const grounded = parseSse((await stream({ message: 'Sales yesterday?' })).body).at(-1)!.data;
+  assertEqualOrThrow(grounded.message, groundedReply, 'the reply is not altered');
+  assertEqualOrThrow(
+    JSON.stringify(grounded.trace.unverified),
+    JSON.stringify(['4321']),
+    'only the untraced figure is flagged',
+  );
+  assertEqualOrThrow(grounded.trace.calls[0].tool, 'reports_sales_summary', 'trace names the tool');
+  assertOrThrow(
+    typeof grounded.trace.calls[0].asOf === 'string' && grounded.trace.timezone,
+    'trace carries as-of time and store timezone',
+  );
+  const reopened = await request(app).get(`/api/ai/history/${grounded.conversationId}`);
+  const reopenedReply = reopened.body.messages.find(
+    (m: any) => m.id === grounded.assistantMessageId,
+  );
+  assertEqualOrThrow(
+    JSON.stringify(reopenedReply.trace),
+    JSON.stringify(grounded.trace),
+    'the trace survives reopening the conversation',
+  );
+  assertEqualOrThrow('trace' in reopened.body.messages[0], false, 'user messages carry no trace');
+  db.prepare('UPDATE ai_messages SET trace = ? WHERE id = ?').run(
+    '{"calls":7}',
+    grounded.assistantMessageId,
+  );
+  const brokenTrace = await request(app).get(`/api/ai/history/${grounded.conversationId}`);
+  assertEqualOrThrow(
+    brokenTrace.body.messages.find((m: any) => m.id === grounded.assistantMessageId).trace,
+    undefined,
+    'a malformed stored trace is dropped',
+  );
+
+  script.push((_req, res) => toolRound(res), answer('Net sales were 0 across 0 orders.'));
+  const clean = parseSse((await stream({ message: 'Sales yesterday?' })).body).at(-1)!.data;
+  assertEqualOrThrow(clean.trace.unverified.length, 0, 'traced figures are not flagged');
+
+  script.push(answer('Hello, 4,321 is a number I made up.'));
+  const chatty = parseSse((await stream({ message: 'Hi' })).body).at(-1)!.data;
+  assertEqualOrThrow(chatty.trace, undefined, 'a turn without analytical tools is not checked');
 
   // Erasing history erases the specs with it.
   const withSpec = () =>

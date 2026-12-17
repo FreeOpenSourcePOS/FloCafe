@@ -2630,6 +2630,11 @@ async function main() {
     assertEqualOrThrow(review.status, 200, 'preview succeeds');
     assertEqualOrThrow(review.data.created, 6, 'six valid products would be created');
     assertEqualOrThrow(review.data.skipped, 1, 'duplicate item is skipped in the preview');
+    assertEqualOrThrow(
+      JSON.stringify(review.data.skippedRows),
+      JSON.stringify([{ row: 4, item: 'Review Pizza Two' }]),
+      'preview names a row that repeats an earlier row of the file',
+    );
     assertEqualOrThrow(review.data.failed, 4, 'invalid and blocked rows are counted');
     assertEqualOrThrow(review.data.categoriesCreated, 5, 'preview counts shared parent once');
     assertEqualOrThrow(
@@ -2746,6 +2751,11 @@ async function main() {
       repeat.data.created,
       0,
       'reopening the same import creates no duplicate items',
+    );
+    assertEqualOrThrow(
+      repeat.data.skippedRows.map((skippedRow: { item: string }) => skippedRow.item).join('|'),
+      'Review Pizza One|Review Pizza Two|Review Pizza Two|Review Coffee|Review Tea|Review Existing|Review Map',
+      'a repeated import lists every row that already exists',
     );
     assertEqualOrThrow(
       repeat.data.categoriesCreated,

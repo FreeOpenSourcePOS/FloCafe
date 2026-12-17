@@ -183,7 +183,7 @@ async function main(): Promise<void> {
 
   throws(
     () => assignments.resolveAiCapability('chat'),
-    /capability_unavailable.*unassigned/,
+    /No usable model for chat \(unassigned\)/,
     'nothing assigned',
   );
 
@@ -204,19 +204,19 @@ async function main(): Promise<void> {
       .map((a: any) => a.capability)
       .sort()
       .join(),
-    'chat,reasoning',
-    'only chat and reasoning are assigned',
+    'chat,reasoning,vision',
+    'vision follows the chat model so image attachments keep working',
+  );
+  assertEqualOrThrow(
+    assignments.resolveAiCapability('vision').model,
+    'vendor/model-a',
+    'the chat model serves images when no vision model was chosen',
   );
   assertEqualOrThrow(registry.adoptLegacyAiProvider(), null, 'adoption runs once');
   assertEqualOrThrow(
     assignments.resolveAiCapability('chat').model,
     'vendor/model-a',
     'chat keeps its model',
-  );
-  throws(
-    () => assignments.resolveAiCapability('vision'),
-    /vision \(unassigned\)/,
-    'a chat model is never reused for vision',
   );
 
   // Secrets stay out of the database and the vault file is not plain text.
@@ -289,7 +289,7 @@ async function main(): Promise<void> {
   );
   const ack = { acknowledged: true };
   assignments.setAiAssignment('vision', { providerId: openai.id, model: 'v1', ...ack });
-  throws(() => assignments.resolveAiCapability('vision'), /no_key/, 'keyless cloud provider');
+  throws(() => assignments.resolveAiCapability('vision'), /\(no_key\)/, 'keyless cloud provider');
   assignments.setAiAssignment('vision', {
     providerId: openai.id,
     model: 'v1',
@@ -339,7 +339,7 @@ async function main(): Promise<void> {
   });
   assertEqualOrThrow(
     seen.join(),
-    'https://openrouter.ai/api/v1/key,https://openrouter.ai/api/v1/models',
+    'https://openrouter.ai/api/v1/key,https://openrouter.ai/api/v1/models?output_modalities=all',
     'key is checked before the list',
   );
   assertEqualOrThrow(models[0].capabilities.vision, 'unsupported', 'name is not evidence');

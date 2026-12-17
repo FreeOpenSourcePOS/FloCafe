@@ -691,7 +691,9 @@ With `mode: "preview"`, product import returns the proposed changes without pers
 Category names match case-insensitively after trimming surrounding whitespace. The preview
 proposes a root category or a two-level category path when no matching category exists. It
 returns `categoriesCreated`, the `newCategories` paths, editable `categories` groups and
-their valid item counts, existing category `choices`, and `categoryIssues` with affected rows.
+their valid item counts, existing category `choices`, `categoryIssues` with affected rows, and
+`skippedRows`, the rows (`row`, `item`) left out because the name already exists in that category,
+either on the menu or in an earlier row of the same file.
 Optional `categoryChanges` entries use a group’s returned `key` plus `name`, `parent`, and
 `categoryId` strings. When `categoryId` is empty, the importer matches or creates the edited
 path. A supplied ID selects an existing category.
@@ -723,28 +725,34 @@ recipe) plus a `reviewToken`. A commit without the matching `reviewToken` for th
 options returns `409` with `code: "review_required"`. A commit returns `201` with the counts and a
 `batchId`.
 
+The Inventory page's **CSV** button, on the Supplies and Recipes tabs, drives these routes. It shows
+only with `catalog.import-export`, on a page that itself needs `inventory.manage`. The dialog
+downloads a blank template (the header line), the sample file (`/template/:type`) and the current
+data, reviews the file with `dryRun` before committing, and lists past imports with undo.
+
 ### Drive-through and customer profile
 
 Routers: `main/routes/drive-through.ts` (`/api/drive-through`) and `main/routes/customer-profile.ts` (mounted under `/api/customers`).
 
-`POST /api/orders` accepts `type: "drive_through"` with an optional `drive_through` object (`lane`, `call_out_name`, `vehicle_colour`, `vehicle_make`, `vehicle_model`, `vehicle_plate`, `customer_vehicle_id`); every field is optional and the saved values are a snapshot stored in `order_drive_through`. The type may use `dispatch_policy: "on_payment"`.
+`POST /api/orders` accepts `type: "drive_through"` with an optional `drive_through` object (`lane`, `call_out_name`, `vehicle_colour`, `vehicle_make`, `vehicle_model`, `vehicle_plate`, `customer_vehicle_id`); every field is optional unless the owner lists it in `required_fields` (`400` otherwise), and the saved values are a snapshot stored in `order_drive_through`. The type may use `dispatch_policy: "on_payment"`.
 
-| Method   | Path                                       | Authorization                             | Response                                                                                                                                               |
-| -------- | ------------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET`    | `/api/drive-through/orders/:id`            | `orders.create` or `orders.status.update` | The order's drive-through snapshot.                                                                                                                    |
-| `POST`   | `/api/drive-through/orders/:id/arrived`    | same                                      | Stamps `arrived_at` once.                                                                                                                              |
-| `POST`   | `/api/drive-through/orders/:id/handed-off` | same                                      | Stamps `handed_off_at` once.                                                                                                                           |
-| `GET`    | `/api/drive-through/config`                | same                                      | `{ enabled, show_plate, print_plate }`, all off by default.                                                                                            |
-| `PUT`    | `/api/drive-through/config`                | `settings.manage` and owner role          | Updates the supplied booleans. The POS shows the Drive-through order type only when `enabled` is true.                                                 |
-| `GET`    | `/api/reports/order-types`                 | `reports.view`                            | Orders and sales per order type for `from`..`to` (or `date`); cancelled orders excluded. `GET /api/reports/summary` also returns it as `ordersByType`. |
+| Method   | Path                                       | Authorization                             | Response                                                                                                                                                                                                                                                                                                                                       |
+| -------- | ------------------------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/drive-through/orders/:id`            | `orders.read`                             | The order's drive-through snapshot without `vehicle_plate`; `print_plate` is added when the owner prints plates. The two stage routes return the same shape.                                                                                                                                                                                   |
+| `GET`    | `/api/drive-through/queue`                 | `orders.read`                             | `{ alert_minutes, cars }`: orders from the last 12 hours not yet handed off, never with the plate.                                                                                                                                                                                                                                             |
+| `POST`   | `/api/drive-through/orders/:id/arrived`    | `orders.create` or `orders.status.update` | Stamps `arrived_at` once.                                                                                                                                                                                                                                                                                                                      |
+| `POST`   | `/api/drive-through/orders/:id/handed-off` | `orders.create` or `orders.status.update` | Stamps `handed_off_at` once.                                                                                                                                                                                                                                                                                                                   |
+| `GET`    | `/api/drive-through/config`                | `orders.create` or `orders.status.update` | `{ enabled, show_plate, print_plate, required_fields, alert_minutes }`. Flags are off and `required_fields` is empty by default; `alert_minutes` is 5.                                                                                                                                                                                         |
+| `PUT`    | `/api/drive-through/config`                | `settings.manage` and owner role          | Updates the supplied values. `required_fields` takes `call_out_name`, `lane`, `vehicle_colour`, `vehicle_make`, `vehicle_plate` (the plate only applies when `show_plate`); `alert_minutes` is 0 (off) to 240.                                                                                                                                 |
+| `GET`    | `/api/reports/order-types`                 | `reports.view`                            | Orders and sales per order type for `from`..`to` (or `date`); cancelled orders excluded. `GET /api/reports/summary` also returns it as `ordersByType`.                                                                                                                                                                                         |
 | `GET`    | `/api/reports/partners`                    | `reports.view`                            | Sales, commission, delivery cost, rider cash returned, net and expected payout per channel (`partner:<provider>` or another channel source) for `from`..`to` (or `date`), in integer minor units; cancelled orders excluded. Net is sales minus commission minus delivery cost; an order without a stored expected payout contributes its net. |
-| `GET`    | `/api/drive-through/stats`                 | same                                      | Per-lane counts and average seconds to hand-off, plus cars still waiting.                                                                              |
-| `GET`    | `/api/customers/birthdays`                 | `customers.view`                          | Birthdays in the next `days` (default 7, max 31).                                                                                                      |
-| `GET`    | `/api/customers/vehicles/lookup`           | `customers.view`                          | Regulars matched by exact plate or name/nickname substring.                                                                                            |
-| `GET`    | `/api/customers/:id/profile`               | `customers.view`                          | Birthday, anniversary, nickname, consent, dietary note, and vehicles.                                                                                  |
-| `PUT`    | `/api/customers/:id/profile`               | `customers.edit`                          | Updates the supplied fields. Dates are `YYYY-MM-DD` (not future, 1900 or later) or `--MM-DD`; consent needs a channel and is timestamped.              |
-| `POST`   | `/api/customers/:id/vehicles`              | `customers.edit`                          | Adds a vehicle.                                                                                                                                        |
-| `DELETE` | `/api/customers/:id/vehicles/:vehicleId`   | `customers.edit`                          | Removes a vehicle.                                                                                                                                     |
+| `GET`    | `/api/drive-through/stats`                 | same                                      | Per-lane counts and average seconds to hand-off, plus cars still waiting.                                                                                                                                                                                                                                                                      |
+| `GET`    | `/api/customers/birthdays`                 | `customers.view`                          | Birthdays in the next `days` (default 7, max 31).                                                                                                                                                                                                                                                                                              |
+| `GET`    | `/api/customers/vehicles/lookup`           | `customers.view`                          | Regulars matched by exact plate or name/nickname substring.                                                                                                                                                                                                                                                                                    |
+| `GET`    | `/api/customers/:id/profile`               | `customers.view`                          | Birthday, anniversary, nickname, consent, dietary note, and vehicles.                                                                                                                                                                                                                                                                          |
+| `PUT`    | `/api/customers/:id/profile`               | `customers.edit`                          | Updates the supplied fields. Dates are `YYYY-MM-DD` (not future, 1900 or later) or `--MM-DD`; consent needs a channel and is timestamped.                                                                                                                                                                                                      |
+| `POST`   | `/api/customers/:id/vehicles`              | `customers.edit`                          | Adds a vehicle.                                                                                                                                                                                                                                                                                                                                |
+| `DELETE` | `/api/customers/:id/vehicles/:vehicleId`   | `customers.edit`                          | Removes a vehicle.                                                                                                                                                                                                                                                                                                                             |
 
 `POST /api/customers/import-csv` also reads the optional columns `birthday` (or `date of birth`), `anniversary`, `nickname` and `dietary note`. A row with an invalid or future date is counted as invalid. Marketing consent is never imported, so it must be recorded per customer. CSVs without these columns import as before.
 
@@ -1120,7 +1128,7 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 | Method   | Path                                | Authorization                            | Parameters                                                                                                                                                                                                                                               | Response                                                                                                                                                                                                           |
 | -------- | ----------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET`    | `/openapi.json`                     | any key                                  | none                                                                                                                                                                                                                                                     | The OpenAPI document.                                                                                                                                                                                              |
-| `GET`    | `/store`                            | any key                                  | none                                                                                                                                                                                                                                                     | `{ name, business_type, country, timezone, business_day_start_time, currency, fraction_digits }`.                                                                                                                  |
+| `GET`    | `/store`                            | any key                                  | none                                                                                                                                                                                                                                                     | `{ name, business_type, country, timezone, business_day_start_time, currency, fraction_digits, menu_write_version }`.                                                                                              |
 | `GET`    | `/categories`                       | `menu:read`                              | page                                                                                                                                                                                                                                                     | Categories that are not archived.                                                                                                                                                                                  |
 | `GET`    | `/products`                         | `menu:read`                              | page                                                                                                                                                                                                                                                     | Products with non-archived variants and add-on group ids. `stock` appears with `inventory:read`. Cost is never included.                                                                                           |
 | `GET`    | `/products/:id`                     | `menu:read`                              | path: `id`                                                                                                                                                                                                                                               | `{ product }`.                                                                                                                                                                                                     |
@@ -1143,6 +1151,119 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 | `POST`   | `/products/:id/stock`               | `inventory:write`                        | path: `id`; body: `variant_id`, `action` (`set`, `increase`, `decrease`), `quantity`, `reason`                                                                                                                                                           | `{ product, changed }`. Archived variants are rejected (`404`).                                                                                                                                                    |
 | `PUT`    | `/mappings`                         | `menu:write`                             | body: `entity_type`, `entity_id`, `external_id`                                                                                                                                                                                                          | The saved mapping. `404` `entity_not_found`.                                                                                                                                                                       |
 | `DELETE` | `/mappings`                         | `menu:write`                             | body: `entity_type`, `external_id`                                                                                                                                                                                                                       | `{ deleted }`.                                                                                                                                                                                                     |
+
+#### Menu sync by external reference
+
+`GET /store` reports `menu_write_version: 1`. An external reference is an opaque string of 1 to 100
+characters chosen by the caller, unique per resource type within the key's `external_system`. It is
+the same identifier as `external_id` in `/mappings`. To adopt a record that already exists (for
+example one imported from CSV), link it with `PUT /mappings` before the first upsert; otherwise the
+upsert creates a new record, because display names are never used as identity.
+
+| Method | Path                                                                       | Authorization                         | Body                                                                                                                                                                              |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/menu`                                                                    | `menu:read`                           | none                                                                                                                                                                              |
+| `PUT`  | `/menu/categories/:external_reference`                                     | `menu:write`                          | `name`, `description`, `parent_external_reference`, `sort_order`, `available`, `updated_at`                                                                                       |
+| `PUT`  | `/menu/addon-groups/:external_reference`                                   | `menu:write`                          | `name`, `description`, `required`, `min_selection`, `max_selection`, `allow_multiple_quantities`, `sort_order`, `available`, `options`, `updated_at`                              |
+| `PUT`  | `/menu/products/:external_reference`                                       | `menu:write`                          | `name`, `description`, `category_external_reference`, `price`, `available`, `sku`, `tax_category_id`, `tax_behavior`, `tags`, `dietary_tags`, `image`, `sort_order`, `updated_at` |
+| `POST` | `/menu/products/:external_reference/addon-groups`                          | `menu:write`                          | `add_external_references`, `remove_external_references`, `remove_ids`                                                                                                             |
+| `GET`  | `/inventory/supplies`                                                      | `inventory:read` + `supplies.manage`  | none                                                                                                                                                                              |
+| `GET`  | `/inventory/products/:external_reference/association`                      | `inventory:read`                      | none                                                                                                                                                                              |
+| `GET`  | `/inventory/products/:external_reference/recipe`                           | `inventory:read` + `supplies.manage`  | none                                                                                                                                                                              |
+| `GET`  | `/inventory/addon-options/:external_reference/stock`                       | `inventory:read`                      | none                                                                                                                                                                              |
+| `PUT`  | `/inventory/products/:external_reference/link`                             | `inventory:write` + `catalog.manage`  | `inventory_product_external_reference` or `inventory_product_id`, `deduction_quantity`, `updated_at`                                                                              |
+| `PUT`  | `/inventory/products/:external_reference/variants/:variant_reference/link` | `inventory:write` + `catalog.manage`  | the link fields and `recipe_multiplier`                                                                                                                                           |
+| `PUT`  | `/inventory/products/:external_reference/recipe`                           | `inventory:write` + `supplies.manage` | `yield_quantity`, `active`, `items` (`supply_id`, `quantity`, `unit`), `updated_at`                                                                                               |
+| `PUT`  | `/inventory/addon-options/:external_reference/stock`                       | `inventory:write`                     | `track_inventory`, `stock_quantity`, `low_stock_threshold`, `updated_at`                                                                                                          |
+
+A permission named after `+` is one the staff member accountable for the key must also hold
+(`403` `missing_permission`).
+
+- **Omitted and `null`.** An omitted field keeps its stored value. `null` clears `description`,
+  `parent_external_reference`, `category_external_reference`, `sku`, `tax_category_id`, `image`,
+  `max_quantity` and the inventory link. It is refused elsewhere.
+- **Creating.** A category or group needs `name`, a new option `name` and `price`, a product `name`
+  and `price`. Categories, groups and options start active; a product starts unavailable unless
+  `available: true` is sent.
+- **Stale writes.** Changing an existing menu record needs `updated_at`, the time of the change in the
+  caller's system (`400` `updated_at_required`; a future time is `400` `invalid_timestamp`). It is
+  compared with the `updated_at` of the caller's last write, or with a later POS change, and an older
+  one is `409` `stale_write`. Send it on creation too, so that edits queued behind the create are
+  accepted. A request that matches the stored values needs none and changes nothing. Inventory writes
+  check `updated_at` only when it is sent.
+- **Owner field groups.** Prices, availability, names/descriptions/tags and images follow the same
+  Settings switches as product sync (`403` `field_group_disabled`).
+- **Retiring.** Send `available: false`. Nothing is deleted. Options left out of `options` are
+  unchanged. A retired group or option keeps its reference, so a later upsert revives it. A category
+  with subcategories cannot be retired (`409` `category_in_use`). A category or product deleted by
+  staff loses its reference, and the next upsert creates a new record.
+- **Recipe lines.** A sent `items` list replaces the whole recipe, so a line is removed by leaving it
+  out of the list (1 to 100 lines). Omitting `items` keeps every line; `active: false` switches the
+  recipe off without deleting it.
+- **Links.** Only the named links of the one product change. `remove_ids` takes FloCafe group ids,
+  for links that have no reference. Links inherited from a category appear in `GET /menu` as
+  `category_addon_groups` and are not changed by this operation.
+- **Preview.** `?validate_only=true` (refused by other write routes) runs the same authorization and validation in a rolled-back
+  transaction. It needs no `Idempotency-Key` and counts against the write limit. New records have
+  `id: null`.
+- **Atomicity.** Each request is one transaction: a group and all its options are written together or
+  not at all. There is no batch endpoint.
+- **Errors.** `details` carries `field`, `external_reference` (the option's, when an option is at
+  fault) and, where useful, `expected`. `validation_failed` also lists every bad field in
+  `details.errors`.
+- **Not covered.** Supplies are read-only. Variants cannot be created or edited through `/menu`; use
+  `PATCH /products/:id/variants/:variantId` for price and availability. Category-level add-on links are
+  read-only.
+
+```http
+PUT /api/integrations/v1/menu/products/latte
+Authorization: Bearer <API key>
+Idempotency-Key: 7f2c1a
+
+{ "name": "Latte", "price": 4.5, "category_external_reference": "hot", "available": true }
+```
+
+```json
+{
+  "id": "12",
+  "external_reference": "latte",
+  "created": true,
+  "changed": ["name", "price", "available", "category_external_reference"],
+  "validate_only": false,
+  "committed": true
+}
+```
+
+The same request with `?validate_only=true` answers `200` and stores nothing:
+
+```json
+{
+  "id": null,
+  "external_reference": "latte",
+  "created": true,
+  "changed": ["name", "price", "available", "category_external_reference"],
+  "validate_only": true,
+  "committed": false
+}
+```
+
+A refused request answers:
+
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "options.0.price must be a non-negative number",
+    "details": {
+      "external_reference": "oat",
+      "field": "options.0.price",
+      "code": "invalid_value",
+      "expected": "a non-negative number",
+      "errors": [{ "field": "options.0.price", "external_reference": "oat" }]
+    }
+  }
+}
+```
 
 ### Channel orders
 
@@ -1418,27 +1539,30 @@ The Server App implements no business logic. It authenticates the caller, checks
 `http://127.0.0.1:<main port>/api/...`. [System overview](../architecture/overview.md#the-server-app-is-a-filtered-proxy-not-a-second-api)
 owns that boundary model; this section is the allowlist.
 
-Twenty-eight routes in total, seventeen of which forward:
+Thirty-one routes in total, twenty of which forward:
 
-| Method | Path                              | Forwards to                                                                                                     |
-| ------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/categories`                 | `GET /api/categories`                                                                                           |
-| `GET`  | `/api/products`                   | `GET /api/products`                                                                                             |
-| `GET`  | `/api/products/:id/image`         | `GET /api/products/:id/image`                                                                                   |
-| `GET`  | `/api/tables`                     | `GET /api/tables`                                                                                               |
-| `POST` | `/api/tables/:id/move-order`      | `POST /api/tables/:id/move-order`                                                                               |
-| `GET`  | `/api/orders`                     | `GET /api/orders`                                                                                               |
-| `POST` | `/api/orders`                     | `POST /api/orders`                                                                                              |
-| `POST` | `/api/orders/:id/items`           | `POST /api/orders/:id/items`                                                                                    |
-| `GET`  | `/api/customers-search`           | `GET /api/customers-search`                                                                                     |
-| `GET`  | `/api/crm/lookup`                 | `GET /api/crm/lookup`                                                                                           |
-| `POST` | `/api/customers`                  | `POST /api/customers`                                                                                           |
-| `POST` | `/api/printers/print-kot`         | `POST /api/printers/print-kot`                                                                                  |
-| `POST` | `/api/printers/print-bill`        | `POST /api/printers/print-bill` (`403` `BILL_PRINTING_DISABLED` when `server_app_bill_printing_enabled` is off) |
-| `GET`  | `/api/settings/auto_lock_minutes` | `GET /api/settings/auto_lock_minutes`                                                                           |
-| `GET`  | `/api/sounds`                     | `GET /api/sounds`                                                                                               |
-| `GET`  | `/api/sounds/alerts`              | `GET /api/sounds/alerts`                                                                                        |
-| `GET`  | `/api/sounds/:id/data`            | `GET /api/sounds/:id/data`                                                                                      |
+| Method | Path                                       | Forwards to                                                                                                     |
+| ------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/categories`                          | `GET /api/categories`                                                                                           |
+| `GET`  | `/api/products`                            | `GET /api/products`                                                                                             |
+| `GET`  | `/api/products/:id/image`                  | `GET /api/products/:id/image`                                                                                   |
+| `GET`  | `/api/tables`                              | `GET /api/tables`                                                                                               |
+| `POST` | `/api/tables/:id/move-order`               | `POST /api/tables/:id/move-order`                                                                               |
+| `GET`  | `/api/orders`                              | `GET /api/orders`                                                                                               |
+| `POST` | `/api/orders`                              | `POST /api/orders`                                                                                              |
+| `POST` | `/api/orders/:id/items`                    | `POST /api/orders/:id/items`                                                                                    |
+| `GET`  | `/api/customers-search`                    | `GET /api/customers-search`                                                                                     |
+| `GET`  | `/api/crm/lookup`                          | `GET /api/crm/lookup`                                                                                           |
+| `POST` | `/api/customers`                           | `POST /api/customers`                                                                                           |
+| `POST` | `/api/printers/print-kot`                  | `POST /api/printers/print-kot`                                                                                  |
+| `POST` | `/api/printers/print-bill`                 | `POST /api/printers/print-bill` (`403` `BILL_PRINTING_DISABLED` when `server_app_bill_printing_enabled` is off) |
+| `GET`  | `/api/settings/auto_lock_minutes`          | `GET /api/settings/auto_lock_minutes`                                                                           |
+| `GET`  | `/api/sounds`                              | `GET /api/sounds`                                                                                               |
+| `GET`  | `/api/sounds/alerts`                       | `GET /api/sounds/alerts`                                                                                        |
+| `GET`  | `/api/sounds/:id/data`                     | `GET /api/sounds/:id/data`                                                                                      |
+| `GET`  | `/api/drive-through/queue`                 | `GET /api/drive-through/queue`                                                                                  |
+| `POST` | `/api/drive-through/orders/:id/arrived`    | `POST /api/drive-through/orders/:id/arrived`                                                                    |
+| `POST` | `/api/drive-through/orders/:id/handed-off` | `POST /api/drive-through/orders/:id/handed-off`                                                                 |
 
 Adding a route to `3001` does not expose it on `3003`. A path becomes reachable from the Server App
 only when a forwarding route is added to `main/server-app.ts`.
@@ -1692,15 +1816,19 @@ a route added after this page was last checked will not appear until someone add
 
 Settings routes (`settings.manage`) under `/api/partners`: `GET /` lists partners offered for the store country with connection state and masked credentials; `POST /:provider/connect` saves credentials (encrypted file in the user-data folder, never the database) and tests the connection; `PUT /:provider/capabilities` turns on capabilities the partner declares; `DELETE /:provider` disconnects and clears credentials. `POST /mock/simulate-order` and `POST /:provider/poll` ingest inbound orders.
 
-Inbound partner orders enter the channel-order inbox with source `partner:<provider>`. An order with an unmapped item or modifier is held (`GET /mappings/pending`) until `POST /mappings/pending/:id/resolve` saves mappings; mappings are remembered per partner. Accept and reject decisions are pushed back when the partner supports status push. A failed status or availability push is kept in a retry queue (`partner_push_queue`, one entry per partner and order or product) and retried with exponential backoff from 30 seconds up to one hour, for at most 8 attempts; the latest error shows as `last_error` on the connection and clears once the queue for that partner drains. Retries are silent when the POS is offline. `GET /queue` lists each partner's waiting updates (`pending`), updates past the attempt cap (`gave_up`) and the latest error; `POST /queue/:provider/retry` retries the waiting updates now and `DELETE /queue/:provider` clears the ones given up on. Settings → Integrations shows the same state on each partner's card.
+Inbound partner orders enter the channel-order inbox with source `partner:<provider>`. An order with an unmapped item or modifier is held (`GET /mappings/pending`, `orders.read`; `GET /mappings/pending/suggestions` ranks up to three product names per unmapped item by name similarity, writes nothing and is what the fix-up screen offers as "Use ...") until `POST /mappings/pending/:id/resolve` saves mappings (`kind` `item` with `product_id` and optional `variant_id`, or `modifier` with `addon_id`); mappings are remembered per partner. A remembered add-on that the matched product does not offer holds the order again. The held list is recomputed on each read, and each unmapped modifier carries the `items` that have it with their matched `product_id`. The order routes' add-on rules apply before a release: a match they refuse returns an error and is not saved. Prices and tax come from the catalogue, never from the partner. Accept and reject decisions are pushed back when the partner supports status push. A failed status or availability push is kept in a retry queue (`partner_push_queue`, one entry per partner and order or product) and retried with exponential backoff from 30 seconds up to one hour, for at most 8 attempts; the latest error shows as `last_error` on the connection and clears once the queue for that partner drains. Retries are silent when the POS is offline. `GET /queue` lists each partner's waiting updates (`pending`), updates past the attempt cap (`gave_up`) and the latest error; `POST /queue/:provider/retry` retries the waiting updates now and `DELETE /queue/:provider` clears the ones given up on. Settings → Integrations shows the same state on each partner's card. `GET /offline` (`orders.read`) returns `connected` (a partner is connected) and `paused`, which is true for a connected partner while Offline mode is on or an enrolled gateway has lost its connection. The Integrations and channel-order screens show that partner orders are paused when `paused` is true, or when a partner is connected and the device reports it has no network. They update on the browser's network events and on each channel-order poll. Without an enrolled gateway, an internet outage that leaves the local network up is not detected.
 
 Partners with menu sync receive the catalog as a partner-neutral snapshot built from the same public menu the ordering page uses: categories, one line per product or product variant (prices in minor units, `available` from stock), and modifier groups with their add-ons. `POST /api/partners/:provider/menu/sync` (`settings.manage`, partner must have `menuSync` enabled) pushes the full menu and returns the number of mapped items and modifiers (`502 push_failed` and a queued retry when the partner rejects it). The external ids the partner assigns are stored in `partner_menu_mappings`, so inbound orders for pushed items map without the fix-up screen. Catalog changes (products, categories, add-on groups) trigger one debounced push per burst of edits to every partner with menu sync. Pausing or resuming online ordering (`channel_ordering_paused`) is pushed to partners with availability sync as open or closed; failed menu and store pushes use the same retry queue, one entry per partner.
 
-Delivery orders can be dispatched to a connected logistics partner: `GET /orders/:id/quotes`, `POST /orders/:id/dispatch` (`provider`, optional `customer_fee_minor`), `GET /orders/:id/deliveries` and `POST /deliveries/:id/cancel`. Fees are integer minor units. Partner events are recorded once per provider and event id, and a job never moves backwards. Only partners with a verified adapter can connect; the others are listed as needing approved API access.
+Delivery orders can be dispatched to a connected logistics partner: `GET /orders/:id/quotes`, `POST /orders/:id/dispatch` (`provider`, optional `customer_fee_minor`), `GET /orders/:id/deliveries` and `POST /deliveries/:id/cancel`. Fees are integer minor units. `customer_fee_minor` must be a non-negative integer and defaults to the order's delivery charge; it is recorded on the delivery job and does not change the order or bill. The order card shows a job's `tracking_url` as a link that opens outside the app, for `http` and `https` addresses only. Partner events are recorded once per provider and event id, and a job never moves backwards. Only partners with a verified adapter can connect; the others are listed as needing approved API access.
+
+`GET /dispatch-settings` (`orders.read`) and `PUT /dispatch-settings` (`settings.manage`) hold `default_provider`, `fallback_provider`, `policy` (`manual`, `when_accepted` or `when_ready`) and `auto_dispatch_unpaid`. Both providers must be connected with `outboundDispatch` enabled, and they must differ. The default is `manual` with no partner. From a manual or automatic dispatch, the fallback is asked only when the default partner certainly has no request: it fails before sending, or the adapter explicitly refuses. Any other error after sending leaves a failed job whose `failure_reason` asks staff to check with the partner before retrying, and no second rider is requested automatically. The order screen shows that warning. A queued Custom API `delivery.requested` retry is sent only while the job is still `requested`, dispatch is still enabled and the webhook URL is unchanged; otherwise, or once retries run out, the job fails with the same warning and is never resent. A job left without a partner reference by a restart is closed the same way when its order's deliveries are read. A later partner update reopens an unconfirmed job. With an automatic policy, a released delivery order with an address gets the default partner's rider once, when it is accepted (created, released, or accepted from the channel inbox) or when its status becomes `ready`. Orders delivered by the source platform or collected by the customer are skipped, as is any order that already has a delivery job. Unpaid orders (no fully paid bill and not prepaid on the partner platform) are skipped unless `auto_dispatch_unpaid` is on; the partner is not told an amount to collect. Automatic dispatch runs after the order commits and never blocks it.
 
 Partners that push events use the gateway's webhook relay at `/webhooks/partner-<provider>/<store>`: the gateway queues the request, the POS adapter verifies the signature with the stored credentials, and replays are harmless because orders and delivery events are idempotent. `POST /availability` (`product_id`, `in_stock`) pushes stock to partners with availability sync, and stock changes push automatically when a mapped product goes out of or back in stock (stock quantity or active flag), after the sale commits, and `GET /orders/:id/meta` returns what the partner told us about an order: who delivers it (`fulfilled_by`), the pickup code and how it was paid.
 
-Per-order partner money lives in `partner_order_money` (integer minor units): `PUT /orders/:id/money` (`settings.manage`) saves any of `commission_minor`, `delivery_cost_minor`, `rider_cash_returned_minor` and `payout_expected_minor` (null clears it) for a partner order, keeping omitted fields; other orders get 404 and negative or fractional values get 400. `GET /orders/:id/money` (`reports.view`) reads it. `orders.fulfilled_by` is copied from the partner's answer when the order is accepted. The Z report's extras carry `partnerSales`, the same per-channel figures for partner orders settled in the close window.
+Per-order partner money lives in `partner_order_money` (integer minor units): `PUT /orders/:id/money` (`settings.manage`) saves any of `commission_minor`, `delivery_cost_minor`, `rider_cash_returned_minor` and `payout_expected_minor` (null clears it) for a partner order, keeping omitted fields; other orders get 404 and negative or fractional values get 400. `GET /orders/:id/money` (`reports.view`) reads it. Sending `rider_cash_returned_minor` also needs `cash.movements.manage` and moves the drawer as described next.
+
+Rider cash moves the drawer. `GET` and `PUT /orders/:id/rider-cash` (`cash.movements.manage`; body `amount_minor`) serve partner orders and delivery orders that have a partner delivery job (others get 404). The drawer holds the returned amount minus the cash already recorded as payments on the order's bills, so a cash payment is never counted twice: each save posts only the difference, as a `pay_in` or `pay_out` movement with the reason `Rider cash: order <number>`, to the caller's open shift and today's business date. Cash payments and payment-method corrections on the order adjust the drawer the same way. A change that moves the drawer follows the manual movement rules (`409` `cash_session_required` when an open shift is required, `409` `day_already_closed` on a closed day); a payment taken on a closed day posts nothing. These movements count in expected cash on X, Z and day close, cannot be voided by hand (change the amount on the order instead), and never alter a stored closure. `GET` returns `amount_minor`, `paid_cash_minor`, `drawer_minor`, `eligible` and `recorded_only`, which is true for an amount saved before rider cash moved the drawer; such amounts are not posted until saved again. `orders.fulfilled_by` is copied from the partner's answer when the order is accepted. The Z report's extras carry `partnerSales`, the same per-channel figures for partner orders settled in the close window; the X and Z report screens, the printed report and the CSV, XLSX and HTML exports list them per partner. The dashboard shows the `/api/reports/partners` figures for every channel in the selected period.
 
 ### Custom API partner
 
@@ -1710,10 +1838,10 @@ The `custom_api` partner connects the owner's own system. `POST /api/partners/cu
 
 **Inbound routes.** Both use the Integration API's bearer key and the `orders:write` scope, require an `Idempotency-Key`, refuse unknown fields, and answer in the Integration API error shape under `/api/integrations/v1`:
 
-| Method | Path                                                     | Body                                                                                                                                                                              | Reply                                                                                                     |
-| ------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `POST` | `/partners/custom-api/orders`                            | `external_order_id`, `order_type` (`delivery` or `takeaway`), `payment` (`prepaid` or `cod`), `items` (`external_id`, `name`, `quantity`, optional `modifiers`), optional `customer`, `note`, `fulfilled_by`, `pickup_code` | `201` `{ state: 'received', channel_order_id, duplicate }`, or `{ state: 'needs_mapping', pending_id, unmapped }` while an item has no mapping. A resent `external_order_id` returns `duplicate: true`. |
-| `POST` | `/partners/custom-api/deliveries/:id/updates`            | `event_id`, `status` (`assigned`, `picked_up`, `delivered`, `cancelled`, `failed`), optional `rider_name`, `rider_phone`, `rider_vehicle`, `tracking_url`, `eta_minutes`, `proof_code`, `failure_reason` | `200` `{ applied, delivery }`. An `event_id` is applied once, a job never moves backwards and a finished job ignores later events (`applied: false`); an unknown job is `404`. |
+| Method | Path                                          | Body                                                                                                                                                                                                                        | Reply                                                                                                                                                                                                   |
+| ------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/partners/custom-api/orders`                 | `external_order_id`, `order_type` (`delivery` or `takeaway`), `payment` (`prepaid` or `cod`), `items` (`external_id`, `name`, `quantity`, optional `modifiers`), optional `customer`, `note`, `fulfilled_by`, `pickup_code` | `201` `{ state: 'received', channel_order_id, duplicate }`, or `{ state: 'needs_mapping', pending_id, unmapped }` while an item has no mapping. A resent `external_order_id` returns `duplicate: true`. |
+| `POST` | `/partners/custom-api/deliveries/:id/updates` | `event_id`, `status` (`assigned`, `picked_up`, `delivered`, `cancelled`, `failed`), optional `rider_name`, `rider_phone`, `rider_vehicle`, `tracking_url`, `eta_minutes`, `proof_code`, `failure_reason`                    | `200` `{ applied, delivery }`. An `event_id` is applied once, a job never moves backwards and a finished job ignores later events (`applied: false`); an unknown job is `404`.                          |
 
 Both routes answer `409` `not_enabled` until the matching capability (`inboundOrders`, `tracking`) is on.
 
@@ -1721,31 +1849,130 @@ Both routes answer `409` `not_enabled` until the matching capability (`inboundOr
 
 All routes are under `/api/ai` and need `ai.manage`. Responses never contain keys or header values.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/providers` | Saved providers and capability assignments |
-| `POST` | `/providers` | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`, `consent`) |
-| `PUT` | `/providers/:id` | Edit a provider |
-| `DELETE` | `/providers/:id` | Remove; add `?confirm=true` when it is assigned |
-| `POST` | `/providers/:id/models/refresh` | Test the connection and reload the model list |
-| `GET` | `/providers/:id/models` | Cached model list and `updatedAt` |
-| `POST` | `/providers/:id/test` | Send one fixed short message to `model`; needs consent, refuses offline |
-| `PUT` | `/assignments/:capability` | Assign `providerId` and `model`; `acknowledged` for unconfirmed support |
-| `DELETE` | `/assignments/:capability` | Clear an assignment |
+Every failure of an AI route (providers, assignments, chat, streaming, daily summary, images) answers
+`{ error, code, message, retryable, status, provider?, details? }`, with the HTTP status in `status`.
+`code` is one of `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
+`tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`, `context_limit`,
+`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `account_suspended`,
+`credits_disabled`, `credits_update_required`, `credits_unavailable`, `offline`, `consent_required`,
+`content_blocked`, `forbidden`, `cancelled`, `invalid_request` or `internal`; the image routes add the
+codes listed under [AI images](#ai-images). `provider` is the name of the saved provider that failed,
+and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
+`{ capability, reason }` for `capability_unavailable`. See
+[Errors, retries and fallbacks](../architecture/ai-assistant.md#errors-retries-and-fallbacks).
+
+| Method   | Path                            | Purpose                                                                                                                                                                                                                 |
+| -------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/providers`                    | Saved providers and capability assignments                                                                                                                                                                              |
+| `POST`   | `/providers`                    | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`, `consent`)                                                                                                                                              |
+| `PUT`    | `/providers/:id`                | Edit a provider                                                                                                                                                                                                         |
+| `DELETE` | `/providers/:id`                | Remove; add `?confirm=true` when it is assigned                                                                                                                                                                         |
+| `POST`   | `/providers/:id/models/refresh` | Test the connection and reload the model list                                                                                                                                                                           |
+| `GET`    | `/providers/:id/models`         | Cached model list and `updatedAt`                                                                                                                                                                                       |
+| `POST`   | `/providers/:id/test`           | Send one fixed short message to `model`; needs consent, refuses offline                                                                                                                                                 |
+| `GET`    | `/tool-settings`                | `{ enabled, disabledReadTools, tools }`: the master switch, the tool ids turned off, and the tools that can be switched (every read tool and the chat-only catalogue and customer write tools; `tier` tells them apart) |
+| `PUT`    | `/tool-settings`                | Body `enabled` (boolean) and/or `disabledReadTools` (switchable tool ids); unknown fields or ids are `400`. A switched-off tool is not offered and is refused when called                                               |
+| `PUT`    | `/assignments/:capability`      | Assign `providerId` and `model`; `acknowledged` for unconfirmed support                                                                                                                                                 |
+| `DELETE` | `/assignments/:capability`      | Clear an assignment                                                                                                                                                                                                     |
+
+### Flo Credits
+
+Under `/api/ai/credits`, 60 requests per minute per user for reads and 10 for redeem and checkout.
+Amounts are micro-credits (1,000,000 is one credit). Viewing needs `ai.manage`; redeem and checkout
+need the owner-only `ai.credits.manage`. `GET /` never refuses: it answers HTTP 200 with
+`available: false`, the `reason` and any cached balance. The other calls refuse when the gateway
+cannot be reached: Offline mode answers HTTP 400 with `offline`; demo mode or a cloud-off store
+answers HTTP 409 `credits_unavailable` (`details.reason`). A stop the server reports comes back from
+the gateway as `credits_disabled` or `credits_update_required`.
+
+| Method | Path        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/`         | `?refresh=0` skips the server call. `{ available, reason, providerId, purchasesAllowed, consent: { required, granted }, balance, refreshError, catalog, budget }`. `reason` is `demo`, `offline`, `cloud_off`, `disabled`, `update_required` or null. `balance` is the cached `{ balanceMicro, asOf, fetchedAt, expiring, welcomeGrant, packages }` or null; `packages` is empty when `purchasesAllowed` is false |
+| `GET`  | `/charges`  | `?limit=`. `{ lines, nextCursor }` of recent ledger lines from the gateway                                                                                                                                                                                                                                                                                                                                        |
+| `POST` | `/redeem`   | `{ code }` returns `{ creditedMicro, balanceMicro }`; audited                                                                                                                                                                                                                                                                                                                                                     |
+| `POST` | `/checkout` | `{ packageId, currency }` returns `{ checkoutUrl, expiresAt }`, which the frontend opens in the system browser; `403 forbidden` in store builds; audited                                                                                                                                                                                                                                                          |
+
+`GET /api/ai/usage` totals carry `creditsChargedMicro`, and the report carries
+`monthlyCreditsBudgetMicro` and `monthCreditsSpentMicro`. The credits budget is the setting
+`ai_monthly_credits_budget_micro` on `PUT /api/ai/settings`.
+
+### AI usage and pricing
+
+Under `/api/ai`, `ai.manage`, 60 requests per minute per user. Costs are millionths of a US dollar;
+`null` or a zero total means not reported, and neither figure is a provider bill.
+
+| Method   | Path       | Purpose                                                                                                                                                                                                                                                                                                               |
+| -------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/usage`   | `?days=` 1 to 366 (default 30). Returns `AiUsageReport` (`shared/ai-usage.ts`): `totals`, `byProvider`, `byModel`, `byCapability`, `byUser`, `byDay`, `failures` (50 newest, with `errorCode`), `fallbacks` (50 newest, `model` and `assignedModel`), `tools` (100 newest), `monthlyBudgetMicros`, `monthSpentMicros` |
+| `GET`    | `/pricing` | `{ prices }`: every `catalogue` and `manual` price row with `updatedAt`                                                                                                                                                                                                                                               |
+| `PUT`    | `/pricing` | Save a manual price: `providerKind`, `modelId` and at least one of `inputPerMillion`, `outputPerMillion`, `cachedInputPerMillion`, `imagePrice` (US dollars). Returns `{ price }`; audited                                                                                                                            |
+| `DELETE` | `/pricing` | `?providerKind=&modelId=` removes the manual price only; `404` when there is none; audited                                                                                                                                                                                                                            |
 
 ## AI conversations
 
 Routes under `/api/ai` that need `ai.use`. Every operation is scoped to the signed-in user; another user's conversation answers `404`. Mutations are limited to 60 per minute.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/history` | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at` |
-| `GET` | `/history/:id` | One conversation with its messages |
-| `PATCH` | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order |
-| `DELETE` | `/history/:id` | Delete one conversation and its messages |
-| `DELETE` | `/history` | Delete all of the caller's conversations |
+| Method   | Path           | Purpose                                                                                                                           |
+| -------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/history`     | The caller's conversations, each with `id`, `title`, `context_kind`, `created_at`, `updated_at`                                   |
+| `GET`    | `/history/:id` | One conversation with its messages; an assistant message carries `usage`, `trace` and, when a fallback model answered, `fallback` |
+| `PATCH`  | `/history/:id` | Rename (`title`, 1-120 characters) and/or switch `contextKind`; returns `{ conversation }` and keeps the recency order            |
+| `DELETE` | `/history/:id` | Delete one conversation and its messages                                                                                          |
+| `DELETE` | `/history`     | Delete all of the caller's conversations                                                                                          |
 
 `contextKind` is one of `general`, `inventory`, `sales`, `customers`, `products`. Proposals carry no conversation link: deleting one conversation leaves them, and clearing all history removes the pending ones. Applied proposals and batches stay, so applied changes remain undoable.
+
+## AI proposals
+
+Routes under `/api/ai` that need `ai.use`. Proposals and batches belong to the signed-in user.
+
+| Method | Path                     | Purpose                                                                                                                                                                                                                                                                          |
+| ------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/proposals`             | `{ proposals, batches }`: the caller's pending proposals and undoable batches. Customer changes are listed only while the caller holds the customer permissions. A change may carry display-only `labels`                                                                        |
+| `POST` | `/proposals`             | Body `{ changes }`; answers `201` `{ proposalId }`. Validated exactly like a tool's changes: unknown targets, fields or record keys are `400`, a target the caller may not change is `403`, more than 25 distinct records is `400`, and `operation: 'archive'` is never accepted |
+| `POST` | `/proposals/:id/apply`   | Optional body `selectedIds`; applies the selected changes as one atomic audited batch and answers `{ batchId }`. A changed record is `409`                                                                                                                                       |
+| `POST` | `/proposals/:id/discard` | Discards a pending proposal                                                                                                                                                                                                                                                      |
+| `POST` | `/batches/:id/undo`      | Reverses a batch. A created record that changed or is now referenced answers `409`                                                                                                                                                                                               |
+
+A change is `{ id, tool, entityType, entityId, field, before, after, expectedUpdatedAt }` for an
+edit, or `{ id, tool, entityType, operation: 'create', field: 'record', record }` for a new
+`product` (`name`, `price`, optional `description`, `category_id`, `is_available`), `category`
+(`name`, optional `description`, `parent_id`) or `customer` (`name`, optional `phone`, `email`,
+`address`, `notes`).
+
+## AI images
+
+Router: `main/routes/ai-images.ts`, under `/api/ai/images`. Every route needs `ai.use` and
+`catalog.manage`. Reads are limited to 60 per minute per user, `GET /:id` and `GET /:id/file` to 300 (every image
+card loads both), and `POST /generate` to 6. Failures
+answer the shared error body described under [AI providers](#ai-providers); `code` is one of
+`capability_unavailable` (plus `details.reason`), `unsupported_operation`, `unsupported_aspect`,
+`confirmation_required`, `claim_unsupported`, `content_blocked`, `invalid_credentials`,
+`model_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`, `offline`, `consent_required`,
+`budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `unknown_cost_unacknowledged` or
+`invalid_request`. A rate limit, 5xx or refused connection is retried once before it is reported
+(a timeout is not), and a retryable failure keeps the request valid to send again.
+
+| Route                      | Purpose                                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /options`             | `{ available, provider, model, operations, aspects, styles, allAspects }`, or `{ available: false, reason }`                                                          |
+| `POST /estimate`           | `{ estimate: { label: 'estimated', provider, model, count, costMicros, basis, operations, aspects } }`                                                                |
+| `POST /generate`           | Runs the job; needs `confirmed: true`; `201` `{ assets, estimate, usage, incomplete }`                                                                                |
+| `POST /:id/attach`         | Body `{ productId, image }` (a downscaled data URI); `201` `{ proposalId }`, a pending `images.propose` proposal                                                      |
+| `GET /?limit=&offset=`     | `{ assets }`, newest first, no image bytes                                                                                                                            |
+| `GET /:id`                 | `{ asset }`                                                                                                                                                           |
+| `GET /:id/file?download=1` | The image bytes with their type (`nosniff`, no cache); fetch with the bearer token, then show it as a data URI (the page's CSP allows `data:` but not `blob:` images) |
+| `DELETE /:id`              | Removes one asset                                                                                                                                                     |
+
+Job body (`estimate` and `generate`): `operation` (`generate`, `edit` or `remove_background`,
+default `generate`), `prompt` (at most 2000 characters; optional for `remove_background`), `count`
+(1 to 4), `aspect` (`1:1`, `3:2`, `2:3`, `4:3`, `3:4`, `16:9`, `9:16`), `style` (`product`, `poster`,
+`banner`, `social`, `artwork`), `productId` (facts for the claim check, or the photo to change), and
+for edits one of `assetId`, `sourceImage` (a PNG, JPEG or WebP data URI of at most 4 MB) or the
+product's own photo; `estimate` only checks that a source was chosen and never reads the photo. `costMicros` is millionths of USD and `null` when unknown. An asset is `{ id,
+operation, prompt, providerKind, model, mimeType, byteSize, aspect, sourceAssetId, sourceProductId,
+revisedPrompt, estimatedCostMicros, reportedCostMicros, createdAt, createdBy }`. Attaching a
+picture to a product goes through the `images.propose` proposal, never this router.
 
 ## AI chat streaming
 
@@ -1767,18 +1994,52 @@ streams open at once (`429` `rate_limited` beyond that).
 
 Each event is `event: <name>` and `data: <JSON>`:
 
-| Event                               | Payload                                                                                     |
-| ----------------------------------- | ------------------------------------------------------------------------------------------- |
-| `delta`                             | `{ text }`, a fragment of the reply                                                         |
-| `tool.start`                        | `{ id, name }`                                                                              |
-| `tool.result`                       | `{ id, name, ok, error? }`; tool output is not sent to the client                           |
-| `usage`                             | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                       |
-| `error`                             | `{ code, message, retryable, status }`; discard the text streamed so far, no `done` follows |
-| `done`                              | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                |
-| `confirmation.required`, `fallback` | Reserved; not sent yet                                                                      |
+| Event                   | Payload                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `delta`                 | `{ text }`, a fragment of the reply                                                                      |
+| `tool.start`            | `{ id, name }`                                                                                           |
+| `tool.result`           | `{ id, name, ok, error? }`; tool output is not sent to the client                                        |
+| `usage`                 | `{ inputTokens, outputTokens, costMicros, model }` for the whole turn                                    |
+| `error`                 | The shared error body; discard the text streamed so far, no `done` follows                               |
+| `done`                  | The `POST /api/ai/chat` response without `usage`, plus `retryOf` for a retry                             |
+| `confirmation.required` | A confirmation card (see [AI confirmations](#ai-confirmations)); the model sees only that one is pending |
+| `fallback`              | `{ from, to, model, code }`: the assigned model failed and a fallback model is answering                 |
 
-An error before the first event is a normal HTTP error with the JSON body
-`{ error, code, message, retryable, status }`. `code` is one of `invalid_credentials`,
-`model_unavailable`, `capability_unavailable`, `rate_limited`, `timeout`, `provider_unreachable`,
-`context_limit`, `budget_exceeded`, `insufficient_credits`, `consent_required`, `offline`,
-`forbidden`, `cancelled`, `invalid_request` or `internal`.
+`done` also carries `confirmations`, the cards prepared in the turn, `fallback` when a fallback model answered, and `summarised: true` when older turns were condensed to fit the model.
+
+An error before the first event is a normal HTTP error with the shared error body described under
+[AI providers](#ai-providers). `code` is one of `invalid_credentials`, `model_unavailable`,
+`capability_unavailable`, `tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`,
+`context_limit`, `content_blocked`, `budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`,
+`consent_required`, `offline`, `forbidden`, `cancelled`, `invalid_request` or `internal`. An image attachment needs the `vision` assignment: without a usable one the turn fails with `409` `capability_unavailable` (the JSON error of `POST /api/ai/chat` carries the same `code`) and the message names the reason.
+
+## AI confirmations
+
+Router: `main/routes/ai-confirmations.ts`, under `/api/ai`. Every route needs `ai.use`, is scoped to
+the signed-in user (another user's confirmation answers `404`) and is limited to 30 requests per
+minute. A confirmation is a prepared tier 2 operation: `inventory.adjust`, `inventory.propose`, `orders.create`,
+`orders.set_status`, `receipts.print`, `partners.map_item`, `invoices.export`, `images.generate`,
+`images.edit` or `images.remove_background`. A card of `actions.prepare` or `menu.import.propose` (tier 3) is prepare-only. Cards
+are created by the assistant, never by a client.
+
+| Route                                             | Purpose                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `GET /confirmations?conversationId=&pending=true` | Up to 50 of the caller's cards, newest first, only those bound to a stored conversation                      |
+| `GET /confirmations/:id/menu-draft`               | Needs `catalog.import-export`; the products CSV of a pending `menu.import.propose` card, `{ csv, filename }` |
+| `POST /confirmations/:id/confirm`                 | Rechecks and runs the operation once; answers `{ confirmation }`                                             |
+| `POST /confirmations/:id/cancel`                  | Cancels a pending card; answers `{ confirmation }`                                                           |
+
+A card is `{ id, toolId, status, conversationId, messageId, createdAt, expiresAt, decidedAt, preview,
+prepareOnly, available, result, error }`. `status` is `pending`, `executing`, `executed`, `failed`, `cancelled` or
+`expired`. `preview` is built by the server (`kind` plus real names, quantities, prices, tax and
+totals in major currency units) and holds no phone, e-mail, address or payment data. `available` is
+false while the owner has the tool off or the caller lost a permission it needs.
+
+`confirm` answers `409` with a `code` when the card was already used (`executed`, `failed`,
+`cancelled`, `expired`), when the data changed since the preview (`stale`), when the owner turned the
+tool off (`disabled`), when its conversation is gone (`conversation_gone`) or when its arguments no
+longer match (`invalid`); `403` `forbidden` when a permission was removed, and `403` `prepare_only`
+for a tier 3 card, which only opens a screen and is never claimed. When the underlying route
+refuses (for example an order that needs a manager PIN to complete), the call answers `200` with a
+`failed` card whose `error` holds the route's code and message, and the card cannot be confirmed
+again. Execution is attributed to the confirming user with audit source `ai`.

@@ -22,6 +22,7 @@ export const DEFAULT_AI_SETTINGS = {
   ai_transcription_model: '',
   ai_monthly_budget_micros: '0',
   ai_request_budget_micros: '0',
+  ai_monthly_credits_budget_micro: '0',
   ai_history_limit: '30',
   ai_consent: 'false',
   ai_features: '',
@@ -71,7 +72,7 @@ export function resolveEffectiveProviderKind(): AiProviderKind {
   return isDemoMode() ? 'mock' : resolveConfiguredProvider();
 }
 
-function currentMonthStartUtcSql(): string {
+export function currentMonthStartUtcSql(): string {
   const timezone = resolveStoreTimezone(getDatabase());
   const localDate = businessDateForInstant({ instant: new Date(), timezone, startTime: '00:00' });
   const firstOfMonth = `${localDate.slice(0, 7)}-01`;
@@ -102,13 +103,20 @@ export function assertConsentGranted(): void {
   }
 }
 
-export function reserveMonthlyBudget(monthlyCap: number, requestCap: number): number {
+export function reserveMonthlyBudget(
+  monthlyCap: number,
+  requestCap: number,
+  knownCostMicros: number | null = null,
+): number {
   if (monthlyCap <= 0) return 0;
   const spent = currentMonthSpendMicros();
   if (spent + budgetState.inFlightReservedMicros >= monthlyCap) {
     throw new AiError(400, 'The monthly AI budget has been reached');
   }
   const remaining = Math.max(1, monthlyCap - spent - budgetState.inFlightReservedMicros);
+  if (knownCostMicros !== null && knownCostMicros > remaining) {
+    throw new AiError(400, 'The estimated cost is above what remains of the monthly AI budget');
+  }
   const reserved = requestCap > 0 ? Math.min(requestCap, remaining) : remaining;
   budgetState.inFlightReservedMicros += reserved;
   return reserved;

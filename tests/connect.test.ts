@@ -1200,6 +1200,77 @@ async function main() {
       connectConnector.status().connection === 'connected',
   );
 
+  // ── Backoff on a flapping link ────────────────────────────────────────────
+  const realPerfNow = performance.now.bind(performance);
+  const realLog = console.log;
+  const logged: string[] = [];
+  let skipped = 0;
+  performance.now = () => realPerfNow() + skipped;
+  console.log = (...args: unknown[]) => {
+    logged.push(args.join(' '));
+  };
+  const up = () => server.conn && connectConnector.status().connection === 'connected';
+  const drop = async () => {
+    const before = server.connections;
+    await until('connected before a drop', () => server.connections >= before && up());
+    server.conn.terminate();
+    await until('the drop is noticed', () => connectConnector.status().retry_at !== null);
+    return connectConnector.status().retry_at - Date.now();
+  };
+  try {
+    connectConnector.resume();
+    await until('connected for the flapping test', up);
+    assertOrThrow((await drop()) <= 2_600, 'the first drop retries at the minimum delay');
+    assertOrThrow((await drop()) > 2_600, 'a drop soon after reconnecting backs off further');
+    await until('reconnects after backing off', up);
+    skipped += 61_000;
+    assertOrThrow((await drop()) <= 2_600, 'a stable connection resets the backoff');
+    await until('reconnects after the stable drop', up);
+    assertOrThrow((await drop()) > 2_600, 'and flapping after it backs off again');
+    connectConnector.resume();
+    await until('wake reconnects without waiting', up);
+    assertOrThrow((await drop()) <= 2_600, 'wake resets the backoff');
+    connectConnector.settingsChanged();
+    await until('a settings change reconnects without waiting', up);
+    assertOrThrow((await drop()) <= 2_600, 'a settings change resets the backoff');
+    server.wss.options.verifyClient = (_info: unknown, done: any) => done(false, 401);
+    connectConnector.resume();
+    await until('the refusal is logged', () => logged.some((line) => /refused_401/.test(line)));
+    delete server.wss.options.verifyClient;
+    await flushEventLoop(10);
+    connectConnector.resume();
+    await until('connected after the refusal', up);
+    const from = logged.length;
+    server.conn.terminate();
+    await until('the next drop is logged', () => logged.length > from);
+    assertOrThrow(
+      /code=1006 reason=remote_close/.test(logged[from]),
+      'a refused handshake leaves no reason behind for the next socket',
+    );
+    connectConnector.resume();
+    await until('connected again after the flapping test', up);
+  } finally {
+    performance.now = realPerfNow;
+    console.log = realLog;
+  }
+  assertOrThrow(
+    logged.every((line) => !/code=0 /.test(line)),
+    'a refused handshake logs no close code',
+  );
+  assertOrThrow(
+    logged.some((line) => /socket closed code=1006 reason=remote_close up_s=\d+/.test(line)),
+    'a drop logs its close code and reason',
+  );
+  assertOrThrow(
+    logged.some((line) => /code=none reason=resume/.test(line)),
+    'a socket the POS closes logs why',
+  );
+  assertOrThrow(
+    !logged.join('\n').includes('flo_cn_') &&
+      !logged.join('\n').includes(String(connectConnector.status().store_id)),
+    'logs carry no credential or store id',
+  );
+
   server.conn.close(4426, 'update');
   await until(
     'the POS stops on 4426',

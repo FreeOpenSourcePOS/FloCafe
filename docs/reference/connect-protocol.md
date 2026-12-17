@@ -33,7 +33,9 @@ the credential as a bearer token and sends a `hello` frame before any other requ
 - Frames are text JSON of at most `MAX_FRAME_BYTES` (1 MiB). The POS sends the text `ping` every
   `PING_INTERVAL_MS` (30 s) and the store counts as online while a pong is less than
   `OFFLINE_AFTER_MS` (75 s) old.
-- Reconnects back off from `RECONNECT.minMs` (2 s) to `RECONNECT.maxMs` (120 s).
+- Reconnects back off from `RECONNECT.minMs` (2 s) to `RECONNECT.maxMs` (120 s). The backoff
+  clears only after a connection has stayed up for 60 s after `hello`, or on wake, restore and
+  FloConnect settings changes. Each closed socket logs its close code and reason.
 - Close code `4426` (update required) or `4403` (blocked) stops reconnecting for `RECONNECT.stopMs`
   (1 hour). The stop survives a restart in the `connect_stop` setting and shows as `update_required`
   or `blocked` in the status.

@@ -49,6 +49,7 @@ import {
   type StoredKeys,
 } from './credential';
 import { clearEnrollFailure, enrollFailure, enrollNow, enrollRetryDue } from './enroll';
+import { connectSocketUrl, Link } from './link';
 import { PairingError, PosPairing } from './pairing';
 import {
   readClaimLog,
@@ -86,19 +87,12 @@ type Pending = {
   timer: NodeJS.Timeout;
 };
 
-export function connectSocketUrl(origin: string): string {
-  const url = new URL('/v1/pos/connect', origin);
-  url.protocol = 'wss:';
-  url.searchParams.set('proto', String(PROTO));
-  return url.toString();
-}
-
 export class ConnectConnector {
   private socket: WebSocket | null = null;
   private state: ConnectConnection = 'disconnected';
   private lastError: string | null = null;
   private lastConnected: string | null = null;
-  private attempts = 0;
+  private readonly link = new Link();
   private reconnectTimer: NodeJS.Timeout | null = null;
   private retryAt: number | null = null;
   private watchTimer: NodeJS.Timeout | null = null;
@@ -154,7 +148,7 @@ export class ConnectConnector {
     if (!this.running) return;
     this.resetLocalState();
     this.closeSocket('resume');
-    this.attempts = 0;
+    this.link.reset();
     this.reconcile();
   }
 
@@ -163,7 +157,7 @@ export class ConnectConnector {
     if (!this.running) return;
     this.resetLocalState();
     this.closeSocket('settings');
-    this.attempts = 0;
+    this.link.reset();
     this.reconcile();
   }
 
@@ -294,6 +288,7 @@ export class ConnectConnector {
     socket.on('message', (data, isBinary) => this.onMessage(socket, data, isBinary));
     socket.on('unexpected-response', (request, response) => {
       this.onRefused(response.statusCode ?? 0, response.headers['retry-after']);
+      this.link.ending(`refused_${response.statusCode ?? 0}`);
       response.resume();
       request.destroy();
       try {
@@ -303,7 +298,8 @@ export class ConnectConnector {
       }
       this.onClose(socket, 0);
     });
-    socket.on('error', () => {
+    socket.on('error', (error: NodeJS.ErrnoException) => {
+      this.link.ending(`error_${error.code ?? 'unknown'}`);
       this.lastError ??= 'unreachable';
     });
     socket.on('close', (code) => this.onClose(socket, code));
@@ -340,11 +336,7 @@ export class ConnectConnector {
 
   private scheduleReconnect(): void {
     if (!this.running || this.reconnectTimer) return;
-    const { minMs, maxMs } = RECONNECT;
-    const rejected = this.lastError === 'rejected';
-    const base = rejected ? maxMs : Math.min(maxMs, minMs * 2 ** Math.min(this.attempts, 10));
-    this.attempts += 1;
-    let delay = Math.round(base * (0.75 + Math.random() * 0.5));
+    let delay = this.link.nextDelay(this.lastError === 'rejected');
     if (this.holdMs > 0) delay = Math.max(delay, this.holdMs);
     this.holdMs = 0;
     this.retryAt = Date.now() + delay;
@@ -371,6 +363,8 @@ export class ConnectConnector {
     } catch {
       /* already closed */
     }
+    this.link.ending(reason);
+    this.link.ended();
     this.failPending(reason);
     this.state = 'disconnected';
   }
@@ -390,6 +384,7 @@ export class ConnectConnector {
     this.deviceCache = null;
     this.stopPing();
     this.pairing?.socketLost();
+    this.link.ended(code);
     this.failPending('closed');
     if (code === CloseCode.UpdateRequired) this.stopFor('update_required');
     else if (code === CloseCode.Blocked) this.stopFor('blocked');
@@ -411,6 +406,7 @@ export class ConnectConnector {
     this.pingTimer = setInterval(() => {
       if (this.socket !== socket) return;
       if (Date.now() - this.lastPong > OFFLINE_AFTER_MS) {
+        this.link.ending('ping_timeout');
         socket.terminate();
         return;
       }
@@ -437,6 +433,7 @@ export class ConnectConnector {
       }));
     } catch {
       this.lastError = 'store_not_configured';
+      this.link.ending('hello_failed');
       socket.terminate();
       return;
     }
@@ -445,6 +442,7 @@ export class ConnectConnector {
     if (!reply.ok) {
       if (reply.error.code === 'pos_update_required') this.stopFor('update_required');
       else this.lastError = 'rejected';
+      this.link.ending('hello_rejected');
       socket.terminate();
       return;
     }
@@ -462,7 +460,7 @@ export class ConnectConnector {
       }
     }
     this.state = 'connected';
-    this.attempts = 0;
+    this.link.connected();
     this.lastError = null;
     this.retryAt = null;
     this.lastConnected = new Date().toISOString();
@@ -507,6 +505,7 @@ export class ConnectConnector {
   private onMessage(socket: WebSocket, data: RawData, isBinary: boolean): void {
     if (this.socket !== socket) return;
     if (isBinary) {
+      this.link.ending('binary_frame');
       socket.close(1008, 'text frames only');
       return;
     }
@@ -517,6 +516,7 @@ export class ConnectConnector {
     }
     const frame = parseFrame(text);
     if (!frame) {
+      this.link.ending('invalid_frame');
       socket.close(1008, 'invalid frame');
       return;
     }

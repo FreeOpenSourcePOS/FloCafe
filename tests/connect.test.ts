@@ -1200,6 +1200,59 @@ async function main() {
       connectConnector.status().connection === 'connected',
   );
 
+  // ── Backoff on a flapping link ────────────────────────────────────────────
+  const realPerfNow = performance.now.bind(performance);
+  const realLog = console.log;
+  const logged: string[] = [];
+  let skipped = 0;
+  performance.now = () => realPerfNow() + skipped;
+  console.log = (...args: unknown[]) => {
+    logged.push(args.join(' '));
+  };
+  const up = () => server.conn && connectConnector.status().connection === 'connected';
+  const drop = async () => {
+    const before = server.connections;
+    await until('connected before a drop', () => server.connections >= before && up());
+    server.conn.terminate();
+    await until('the drop is noticed', () => connectConnector.status().retry_at !== null);
+    return connectConnector.status().retry_at - Date.now();
+  };
+  try {
+    connectConnector.resume();
+    await until('connected for the flapping test', up);
+    assertOrThrow((await drop()) <= 2_600, 'the first drop retries at the minimum delay');
+    assertOrThrow((await drop()) > 2_600, 'a drop soon after reconnecting backs off further');
+    await until('reconnects after backing off', up);
+    skipped += 61_000;
+    assertOrThrow((await drop()) <= 2_600, 'a stable connection resets the backoff');
+    await until('reconnects after the stable drop', up);
+    assertOrThrow((await drop()) > 2_600, 'and flapping after it backs off again');
+    connectConnector.resume();
+    await until('wake reconnects without waiting', up);
+    assertOrThrow((await drop()) <= 2_600, 'wake resets the backoff');
+    connectConnector.settingsChanged();
+    await until('a settings change reconnects without waiting', up);
+    assertOrThrow((await drop()) <= 2_600, 'a settings change resets the backoff');
+    connectConnector.resume();
+    await until('connected again after the flapping test', up);
+  } finally {
+    performance.now = realPerfNow;
+    console.log = realLog;
+  }
+  assertOrThrow(
+    logged.some((line) => /socket closed code=1006 reason=remote_close up_s=\d+/.test(line)),
+    'a drop logs its close code and reason',
+  );
+  assertOrThrow(
+    logged.some((line) => /reason=resume/.test(line)),
+    'a socket the POS closes logs why',
+  );
+  assertOrThrow(
+    !logged.join('\n').includes('flo_cn_') &&
+      !logged.join('\n').includes(String(connectConnector.status().store_id)),
+    'logs carry no credential or store id',
+  );
+
   server.conn.close(4426, 'update');
   await until(
     'the POS stops on 4426',

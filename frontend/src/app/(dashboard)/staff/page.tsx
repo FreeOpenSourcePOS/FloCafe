@@ -17,6 +17,8 @@ import { ROLE_LABEL_KEYS } from '@/lib/i18n-enums';
 import { tenantCan } from '@/lib/permissions';
 import { HistoryButton } from '@/components/audit/EntityHistory';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
 
 const VALID_ROLES = ROLE_KEYS;
 
@@ -59,6 +61,7 @@ export default function StaffPage() {
   const [kdsEnabled, setKdsEnabled] = useState(true);
   const [, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [saving, guardSave] = usePendingAction();
   const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
   const [showResetPw, setShowResetPw] = useState(false);
   const [resetPwStaff, setResetPwStaff] = useState<Staff | null>(null);
@@ -293,18 +296,6 @@ export default function StaffPage() {
     resetPinTriggerRef.current?.focus();
   };
 
-  useEffect(() => {
-    if (!showForm && !showResetPw && !showResetPin) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (showForm) closeForm();
-      if (showResetPw) closeResetPassword();
-      if (showResetPin) closeResetPin();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showForm, showResetPw, showResetPin]);
-
   const toggleActive = async (s: Staff) => {
     try {
       await api.post(`/staff/${s.id}/${s.is_active ? 'deactivate' : 'reactivate'}`);
@@ -428,7 +419,10 @@ export default function StaffPage() {
       {canManagePermissions && <PermissionAuditLog staff={staff} />}
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={saving ? undefined : closeForm}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -439,11 +433,16 @@ export default function StaffPage() {
               <h2 id="staff-modal-title" className="text-lg font-bold">
                 {editingStaff ? t('modalTitleEdit') : t('modalTitleAdd')}
               </h2>
-              <button type="button" onClick={closeForm} aria-label={tCommon('close')}>
+              <button
+                type="button"
+                onClick={closeForm}
+                disabled={saving}
+                aria-label={tCommon('close')}
+              >
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={(e) => guardSave(handleSave, e)} className="space-y-4">
               <input
                 type="text"
                 placeholder={t('namePlaceholder')}
@@ -587,16 +586,19 @@ export default function StaffPage() {
                   <p className="text-xs text-muted-foreground mt-1">{t('pinHint')}</p>
                 </div>
               )}
-              <Button type="submit" className="w-full">
+              <Button type="submit" disabled={saving} className="w-full">
                 {editingStaff ? t('updateButton') : t('addButton')}
               </Button>
             </form>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showResetPw && resetPwStaff && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={saving ? undefined : closeResetPassword}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -607,7 +609,12 @@ export default function StaffPage() {
               <h2 id="reset-password-modal-title" className="text-lg font-bold">
                 {t('resetPasswordTitle')}
               </h2>
-              <button type="button" onClick={closeResetPassword} aria-label={tCommon('close')}>
+              <button
+                type="button"
+                onClick={closeResetPassword}
+                disabled={saving}
+                aria-label={tCommon('close')}
+              >
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
@@ -640,16 +647,23 @@ export default function StaffPage() {
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
                 className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand"
               />
-              <Button onClick={handleResetPassword} className="w-full">
+              <Button
+                onClick={() => guardSave(handleResetPassword)}
+                disabled={saving}
+                className="w-full"
+              >
                 {t('resetPasswordTitle')}
               </Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showResetPin && resetPinStaff && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <Overlay
+          onEscape={saving ? undefined : closeResetPin}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -660,7 +674,12 @@ export default function StaffPage() {
               <h2 id="reset-pin-modal-title" className="text-lg font-bold">
                 {t('resetPinTitle')}
               </h2>
-              <button type="button" onClick={closeResetPin} aria-label={tCommon('close')}>
+              <button
+                type="button"
+                onClick={closeResetPin}
+                disabled={saving}
+                aria-label={tCommon('close')}
+              >
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
@@ -704,20 +723,25 @@ export default function StaffPage() {
                 dir="ltr"
               />
               <Button
-                onClick={handleResetPin}
-                disabled={newResetPin.length < 4 || confirmNewResetPin.length < 4}
+                onClick={() => guardSave(handleResetPin)}
+                disabled={saving || newResetPin.length < 4 || confirmNewResetPin.length < 4}
                 className="w-full"
               >
                 {t('resetPinTitle')}
               </Button>
               {Boolean(resetPinStaff.has_pin) && (
-                <Button variant="outline" onClick={handleClearPin} className="w-full">
+                <Button
+                  variant="outline"
+                  onClick={() => guardSave(handleClearPin)}
+                  disabled={saving}
+                  className="w-full"
+                >
                   {t('clearPinButton')}
                 </Button>
               )}
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </div>
   );

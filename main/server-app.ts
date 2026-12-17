@@ -642,6 +642,22 @@ export function startServerApp(): Promise<void> {
     app.get('/api/crm/lookup', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/crm/lookup'),
     );
+    app.get('/api/drive-through/queue', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, '/drive-through/queue'),
+    );
+    for (const stage of ['arrived', 'handed-off']) {
+      app.post(
+        `/api/drive-through/orders/:id/${stage}`,
+        serverAppApiRateLimit,
+        requireServerAppAuth,
+        (req, res) =>
+          forwardToMainApi(
+            req,
+            res,
+            `/drive-through/orders/${encodeURIComponent(String(req.params.id))}/${stage}`,
+          ),
+      );
+    }
     const customerWriteRateLimit = expressRateLimit({
       windowMs: 60 * 1000,
       limit: 150,

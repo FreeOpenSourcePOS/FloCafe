@@ -13,19 +13,19 @@ FloCafe uses Tailwind CSS v4 (`@import "tailwindcss";`) with `@theme inline` map
 Use semantic token utilities instead of raw hex literals or ad-hoc palette classes when adding or
 updating UI:
 
-| Role | CSS variable | Tailwind utilities | Notes |
-| --- | --- | --- | --- |
-| Page surface | `--background`, `--foreground` | `bg-background`, `text-foreground` | Switches automatically under `.dark` |
-| Elevated surface | `--card`, `--card-foreground`, `--panel` | `bg-card`, `text-card-foreground`, `bg-panel` | Use for cards, sheets, drawers, and panel shells |
-| Popovers & overlays | `--popover`, `--popover-foreground` | `bg-popover`, `text-popover-foreground` | Dialogs, dropdowns, tooltips, toasts, and floating overlays |
-| Primary action | `--primary`, `--primary-foreground` | `bg-primary`, `text-primary-foreground` | Neutral high-contrast button fill |
-| Secondary & muted | `--secondary`, `--muted`, `--muted-foreground` | `bg-secondary`, `bg-muted`, `text-muted-foreground` | Subtle fills and secondary labels |
-| Hover & selection | `--accent`, `--selected-row` | `bg-accent`, `bg-selected-row` | Interactive hover and active list rows |
-| Brand accent | `--color-brand`, `--color-brand-light`, `--color-brand-hover`, `--color-brand-ring` | `bg-brand`, `text-brand`, `bg-brand-light`, `hover:bg-brand-hover`, `ring-brand-ring` | Backed by `--flo-accent-*` custom properties |
-| Destructive & success | `--destructive`, `--color-success`, `--color-success-light` | `bg-destructive`, `text-destructive`, `bg-success`, `bg-success-light` | Validation errors, cancellations, and confirmations |
-| Borders & focus rings | `--border`, `--input`, `--ring` | `border-border`, `border-input`, `ring-ring` | Consistent light/dark hairlines (`oklch`) |
-| Sidebar chrome | `--sidebar*` | `bg-sidebar`, `text-sidebar-foreground`, `bg-sidebar-accent` | Dedicated sidebar surface tokens |
-| Charts | `--chart-1` .. `--chart-5` | `var(--chart-1)` .. `var(--chart-5)` | Light and dark chart series palette |
+| Role                  | CSS variable                                                                        | Tailwind utilities                                                                    | Notes                                                       |
+| --------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Page surface          | `--background`, `--foreground`                                                      | `bg-background`, `text-foreground`                                                    | Switches automatically under `.dark`                        |
+| Elevated surface      | `--card`, `--card-foreground`, `--panel`                                            | `bg-card`, `text-card-foreground`, `bg-panel`                                         | Use for cards, sheets, drawers, and panel shells            |
+| Popovers & overlays   | `--popover`, `--popover-foreground`                                                 | `bg-popover`, `text-popover-foreground`                                               | Dialogs, dropdowns, tooltips, toasts, and floating overlays |
+| Primary action        | `--primary`, `--primary-foreground`                                                 | `bg-primary`, `text-primary-foreground`                                               | Neutral high-contrast button fill                           |
+| Secondary & muted     | `--secondary`, `--muted`, `--muted-foreground`                                      | `bg-secondary`, `bg-muted`, `text-muted-foreground`                                   | Subtle fills and secondary labels                           |
+| Hover & selection     | `--accent`, `--selected-row`                                                        | `bg-accent`, `bg-selected-row`                                                        | Interactive hover and active list rows                      |
+| Brand accent          | `--color-brand`, `--color-brand-light`, `--color-brand-hover`, `--color-brand-ring` | `bg-brand`, `text-brand`, `bg-brand-light`, `hover:bg-brand-hover`, `ring-brand-ring` | Backed by `--flo-accent-*` custom properties                |
+| Destructive & success | `--destructive`, `--color-success`, `--color-success-light`                         | `bg-destructive`, `text-destructive`, `bg-success`, `bg-success-light`                | Validation errors, cancellations, and confirmations         |
+| Borders & focus rings | `--border`, `--input`, `--ring`                                                     | `border-border`, `border-input`, `ring-ring`                                          | Consistent light/dark hairlines (`oklch`)                   |
+| Sidebar chrome        | `--sidebar*`                                                                        | `bg-sidebar`, `text-sidebar-foreground`, `bg-sidebar-accent`                          | Dedicated sidebar surface tokens                            |
+| Charts                | `--chart-1` .. `--chart-5`                                                          | `var(--chart-1)` .. `var(--chart-5)`                                                  | Light and dark chart series palette                         |
 
 ### User-selected accent colors
 
@@ -65,6 +65,13 @@ POS terminals, kitchen displays, and waiter devices are operated by touch during
   (`min-h-11` / `min-w-11` or `.touch-target`).
 - Native `<input type="number">` spinners are hidden globally in `globals.css`; pair numeric fields
   with explicit `-` / `+` buttons sized for touch.
+
+## Dialogs and Escape
+
+Use the Radix primitives in `components/ui` (`dialog`, `sheet`, `drawer`) for new dialogs; they close
+on Escape. A hand-rolled `fixed inset-0` backdrop uses `Overlay` from `components/ui/overlay.tsx`,
+which closes the top-most layer on Escape. Pass `onEscape={undefined}` while a payment, save or
+other in-flight work must not be interrupted. `npm run test:dialog-escape` enforces this.
 
 ## Numeric typography (`tabular-nums`)
 

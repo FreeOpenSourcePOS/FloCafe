@@ -722,7 +722,8 @@
     "inventory": "इन्व्हेंटरी",
     "tables": "टेबल्स",
     "auditLog": "ऑडिट नोंद",
-    "channelOrders": "ऑनलाइन ऑर्डर"
+    "channelOrders": "ऑनलाइन ऑर्डर",
+    "driveThrough": "ड्राइव्ह-थ्रू"
   },
   "orders": {
     "manageBills": "चलने व्यवस्थापित करा",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "या आठवड्यातील वाढदिवस",
     "bdPerkLabel": "वाढदिवस पॉइंट गुणक",
     "bdPerkHelp": "ग्राहकाच्या वाढदिवशी मिळणारे लॉयल्टी पॉइंट या संख्येने गुणले जातात. 1 म्हणजे बंद.",
-    "orderTypesTitle": "प्रकारानुसार ऑर्डर"
+    "orderTypesTitle": "प्रकारानुसार ऑर्डर",
+    "dtWaitingCars": "प्रतीक्षेतील गाड्या",
+    "dtNoWaiting": "कोणतीही गाडी प्रतीक्षेत नाही",
+    "dtWaitingMinutes": "{minutes} मिनिटे प्रतीक्षा",
+    "dtWaitingTooLong": "खूप वेळ प्रतीक्षा: {minutes} मिनिटे",
+    "dtLoadFailed": "प्रतीक्षेतील गाड्या लोड करता आल्या नाहीत"
   },
   "printTest": {
     "amt": "रक्कम",
@@ -2959,7 +2965,9 @@
     "dtEnable": "ड्राइव्ह-थ्रू ऑर्डर सुरू करा",
     "dtShowPlate": "लेनवर प्लेट विचारा",
     "dtPrintPlate": "तिकिटांवर प्लेट छापा",
-    "logoUnsupportedWarning": "{printer} प्रतिमा प्रिंट करू शकत नाही, त्यामुळे त्याची बिले लोगोशिवाय छापली जातात."
+    "logoUnsupportedWarning": "{printer} प्रतिमा प्रिंट करू शकत नाही, त्यामुळे त्याची बिले लोगोशिवाय छापली जातात.",
+    "dtRequiredFields": "आवश्यक फील्ड",
+    "dtAlertMinutes": "प्रतीक्षा सूचना (मिनिटांनंतर, 0 ने बंद)"
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",

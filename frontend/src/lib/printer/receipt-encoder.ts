@@ -30,6 +30,8 @@ import {
 } from '@/lib/countries';
 import { receiptChargeLines } from '@/lib/charges';
 import { formatDate } from './format-date';
+import { printExtraLines } from './extra-lines';
+import { driveThroughPrintLines } from '@/lib/drive-through';
 import { formatTaxComponentLabel, resolveTaxComponents } from './tax-components';
 import { parseDbTimestamp } from '@/lib/utils';
 import {
@@ -93,10 +95,7 @@ export interface ReceiptOptions {
   showCustomerName?: boolean;
   /** Show the customer phone when available. Default: true */
   showCustomerPhone?: boolean;
-  /**
-   * Whether to shorten the customer number to its last four digits. Default
-   * `true`, so a caller wanting the full number has to say so out loud.
-   */
+  /** Shorten the customer number to its last four digits; defaults to `true`. */
   maskCustomerPhone?: boolean;
   /** Default on. Resolved by `shouldShowCustomerNumber`, the shared rule. */
   deliveryShowCustomerPhoneAlways?: boolean;
@@ -664,6 +663,7 @@ export function buildClassicReceiptBytes(
   if (customer?.name) {
     safePrinterText(enc, customer.name.text, warnings, false, arabicShaping, cols).newline();
   }
+  printExtraLines(enc, customer?.extraLines, safePrinterText, warnings, arabicShaping, cols);
   if (customer?.phone) {
     enc.text(resolveReceiptPhone(customer.phone.text, opts?.maskCustomerPhone)).newline();
   }
@@ -852,8 +852,7 @@ export function buildClassicReceiptBytes(
         true,
       ).newline();
     }
-    // An engine breakdown is the itemised source of truth; the standard rows it
-    // covers are skipped so the fee is never printed twice.
+    // Engine breakdown is the source of truth; covered standard rows are skipped, not doubled.
     const itemisedCharges = receiptChargeLines(totals?.chargesBreakdown);
     const itemisedIds = new Set(itemisedCharges.map((charge) => charge.id));
     if (totals.serviceCharge && !itemisedIds.has('service_charge')) {
@@ -1114,8 +1113,7 @@ export function buildCompactReceiptBytes(
   const currency = resolveEncoderCurrency(rawCurrency, currencyCode, useUnicode, opts.capabilities);
   const fractionDigits = getCurrencyFractionDigits(currencyCode);
   const locale = getCountryByCode(tenant.country)?.locale ?? 'en-US';
-  // Business/show flags flow into the document via `opts`; the renderer only
-  // sees resolved blocks.
+  // Business/show flags arrive via `opts`; the renderer only sees resolved blocks.
   const env = buildReceiptEnvironment(bill, tenant, opts, cols);
   const { header, meta, customer, items, breakdown, totals, payments, messages, languages } = env;
   const primaryLang = languages[0];
@@ -1238,6 +1236,7 @@ export function buildCompactReceiptBytes(
       cols,
     ).newline();
   }
+  printExtraLines(enc, customer?.extraLines, safePrinterText, warnings, arabicShaping, cols);
   if (customer?.phone) {
     safePrinterText(
       enc,
@@ -1294,8 +1293,7 @@ export function buildCompactReceiptBytes(
         .align('left');
     }
 
-    // Compact keeps the same add-on and instruction semantics as the other
-    // document-driven receipt surfaces, while retaining its one-line item layout.
+    // Compact keeps the shared add-on and instruction semantics in its one-line item layout.
     for (const addon of row.addons) {
       const addonQty = addon.quantity ?? 1;
       const addonLabel = truncate(
@@ -1699,6 +1697,8 @@ export function buildDetailedReceiptBytes(
       cols,
     ).newline();
   }
+  const dtLines = driveThroughPrintLines(order, printLabelResolver('pos.dtLane', primaryLang));
+  printExtraLines(enc, dtLines, safePrinterText, warnings, arabicShaping, cols);
   if (showCustomerPhone && order?.customer?.phone) {
     safePrinterText(
       enc,

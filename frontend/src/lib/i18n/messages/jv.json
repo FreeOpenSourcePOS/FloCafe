@@ -722,7 +722,8 @@
     "inventory": "Pasokan",
     "tables": "Meja",
     "auditLog": "Cathetan audit",
-    "channelOrders": "Pesenan online"
+    "channelOrders": "Pesenan online",
+    "driveThrough": "Drive-thru"
   },
   "orders": {
     "manageBills": "Atur faktur",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Ulang taun minggu iki",
     "bdPerkLabel": "Pangaliné poin ulang taun",
     "bdPerkHelp": "Poin kasetyan sing dikumpulaké ing dina ulang taun pelanggan diping karo angka iki. 1 tegesé mati.",
-    "orderTypesTitle": "Pesenan miturut jinis"
+    "orderTypesTitle": "Pesenan miturut jinis",
+    "dtWaitingCars": "Mobil sing ngenteni",
+    "dtNoWaiting": "Ora ana mobil sing ngenteni",
+    "dtWaitingMinutes": "Ngenteni {minutes} mnt",
+    "dtWaitingTooLong": "Kesuwen ngenteni: {minutes} mnt",
+    "dtLoadFailed": "Ora bisa ngemot mobil sing ngenteni"
   },
   "printTest": {
     "amt": "Gng",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Aktifake pesenan drive-thru",
     "dtShowPlate": "Takon plat ing jalur",
     "dtPrintPlate": "Cithak plat ing tiket",
-    "logoUnsupportedWarning": "{printer} ora bisa nyetak gambar, mula tagihane dicetak tanpa logo."
+    "logoUnsupportedWarning": "{printer} ora bisa nyetak gambar, mula tagihane dicetak tanpa logo.",
+    "dtRequiredFields": "Kolom sing wajib",
+    "dtAlertMinutes": "Pepeling ngenteni sawisé (menit, 0 kanggo mateni)"
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

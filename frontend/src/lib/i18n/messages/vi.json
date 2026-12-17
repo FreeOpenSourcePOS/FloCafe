@@ -722,7 +722,8 @@
     "inventory": "Kho",
     "tables": "Bàn",
     "auditLog": "Nhật ký kiểm tra",
-    "channelOrders": "Đơn đặt trực tuyến"
+    "channelOrders": "Đơn đặt trực tuyến",
+    "driveThrough": "Mua tại xe"
   },
   "orders": {
     "manageBills": "Quản lý hóa đơn",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Sinh nhật tuần này",
     "bdPerkLabel": "Hệ số nhân điểm sinh nhật",
     "bdPerkHelp": "Điểm tích lũy nhận trong ngày sinh nhật của khách được nhân với số này. 1 nghĩa là tắt.",
-    "orderTypesTitle": "Đơn hàng theo loại"
+    "orderTypesTitle": "Đơn hàng theo loại",
+    "dtWaitingCars": "Xe đang chờ",
+    "dtNoWaiting": "Không có xe đang chờ",
+    "dtWaitingMinutes": "Đã chờ {minutes} phút",
+    "dtWaitingTooLong": "Chờ quá lâu: {minutes} phút",
+    "dtLoadFailed": "Không tải được danh sách xe đang chờ"
   },
   "printTest": {
     "amt": "Số tiền",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Bật đơn mua tại xe",
     "dtShowPlate": "Hỏi biển số tại làn",
     "dtPrintPlate": "In biển số trên phiếu",
-    "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo."
+    "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo.",
+    "dtRequiredFields": "Trường bắt buộc",
+    "dtAlertMinutes": "Cảnh báo chờ sau (phút, 0 để tắt)"
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

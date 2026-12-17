@@ -29,6 +29,7 @@ import {
   resolveTenantCurrency,
 } from '@/lib/countries';
 import { formatDate } from './format-date';
+import { driveThroughPrintLines } from '@/lib/drive-through';
 import { shouldShowCustomerNumber } from '@print/document';
 import { layoutStyledUnit } from '@print/layout';
 import { formatTaxComponentLabel, resolveTaxComponents } from './tax-components';
@@ -387,6 +388,12 @@ export function buildTaxBillBytes(
       cols,
       language,
     ).newline();
+  }
+  const dtRows = driveThroughPrintLines(order, labelFor('pos.dtLane')).flatMap((line) =>
+    wrapPrinterText(line, cols),
+  );
+  for (const line of dtRows) {
+    safePrinterText(enc, line, warnings, false, arabicShaping, undefined, cols, language).newline();
   }
   // Visibility and the last-four mask are separate decisions: the delivery
   // exception governs visibility, the mask is unchanged.

@@ -722,7 +722,8 @@
     "inventory": "Inventario",
     "tables": "Mesas",
     "auditLog": "Registro de auditoría",
-    "channelOrders": "Pedidos en línea"
+    "channelOrders": "Pedidos en línea",
+    "driveThrough": "Autoservicio en coche"
   },
   "orders": {
     "manageBills": "Gestionar facturas",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Cumpleaños de esta semana",
     "bdPerkLabel": "Multiplicador de puntos de cumpleaños",
     "bdPerkHelp": "Los puntos de fidelidad ganados en el cumpleaños del cliente se multiplican por este valor. 1 significa desactivado.",
-    "orderTypesTitle": "Pedidos por tipo"
+    "orderTypesTitle": "Pedidos por tipo",
+    "dtWaitingCars": "Autos en espera",
+    "dtNoWaiting": "No hay autos en espera",
+    "dtWaitingMinutes": "Esperando {minutes} min",
+    "dtWaitingTooLong": "Espera demasiado larga: {minutes} min",
+    "dtLoadFailed": "No se pudieron cargar los autos en espera"
   },
   "printTest": {
     "amt": "Total",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Activar pedidos en autoservicio",
     "dtShowPlate": "Pedir la matrícula en el carril",
     "dtPrintPlate": "Imprimir la matrícula en los tickets",
-    "logoUnsupportedWarning": "{printer} no puede imprimir imágenes, así que sus cuentas salen sin el logotipo."
+    "logoUnsupportedWarning": "{printer} no puede imprimir imágenes, así que sus cuentas salen sin el logotipo.",
+    "dtRequiredFields": "Campos obligatorios",
+    "dtAlertMinutes": "Aviso de espera después de (minutos, 0 lo desactiva)"
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",

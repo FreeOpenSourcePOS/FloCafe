@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import type { OrderItem } from '@/lib/types';
+import { Overlay } from '@/components/ui/overlay';
 
 interface VoidTarget {
   itemId: number;
@@ -74,7 +75,8 @@ export function useOrderItemRemoval(orderId: number, onChanged: () => void) {
   };
 
   const voidDialog: ReactNode = voidTarget ? (
-    <div
+    <Overlay
+      onEscape={busy ? undefined : () => setVoidTarget(null)}
       role="dialog"
       aria-modal="true"
       aria-labelledby="void-item-title"
@@ -129,7 +131,7 @@ export function useOrderItemRemoval(orderId: number, onChanged: () => void) {
           </Button>
         </div>
       </div>
-    </div>
+    </Overlay>
   ) : null;
 
   return {

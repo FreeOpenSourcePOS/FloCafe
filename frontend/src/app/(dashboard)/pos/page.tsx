@@ -131,8 +131,8 @@ import {
   type PosFailureSupportMetadata,
   type SupportErrorContextSnapshot,
 } from '@/lib/operation-failure';
-// Loaded on demand: the menu printer pulls the thermal print kernel in, which the
-// POS has no use for until the merchant opens the dialog.
+import { Overlay } from '@/components/ui/overlay';
+// Loaded on demand: the menu printer pulls in the thermal print kernel.
 const PrintMenuModal = dynamic(() => import('@/components/products/PrintMenuModal'), {
   ssr: false,
 });
@@ -364,8 +364,7 @@ export default function POSPage() {
   const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
   const cashDrawer = useCashDrawerMovements();
   const shift = useCashSession();
-  // Shift actions follow the same owner/manager/cashier group as the
-  // backend route gates (backend still enforces; this only hides the entry).
+  // Shift actions use the backend's owner/manager/cashier group; this only hides the entry.
   const canUseShift = tenantCan(currentTenant, 'cash.shifts.view');
 
   const { categorySort, itemSort } = usePosSortPreference();
@@ -5134,7 +5133,8 @@ export default function POSPage() {
       )}
 
       {showCustomerPrompt && (
-        <div
+        <Overlay
+          onEscape={promptCustomerModalOpen ? undefined : () => setShowCustomerPrompt(false)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="pos-customer-prompt-title"
@@ -5147,6 +5147,7 @@ export default function POSPage() {
               </h3>
               <button
                 onClick={() => setShowCustomerPrompt(false)}
+                disabled={promptCustomerModalOpen}
                 className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted"
                 aria-label={t('close')}
               >
@@ -5159,7 +5160,7 @@ export default function POSPage() {
               onModalOpenChange={setPromptCustomerModalOpen}
             />
           </div>
-        </div>
+        </Overlay>
       )}
 
       {ConfirmDialog}

@@ -722,7 +722,8 @@
     "inventory": "ਇਨਵੈਂਟਰੀ",
     "tables": "ਟੇਬਲ",
     "auditLog": "ਆਡਿਟ ਲੌਗ",
-    "channelOrders": "ਆਨਲਾਈਨ ਆਰਡਰ"
+    "channelOrders": "ਆਨਲਾਈਨ ਆਰਡਰ",
+    "driveThrough": "ਡਰਾਈਵ-ਥਰੂ"
   },
   "orders": {
     "manageBills": "ਇਨਵੌਇਸ ਪ੍ਰਬੰਧਿਤ ਕਰੋ",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "ਇਸ ਹਫ਼ਤੇ ਦੇ ਜਨਮ ਦਿਨ",
     "bdPerkLabel": "ਜਨਮ ਦਿਨ ਪੁਆਇੰਟ ਗੁਣਕ",
     "bdPerkHelp": "ਗਾਹਕ ਦੇ ਜਨਮ ਦਿਨ ਤੇ ਮਿਲਣ ਵਾਲੇ ਲੌਇਲਟੀ ਪੁਆਇੰਟ ਇਸ ਨਾਲ ਗੁਣਾ ਹੁੰਦੇ ਹਨ। 1 ਦਾ ਮਤਲਬ ਬੰਦ ਹੈ।",
-    "orderTypesTitle": "ਕਿਸਮ ਅਨੁਸਾਰ ਆਰਡਰ"
+    "orderTypesTitle": "ਕਿਸਮ ਅਨੁਸਾਰ ਆਰਡਰ",
+    "dtWaitingCars": "ਉਡੀਕ ਵਿੱਚ ਗੱਡੀਆਂ",
+    "dtNoWaiting": "ਕੋਈ ਗੱਡੀ ਉਡੀਕ ਵਿੱਚ ਨਹੀਂ",
+    "dtWaitingMinutes": "{minutes} ਮਿੰਟ ਤੋਂ ਉਡੀਕ",
+    "dtWaitingTooLong": "ਬਹੁਤ ਦੇਰ ਤੋਂ ਉਡੀਕ: {minutes} ਮਿੰਟ",
+    "dtLoadFailed": "ਉਡੀਕ ਵਾਲੀਆਂ ਗੱਡੀਆਂ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀਆਂ"
   },
   "printTest": {
     "amt": "ਰਕਮ",
@@ -2959,7 +2965,9 @@
     "dtEnable": "ਡਰਾਈਵ-ਥਰੂ ਆਰਡਰ ਚਾਲੂ ਕਰੋ",
     "dtShowPlate": "ਲੇਨ ਤੇ ਪਲੇਟ ਪੁੱਛੋ",
     "dtPrintPlate": "ਟਿਕਟਾਂ ਤੇ ਪਲੇਟ ਛਾਪੋ",
-    "logoUnsupportedWarning": "{printer} ਤਸਵੀਰਾਂ ਪ੍ਰਿੰਟ ਨਹੀਂ ਕਰ ਸਕਦਾ, ਇਸ ਲਈ ਇਸ ਦੇ ਬਿੱਲ ਲੋਗੋ ਤੋਂ ਬਿਨਾਂ ਛਪਦੇ ਹਨ।"
+    "logoUnsupportedWarning": "{printer} ਤਸਵੀਰਾਂ ਪ੍ਰਿੰਟ ਨਹੀਂ ਕਰ ਸਕਦਾ, ਇਸ ਲਈ ਇਸ ਦੇ ਬਿੱਲ ਲੋਗੋ ਤੋਂ ਬਿਨਾਂ ਛਪਦੇ ਹਨ।",
+    "dtRequiredFields": "ਲੋੜੀਂਦੇ ਖੇਤਰ",
+    "dtAlertMinutes": "ਉਡੀਕ ਚੇਤਾਵਨੀ (ਮਿੰਟਾਂ ਬਾਅਦ, 0 ਨਾਲ ਬੰਦ)"
   },
   "setup": {
     "alreadyCompleted": "ਇਸ ਇੰਸਟਾਲ ਉੱਤੇ ਸੈੱਟਅੱਪ ਪਹਿਲਾਂ ਹੀ ਪੂਰਾ ਹੋ ਚੁੱਕਾ ਹੈ। ਲੌਗਇਨ ਉੱਤੇ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",

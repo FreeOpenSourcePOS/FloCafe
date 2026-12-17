@@ -28,7 +28,8 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import type { Customer } from '@/lib/types';
 import { countryName } from '@/lib/countries';
 import { dialCodeFor, normalizeOptionalPhone } from '@/lib/phone';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
+import { formatBirthday } from '@/lib/iso-date';
 import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -38,6 +39,8 @@ import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalD
 import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
 import { ImportBatchesButton } from '@/components/removal/ImportBatchesButton';
 import { tenantCan } from '@/lib/permissions';
+import { Overlay } from '@/components/ui/overlay';
+import { usePendingAction } from '@/hooks/usePendingAction';
 
 function SortIcon({
   field,
@@ -67,6 +70,7 @@ export default function CustomersPage() {
   const tCustomers = useTranslations('customers');
   const tOrders = useTranslations('orders');
   const tPos = useTranslations('pos');
+  const locale = useLocale();
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
   const fmt = useFormatCurrency();
@@ -92,6 +96,7 @@ export default function CustomersPage() {
   const tRemoval = useTranslations('removal');
   const canRemoveCustomers = tenantCan(currentTenant, 'customers.cleanup');
   const profileForm = useCustomerProfileForm();
+  const [saving, guardSave] = usePendingAction();
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
   const [form, setForm] = useState({
@@ -364,6 +369,12 @@ export default function CustomersPage() {
                 {tCustomer('phone')}{' '}
                 <SortIcon field="phone" sortField={sortField} sortOrder={sortOrder} />
               </th>
+              <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
+                {tPos('profileNickname')}
+              </th>
+              <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
+                {tPos('profileBirthday')}
+              </th>
               <th
                 className="text-center p-4 text-xs font-medium text-muted-foreground uppercase cursor-pointer hover:bg-muted group transition-colors"
                 onClick={() => onSort('last_visit')}
@@ -445,6 +456,12 @@ export default function CustomersPage() {
                     )}
                   </div>
                 </td>
+                <td className="p-4 text-sm text-muted-foreground" dir="auto">
+                  {c.nickname || '—'}
+                </td>
+                <td className="p-4 text-sm text-muted-foreground whitespace-nowrap">
+                  {formatBirthday(c.birthday, locale) || '—'}
+                </td>
                 <td className="p-4 text-center text-sm text-muted-foreground whitespace-nowrap">
                   {c.last_visit_at ? formatDate(c.last_visit_at) : '—'}
                 </td>
@@ -496,14 +513,9 @@ export default function CustomersPage() {
 
       {/* Loyalty Ledger Modal */}
       {ledgerCustomer && (
-        <div
+        <Overlay
+          onEscape={() => setLedgerCustomer(null)}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation();
-              setLedgerCustomer(null);
-            }
-          }}
         >
           <div
             role="dialog"
@@ -714,11 +726,14 @@ export default function CustomersPage() {
               </>
             ) : null}
           </div>
-        </div>
+        </Overlay>
       )}
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <Overlay
+          onEscape={saving ? undefined : () => setShowForm(false)}
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -729,11 +744,15 @@ export default function CustomersPage() {
               <h2 id="customer-form-modal-title" className="text-lg font-bold">
                 {editingCustomer ? tCustomer('edit') : tCustomer('add')}
               </h2>
-              <button onClick={() => setShowForm(false)} aria-label={tCommon('close')}>
+              <button
+                onClick={() => setShowForm(false)}
+                disabled={saving}
+                aria-label={tCommon('close')}
+              >
                 <X size={20} className="text-gray-400" />
               </button>
             </div>
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={(e) => guardSave(handleSave, e)} className="space-y-4">
               <input
                 type="text"
                 placeholder={tCustomer('name')}
@@ -785,7 +804,7 @@ export default function CustomersPage() {
                 vehicles={profileForm.vehicles}
                 onVehiclesChange={profileForm.setVehicles}
               />
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={saving}>
                 {editingCustomer ? tCustomer('update') : tCustomer('add')}
               </Button>
             </form>
@@ -813,7 +832,7 @@ export default function CustomersPage() {
               </div>
             )}
           </div>
-        </div>
+        </Overlay>
       )}
       <RemovalDialog
         target={removal}

@@ -8,6 +8,7 @@ import { compressCroppedImage, MAX_RAW_FILE_SIZE } from '@/lib/image-utils';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
+import { Overlay } from '@/components/ui/overlay';
 interface ImageUploaderProps {
   /** Current Base64 data URI (or null if no image) */
   value: string | null;
@@ -77,9 +78,12 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
     };
   }, []);
 
+  const [applying, setApplying] = useState(false);
+
   const handleCropSave = useCallback(async () => {
     if (!cropSrc) return;
 
+    setApplying(true);
     try {
       const img = new Image();
       img.src = cropSrc;
@@ -108,6 +112,8 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
       toast.error(t('imageCropFailed'));
       setMode('idle');
       setCropSrc(null);
+    } finally {
+      setApplying(false);
     }
   }, [cropSrc, onChange, t]);
 
@@ -165,19 +171,25 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
     noKeyboard: false,
   });
 
+  const closeCrop = () => {
+    setMode('idle');
+    setCropSrc(null);
+  };
+
   // ── Crop modal ──────────────────────────────────────────────────────
   if (mode === 'cropping' && cropSrc) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+      <Overlay
+        onEscape={applying ? undefined : closeCrop}
+        className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+      >
         <div className="bg-card rounded-2xl max-w-lg w-full overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <h3 className="font-semibold text-foreground">{t('cropImage')}</h3>
             <button
               type="button"
-              onClick={() => {
-                setMode('idle');
-                setCropSrc(null);
-              }}
+              onClick={closeCrop}
+              disabled={applying}
               className="text-gray-400 hover:text-muted-foreground"
             >
               <X size={20} />
@@ -207,6 +219,7 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
             <button
               type="button"
               onClick={handleCropSave}
+              disabled={applying}
               className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand/90 transition-colors"
             >
               <Check size={16} />
@@ -214,7 +227,7 @@ export default function ImageUploader({ value, onChange, productId }: ImageUploa
             </button>
           </div>
         </div>
-      </div>
+      </Overlay>
     );
   }
 

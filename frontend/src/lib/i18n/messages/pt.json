@@ -722,7 +722,8 @@
     "inventory": "Estoque",
     "tables": "Mesas",
     "auditLog": "Registro de auditoria",
-    "channelOrders": "Pedidos online"
+    "channelOrders": "Pedidos online",
+    "driveThrough": "Drive-thru"
   },
   "orders": {
     "manageBills": "Gerir faturas",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Aniversários desta semana",
     "bdPerkLabel": "Multiplicador de pontos de aniversário",
     "bdPerkHelp": "Os pontos de fidelidade ganhos no aniversário do cliente são multiplicados por este valor. 1 significa desligado.",
-    "orderTypesTitle": "Pedidos por tipo"
+    "orderTypesTitle": "Pedidos por tipo",
+    "dtWaitingCars": "Carros à espera",
+    "dtNoWaiting": "Nenhum carro à espera",
+    "dtWaitingMinutes": "À espera há {minutes} min",
+    "dtWaitingTooLong": "Espera longa demais: {minutes} min",
+    "dtLoadFailed": "Não foi possível carregar os carros à espera"
   },
   "printTest": {
     "amt": "Total",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Ativar pedidos drive-thru",
     "dtShowPlate": "Pedir a placa na faixa",
     "dtPrintPlate": "Imprimir a placa nos tickets",
-    "logoUnsupportedWarning": "{printer} não imprime imagens, por isso as contas saem sem o logotipo."
+    "logoUnsupportedWarning": "{printer} não imprime imagens, por isso as contas saem sem o logotipo.",
+    "dtRequiredFields": "Campos obrigatórios",
+    "dtAlertMinutes": "Alerta de espera após (minutos, 0 desativa)"
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",

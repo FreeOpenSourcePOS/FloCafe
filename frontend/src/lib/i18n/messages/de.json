@@ -722,7 +722,8 @@
     "inventory": "Bestand",
     "tables": "Tische",
     "auditLog": "Prüfprotokoll",
-    "channelOrders": "Online-Bestellungen"
+    "channelOrders": "Online-Bestellungen",
+    "driveThrough": "Drive-in"
   },
   "orders": {
     "manageBills": "Rechnungen verwalten",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Geburtstage diese Woche",
     "bdPerkLabel": "Geburtstags-Punktefaktor",
     "bdPerkHelp": "Treuepunkte am Geburtstag eines Kunden werden mit diesem Wert multipliziert. 1 bedeutet aus.",
-    "orderTypesTitle": "Bestellungen nach Art"
+    "orderTypesTitle": "Bestellungen nach Art",
+    "dtWaitingCars": "Wartende Autos",
+    "dtNoWaiting": "Keine wartenden Autos",
+    "dtWaitingMinutes": "Wartet {minutes} Min.",
+    "dtWaitingTooLong": "Wartet zu lange: {minutes} Min.",
+    "dtLoadFailed": "Wartende Autos konnten nicht geladen werden"
   },
   "printTest": {
     "amt": "Betrag",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Drive-in-Bestellungen aktivieren",
     "dtShowPlate": "Kennzeichen an der Spur abfragen",
     "dtPrintPlate": "Kennzeichen auf Belegen drucken",
-    "logoUnsupportedWarning": "{printer} kann keine Bilder drucken, daher werden Rechnungen ohne Logo gedruckt."
+    "logoUnsupportedWarning": "{printer} kann keine Bilder drucken, daher werden Rechnungen ohne Logo gedruckt.",
+    "dtRequiredFields": "Pflichtfelder",
+    "dtAlertMinutes": "Wartehinweis nach (Minuten, 0 schaltet ihn aus)"
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

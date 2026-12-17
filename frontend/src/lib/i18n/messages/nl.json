@@ -722,7 +722,8 @@
     "inventory": "Voorraad",
     "tables": "Tafels",
     "auditLog": "Controlelogboek",
-    "channelOrders": "Onlinebestellingen"
+    "channelOrders": "Onlinebestellingen",
+    "driveThrough": "Autoloket"
   },
   "orders": {
     "manageBills": "Facturen beheren",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Verjaardagen deze week",
     "bdPerkLabel": "Verjaardagspuntenvermenigvuldiger",
     "bdPerkHelp": "Spaarpunten op de verjaardag van een klant worden hiermee vermenigvuldigd. 1 betekent uit.",
-    "orderTypesTitle": "Bestellingen per type"
+    "orderTypesTitle": "Bestellingen per type",
+    "dtWaitingCars": "Wachtende auto’s",
+    "dtNoWaiting": "Geen wachtende auto’s",
+    "dtWaitingMinutes": "Wacht {minutes} min",
+    "dtWaitingTooLong": "Wacht te lang: {minutes} min",
+    "dtLoadFailed": "Wachtende auto’s konden niet worden geladen"
   },
   "printTest": {
     "amt": "Bedrag",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Autoloketbestellingen inschakelen",
     "dtShowPlate": "Kenteken vragen aan de rijstrook",
     "dtPrintPlate": "Kenteken op bonnen afdrukken",
-    "logoUnsupportedWarning": "{printer} kan geen afbeeldingen afdrukken, dus bonnen worden zonder logo afgedrukt."
+    "logoUnsupportedWarning": "{printer} kan geen afbeeldingen afdrukken, dus bonnen worden zonder logo afgedrukt.",
+    "dtRequiredFields": "Verplichte velden",
+    "dtAlertMinutes": "Wachtmelding na (minuten, 0 zet uit)"
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",

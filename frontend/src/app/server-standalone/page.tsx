@@ -56,6 +56,7 @@ import type {
 } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
+import ServerWaitingCars from '@/components/drive-through/ServerWaitingCars';
 import { soundTransport } from '@/lib/sound/client';
 
 type User = {
@@ -257,8 +258,7 @@ export default function ServerStandalonePage() {
   const [sending, setSending] = useState(false);
   // Synchronous re-entry guard: `sending` state updates too late to stop a second click fired before the first render.
   const sendInFlightRef = useRef(false);
-  // Nonce and frozen target snapshot for the pending send attempt, paired with a signature of what defines it.
-  // Reused while retrying that exact same attempt so a lost create response cannot switch to append on retry.
+  // Nonce, frozen target and signature of the pending attempt; reused so a lost response cannot append.
   const sendAttemptRef = useRef<{
     signature: string;
     nonce: string;
@@ -1166,8 +1166,7 @@ export default function ServerStandalonePage() {
       customerPhone: customerPhone.trim(),
       orderNotes,
     };
-    // Nonce first via the LAN-safe helper: anything thrown after the
-    // sending flag is set sticks the UI on Sending... forever.
+    // Nonce first via the LAN-safe helper: a throw after the sending flag sticks the UI on Sending.
     const signature = sendAttemptSignature(
       candidateSnapshot.tableId,
       candidateSnapshot.draftLines,
@@ -1289,8 +1288,7 @@ export default function ServerStandalonePage() {
           snapshot.orderCustomer ||
           (snapshot.customerName ? { name: snapshot.customerName } : undefined),
       };
-      // Backgrounded so an unreachable printer can't block Send; sequenced (not concurrent)
-      // since KOT and bill can share a default printer and race its socket connection.
+      // Backgrounded so a dead printer cannot block Send; sequenced because KOT and bill may share it.
       void (async () => {
         await printKotForOrder(
           orderId,
@@ -1849,6 +1847,7 @@ export default function ServerStandalonePage() {
                 : t('selectTable')}
             </p>
           </div>
+          {api && <ServerWaitingCars client={api} />}
           <button
             disabled={sending}
             onClick={handleRefresh}

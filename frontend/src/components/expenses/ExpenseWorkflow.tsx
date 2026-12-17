@@ -35,6 +35,7 @@ import type {
   ExpensePaymentRecord,
   ExpenseRecord,
 } from '@/lib/types';
+import { Overlay } from '@/components/ui/overlay';
 
 const PAYMENT_METHODS: ExpensePaymentMethod[] = ['cash', 'card', 'bank_transfer', 'other'];
 const PAYMENTS_PAGE_SIZE = 25;
@@ -274,11 +275,8 @@ export default function ExpenseWorkflow({
     else if (next.reason) reasonRef.current?.focus();
   };
 
-  /**
-   * Persists the attempt before the request is sent, then sends it. A failure
-   * with no server answer stays locked so the operator resolves the original
-   * submission instead of silently getting a fresh idempotency key.
-   */
+  /** Persists the attempt before sending, so an unanswered request stays locked instead of
+   * silently getting a fresh idempotency key. */
   const sendMutation = async (
     kind: ExpenseAttemptKind,
     path: string,
@@ -591,7 +589,8 @@ export default function ExpenseWorkflow({
   );
 
   return (
-    <div
+    <Overlay
+      onEscape={busy ? undefined : onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       data-testid="expense-workflow"
     >
@@ -1274,6 +1273,6 @@ export default function ExpenseWorkflow({
           </div>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

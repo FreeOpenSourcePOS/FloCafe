@@ -722,7 +722,8 @@
     "whatsapp": "WhatsApp",
     "inventory": "库存",
     "auditLog": "审计日志",
-    "channelOrders": "线上订单"
+    "channelOrders": "线上订单",
+    "driveThrough": "免下车"
   },
   "orders": {
     "manageBills": "管理发票",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "本周生日",
     "bdPerkLabel": "生日积分倍数",
     "bdPerkHelp": "客户生日当天获得的积分会乘以该倍数。1 表示关闭。",
-    "orderTypesTitle": "按类型统计订单"
+    "orderTypesTitle": "按类型统计订单",
+    "dtWaitingCars": "等候中的车辆",
+    "dtNoWaiting": "没有等候中的车辆",
+    "dtWaitingMinutes": "已等候 {minutes} 分钟",
+    "dtWaitingTooLong": "等候过久：{minutes} 分钟",
+    "dtLoadFailed": "无法加载等候中的车辆"
   },
   "printTest": {
     "amt": "金额",
@@ -2959,7 +2965,9 @@
     "dtEnable": "启用免下车订单",
     "dtShowPlate": "在车道询问车牌",
     "dtPrintPlate": "在小票上打印车牌",
-    "logoUnsupportedWarning": "{printer} 无法打印图像，因此账单打印时不含徽标。"
+    "logoUnsupportedWarning": "{printer} 无法打印图像，因此账单打印时不含徽标。",
+    "dtRequiredFields": "必填字段",
+    "dtAlertMinutes": "等候提醒时间（分钟，0 为关闭）"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",

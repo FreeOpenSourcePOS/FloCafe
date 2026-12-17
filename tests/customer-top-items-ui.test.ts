@@ -46,7 +46,10 @@ const ReactDOMServer = frontendRequire('react-dom/server');
 const cartState: { customer: { id: string | number; name: string } | null } = { customer: null };
 const apiCalls: string[] = [];
 const mocks: Record<string, unknown> = {
-  'use-intl': { useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}` },
+  'use-intl': {
+    useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
+    useLocale: () => 'en-US',
+  },
   '@/hooks/useFormatNumber': { useFormatNumber: () => (value: number) => String(value) },
   'lucide-react': { History: () => null },
   '@/lib/api': {

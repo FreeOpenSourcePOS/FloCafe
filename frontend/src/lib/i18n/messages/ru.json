@@ -722,7 +722,8 @@
     "inventory": "Склад",
     "tables": "Столы",
     "auditLog": "Журнал аудита",
-    "channelOrders": "Онлайн-заказы"
+    "channelOrders": "Онлайн-заказы",
+    "driveThrough": "Автокасса"
   },
   "orders": {
     "manageBills": "Управление счетами",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "Дни рождения на этой неделе",
     "bdPerkLabel": "Множитель баллов в день рождения",
     "bdPerkHelp": "Баллы лояльности, начисленные в день рождения клиента, умножаются на это число. 1 — выключено.",
-    "orderTypesTitle": "Заказы по типу"
+    "orderTypesTitle": "Заказы по типу",
+    "dtWaitingCars": "Ожидающие машины",
+    "dtNoWaiting": "Нет ожидающих машин",
+    "dtWaitingMinutes": "Ожидание {minutes} мин",
+    "dtWaitingTooLong": "Долгое ожидание: {minutes} мин",
+    "dtLoadFailed": "Не удалось загрузить ожидающие машины"
   },
   "printTest": {
     "amt": "Сумма",
@@ -2959,7 +2965,9 @@
     "dtEnable": "Включить заказы через автокассу",
     "dtShowPlate": "Спрашивать номер на полосе",
     "dtPrintPlate": "Печатать номер на чеках",
-    "logoUnsupportedWarning": "{printer} не печатает изображения, поэтому счета печатаются без логотипа."
+    "logoUnsupportedWarning": "{printer} не печатает изображения, поэтому счета печатаются без логотипа.",
+    "dtRequiredFields": "Обязательные поля",
+    "dtAlertMinutes": "Предупреждать об ожидании через (мин, 0 — выкл.)"
   },
   "setup": {
     "alreadyCompleted": "Настройка этой установки уже завершена. Перенаправление на вход…",

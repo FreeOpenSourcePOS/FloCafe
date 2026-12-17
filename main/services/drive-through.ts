@@ -94,6 +94,7 @@ export function saveOrderDriveThrough(
     input.vehicle_model ??= vehicle.model;
     input.vehicle_colour ??= vehicle.colour;
   }
+  assertRequiredFields(getDriveThroughConfig(db), input);
   db.prepare(
     `INSERT INTO order_drive_through
        (order_id, lane, call_out_name, vehicle_colour, vehicle_make, vehicle_model, vehicle_plate, customer_vehicle_id, created_at)
@@ -251,18 +252,55 @@ export function dtKds(order: { id: number; type?: string }) {
   return { drive_through: kdsDriveThrough(order) };
 }
 
+export const REQUIRABLE_FIELDS = [
+  'call_out_name',
+  'lane',
+  'vehicle_colour',
+  'vehicle_make',
+  'vehicle_plate',
+] as const;
+export type RequirableField = (typeof REQUIRABLE_FIELDS)[number];
+
 export interface DriveThroughConfig {
   enabled: boolean;
   show_plate: boolean;
   print_plate: boolean;
+  /** Fields the cashier must fill; empty by default. */
+  required_fields: RequirableField[];
+  /** Minutes a car may wait before the lane screen flags it; 0 turns the alert off. */
+  alert_minutes: number;
 }
+
+const MAX_ALERT_MINUTES = 240;
+const FLAG_KEYS = ['enabled', 'show_plate', 'print_plate'] as const;
 
 const CONFIG_KEY = 'drive_through_config';
 const CONFIG_DEFAULTS: DriveThroughConfig = {
   enabled: false,
   show_plate: false,
   print_plate: false,
+  required_fields: [],
+  alert_minutes: 5,
 };
+
+function isAlertMinutes(value: unknown): value is number {
+  return (
+    Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_ALERT_MINUTES
+  );
+}
+
+/** A plate can only be required while the lane asks for it; either make or model satisfies `vehicle_make`. */
+function assertRequiredFields(config: DriveThroughConfig, input: DriveThroughInput): void {
+  for (const field of config.required_fields) {
+    if (field === 'vehicle_plate' && !config.show_plate) continue;
+    if (input[field] || (field === 'vehicle_make' && input.vehicle_model)) continue;
+    throw new DriveThroughError(
+      400,
+      `Drive-through ${field.replaceAll('_', ' ')} is required`,
+      'drive_through_field_required',
+    );
+  }
+}
 
 export function getDriveThroughConfig(db: Db): DriveThroughConfig {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(CONFIG_KEY) as
@@ -274,28 +312,98 @@ export function getDriveThroughConfig(db: Db): DriveThroughConfig {
       enabled: parsed.enabled === true,
       show_plate: parsed.show_plate === true,
       print_plate: parsed.print_plate === true,
+      required_fields: REQUIRABLE_FIELDS.filter((f) => parsed.required_fields?.includes(f)),
+      alert_minutes: isAlertMinutes(parsed.alert_minutes)
+        ? parsed.alert_minutes
+        : CONFIG_DEFAULTS.alert_minutes,
     };
   } catch {
-    return { ...CONFIG_DEFAULTS };
+    return { ...CONFIG_DEFAULTS, required_fields: [] };
   }
 }
 
-/** Only the three booleans are accepted; anything else is a 400. */
+/** Accepts the three switches, the required-field list and the alert minutes; anything else is a 400. */
 export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfig {
   const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const next = { ...getDriveThroughConfig(db) };
-  for (const key of Object.keys(CONFIG_DEFAULTS) as (keyof DriveThroughConfig)[]) {
+  for (const key of FLAG_KEYS) {
     if (key in input) {
       if (typeof input[key] !== 'boolean')
         throw new DriveThroughError(400, `${key} must be true or false`, 'config_invalid');
       next[key] = input[key] as boolean;
     }
   }
+  if ('required_fields' in input) {
+    const list = input.required_fields;
+    if (!Array.isArray(list) || list.some((f) => !REQUIRABLE_FIELDS.includes(f)))
+      throw new DriveThroughError(400, 'required_fields is invalid', 'config_invalid');
+    next.required_fields = REQUIRABLE_FIELDS.filter((f) => list.includes(f));
+  }
+  if ('alert_minutes' in input) {
+    if (!isAlertMinutes(input.alert_minutes))
+      throw new DriveThroughError(
+        400,
+        `alert_minutes must be a whole number from 0 to ${MAX_ALERT_MINUTES}`,
+        'config_invalid',
+      );
+    next.alert_minutes = input.alert_minutes;
+  }
   db.prepare(
     `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
   ).run(CONFIG_KEY, JSON.stringify(next), now());
   return next;
+}
+
+function carOf(row: Record<string, string | null>): string {
+  return [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ');
+}
+
+/** "Lane 2 - Blue Toyota", with the plate only when the owner enabled printing it. */
+function laneAndCarLine(db: Db, row: Record<string, string | null>, laneLabel: string): string {
+  return [
+    row.lane ? `${laneLabel} ${row.lane}` : '',
+    carOf(row),
+    getDriveThroughConfig(db).print_plate ? (row.vehicle_plate ?? '') : '',
+  ]
+    .filter(Boolean)
+    .join(' - ');
+}
+
+/** The lane and car line for a printed bill. */
+export function driveThroughBillLines(db: Db, orderId: number, laneLabel: string): string[] {
+  const row = getOrderDriveThrough(db, orderId) as Record<string, string | null> | null;
+  const line = row ? laneAndCarLine(db, row, laneLabel) : '';
+  return line ? [line] : [];
+}
+
+/** Snapshot for the lane screen and order chips: the plate is replaced by what may be printed. */
+export function driveThroughSnapshot(db: Db, row: Record<string, unknown>) {
+  const { vehicle_plate, ...safe } = row;
+  return { ...safe, print_plate: getDriveThroughConfig(db).print_plate ? vehicle_plate : null };
+}
+
+/** Cars not yet handed off, oldest first. Paid (completed) orders stay until the car leaves. */
+export function driveThroughQueue(db: Db) {
+  const rows = db
+    .prepare(
+      `SELECT o.id AS order_id, o.order_number, o.status, d.lane, d.call_out_name,
+              d.vehicle_colour, d.vehicle_make, d.vehicle_model, d.arrived_at,
+              CAST(MAX(0, (julianday('now') - julianday(COALESCE(d.arrived_at, o.created_at))) * 86400) AS INTEGER)
+                AS waiting_seconds
+       FROM order_drive_through d JOIN orders o ON o.id = d.order_id
+       WHERE d.handed_off_at IS NULL AND o.status != 'cancelled'
+         AND julianday(o.created_at) >= julianday('now', '-12 hours')
+       ORDER BY o.created_at, o.id`,
+    )
+    .all() as (Record<string, string | null> & { order_id: number; waiting_seconds: number })[];
+  return {
+    alert_minutes: getDriveThroughConfig(db).alert_minutes,
+    cars: rows.map(({ vehicle_colour, vehicle_make, vehicle_model, ...car }) => ({
+      ...car,
+      vehicle: carOf({ vehicle_colour, vehicle_make, vehicle_model }) || null,
+    })),
+  };
 }
 
 /**
@@ -316,15 +424,7 @@ export function driveThroughTicketFields(
   if (order?.type !== 'drive_through' || typeof order.id !== 'number') return {};
   const row = getOrderDriveThrough(db, order.id) as Record<string, string | null> | null;
   if (!row) return {};
-  const config = getDriveThroughConfig(db);
-  const car = [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ');
-  const line = [
-    row.lane ? `${laneLabel} ${row.lane}` : '',
-    car,
-    config.print_plate ? (row.vehicle_plate ?? '') : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const line = laneAndCarLine(db, row, laneLabel);
   const fields: Record<string, string> = {};
   if (line) {
     fields.special_instructions = [order.special_instructions?.trim(), line]

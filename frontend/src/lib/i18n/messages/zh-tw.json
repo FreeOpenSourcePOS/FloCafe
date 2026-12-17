@@ -722,7 +722,8 @@
     "whatsapp": "WhatsApp",
     "inventory": "庫存",
     "auditLog": "稽核日誌",
-    "channelOrders": "線上訂單"
+    "channelOrders": "線上訂單",
+    "driveThrough": "得來速"
   },
   "orders": {
     "manageBills": "管理發票",
@@ -1434,7 +1435,12 @@
     "bdListTitle": "本週生日",
     "bdPerkLabel": "生日點數倍率",
     "bdPerkHelp": "顧客生日當天獲得的點數會乘以此倍率。1 表示關閉。",
-    "orderTypesTitle": "依類型統計訂單"
+    "orderTypesTitle": "依類型統計訂單",
+    "dtWaitingCars": "等候中的車輛",
+    "dtNoWaiting": "沒有等候中的車輛",
+    "dtWaitingMinutes": "已等候 {minutes} 分鐘",
+    "dtWaitingTooLong": "等候過久：{minutes} 分鐘",
+    "dtLoadFailed": "無法載入等候中的車輛"
   },
   "printTest": {
     "amt": "金額",
@@ -2959,7 +2965,9 @@
     "dtEnable": "啟用得來速訂單",
     "dtShowPlate": "在車道詢問車牌",
     "dtPrintPlate": "在單據上列印車牌",
-    "logoUnsupportedWarning": "{printer} 無法列印圖片，因此帳單列印時不含標誌。"
+    "logoUnsupportedWarning": "{printer} 無法列印圖片，因此帳單列印時不含標誌。",
+    "dtRequiredFields": "必填欄位",
+    "dtAlertMinutes": "等候提醒時間（分鐘，0 為關閉）"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",

@@ -6,19 +6,16 @@ import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
 import {
+  sharedAddons,
   suggestionKey,
   topSuggestions,
+  type MappingProduct,
   type MappingSuggestion,
   type PendingMapping,
 } from '@/lib/partners';
 import { INPUT_CLASS, errorMessage } from './shared';
 
-interface Product {
-  id: string;
-  name: string;
-}
-
-/** One-screen fix-up: match each unmatched partner item to a product, then release the order. */
+/** One-screen fix-up: match each unmatched partner item and add-on, then release the order. */
 export function PartnerMappingList({
   pending,
   onChange,
@@ -27,7 +24,7 @@ export function PartnerMappingList({
   onChange: () => Promise<void>;
 }) {
   const t = useTranslations('partners');
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<MappingProduct[]>([]);
   const [choice, setChoice] = useState<Record<string, string>>({});
   const [variant, setVariant] = useState<Record<string, string>>({});
   const [suggested, setSuggested] = useState<
@@ -51,17 +48,38 @@ export function PartnerMappingList({
 
   if (pending.length === 0) return null;
 
+  const keyFor = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) =>
+    `${order.id}:${ref.kind}:${ref.external_id}`;
+
+  /** Add-ons offered by every product the items carrying this add-on are matched to. */
+  const addonChoices = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) => {
+    const productIds = (ref.items ?? []).map(
+      (item) => choice[`${order.id}:item:${item.external_id}`] || item.product_id || '',
+    );
+    const ready = productIds.length > 0 && productIds.every(Boolean);
+    return { ready, options: ready ? sharedAddons(products, productIds) : [] };
+  };
+
+  /** The current choice, dropped when a changed product no longer offers it. */
+  const chosen = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) => {
+    const value = choice[keyFor(order, ref)] ?? '';
+    if (ref.kind === 'item') return value;
+    return addonChoices(order, ref).options.some((option) => option.id === value) ? value : '';
+  };
+
   const release = async (order: PendingMapping) => {
-    const mappings = order.unmapped
-      .filter((ref) => ref.kind === 'item')
-      .map((ref) => ({
-        kind: 'item',
+    const mappings = order.unmapped.map((ref) => {
+      if (ref.kind === 'modifier') {
+        return { kind: ref.kind, external_id: ref.external_id, addon_id: chosen(order, ref) };
+      }
+      const variantId = variant[keyFor(order, ref)];
+      return {
+        kind: ref.kind,
         external_id: ref.external_id,
-        product_id: choice[`${order.id}:${ref.external_id}`],
-        ...(variant[`${order.id}:${ref.external_id}`]
-          ? { variant_id: variant[`${order.id}:${ref.external_id}`] }
-          : {}),
-      }));
+        product_id: chosen(order, ref),
+        ...(variantId ? { variant_id: variantId } : {}),
+      };
+    });
     try {
       await api.post(`/partners/mappings/pending/${order.id}/resolve`, { mappings });
       await onChange();
@@ -80,38 +98,53 @@ export function PartnerMappingList({
             {order.provider} · {order.external_order_id}
           </p>
           {order.unmapped.map((ref) => {
-            const pick = suggested[suggestionKey(order.provider, ref.external_id)];
+            const key = keyFor(order, ref);
+            const pick =
+              ref.kind === 'item'
+                ? suggested[suggestionKey(order.provider, ref.external_id)]
+                : undefined;
+            const addons = ref.kind === 'modifier' ? addonChoices(order, ref) : null;
             return (
-              <label key={`${ref.kind}:${ref.external_id}`} className="flex items-center gap-2">
-                <span className="min-w-32" dir="auto">
-                  {ref.name}
-                </span>
-                <select
-                  className={INPUT_CLASS}
-                  aria-label={ref.name}
-                  value={choice[`${order.id}:${ref.external_id}`] ?? ''}
-                  onChange={(e) => {
-                    const key = `${order.id}:${ref.external_id}`;
-                    setChoice({ ...choice, [key]: e.target.value });
-                    setVariant({ ...variant, [key]: '' });
-                  }}
-                >
-                  <option value="">{t('chooseProduct')}</option>
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name}
+              <div key={key} className="space-y-1">
+                <label className="flex items-center gap-2">
+                  <span className="min-w-32" dir="auto">
+                    {ref.name}
+                  </span>
+                  <select
+                    className={`${INPUT_CLASS} min-h-11`}
+                    aria-label={ref.name}
+                    value={chosen(order, ref)}
+                    disabled={addons ? !addons.ready : false}
+                    onChange={(e) => {
+                      setChoice({ ...choice, [key]: e.target.value });
+                      setVariant({ ...variant, [key]: '' });
+                    }}
+                  >
+                    <option value="">
+                      {!addons
+                        ? t('chooseProduct')
+                        : addons.ready
+                          ? t('chooseAddon')
+                          : t('chooseProductFirst')}
                     </option>
-                  ))}
-                </select>
-                {ref.kind === 'item' &&
-                  pick &&
-                  choice[`${order.id}:${ref.external_id}`] !== pick.product_id && (
+                    {addons
+                      ? addons.options.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
+                          </option>
+                        ))
+                      : products.map((product) => (
+                          <option key={product.id} value={product.id}>
+                            {product.name}
+                          </option>
+                        ))}
+                  </select>
+                  {pick && choice[key] !== pick.product_id && (
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => {
-                        const key = `${order.id}:${ref.external_id}`;
                         setChoice({ ...choice, [key]: pick.product_id });
                         setVariant({ ...variant, [key]: pick.variant_id ?? '' });
                       }}
@@ -119,10 +152,19 @@ export function PartnerMappingList({
                       {t('useSuggestion', { product: pick.name })}
                     </Button>
                   )}
-              </label>
+                </label>
+                {addons?.ready && addons.options.length === 0 && (
+                  <p className="text-xs text-destructive">{t('noAddons')}</p>
+                )}
+              </div>
             );
           })}
-          <Button onClick={() => release(order)}>{t('matchRelease')}</Button>
+          <Button
+            disabled={order.unmapped.some((ref) => !chosen(order, ref))}
+            onClick={() => release(order)}
+          >
+            {t('matchRelease')}
+          </Button>
         </div>
       ))}
     </section>

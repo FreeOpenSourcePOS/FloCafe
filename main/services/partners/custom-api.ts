@@ -14,6 +14,7 @@ import { post, signWebhook } from '../integrations/webhooks';
 import { PartnerError, readPartnerCredentials } from './credentials';
 import { requireCapability } from './connections';
 import { applyJobUpdate } from './dispatch';
+import { receiverId } from './job-state';
 import { ingestPartnerOrder } from './inbound';
 import { enqueuePartnerPush } from './push-queue';
 import type {
@@ -95,7 +96,7 @@ async function sendEvent(
   jobId: string,
   data: Record<string, unknown>,
 ): Promise<void> {
-  webhookTarget(readPartnerCredentials(PROVIDER));
+  const target = receiverId(webhookTarget(readPartnerCredentials(PROVIDER)).url.href);
   const body = JSON.stringify({
     id: randomUUID(),
     type,
@@ -113,6 +114,7 @@ async function sendEvent(
         key: `webhook:${PROVIDER}:${type}:${jobId}`,
         event: type,
         body,
+        target,
       },
       error,
     );

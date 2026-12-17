@@ -2,7 +2,6 @@ import type { AiConfirmationPreview } from '../../../../shared/ai-confirmations'
 import { getDatabase } from '../../../db';
 import { AiError } from '../../ai-error';
 import { listPendingMappings } from '../../partners/inbound';
-import { stillUnmapped } from '../../partners/mapping-suggestions';
 import type { ConfirmedOperation } from '../tools/types';
 import { callStaffRoute } from './dispatch';
 
@@ -14,7 +13,7 @@ export const partnersMapItem: ConfirmedOperation<Args> = {
     const db = getDatabase();
     const pending = listPendingMappings(db).find((p) => p.id === String(args.pending_id));
     if (!pending) throw new AiError(404, 'No held partner order with that id needs mapping');
-    const waiting = stillUnmapped(db, pending);
+    const waiting = pending.unmapped;
     const ref = waiting.find(
       (u) => u.kind === 'item' && u.external_id === String(args.external_id),
     );

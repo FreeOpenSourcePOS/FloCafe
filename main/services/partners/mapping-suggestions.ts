@@ -1,5 +1,5 @@
 import { getDatabase } from '../../db';
-import { listPendingMappings, type UnmappedRef } from './inbound';
+import { listPendingMappings } from './inbound';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -63,17 +63,6 @@ function matchingVariant(partnerName: string, variants: { id: string; name: stri
   return best;
 }
 
-/** The refs of a held order that still have no mapping; a held order keeps its original list. */
-export function stillUnmapped(
-  db: Db,
-  pending: { provider: string; unmapped: UnmappedRef[] },
-): UnmappedRef[] {
-  const has = db.prepare(
-    'SELECT 1 FROM partner_menu_mappings WHERE provider = ? AND kind = ? AND external_id = ? AND (product_id IS NOT NULL OR addon_id IS NOT NULL)',
-  );
-  return pending.unmapped.filter((ref) => !has.get(pending.provider, ref.kind, ref.external_id));
-}
-
 /**
  * Ranked product matches for every unmapped item of the held partner orders. Only names and ids
  * are compared; nothing is written and a suggestion is never applied without a person choosing it.
@@ -86,7 +75,7 @@ export function suggestItemMappings(
   const wanted: Omit<MappingSuggestion, 'candidates'>[] = [];
   const seen = new Set<string>();
   for (const order of listPendingMappings(db, options.provider)) {
-    for (const ref of stillUnmapped(db, order)) {
+    for (const ref of order.unmapped) {
       const key = `${order.provider}:${ref.external_id}`;
       if (ref.kind !== 'item' || seen.has(key)) continue;
       seen.add(key);

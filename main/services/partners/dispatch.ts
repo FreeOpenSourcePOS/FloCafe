@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase, now, withTxn } from '../../db';
+import { getCurrencyMinorUnitFactor } from '../../countries';
+import { getTenantCurrency } from '../refund';
 import { recordAudit } from '../audit-log';
 import { adapterFor } from './adapters';
 import { PartnerError } from './credentials';
 import { getConnection, requireCapability } from './connections';
+import { readDispatchSettings } from './dispatch-settings';
+import { UNCONFIRMED, failUnconfirmedJob, unconfirmedReason } from './job-state';
 import type { PartnerDispatchRequest, PartnerJobUpdate, PartnerQuote } from './types';
 
 type Db = ReturnType<typeof getDatabase>;
@@ -80,8 +84,13 @@ export function applyJobUpdate(db: Db, provider: string, jobId: string, update: 
       )
       .run(jobId, provider, update.event_id, update.status, JSON.stringify(update), now());
     if (inserted.changes === 0) return { applied: false, job };
+    // A partner that reports after all overrides a failure the hub could not confirm.
+    const reopen =
+      job.status === 'failed' &&
+      String(job.failure_reason).startsWith(UNCONFIRMED) &&
+      update.status !== 'requested';
     const stale =
-      TERMINAL.has(job.status) ||
+      (TERMINAL.has(job.status) && !reopen) ||
       (update.status in ORDER && job.status in ORDER && ORDER[update.status] < ORDER[job.status]);
     if (stale) return { applied: false, job };
     const ts = now();
@@ -89,7 +98,7 @@ export function applyJobUpdate(db: Db, provider: string, jobId: string, update: 
       `UPDATE delivery_jobs SET status = ?, rider_name = COALESCE(?, rider_name),
          rider_phone = COALESCE(?, rider_phone), rider_vehicle = COALESCE(?, rider_vehicle),
          tracking_url = COALESCE(?, tracking_url), proof_code = COALESCE(?, proof_code),
-         failure_reason = COALESCE(?, failure_reason),
+         failure_reason = ${reopen ? '?' : 'COALESCE(?, failure_reason)'},
          eta_at = CASE WHEN ? IS NULL THEN eta_at ELSE datetime('now', '+' || ? || ' minutes') END,
          picked_up_at = CASE WHEN ? = 'picked_up' THEN ? ELSE picked_up_at END,
          delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END,
@@ -124,18 +133,23 @@ export function applyJobUpdate(db: Db, provider: string, jobId: string, update: 
   });
 }
 
-/** Dispatches an order to a logistics partner. Fees are integer minor units. */
-export async function dispatchDelivery(
-  db: Db,
-  orderId: number,
-  provider: string,
-  options: { customer_fee_minor?: number } = {},
-) {
-  const order = deliveryOrder(db, orderId);
-  requireCapability(db, provider, 'outboundDispatch');
-  const adapter = adapterFor(provider);
-  if (!adapter?.dispatch)
-    throw new PartnerError(409, 'This partner cannot dispatch', 'unsupported');
+/** The customer fee given at dispatch, else what the order already charges for delivery. */
+function customerFeeMinor(db: Db, order: Row, given: unknown): number {
+  if (given === undefined || given === null) {
+    const factor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
+    return Math.max(0, Math.round(Number(order.delivery_charge || 0) * factor));
+  }
+  if (!Number.isSafeInteger(given) || (given as number) < 0) {
+    throw new PartnerError(
+      400,
+      'customer_fee_minor must be a non-negative integer',
+      'invalid_input',
+    );
+  }
+  return given as number;
+}
+
+function assertNoActiveJob(db: Db, orderId: number): void {
   if (activeJob(db, orderId)) {
     throw new PartnerError(
       409,
@@ -143,10 +157,30 @@ export async function dispatchDelivery(
       'already_dispatched',
     );
   }
+}
+
+/** Jobs whose request is on its way out of this process right now. */
+const sending = new Set<string>();
+
+/** `refused`: the adapter said no, so no rider is coming from this partner. */
+async function attemptDispatch(
+  db: Db,
+  orderId: number,
+  provider: string,
+  options: { customer_fee_minor?: unknown },
+): Promise<{ job: Row; refused: boolean }> {
+  const order = deliveryOrder(db, orderId);
+  requireCapability(db, provider, 'outboundDispatch');
+  const adapter = adapterFor(provider);
+  if (!adapter?.dispatch)
+    throw new PartnerError(409, 'This partner cannot dispatch', 'unsupported');
+  assertNoActiveJob(db, orderId);
+  const customerFee = customerFeeMinor(db, order, options.customer_fee_minor);
   const request = requestFor(order);
   const quote = adapter.quote ? await adapter.quote(request) : null;
+  // Checked again because another dispatch may have started while the quote was awaited.
+  assertNoActiveJob(db, orderId);
   const jobId = randomUUID();
-  const customerFee = Math.max(0, Math.trunc(Number(options.customer_fee_minor ?? 0)));
   const ts = now();
   db.prepare(
     `INSERT INTO delivery_jobs (id, order_id, provider, status, quote_minor, customer_fee_minor,
@@ -163,19 +197,76 @@ export async function dispatchDelivery(
     ts,
     ts,
   );
+  let sent = false;
+  let refused = false;
+  sending.add(jobId);
   try {
     const update = await adapter.dispatch({ ...request, job_id: jobId });
+    sent = true;
     db.prepare('UPDATE delivery_jobs SET external_id = ? WHERE id = ?').run(
       update.external_id,
       jobId,
     );
     applyJobUpdate(db, provider, jobId, update);
   } catch (error) {
+    // A PartnerError is the adapter's explicit refusal; anything else may have reached the partner.
+    refused = !sent && error instanceof PartnerError;
+    const message = error instanceof Error ? error.message : 'Dispatch failed';
     db.prepare(
       "UPDATE delivery_jobs SET status = 'failed', failure_reason = ?, updated_at = ? WHERE id = ?",
-    ).run((error instanceof Error ? error.message : 'Dispatch failed').slice(0, 300), now(), jobId);
+    ).run(refused ? message.slice(0, 300) : unconfirmedReason(message), now(), jobId);
   }
-  return db.prepare('SELECT * FROM delivery_jobs WHERE id = ?').get(jobId) as Row;
+  sending.delete(jobId);
+  return {
+    job: db.prepare('SELECT * FROM delivery_jobs WHERE id = ?').get(jobId) as Row,
+    refused,
+  };
+}
+
+/** Dispatches an order to a logistics partner. Fees are integer minor units. */
+export async function dispatchDelivery(
+  db: Db,
+  orderId: number,
+  provider: string,
+  options: { customer_fee_minor?: unknown } = {},
+): Promise<Row> {
+  return (await attemptDispatch(db, orderId, provider, options)).job;
+}
+
+/** Errors about the order or the request itself, which another partner cannot fix. */
+const NOT_PARTNER_FAULTS = new Set([
+  'not_found',
+  'not_delivery',
+  'already_dispatched',
+  'invalid_input',
+]);
+
+/** Dispatches to `provider`; a failed request to the default partner goes to the fallback. */
+export async function dispatchWithFallback(
+  db: Db,
+  orderId: number,
+  provider: string,
+  options: { customer_fee_minor?: unknown } = {},
+): Promise<Row> {
+  const { default_provider, fallback_provider } = readDispatchSettings();
+  const fallback =
+    provider === default_provider && fallback_provider !== provider ? fallback_provider : '';
+  if (!fallback) return dispatchDelivery(db, orderId, provider, options);
+  let failed: Row | undefined;
+  try {
+    const { job, refused } = await attemptDispatch(db, orderId, provider, options);
+    if (!refused) return job;
+    failed = job;
+  } catch (error) {
+    if (error instanceof PartnerError && NOT_PARTNER_FAULTS.has(error.code ?? '')) throw error;
+    console.warn('[Partners] Default delivery partner failed, using the fallback:', error);
+  }
+  try {
+    return await dispatchDelivery(db, orderId, fallback, options);
+  } catch (error) {
+    if (failed) return failed;
+    throw error;
+  }
 }
 
 export async function cancelDelivery(db: Db, jobId: string) {
@@ -192,6 +283,15 @@ export async function cancelDelivery(db: Db, jobId: string) {
 }
 
 export function deliveryJobsForOrder(db: Db, orderId: number) {
+  // A request cut off by a restart has no partner reference and could never be cancelled.
+  const unsent = db
+    .prepare(
+      "SELECT id FROM delivery_jobs WHERE order_id = ? AND status = 'requested' AND external_id IS NULL",
+    )
+    .all(orderId) as { id: string }[];
+  for (const { id } of unsent) {
+    if (!sending.has(id)) failUnconfirmedJob(db, id, 'the app stopped while sending');
+  }
   return db
     .prepare('SELECT * FROM delivery_jobs WHERE order_id = ? ORDER BY created_at DESC')
     .all(orderId);

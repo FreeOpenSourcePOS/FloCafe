@@ -30,6 +30,7 @@ import {
   type RecoverableWindow,
 } from '../main/window-recovery';
 import { startStandaloneServers } from '../main/standalone-startup';
+import { runStartupFailureChild } from './helpers/startup-failure-child';
 
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-shutdown-lifecycle-'));
 
@@ -513,7 +514,7 @@ async function testDatabaseImportShutdownCancellation(): Promise<void> {
             clearTimeout(timer);
             reject(error);
           });
-          child.once('exit', (exitCode, exitSignal) => {
+          child.once('close', (exitCode, exitSignal) => {
             clearTimeout(timer);
             resolve([exitCode, exitSignal]);
           });
@@ -1124,7 +1125,7 @@ async function testStandaloneDevServerShutdown(): Promise<void> {
           () => reject(new Error(`dev-server did not exit: ${output}`)),
           20_000,
         );
-        child.once('exit', (exitCode, exitSignal) => {
+        child.once('close', (exitCode, exitSignal) => {
           clearTimeout(timer);
           resolve([exitCode, exitSignal]);
         });
@@ -1143,63 +1144,18 @@ async function testStartupEntrypoint(
   startupFailureRace = false,
   options: { backgroundLaunch?: boolean; newerDbMode?: string } = {},
 ): Promise<void> {
-  const childEnv = {
-    ...process.env,
-    ELECTRON_RUN_AS_NODE: '1',
-  };
-  if (startupRace) childEnv.FLO_STARTUP_RACE = '1';
-  else delete childEnv.FLO_STARTUP_RACE;
-  if (startupFailureRace) childEnv.FLO_STARTUP_FAILURE_RACE = '1';
-  else delete childEnv.FLO_STARTUP_FAILURE_RACE;
-  if (options.backgroundLaunch) childEnv.FLOCAFE_BACKGROUND_LAUNCH = '1';
-  else delete childEnv.FLOCAFE_BACKGROUND_LAUNCH;
-  if (options.newerDbMode) childEnv.FLO_STARTUP_NEWER_DB_MODE = options.newerDbMode;
-  else delete childEnv.FLO_STARTUP_NEWER_DB_MODE;
-  const child = spawn(
-    process.execPath,
-    [
-      '-r',
-      path.join(__dirname, 'register-tsx.cjs'),
-      path.join(__dirname, 'startup-failure-child.cjs'),
-    ],
-    {
-      cwd: path.resolve(__dirname, '..'),
-      env: childEnv,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  );
-
-  let output = '';
-  child.stdout.on('data', (chunk: Buffer) => {
-    output += chunk.toString();
+  const label = startupFailureRace
+    ? 'startup failure race entrypoint'
+    : startupRace
+      ? 'startup cancellation entrypoint'
+      : 'startup failure entrypoint';
+  await runStartupFailureChild({
+    label,
+    startupRace,
+    startupFailureRace,
+    backgroundLaunch: options.backgroundLaunch,
+    newerDbMode: options.newerDbMode,
   });
-  child.stderr.on('data', (chunk: Buffer) => {
-    output += chunk.toString();
-  });
-  const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>(
-    (resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`startup-failure child timed out: ${output}`)),
-        20_000,
-      );
-      child.once('error', (error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
-      child.once('exit', (exitCode, exitSignal) => {
-        clearTimeout(timer);
-        resolve([exitCode, exitSignal]);
-      });
-    },
-  );
-  assert.equal(signal, null, `startup-failure child exited by signal: ${output}`);
-  assert.equal(
-    code,
-    0,
-    `${startupFailureRace ? 'startup failure race' : startupRace ? 'startup cancellation' : 'startup failure'} entrypoint coverage failed: ${output}`,
-  );
-  const resultLine = output.trim().split('\n').at(-1) || '';
-  assert.equal(JSON.parse(resultLine).passed, true, output);
 }
 
 async function testOwnedServerStopEntrypoints(): Promise<void> {

@@ -54,7 +54,12 @@ const CHILD_TIMEOUT_MS = 180_000;
 // Unchanged by this fix: a first launch still mints one 32-byte hex secret.
 const SECRET_PATTERN = /^[0-9a-f]{64}$/;
 
-type ChildRun = { code: number | null; signal: NodeJS.Signals | null; output: string };
+type ChildRun = {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: string;
+  output: string;
+};
 
 function childEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
@@ -80,25 +85,27 @@ function startChild(
     env: childEnv(extraEnv),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  let output = '';
+  let stdout = '';
+  let stderr = '';
   child.stdout.on('data', (chunk: Buffer) => {
-    output += chunk.toString();
+    stdout += chunk.toString();
   });
   child.stderr.on('data', (chunk: Buffer) => {
-    output += chunk.toString();
+    stderr += chunk.toString();
   });
+  const formatOutput = () => (stderr ? `${stdout}\n${stderr}` : stdout);
   const done = new Promise<ChildRun>((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      reject(new Error(`jwt-secret child [${args.join(' ')}] timed out: ${output}`));
+      reject(new Error(`jwt-secret child [${args.join(' ')}] timed out: ${formatOutput()}`));
     }, CHILD_TIMEOUT_MS);
     child.once('error', (error) => {
       clearTimeout(timer);
       reject(error);
     });
-    child.once('exit', (code, signal) => {
+    child.once('close', (code, signal) => {
       clearTimeout(timer);
-      resolve({ code, signal, output });
+      resolve({ code, signal, stdout, output: formatOutput() });
     });
   });
   return { child, done };
@@ -109,7 +116,7 @@ async function runChild(args: string[], extraEnv: Record<string, string> = {}): 
 }
 
 function childResult(run: ChildRun, args: string[]): any {
-  const line = run.output
+  const line = run.stdout
     .split('\n')
     .filter((entry) => entry.startsWith(CHILD_RESULT))
     .at(-1);

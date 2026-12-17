@@ -1,11 +1,11 @@
 import * as assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import jwt from 'jsonwebtoken';
+import { runStartupFailureChild } from './helpers/startup-failure-child';
 
 const nativeFs = require('node:fs') as typeof import('node:fs');
 const Module = require('module');
@@ -3642,64 +3642,10 @@ async function run(): Promise<void> {
       'discover-shutdown',
       'dialog-throw',
     ] as const) {
-      const childEnv: NodeJS.ProcessEnv = {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        FLO_STARTUP_NEWER_DB_MODE: mode,
-      };
-      delete childEnv.FLO_STARTUP_RACE;
-      delete childEnv.FLO_STARTUP_FAILURE_RACE;
-      const child = spawn(
-        process.execPath,
-        [
-          '-r',
-          path.join(__dirname, 'register-tsx.cjs'),
-          path.join(__dirname, 'startup-failure-child.cjs'),
-        ],
-        {
-          cwd: path.resolve(__dirname, '..'),
-          env: childEnv,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        },
-      );
-      let stdout = '';
-      let stderr = '';
-      child.stdout.on('data', (chunk: Buffer) => {
-        stdout += chunk.toString();
+      await runStartupFailureChild({
+        label: `startup-failure child (${mode})`,
+        newerDbMode: mode,
       });
-      child.stderr.on('data', (chunk: Buffer) => {
-        stderr += chunk.toString();
-      });
-      const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>(
-        (resolve, reject) => {
-          const timer = setTimeout(
-            () =>
-              reject(
-                new Error(
-                  `startup-failure child (${mode}) timed out: ${stderr ? `${stdout}\n${stderr}` : stdout}`,
-                ),
-              ),
-            20_000,
-          );
-          child.once('error', (error) => {
-            clearTimeout(timer);
-            reject(error);
-          });
-          child.once('close', (exitCode, exitSignal) => {
-            clearTimeout(timer);
-            resolve([exitCode, exitSignal]);
-          });
-        },
-      );
-      const output = stderr ? `${stdout}\n${stderr}` : stdout;
-      assert.equal(signal, null, `startup-failure child (${mode}) exited by signal: ${output}`);
-      assert.equal(code, 0, `startup-failure child (${mode}) failed: ${output}`);
-      const resultLine = stdout.trim().split('\n').at(-1) || '';
-      assert.equal(
-        JSON.parse(resultLine).passed,
-        true,
-        `startup-failure child (${mode}) reported passed=false: ${output}`,
-      );
     }
 
     console.log('Newer-database downgrade recovery tests passed.');

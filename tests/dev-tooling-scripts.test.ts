@@ -1084,7 +1084,7 @@ server.listen(0, '127.0.0.1', () => {
   });
   let stderr = '';
   child.stderr.on('data', (chunk) => { stderr += chunk; });
-  child.once('exit', (status) => {
+  child.once('close', (status) => {
     server.close(() => {
       process.stdout.write(JSON.stringify({ status, stderr }));
       process.exit(0);

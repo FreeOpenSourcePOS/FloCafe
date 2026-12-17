@@ -1128,7 +1128,7 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 | Method   | Path                                | Authorization                            | Parameters                                                                                                                                                                                                                                               | Response                                                                                                                                                                                                           |
 | -------- | ----------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET`    | `/openapi.json`                     | any key                                  | none                                                                                                                                                                                                                                                     | The OpenAPI document.                                                                                                                                                                                              |
-| `GET`    | `/store`                            | any key                                  | none                                                                                                                                                                                                                                                     | `{ name, business_type, country, timezone, business_day_start_time, currency, fraction_digits }`.                                                                                                                  |
+| `GET`    | `/store`                            | any key                                  | none                                                                                                                                                                                                                                                     | `{ name, business_type, country, timezone, business_day_start_time, currency, fraction_digits, menu_write_version }`.                                                                                              |
 | `GET`    | `/categories`                       | `menu:read`                              | page                                                                                                                                                                                                                                                     | Categories that are not archived.                                                                                                                                                                                  |
 | `GET`    | `/products`                         | `menu:read`                              | page                                                                                                                                                                                                                                                     | Products with non-archived variants and add-on group ids. `stock` appears with `inventory:read`. Cost is never included.                                                                                           |
 | `GET`    | `/products/:id`                     | `menu:read`                              | path: `id`                                                                                                                                                                                                                                               | `{ product }`.                                                                                                                                                                                                     |
@@ -1151,6 +1151,119 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 | `POST`   | `/products/:id/stock`               | `inventory:write`                        | path: `id`; body: `variant_id`, `action` (`set`, `increase`, `decrease`), `quantity`, `reason`                                                                                                                                                           | `{ product, changed }`. Archived variants are rejected (`404`).                                                                                                                                                    |
 | `PUT`    | `/mappings`                         | `menu:write`                             | body: `entity_type`, `entity_id`, `external_id`                                                                                                                                                                                                          | The saved mapping. `404` `entity_not_found`.                                                                                                                                                                       |
 | `DELETE` | `/mappings`                         | `menu:write`                             | body: `entity_type`, `external_id`                                                                                                                                                                                                                       | `{ deleted }`.                                                                                                                                                                                                     |
+
+#### Menu sync by external reference
+
+`GET /store` reports `menu_write_version: 1`. An external reference is an opaque string of 1 to 100
+characters chosen by the caller, unique per resource type within the key's `external_system`. It is
+the same identifier as `external_id` in `/mappings`. To adopt a record that already exists (for
+example one imported from CSV), link it with `PUT /mappings` before the first upsert; otherwise the
+upsert creates a new record, because display names are never used as identity.
+
+| Method | Path                                                                       | Authorization                         | Body                                                                                                                                                                              |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/menu`                                                                    | `menu:read`                           | none                                                                                                                                                                              |
+| `PUT`  | `/menu/categories/:external_reference`                                     | `menu:write`                          | `name`, `description`, `parent_external_reference`, `sort_order`, `available`, `updated_at`                                                                                       |
+| `PUT`  | `/menu/addon-groups/:external_reference`                                   | `menu:write`                          | `name`, `description`, `required`, `min_selection`, `max_selection`, `allow_multiple_quantities`, `sort_order`, `available`, `options`, `updated_at`                              |
+| `PUT`  | `/menu/products/:external_reference`                                       | `menu:write`                          | `name`, `description`, `category_external_reference`, `price`, `available`, `sku`, `tax_category_id`, `tax_behavior`, `tags`, `dietary_tags`, `image`, `sort_order`, `updated_at` |
+| `POST` | `/menu/products/:external_reference/addon-groups`                          | `menu:write`                          | `add_external_references`, `remove_external_references`, `remove_ids`                                                                                                             |
+| `GET`  | `/inventory/supplies`                                                      | `inventory:read` + `supplies.manage`  | none                                                                                                                                                                              |
+| `GET`  | `/inventory/products/:external_reference/association`                      | `inventory:read`                      | none                                                                                                                                                                              |
+| `GET`  | `/inventory/products/:external_reference/recipe`                           | `inventory:read` + `supplies.manage`  | none                                                                                                                                                                              |
+| `GET`  | `/inventory/addon-options/:external_reference/stock`                       | `inventory:read`                      | none                                                                                                                                                                              |
+| `PUT`  | `/inventory/products/:external_reference/link`                             | `inventory:write` + `catalog.manage`  | `inventory_product_external_reference` or `inventory_product_id`, `deduction_quantity`, `updated_at`                                                                              |
+| `PUT`  | `/inventory/products/:external_reference/variants/:variant_reference/link` | `inventory:write` + `catalog.manage`  | the link fields and `recipe_multiplier`                                                                                                                                           |
+| `PUT`  | `/inventory/products/:external_reference/recipe`                           | `inventory:write` + `supplies.manage` | `yield_quantity`, `active`, `items` (`supply_id`, `quantity`, `unit`), `updated_at`                                                                                               |
+| `PUT`  | `/inventory/addon-options/:external_reference/stock`                       | `inventory:write`                     | `track_inventory`, `stock_quantity`, `low_stock_threshold`, `updated_at`                                                                                                          |
+
+A permission named after `+` is one the staff member accountable for the key must also hold
+(`403` `missing_permission`).
+
+- **Omitted and `null`.** An omitted field keeps its stored value. `null` clears `description`,
+  `parent_external_reference`, `category_external_reference`, `sku`, `tax_category_id`, `image`,
+  `max_quantity` and the inventory link. It is refused elsewhere.
+- **Creating.** A category or group needs `name`, a new option `name` and `price`, a product `name`
+  and `price`. Categories, groups and options start active; a product starts unavailable unless
+  `available: true` is sent.
+- **Stale writes.** Changing an existing menu record needs `updated_at`, the time of the change in the
+  caller's system (`400` `updated_at_required`; a future time is `400` `invalid_timestamp`). It is
+  compared with the `updated_at` of the caller's last write, or with a later POS change, and an older
+  one is `409` `stale_write`. Send it on creation too, so that edits queued behind the create are
+  accepted. A request that matches the stored values needs none and changes nothing. Inventory writes
+  check `updated_at` only when it is sent.
+- **Owner field groups.** Prices, availability, names/descriptions/tags and images follow the same
+  Settings switches as product sync (`403` `field_group_disabled`).
+- **Retiring.** Send `available: false`. Nothing is deleted. Options left out of `options` are
+  unchanged. A retired group or option keeps its reference, so a later upsert revives it. A category
+  with subcategories cannot be retired (`409` `category_in_use`). A category or product deleted by
+  staff loses its reference, and the next upsert creates a new record.
+- **Recipe lines.** A sent `items` list replaces the whole recipe, so a line is removed by leaving it
+  out of the list (1 to 100 lines). Omitting `items` keeps every line; `active: false` switches the
+  recipe off without deleting it.
+- **Links.** Only the named links of the one product change. `remove_ids` takes FloCafe group ids,
+  for links that have no reference. Links inherited from a category appear in `GET /menu` as
+  `category_addon_groups` and are not changed by this operation.
+- **Preview.** `?validate_only=true` (refused by other write routes) runs the same authorization and validation in a rolled-back
+  transaction. It needs no `Idempotency-Key` and counts against the write limit. New records have
+  `id: null`.
+- **Atomicity.** Each request is one transaction: a group and all its options are written together or
+  not at all. There is no batch endpoint.
+- **Errors.** `details` carries `field`, `external_reference` (the option's, when an option is at
+  fault) and, where useful, `expected`. `validation_failed` also lists every bad field in
+  `details.errors`.
+- **Not covered.** Supplies are read-only. Variants cannot be created or edited through `/menu`; use
+  `PATCH /products/:id/variants/:variantId` for price and availability. Category-level add-on links are
+  read-only.
+
+```http
+PUT /api/integrations/v1/menu/products/latte
+Authorization: Bearer <API key>
+Idempotency-Key: 7f2c1a
+
+{ "name": "Latte", "price": 4.5, "category_external_reference": "hot", "available": true }
+```
+
+```json
+{
+  "id": "12",
+  "external_reference": "latte",
+  "created": true,
+  "changed": ["name", "price", "available", "category_external_reference"],
+  "validate_only": false,
+  "committed": true
+}
+```
+
+The same request with `?validate_only=true` answers `200` and stores nothing:
+
+```json
+{
+  "id": null,
+  "external_reference": "latte",
+  "created": true,
+  "changed": ["name", "price", "available", "category_external_reference"],
+  "validate_only": true,
+  "committed": false
+}
+```
+
+A refused request answers:
+
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "options.0.price must be a non-negative number",
+    "details": {
+      "external_reference": "oat",
+      "field": "options.0.price",
+      "code": "invalid_value",
+      "expected": "a non-negative number",
+      "errors": [{ "field": "options.0.price", "external_reference": "oat" }]
+    }
+  }
+}
+```
 
 ### Channel orders
 

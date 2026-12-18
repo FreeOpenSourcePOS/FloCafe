@@ -78,6 +78,59 @@ export function MobileAccessSettingsTab({
   return (
     <>
       <SettingsTabShell title={t('tabMobileAccess')}>
+        <ConnectCard
+          canChangeSettings={canManageCloud && isOwnerRole}
+          canPair={canManageMobileAccess}
+        />
+
+        <SettingsSectionCard data-setting-section="revflo-mobile" className="space-y-5">
+          <SettingsSectionHeader
+            icon={<Smartphone size={20} />}
+            title={revflo?.name || t('revflo')}
+            description={revflo?.tagline || t('revfloHint')}
+          />
+
+          {revflo?.available && (
+            <div className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5">
+              <div className="shrink-0">
+                {revflo.qr_data_url ? (
+                  <img
+                    src={revflo.qr_data_url}
+                    alt={t('appQrAlt', { name: revflo.name })}
+                    className="w-28 h-28 rounded-lg border border-border"
+                  />
+                ) : (
+                  <div className="w-28 h-28 rounded-lg border border-border flex items-center justify-center text-muted-foreground">
+                    <QrCode size={32} />
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-3 text-sm">
+                {revflo.ios_url && (
+                  <a
+                    href={revflo.ios_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand hover:underline"
+                  >
+                    {t('downloadForIos')}
+                  </a>
+                )}
+                {revflo.android_url && (
+                  <a
+                    href={revflo.android_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand hover:underline"
+                  >
+                    {t('downloadForAndroid')}
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </SettingsSectionCard>
+
         <SettingsSectionCard data-setting-section="floadmin-reporting" className="space-y-5">
           <SettingsSectionHeader
             icon={<Cloud size={20} className="text-brand" />}
@@ -237,59 +290,6 @@ export function MobileAccessSettingsTab({
             </>
           )}
         </SettingsSectionCard>
-
-        <SettingsSectionCard data-setting-section="revflo-mobile" className="space-y-5">
-          <SettingsSectionHeader
-            icon={<Smartphone size={20} />}
-            title={revflo?.name || t('revflo')}
-            description={revflo?.tagline || t('revfloHint')}
-          />
-
-          {revflo?.available && (
-            <div className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5">
-              <div className="shrink-0">
-                {revflo.qr_data_url ? (
-                  <img
-                    src={revflo.qr_data_url}
-                    alt={t('appQrAlt', { name: revflo.name })}
-                    className="w-28 h-28 rounded-lg border border-border"
-                  />
-                ) : (
-                  <div className="w-28 h-28 rounded-lg border border-border flex items-center justify-center text-muted-foreground">
-                    <QrCode size={32} />
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-3 text-sm">
-                {revflo.ios_url && (
-                  <a
-                    href={revflo.ios_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-brand hover:underline"
-                  >
-                    {t('downloadForIos')}
-                  </a>
-                )}
-                {revflo.android_url && (
-                  <a
-                    href={revflo.android_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-brand hover:underline"
-                  >
-                    {t('downloadForAndroid')}
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-        </SettingsSectionCard>
-
-        <ConnectCard
-          canChangeSettings={canManageCloud && isOwnerRole}
-          canPair={canManageMobileAccess}
-        />
       </SettingsTabShell>
 
       <Dialog open={showInitializeCloudConfirm} onOpenChange={setShowInitializeCloudConfirm}>

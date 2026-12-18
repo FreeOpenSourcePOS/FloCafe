@@ -5220,8 +5220,8 @@ export function getTables(dbInstance: Database.Database): string[] {
       SELECT name FROM sqlite_master WHERE type='table'
       AND (sql NOT LIKE 'CREATE VIRTUAL TABLE%' OR sql IS NULL)
       AND name NOT LIKE 'sqlite_%'
-      AND name NOT LIKE '%_fts_%'
-      AND name NOT LIKE '%_fts'
+      AND name NOT LIKE '%!_fts!_%' ESCAPE '!'
+      AND name NOT LIKE '%!_fts' ESCAPE '!'
       AND name <> '_flo_meta'
     `)
       .all() as { name: string }[];

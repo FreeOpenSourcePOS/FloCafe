@@ -29,6 +29,7 @@ import {
 import {
   REVIEW_CHANNEL_POLICY,
   isReviewDestinationId,
+  isReviewSuppressedPath,
   reviewClientBlocker,
   type ReviewClientEnv,
   type ReviewDestinationId,
@@ -167,7 +168,8 @@ export default function ReviewPromptHost() {
 
   // The card yields to every screen that blocks asking (route, cart, tour, dialog, store health,
   // another proactive surface) and returns when they clear. The offer itself is kept.
-  const [blocked, setBlocked] = useState(false);
+  // Starts blocked so a new offer never paints before its first check.
+  const [polledBlocked, setBlocked] = useState(true);
   useEffect(() => {
     if (!offer) return;
     const check = () =>
@@ -177,6 +179,8 @@ export default function ReviewPromptHost() {
     return () => clearInterval(timer);
   }, [offer, pathname, cartItemCount]);
 
+  // Route and cart are known at render time, so they never wait for the poll.
+  const blocked = polledBlocked || isReviewSuppressedPath(pathname) || cartItemCount > 0;
   if (!offer || blocked) return null;
   const store = reviewStoreName(offer.destination);
 

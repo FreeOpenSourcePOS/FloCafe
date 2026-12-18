@@ -67,10 +67,12 @@ function mergeKey(item: ConsolidatableItem): string {
 
 /** Bill lines: drops items excluded from receipts, then merges unless `merge` is false. */
 export function billLineItems<T extends ConsolidatableItem>(
-  items: readonly T[],
+  items: readonly T[] | null | undefined,
   merge: boolean | undefined,
 ): T[] {
-  const active = items.filter((item) => !isExcludedFromBillReceipt(item?.status));
+  const active = (Array.isArray(items) ? items : []).filter(
+    (item) => !isExcludedFromBillReceipt(item?.status),
+  );
   return merge === false ? active : consolidateBillItems(active);
 }
 

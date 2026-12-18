@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Đối tác chưa xác nhận. Hãy kiểm tra với họ trước khi gửi tài xế khác.",
     "unavailableOption": "{name} (Không khả dụng)",
     "fallbackBadge": "Dự phòng"
+  },
+  "reviewPrompt": {
+    "closeAria": "Đóng",
+    "dayCloseTitle": "Lại một ngày nữa khép lại.",
+    "dayCloseBody": "Flo đã xử lý {orders, plural, other {# đơn hàng}} cho bạn trong {days, plural, other {# ngày}}. Flo miễn phí, mã nguồn mở và hoạt động ngoại tuyến, nên đánh giá trên {store} là cách chủ quán cà phê tiếp theo tìm thấy Flo. Nếu Flo xứng đáng có chỗ trong ngày làm việc của bạn, hai câu chân thành sẽ có ý nghĩa rất lớn.",
+    "milestoneTitle": "Đơn hàng thứ {orders, number}.",
+    "milestoneBody": "Ngay lúc này, một chủ quán cà phê khác đang so sánh các hệ thống bán hàng và đọc đánh giá trên {store}. Bạn sẽ nói gì với họ về Flo? Hãy cho biết bạn dùng Flo nhiều nhất để làm gì; đó là điều họ quan tâm.",
+    "lastAskTitle": "Lời nhắn cuối cùng từ chúng tôi.",
+    "lastAskBody": "Chúng tôi sẽ không hỏi thêm nữa. Nếu Flo hữu ích, một đánh giá ngắn trên {store} sẽ giúp các chủ quán khác quyết định. Còn nếu có điều gì chưa ổn, chúng tôi muốn nghe trực tiếp để sửa.",
+    "write": "Viết đánh giá",
+    "writeStar": "Gắn sao cho Flo trên GitHub",
+    "later": "Nhắc tôi sau một tháng",
+    "never": "Đừng hỏi lại",
+    "tellUs": "Có gì không hoạt động? Hãy báo cho chúng tôi",
+    "thanks": "Cảm ơn bạn. Điều này thực sự có ích.",
+    "findLater": "Bạn có thể để lại đánh giá bất cứ lúc nào từ thanh tiêu đề.",
+    "button": "Để lại đánh giá",
+    "buttonAria": "Để lại đánh giá trên {store}",
+    "openFailed": "Không mở được {store}. Hãy kiểm tra kết nối và thử lại."
   }
 }

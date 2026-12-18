@@ -51,6 +51,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ? ipcRenderer.invoke('support-open-link', url, token)
       : ipcRenderer.invoke('support-open-link', url);
   },
+  openReviewLink: (destination: string) => {
+    const token = readRendererAuthToken();
+    return token !== undefined
+      ? ipcRenderer.invoke('review-open-link', destination, token)
+      : ipcRenderer.invoke('review-open-link', destination);
+  },
   getLogTail: () => ipcRenderer.invoke('get-log-tail'),
 
   // Fire-and-forget: reports a caught renderer render exception (see the
@@ -151,6 +157,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       'menu-db-health-check',
       'menu-db-initialize',
       'menu-master-pin',
+      'menu-leave-review',
     ];
     const handlers: (() => void)[] = [];
     channels.forEach((channel) => {

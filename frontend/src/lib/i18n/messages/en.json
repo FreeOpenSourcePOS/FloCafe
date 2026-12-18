@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "The partner did not confirm. Check with them before sending another rider.",
     "unavailableOption": "{name} (Unavailable)",
     "fallbackBadge": "Fallback"
+  },
+  "reviewPrompt": {
+    "closeAria": "Dismiss",
+    "dayCloseTitle": "Another day in the books.",
+    "dayCloseBody": "Flo has handled {orders, plural, one {# order} other {# orders}} for you in {days, plural, one {# day} other {# days}}. It's free, open source and works offline, so reviews on {store} are how the next café owner finds it. If Flo has earned a place in your day, two honest sentences would mean a lot.",
+    "milestoneTitle": "Order number {orders, number}.",
+    "milestoneBody": "Somewhere right now, another café owner is comparing point-of-sale options and reading reviews on {store}. What would you tell them about Flo? Say what you use it for most; that's the part they care about.",
+    "lastAskTitle": "One last note from us.",
+    "lastAskBody": "We won't keep asking. If Flo has been useful, a short review on {store} helps other owners decide. And if something isn't right, we'd rather hear it directly so we can fix it.",
+    "write": "Write a review",
+    "writeStar": "Star Flo on GitHub",
+    "later": "Remind me in a month",
+    "never": "Don't ask again",
+    "tellUs": "Something not working? Tell us",
+    "thanks": "Thank you. It genuinely helps.",
+    "findLater": "You can leave a review any time from the title bar.",
+    "button": "Leave a review",
+    "buttonAria": "Leave a review on {store}",
+    "openFailed": "Couldn't open {store}. Check your connection and try again."
   }
 }

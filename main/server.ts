@@ -45,6 +45,7 @@ import { API_JSON_BODY_LIMIT } from './http-limits';
 import { buildCspHeader } from './csp';
 import { resolveContainedPath } from './lib/path-containment';
 import { getAppVersion, setServerPort } from './server-state';
+import { recordReviewLaunch } from './services/review-prompt';
 import { changeContextMiddleware, setRefusalObserver } from './services/change-context';
 import { observeApprovalRefusal } from './services/approval-audit';
 import { isDemoMode } from './demo/runtime';
@@ -416,6 +417,12 @@ export function startServer(): Promise<void> {
         const address = listeningServer.address();
         const boundPort = address && typeof address !== 'string' ? address.port : attemptedPort;
         setServerPort(boundPort);
+        // Local counter only; a failure must never block startup.
+        try {
+          recordReviewLaunch(getAppVersion());
+        } catch (error) {
+          console.warn('[Server] Review launch count skipped:', error);
+        }
         console.log(`[Server] HTTP server running on http://localhost:${boundPort}`);
 
         if (listeningServer) {

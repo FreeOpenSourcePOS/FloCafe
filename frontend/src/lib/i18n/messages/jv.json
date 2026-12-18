@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Mitra ora konfirmasi. Priksa karo mitra sadurunge ngirim kurir liyane.",
     "unavailableOption": "{name} (Ora cumawis)",
     "fallbackBadge": "Cadhangan"
+  },
+  "reviewPrompt": {
+    "closeAria": "Tutup",
+    "dayCloseTitle": "Siji dina maneh wis rampung.",
+    "dayCloseBody": "Flo wis nangani {orders, plural, other {# pesenan}} kanggo sampeyan sajrone {days, plural, other {# dina}}. Flo gratis, open source, lan bisa mlaku tanpa internet, mula ulasan ing {store} dadi cara juragan kafe sabanjure nemokake Flo. Yen Flo pantes duwe panggonan ing dinamu, rong ukara sing jujur bakal dadi pitulungan gedhe.",
+    "milestoneTitle": "Pesenan nomer {orders, number}.",
+    "milestoneBody": "Saiki ana juragan kafe liyane lagi mbandhingake sistem kasir lan maca ulasan ing {store}. Sampeyan arep ngomong apa babagan Flo? Critakna kanggo apa sampeyan paling kerep nggunakake; kuwi sing dikarepake.",
+    "lastAskTitle": "Pesen pungkasan saka kami.",
+    "lastAskBody": "Kami ora bakal terus takon. Yen Flo migunani, ulasan cendhak ing {store} mbantu juragan liyane mutusake. Lan yen ana sing ora bener, luwih becik kami krungu langsung supaya bisa didandani.",
+    "write": "Tulis ulasan",
+    "writeStar": "Wènèhi lintang Flo ing GitHub",
+    "later": "Elingake sasi maneh",
+    "never": "Aja takon maneh",
+    "tellUs": "Ana sing ora mlaku? Kabari kami",
+    "thanks": "Matur nuwun. Iki pancen mbantu.",
+    "findLater": "Sampeyan bisa nulis ulasan kapan wae saka bar judhul.",
+    "button": "Tulis ulasan",
+    "buttonAria": "Tulis ulasan ing {store}",
+    "openFailed": "{store} ora bisa dibukak. Priksa sambungan lan coba maneh."
   }
 }

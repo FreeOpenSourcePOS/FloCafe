@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "パートナーから確認がありません。別の配達員を手配する前に、パートナーに確認してください。",
     "unavailableOption": "{name} (利用不可)",
     "fallbackBadge": "予備"
+  },
+  "reviewPrompt": {
+    "closeAria": "閉じる",
+    "dayCloseTitle": "今日も一日お疲れさまでした。",
+    "dayCloseBody": "Floは{days, plural, other {#日間}}で{orders, plural, other {#件の注文}}を処理しました。Floは無料のオープンソースで、オフラインでも動作します。そのため、{store}のレビューが次のカフェオーナーがFloを見つける手がかりになります。Floが日々の仕事の役に立っているなら、正直な感想を2文ほどいただけると大きな励みになります。",
+    "milestoneTitle": "{orders, number}件目の注文です。",
+    "milestoneBody": "今この瞬間にも、別のカフェオーナーがPOSを比較し、{store}のレビューを読んでいます。Floについて何と伝えますか？一番よく使う用途を書いてください。それが一番知りたいことです。",
+    "lastAskTitle": "最後のお知らせです。",
+    "lastAskBody": "これ以上はお尋ねしません。Floがお役に立てたなら、{store}への短いレビューが他のオーナーの判断の助けになります。もし不具合があれば、改善できるよう直接お聞かせください。",
+    "write": "レビューを書く",
+    "writeStar": "GitHubでFloにスターを付ける",
+    "later": "1か月後に知らせる",
+    "never": "今後は表示しない",
+    "tellUs": "うまく動かない点がありますか？ お知らせください",
+    "thanks": "ありがとうございます。本当に助かります。",
+    "findLater": "レビューはいつでもタイトルバーから投稿できます。",
+    "button": "レビューを書く",
+    "buttonAria": "{store}でレビューを書く",
+    "openFailed": "{store}を開けませんでした。接続を確認してもう一度お試しください。"
   }
 }

@@ -11,6 +11,7 @@ import { dispatchQuickSearchRequest } from '@/lib/quick-search';
 import { useAuthStore } from '@/store/auth';
 import { getSessionBoundaryEpoch } from '@/store/session-events';
 import api from '@/lib/api';
+import { REVIEW_MENU_EVENT } from '@/lib/review-client';
 
 export const RESTORE_FROM_FILE_EVENT = 'flo-restore-from-file';
 
@@ -311,6 +312,9 @@ export default function MenuActionHandler() {
           break;
         case 'menu-db-initialize':
           router.push('/settings?tab=data&action=initialize-db');
+          break;
+        case 'menu-leave-review':
+          window.dispatchEvent(new Event(REVIEW_MENU_EVENT));
           break;
         case 'menu-master-pin':
           router.push('/settings?tab=data&action=master-pin');

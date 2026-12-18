@@ -658,3 +658,24 @@ html[data-demo='true'] body::after {
   pointer-events: none;
   z-index: 1999;
 }
+
+/* One-shot nudge on the review button; played once per session by review-nudge.ts. */
+@keyframes flo-review-nudge {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-8deg); }
+  40% { transform: rotate(7deg); }
+  60% { transform: rotate(-5deg); }
+  80% { transform: rotate(3deg); }
+}
+@keyframes flo-review-highlight {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  30% { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 35%, transparent); }
+}
+.animate-review-nudge {
+  animation: flo-review-nudge 0.7s ease-in-out 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-review-nudge {
+    animation: flo-review-highlight 0.9s ease-out 1;
+  }
+}

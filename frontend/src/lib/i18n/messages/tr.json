@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "İş ortağı onaylamadı. Başka bir kurye göndermeden önce onlarla kontrol edin.",
     "unavailableOption": "{name} (Kullanılamıyor)",
     "fallbackBadge": "Yedek"
+  },
+  "reviewPrompt": {
+    "closeAria": "Kapat",
+    "dayCloseTitle": "Bir gün daha kapandı.",
+    "dayCloseBody": "Flo, {days, plural, other {# gün}} içinde sizin için {orders, plural, other {# sipariş}} işledi. Ücretsiz, açık kaynaklı ve çevrimdışı çalışıyor; bu yüzden {store} üzerindeki yorumlar bir sonraki kafe sahibinin Flo'yu bulma yolu. Flo günlük işinizde yer hak ettiyse, iki dürüst cümle çok şey ifade eder.",
+    "milestoneTitle": "{orders, number}. sipariş.",
+    "milestoneBody": "Şu anda başka bir kafe sahibi kasa sistemlerini karşılaştırıyor ve {store} üzerindeki yorumları okuyor. Ona Flo hakkında ne söylerdiniz? En çok ne için kullandığınızı yazın; onu asıl ilgilendiren bu.",
+    "lastAskTitle": "Bizden son bir not.",
+    "lastAskBody": "Tekrar sormayacağız. Flo işinize yaradıysa, {store} üzerinde kısa bir yorum diğer sahiplerin karar vermesine yardımcı olur. Bir şey yolunda değilse, düzeltebilmemiz için doğrudan duymayı tercih ederiz.",
+    "write": "Yorum yaz",
+    "writeStar": "Flo'ya GitHub'da yıldız ver",
+    "later": "Bir ay sonra hatırlat",
+    "never": "Bir daha sorma",
+    "tellUs": "Bir şey çalışmıyor mu? Bize söyleyin",
+    "thanks": "Teşekkürler. Gerçekten yardımcı oluyor.",
+    "findLater": "Yorum bırakmak için istediğiniz zaman başlık çubuğunu kullanabilirsiniz.",
+    "button": "Yorum bırak",
+    "buttonAria": "{store} üzerinde yorum bırak",
+    "openFailed": "{store} açılamadı. Bağlantınızı kontrol edip tekrar deneyin."
   }
 }

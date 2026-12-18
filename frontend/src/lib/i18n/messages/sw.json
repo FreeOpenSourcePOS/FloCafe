@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Mshirika hakuthibitisha. Wasiliana naye kabla ya kutuma msafirishaji mwingine.",
     "unavailableOption": "{name} (Haipatikani)",
     "fallbackBadge": "Mbadala"
+  },
+  "reviewPrompt": {
+    "closeAria": "Funga",
+    "dayCloseTitle": "Siku nyingine imekamilika.",
+    "dayCloseBody": "Flo imeshughulikia {orders, plural, other {oda #}} kwa ajili yako ndani ya {days, plural, other {siku #}}. Ni bure, chanzo huria, na inafanya kazi bila intaneti, kwa hiyo maoni kwenye {store} ndiyo njia mmiliki ajaye wa mkahawa anaipata. Ikiwa Flo imestahili nafasi katika siku yako, sentensi mbili za kweli zingemaanisha mengi.",
+    "milestoneTitle": "Oda namba {orders, number}.",
+    "milestoneBody": "Wakati huu, mmiliki mwingine wa mkahawa anakagua mifumo ya mauzo na kusoma maoni kwenye {store}. Ungemwambia nini kuhusu Flo? Eleza unaitumia zaidi kwa nini; hilo ndilo analojali.",
+    "lastAskTitle": "Ujumbe wetu wa mwisho.",
+    "lastAskBody": "Hatutaendelea kuuliza. Ikiwa Flo imekusaidia, maoni mafupi kwenye {store} huwasaidia wamiliki wengine kuamua. Na ikiwa kuna kitu hakiko sawa, tungependa kukisikia moja kwa moja ili tukirekebishe.",
+    "write": "Andika maoni",
+    "writeStar": "Ipe Flo nyota kwenye GitHub",
+    "later": "Nikumbushe baada ya mwezi mmoja",
+    "never": "Usiulize tena",
+    "tellUs": "Kuna kitu hakifanyi kazi? Tuambie",
+    "thanks": "Asante. Inasaidia kweli.",
+    "findLater": "Unaweza kuacha maoni wakati wowote kupitia upau wa kichwa.",
+    "button": "Acha maoni",
+    "buttonAria": "Acha maoni kwenye {store}",
+    "openFailed": "Imeshindwa kufungua {store}. Angalia muunganisho wako kisha ujaribu tena."
   }
 }

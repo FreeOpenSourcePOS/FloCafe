@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Le partenaire n'a pas confirmé. Vérifiez auprès de lui avant d'envoyer un autre livreur.",
     "unavailableOption": "{name} (Indisponible)",
     "fallbackBadge": "Secours"
+  },
+  "reviewPrompt": {
+    "closeAria": "Fermer",
+    "dayCloseTitle": "Encore une journée de bouclée.",
+    "dayCloseBody": "Flo a géré {orders, plural, one {# commande} other {# commandes}} pour vous en {days, plural, one {# jour} other {# jours}}. Il est gratuit, open source et fonctionne hors ligne : les avis sur {store} sont donc la façon dont le prochain propriétaire de café le découvre. Si Flo a gagné sa place dans votre journée, deux phrases sincères compteraient beaucoup.",
+    "milestoneTitle": "Commande numéro {orders, number}.",
+    "milestoneBody": "En ce moment même, un autre propriétaire de café compare des solutions de caisse et lit des avis sur {store}. Que lui diriez-vous de Flo ? Dites ce que vous en faites le plus : c'est ce qui l'intéresse.",
+    "lastAskTitle": "Un dernier mot de notre part.",
+    "lastAskBody": "Nous ne vous le redemanderons pas. Si Flo vous a été utile, un court avis sur {store} aide d'autres propriétaires à choisir. Et si quelque chose ne va pas, nous préférons l'entendre directement pour pouvoir le corriger.",
+    "write": "Écrire un avis",
+    "writeStar": "Ajouter une étoile à Flo sur GitHub",
+    "later": "Me le rappeler dans un mois",
+    "never": "Ne plus demander",
+    "tellUs": "Un problème ? Dites-le-nous",
+    "thanks": "Merci. Cela aide vraiment.",
+    "findLater": "Vous pouvez laisser un avis à tout moment depuis la barre de titre.",
+    "button": "Laisser un avis",
+    "buttonAria": "Laisser un avis sur {store}",
+    "openFailed": "Impossible d'ouvrir {store}. Vérifiez votre connexion et réessayez."
   }
 }

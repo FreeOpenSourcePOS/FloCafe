@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Der Partner hat nicht bestätigt. Fragen Sie dort nach, bevor Sie einen weiteren Fahrer anfordern.",
     "unavailableOption": "{name} (Nicht verfügbar)",
     "fallbackBadge": "Ersatz"
+  },
+  "reviewPrompt": {
+    "closeAria": "Schließen",
+    "dayCloseTitle": "Wieder ein Tag geschafft.",
+    "dayCloseBody": "Flo hat für Sie {orders, plural, one {# Bestellung} other {# Bestellungen}} in {days, plural, one {# Tag} other {# Tagen}} abgewickelt. Flo ist kostenlos, Open Source und funktioniert offline – Bewertungen auf {store} sind deshalb der Weg, auf dem das nächste Café Flo findet. Wenn Flo einen Platz in Ihrem Alltag verdient hat, wären zwei ehrliche Sätze eine große Hilfe.",
+    "milestoneTitle": "Bestellung Nummer {orders, number}.",
+    "milestoneBody": "Irgendwo vergleicht gerade ein anderer Café-Inhaber Kassensysteme und liest Bewertungen auf {store}. Was würden Sie ihm über Flo sagen? Schreiben Sie, wofür Sie Flo am meisten nutzen – genau das interessiert ihn.",
+    "lastAskTitle": "Eine letzte Nachricht von uns.",
+    "lastAskBody": "Wir fragen nicht weiter nach. Wenn Flo Ihnen nützt, hilft eine kurze Bewertung auf {store} anderen Inhabern bei der Entscheidung. Und wenn etwas nicht stimmt, erfahren wir es lieber direkt, damit wir es beheben können.",
+    "write": "Bewertung schreiben",
+    "writeStar": "Flo auf GitHub mit einem Stern markieren",
+    "later": "In einem Monat erinnern",
+    "never": "Nicht mehr fragen",
+    "tellUs": "Etwas funktioniert nicht? Sagen Sie es uns",
+    "thanks": "Vielen Dank. Das hilft wirklich.",
+    "findLater": "Sie können jederzeit über die Titelleiste eine Bewertung abgeben.",
+    "button": "Bewertung abgeben",
+    "buttonAria": "Bewertung auf {store} abgeben",
+    "openFailed": "{store} konnte nicht geöffnet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
   }
 }

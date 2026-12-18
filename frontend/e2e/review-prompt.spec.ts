@@ -38,7 +38,10 @@ async function stubDesktop(page: Page, channel: string) {
   }, channel);
 }
 
-async function mockReviewApi(page: Page, options: { show: boolean }): Promise<Recorded> {
+async function mockReviewApi(
+  page: Page,
+  options: { show: boolean; failDeclinedOnce?: boolean },
+): Promise<Recorded> {
   const recorded: Recorded = { events: [] };
   // The e2e backend runs in offline mode, which is a store-health veto for the card.
   await page.route('**/api/diagnostics/runtime-summary', (route) =>
@@ -74,9 +77,15 @@ async function mockReviewApi(page: Page, options: { show: boolean }): Promise<Re
       }),
     }),
   );
+  let failDeclined = options.failDeclinedOnce ?? false;
   await page.route('**/api/review-prompt/events', async (route) => {
     const body = route.request().postDataJSON() as { event?: string };
     recorded.events.push(body?.event ?? '');
+    if (body?.event === 'declined' && failDeclined) {
+      failDeclined = false;
+      await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+      return;
+    }
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
   });
   return recorded;
@@ -115,6 +124,23 @@ test.describe('review prompt', () => {
     await expect(page.getByTestId('review-prompt')).toHaveCount(0);
     await expect.poll(() => recorded.events).toContain('declined');
     await expect(page.getByTestId('review-flo-cafe-button').first()).toBeVisible();
+  });
+
+  test('a failed opt-out keeps the card so it can be retried', async ({ page }) => {
+    await loginWithPassword(page, 'owner@flo.local');
+    await stubDesktop(page, 'msstore');
+    const recorded = await mockReviewApi(page, { show: true, failDeclinedOnce: true });
+    await page.goto(`${BASE}/orders`);
+
+    const card = page.getByTestId('review-prompt');
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('review-prompt-never').click();
+    await expect.poll(() => recorded.events.filter((e) => e === 'declined').length).toBe(1);
+    await expect(card).toBeVisible();
+
+    await page.getByTestId('review-prompt-never').click();
+    await expect(card).toHaveCount(0);
+    expect(recorded.events.filter((e) => e === 'declined')).toHaveLength(2);
   });
 
   test('accepting opens only the channel destination id', async ({ page }) => {

@@ -29,7 +29,6 @@ import {
 import {
   REVIEW_CHANNEL_POLICY,
   isReviewDestinationId,
-  isReviewSuppressedPath,
   reviewClientBlocker,
   type ReviewClientEnv,
   type ReviewDestinationId,
@@ -38,6 +37,7 @@ import {
 import { ReviewPromptCard } from './ReviewPromptCard';
 
 const SETTLE_MS = 2000;
+const BLOCKER_POLL_MS = 1000;
 const RECHECK_MS = 15 * 60 * 1000;
 const OTHER_SURFACES =
   '[data-tour="support-flo-cafe-thank-you"], [data-testid="diagnostics-prompt"], [data-testid="whats-new-card"]';
@@ -165,8 +165,18 @@ export default function ReviewPromptHost() {
     findLater();
   }, [findLater, savingNever]);
 
-  // The card yields to the same screens that block asking; it returns when they clear.
-  const blocked = isReviewSuppressedPath(pathname) || cartItemCount > 0;
+  // The card yields to every screen that blocks asking (route, cart, tour, dialog, store health,
+  // another proactive surface) and returns when they clear. The offer itself is kept.
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!offer) return;
+    const check = () =>
+      setBlocked(Boolean(reviewClientBlocker(readClientEnv(pathnameRef.current))));
+    check();
+    const timer = setInterval(check, BLOCKER_POLL_MS);
+    return () => clearInterval(timer);
+  }, [offer, pathname, cartItemCount]);
+
   if (!offer || blocked) return null;
   const store = reviewStoreName(offer.destination);
 

@@ -461,7 +461,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           ),
         ) as PosSettingsState,
       // Migrates legacy store keys (GSTIN rename, removed A4/A5 paper sizes).
-      version: 6,
+      version: 7,
       migrate: (persisted, version) => {
         const state = persisted as Record<string, unknown>;
         if (version < 1) {
@@ -501,6 +501,8 @@ export const usePosSettingsStore = create<PosSettingsState>()(
         }
         if (version < 6) {
           state.billShowLargeOrderNumber ??= true;
+        }
+        if (version < 7) {
           state.billMergeIdenticalItems ??= true;
         }
         return state as unknown as PosSettingsState;

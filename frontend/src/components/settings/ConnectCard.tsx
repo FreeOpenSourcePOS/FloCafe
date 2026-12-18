@@ -182,7 +182,7 @@ export function ConnectCard({
     <SettingsSectionCard
       data-setting-section="connect-live-reports"
       data-testid="connect-card"
-      className="space-y-5"
+      className="space-y-5 border-2 border-brand"
     >
       <SettingsSectionHeader
         icon={<Plug size={20} className="text-brand" />}
@@ -226,6 +226,15 @@ export function ConnectCard({
             )}
           </div>
         </div>
+      )}
+
+      {canPair && status && !status.enabled && (
+        <p
+          className="rounded-lg border border-dashed border-brand px-4 py-3 text-sm font-medium text-foreground"
+          data-testid="connect-pair-off"
+        >
+          {tc('pair.off')}
+        </p>
       )}
 
       {canPair && connected && (
@@ -277,7 +286,7 @@ export function ConnectCard({
               </button>
             </div>
           ) : (
-            <Button onClick={() => void showCode()} disabled={busy}>
+            <Button size="lg" onClick={() => void showCode()} disabled={busy}>
               {tc('pair.start')}
             </Button>
           )}

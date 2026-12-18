@@ -1430,6 +1430,7 @@ export default function SettingsPage() {
     billDeliveryShowCustomerPhoneAlways: posSettings.billDeliveryShowCustomerPhoneAlways,
     billShowTableNumber: posSettings.billShowTableNumber,
     billShowLargeOrderNumber: posSettings.billShowLargeOrderNumber,
+    billMergeIdenticalItems: posSettings.billMergeIdenticalItems,
   });
   const [printingForm, setPrintingForm] = useState<PrintingForm>(initPrinting);
   const [savedPrinting, setSavedPrinting] = useState<PrintingForm>(initPrinting);
@@ -1533,6 +1534,7 @@ export default function SettingsPage() {
         bill_delivery_show_customer_phone_always: formSnapshot.billDeliveryShowCustomerPhoneAlways,
         bill_show_table_number: formSnapshot.billShowTableNumber,
         bill_show_large_order_number: formSnapshot.billShowLargeOrderNumber,
+        bill_merge_identical_items: formSnapshot.billMergeIdenticalItems,
         ...(formSnapshot.cashDrawerPulseEnabled !== undefined
           ? {
               cash_drawer_pulse_enabled: formSnapshot.cashDrawerPulseEnabled,
@@ -1565,6 +1567,7 @@ export default function SettingsPage() {
       );
       posSettings.setBillShowTableNumber(formSnapshot.billShowTableNumber);
       posSettings.setBillShowLargeOrderNumber(formSnapshot.billShowLargeOrderNumber);
+      posSettings.setBillMergeIdenticalItems(formSnapshot.billMergeIdenticalItems);
       setSavedPrinting(formSnapshot);
       if (!silent) toast.success(t('printingSettingsSaved'));
     } finally {
@@ -1980,6 +1983,7 @@ export default function SettingsPage() {
         billDeliveryShowCustomerPhoneAlways: d.bill_delivery_show_customer_phone_always !== false,
         billShowTableNumber: d.bill_show_table_number !== false,
         billShowLargeOrderNumber: d.bill_show_large_order_number !== false,
+        billMergeIdenticalItems: d.bill_merge_identical_items !== false,
       };
       setPrintingForm((previous) => {
         const next = { ...previous, ...billDisplay };
@@ -2326,6 +2330,7 @@ export default function SettingsPage() {
           billDeliveryShowCustomerPhoneAlways: d.bill_delivery_show_customer_phone_always !== false,
           billShowTableNumber: d.bill_show_table_number !== false,
           billShowLargeOrderNumber: d.bill_show_large_order_number !== false,
+          billMergeIdenticalItems: d.bill_merge_identical_items !== false,
         };
         mergeHydratedPrinting(billDisplay, printingAtHydrationStart, hydrationTouchSnapshot);
         setSavedPrinting((previous) => ({ ...previous, ...billDisplay }));
@@ -2489,6 +2494,11 @@ export default function SettingsPage() {
           'bill_show_large_order_number',
           'billShowLargeOrderNumber',
           posSettings.setBillShowLargeOrderNumber,
+        ],
+        [
+          'bill_merge_identical_items',
+          'billMergeIdenticalItems',
+          posSettings.setBillMergeIdenticalItems,
         ],
       ];
       for (const [apiKey, formKey, setter] of booleanFieldMap) {

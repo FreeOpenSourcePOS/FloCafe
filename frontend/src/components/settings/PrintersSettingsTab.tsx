@@ -18,7 +18,6 @@ import {
   FileText,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
-import { Button } from '@/components/ui/button';
 import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
 import {
@@ -121,6 +120,7 @@ export type PrintingForm = {
   billDeliveryShowCustomerPhoneAlways: boolean;
   billShowTableNumber: boolean;
   billShowLargeOrderNumber: boolean;
+  billMergeIdenticalItems: boolean;
 };
 
 export type BillTemplateForm = {
@@ -1337,6 +1337,7 @@ export function PrintersSettingsTab({
                     hint: t('showLargeOrderNumberHint'),
                     key: 'billShowLargeOrderNumber' as const,
                   },
+                  { label: t('mergeIdenticalItems'), key: 'billMergeIdenticalItems' as const },
                 ] as const
               ).map((item) => (
                 <div

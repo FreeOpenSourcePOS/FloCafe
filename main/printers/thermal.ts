@@ -53,7 +53,7 @@ import {
   type QueuePort,
 } from './print-failure-facts';
 import { receiptChargeLines } from '../../shared/charges';
-import { isExcludedFromBillReceipt } from '../../shared/order-item-status';
+import { billLineItems } from '../../shared/bill-item-consolidation';
 import type { PrintConceptId } from '../../shared/print/concepts';
 import {
   declaredTemplateChargeRows,
@@ -3450,10 +3450,10 @@ function escposLineTemplateV1Lines(
   lines.push(dash);
 
   if (order.items) {
-    const amtLen = itemAmountWidth(order, prefix, locale, trimDecimals, cols, fractionDigits);
+    const items = billLineItems(order.items, biz.merge_identical_items) as typeof order.items;
+    const amtLen = itemAmountWidth({ items }, prefix, locale, trimDecimals, cols, fractionDigits);
     const itemNameLen = itemNameWidth(cols, amtLen);
-    for (const item of order.items) {
-      if (isExcludedFromBillReceipt(item.status)) continue;
+    for (const item of items) {
       pushFinancialLines(
         pluginItemRows(
           item,

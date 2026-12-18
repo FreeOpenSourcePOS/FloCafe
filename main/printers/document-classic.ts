@@ -67,7 +67,7 @@ import {
   type ThermalLayoutContext,
 } from '../../shared/print';
 import { receiptChargeLines } from '../../shared/charges';
-import { isExcludedFromBillReceipt } from '../../shared/order-item-status';
+import { billLineItems } from '../../shared/bill-item-consolidation';
 
 // Direction facts (registry-derived, no language unions).
 
@@ -122,9 +122,7 @@ export function buildBillPrintData(
   business: any,
   isReprint: boolean,
 ): PrintData {
-  const items = (Array.isArray(order?.items) ? order.items : []).filter(
-    (item: { status?: string | null }) => !isExcludedFromBillReceipt(item?.status),
-  );
+  const items = billLineItems(order?.items, business?.merge_identical_items);
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
   const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));

@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Mitra tidak mengonfirmasi. Periksa dengan mitra sebelum mengirim kurir lain.",
     "unavailableOption": "{name} (Tidak tersedia)",
     "fallbackBadge": "Cadangan"
+  },
+  "reviewPrompt": {
+    "closeAria": "Tutup",
+    "dayCloseTitle": "Satu hari lagi selesai.",
+    "dayCloseBody": "Flo telah menangani {orders, plural, other {# pesanan}} untuk Anda dalam {days, plural, other {# hari}}. Flo gratis, bersumber terbuka, dan berfungsi tanpa internet, jadi ulasan di {store} adalah cara pemilik kafe berikutnya menemukannya. Jika Flo layak mendapat tempat di hari Anda, dua kalimat jujur akan sangat berarti.",
+    "milestoneTitle": "Pesanan nomor {orders, number}.",
+    "milestoneBody": "Saat ini, pemilik kafe lain sedang membandingkan sistem kasir dan membaca ulasan di {store}. Apa yang akan Anda katakan tentang Flo? Ceritakan untuk apa Anda paling sering memakainya; itulah yang ingin mereka tahu.",
+    "lastAskTitle": "Satu catatan terakhir dari kami.",
+    "lastAskBody": "Kami tidak akan terus bertanya. Jika Flo bermanfaat, ulasan singkat di {store} membantu pemilik lain memutuskan. Dan jika ada yang tidak beres, kami lebih suka mendengarnya langsung agar bisa memperbaikinya.",
+    "write": "Tulis ulasan",
+    "writeStar": "Beri bintang Flo di GitHub",
+    "later": "Ingatkan saya sebulan lagi",
+    "never": "Jangan tanya lagi",
+    "tellUs": "Ada yang tidak berfungsi? Beri tahu kami",
+    "thanks": "Terima kasih. Ini sangat membantu.",
+    "findLater": "Anda dapat menulis ulasan kapan saja dari bilah judul.",
+    "button": "Tulis ulasan",
+    "buttonAria": "Tulis ulasan di {store}",
+    "openFailed": "Tidak dapat membuka {store}. Periksa koneksi Anda lalu coba lagi."
   }
 }

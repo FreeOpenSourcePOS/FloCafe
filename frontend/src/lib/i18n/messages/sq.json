@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Partneri nuk konfirmoi. Verifikojeni me të para se të dërgoni një korrier tjetër.",
     "unavailableOption": "{name} (I padisponueshëm)",
     "fallbackBadge": "Rezervë"
+  },
+  "reviewPrompt": {
+    "closeAria": "Mbyll",
+    "dayCloseTitle": "Edhe një ditë e mbyllur.",
+    "dayCloseBody": "Flo ka trajtuar {orders, plural, one {# porosi} other {# porosi}} për ju në {days, plural, one {# ditë} other {# ditë}}. Është falas, me kod të hapur dhe punon pa internet, ndaj vlerësimet në {store} janë mënyra si e gjen pronari tjetër i kafenesë. Nëse Flo ka fituar një vend në ditën tuaj, dy fjali të ndershme do të thoshin shumë.",
+    "milestoneTitle": "Porosia numër {orders, number}.",
+    "milestoneBody": "Tani, një pronar tjetër kafeneje po krahason sisteme arkash dhe po lexon vlerësime në {store}. Çfarë do t'i thoshit për Flo? Thuaj për çfarë e përdor më shumë; kjo është ajo që i intereson.",
+    "lastAskTitle": "Një shënim i fundit nga ne.",
+    "lastAskBody": "Nuk do të vazhdojmë t'ju pyesim. Nëse Flo ka qenë i dobishëm, një vlerësim i shkurtër në {store} u ndihmon pronarëve të tjerë të vendosin. Dhe nëse diçka nuk shkon, preferojmë ta dëgjojmë drejtpërdrejt që ta rregullojmë.",
+    "write": "Shkruaj një vlerësim",
+    "writeStar": "Vëri yll Flo në GitHub",
+    "later": "Më kujto pas një muaji",
+    "never": "Mos pyet më",
+    "tellUs": "Diçka nuk funksionon? Na tregoni",
+    "thanks": "Faleminderit. Ndihmon vërtet.",
+    "findLater": "Mund të lini një vlerësim kur të doni nga shiriti i titullit.",
+    "button": "Lër një vlerësim",
+    "buttonAria": "Lër një vlerësim në {store}",
+    "openFailed": "{store} nuk u hap. Kontrolloni lidhjen dhe provoni përsëri."
   }
 }

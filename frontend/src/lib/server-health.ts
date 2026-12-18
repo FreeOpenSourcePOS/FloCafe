@@ -31,3 +31,9 @@ export async function fetchSupportLinksAllowed(): Promise<boolean> {
   const body = await fetchHealth();
   return body.demo === false && body.offline === false && body.store_build === false;
 }
+
+/** Demo mode hides the review surfaces; an unreadable health answer counts as demo, so they stay hidden. */
+export async function fetchIsDemoMode(): Promise<boolean> {
+  const body = await fetchHealth();
+  return body.demo !== false;
+}

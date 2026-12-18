@@ -173,7 +173,7 @@ import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channe
 import { gatewayConnector } from './services/gateway/connector';
 import { connectConnector } from './services/connect/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
-import { isStoreBuild as detectStoreBuild } from './build-flavor';
+import { isStoreBuild as detectStoreBuild, reviewMenuItems } from './build-flavor';
 import { applyDemoSeed } from './demo/seed';
 import { fallBackToLive, modeSwitchArguments } from './demo/startup';
 
@@ -1594,6 +1594,7 @@ function createMenu(): void {
           ? [{ label: 'About Flo', click: () => showAbout() }]
           : []),
         ...(isStoreBuild ? [] : [{ label: 'Check for Updates', click: () => checkForUpdates() }]),
+        ...reviewMenuItems(() => mainWindow?.webContents.send('menu-leave-review')),
         {
           label: 'Open Logs Folder',
           click: () => shell.showItemInFolder(log.transports.file.getFile().path),

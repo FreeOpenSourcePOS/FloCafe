@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "合作夥伴未確認。派出另一位外送員前，請先向合作夥伴確認。",
     "unavailableOption": "{name} (不可用)",
     "fallbackBadge": "備用"
+  },
+  "reviewPrompt": {
+    "closeAria": "關閉",
+    "dayCloseTitle": "又是圓滿的一天。",
+    "dayCloseBody": "Flo 在 {days, plural, other {# 天}} 內已為您處理 {orders, plural, other {# 筆訂單}}。Flo 免費、開源且可離線使用，所以 {store} 上的評價就是下一位咖啡店老闆發現它的方式。如果 Flo 在您的日常工作中派上了用場，兩句真誠的評價將非常有意義。",
+    "milestoneTitle": "第 {orders, number} 筆訂單。",
+    "milestoneBody": "此刻，另一位咖啡店老闆正在比較收銀系統，並閱讀 {store} 上的評價。您會如何向他介紹 Flo？說說您最常用它做什麼，這正是他最關心的。",
+    "lastAskTitle": "我們的最後一則留言。",
+    "lastAskBody": "我們不會再反覆詢問。如果 Flo 對您有幫助，在 {store} 上寫一則簡短評價能幫助其他店主做決定。如果有什麼不對勁，我們更希望直接聽到您的回饋，以便改進。",
+    "write": "撰寫評價",
+    "writeStar": "在 GitHub 上為 Flo 加星號",
+    "later": "一個月後提醒我",
+    "never": "不再詢問",
+    "tellUs": "有什麼問題嗎？請告訴我們",
+    "thanks": "謝謝您，這真的很有幫助。",
+    "findLater": "您隨時可以從標題列留下評價。",
+    "button": "留下評價",
+    "buttonAria": "在 {store} 上留下評價",
+    "openFailed": "無法開啟 {store}。請檢查網路連線後再試一次。"
   }
 }

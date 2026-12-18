@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Hindi nagkumpirma ang partner. Tanungin muna sila bago magpadala ng isa pang rider.",
     "unavailableOption": "{name} (Hindi Available)",
     "fallbackBadge": "Reserba"
+  },
+  "reviewPrompt": {
+    "closeAria": "Isara",
+    "dayCloseTitle": "Isa pang araw ang natapos.",
+    "dayCloseBody": "Naasikaso ng Flo ang {orders, plural, other {# order}} para sa iyo sa loob ng {days, plural, other {# araw}}. Libre ito, open source, at gumagana kahit offline, kaya ang mga review sa {store} ang paraan para matagpuan ito ng susunod na may-ari ng café. Kung may puwesto na ang Flo sa araw mo, malaking bagay ang dalawang tapat na pangungusap.",
+    "milestoneTitle": "Order bilang {orders, number}.",
+    "milestoneBody": "Ngayon din, may isa pang may-ari ng café na naghahambing ng mga point-of-sale at nagbabasa ng mga review sa {store}. Ano ang sasabihin mo sa kanya tungkol sa Flo? Sabihin kung para saan mo ito pinakamadalas gamitin; iyon ang mahalaga sa kanya.",
+    "lastAskTitle": "Isang huling paalala mula sa amin.",
+    "lastAskBody": "Hindi na kami magtatanong ulit. Kung nakatulong ang Flo, makakatulong ang maikling review sa {store} sa ibang may-ari na magdesisyon. At kung may mali, mas gusto naming marinig ito nang direkta para maayos namin.",
+    "write": "Sumulat ng review",
+    "writeStar": "Bigyan ng star ang Flo sa GitHub",
+    "later": "Paalalahanan ako sa isang buwan",
+    "never": "Huwag nang magtanong",
+    "tellUs": "May hindi gumagana? Sabihin sa amin",
+    "thanks": "Salamat. Malaking tulong ito.",
+    "findLater": "Maaari kang mag-iwan ng review anumang oras mula sa title bar.",
+    "button": "Mag-iwan ng review",
+    "buttonAria": "Mag-iwan ng review sa {store}",
+    "openFailed": "Hindi mabuksan ang {store}. Suriin ang koneksyon at subukan muli."
   }
 }

@@ -57,6 +57,8 @@ function makeSenderEvent(_storageToken?: unknown) {
   };
 }
 
+const openedUrls: string[] = [];
+let failFirstOpen = false;
 const preloadCalls: Array<{ channel: string; args: unknown[] }> = [];
 let exposedPreloadApi: Record<string, (...args: unknown[]) => Promise<unknown>> | undefined;
 let testingPreload = true;
@@ -101,6 +103,15 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
         showMessageBox: async () => ({ response: 1 }),
       },
       BrowserWindow: MockBrowserWindow,
+      shell: {
+        openExternal: async (url: string) => {
+          openedUrls.push(url);
+          if (failFirstOpen) {
+            failFirstOpen = false;
+            throw new Error('no handler for scheme');
+          }
+        },
+      },
     };
   }
   if (request === './middleware/security' || request === '../middleware/security') {
@@ -126,7 +137,8 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
       applySafeFixes: () => ({ applied: [], skipped: [], errors: [] }),
     };
   }
-  if (request === './services/whatsapp') return { getStatus: () => ({ connected: false }) };
+  if (request === './services/whatsapp')
+    return { getStatus: () => ({ connected: false }), sanitizeLogText: (e: unknown) => String(e) };
   if (request === './window-options') {
     return { createKdsWindow: () => ({}), applyWindowControlAction: () => ({ success: true }) };
   }
@@ -483,6 +495,97 @@ async function main() {
       );
       assert.equal(leaked.theme_mode, 'dark');
       assert.equal(leaked.orders_layout, 'grid');
+    }
+
+    // 9. review-open-link: owner/manager only, destination id only, never offline
+    {
+      const openReview = registered.get('review-open-link')!;
+      assert.equal(typeof openReview, 'function');
+      const event = makeSenderEvent();
+      const refused = { success: false, error: 'Authentication required' };
+      db.prepare('DELETE FROM user_permission_overrides').run();
+
+      assert.deepEqual(await openReview(event, 'github'), refused, 'no token is refused');
+      for (const token of [cashierToken, serverToken, chefToken]) {
+        const result = (await openReview(event, 'github', token)) as { success: boolean };
+        assert.equal(result.success, false, 'staff roles cannot open review links');
+      }
+      assert.deepEqual(openedUrls, [], 'nothing was opened for refused callers');
+
+      // This test runs as a direct (non-store) install: only the GitHub destination is valid.
+      for (const bad of [
+        'msstore',
+        'mas',
+        'https://github.com/FreeOpenSourcePOS/FloCafe',
+        'ms-windows-store://review/?ProductId=9N1MD6585P4Q',
+        '__proto__',
+        '',
+        null,
+        7,
+        { id: 'github' },
+      ]) {
+        const result = (await openReview(event, bad, ownerToken)) as { success: boolean };
+        assert.equal(result.success, false, `invalid destination ${JSON.stringify(bad)}`);
+      }
+      assert.deepEqual(openedUrls, [], 'free-form renderer input never reaches the shell');
+
+      assert.deepEqual(await openReview(event, 'github', managerToken), { success: true });
+      assert.deepEqual(openedUrls, ['https://github.com/FreeOpenSourcePOS/FloCafe']);
+
+      const realPlatform = process.platform;
+      const realExecPath = process.execPath;
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      Object.defineProperty(process, 'execPath', {
+        value: 'C:\\Program Files\\WindowsApps\\Flo\\Flo.exe',
+        configurable: true,
+      });
+      try {
+        openedUrls.length = 0;
+        assert.deepEqual(await openReview(event, 'msstore', ownerToken), { success: true });
+        assert.deepEqual(openedUrls, ['ms-windows-store://review/?ProductId=9N1MD6585P4Q']);
+        assert.equal(
+          ((await openReview(event, 'github', ownerToken)) as { success: boolean }).success,
+          false,
+          'a Microsoft Store install cannot be sent to the GitHub destination',
+        );
+
+        openedUrls.length = 0;
+        failFirstOpen = true;
+        assert.deepEqual(await openReview(event, 'msstore', ownerToken), { success: true });
+        assert.deepEqual(
+          openedUrls,
+          [
+            'ms-windows-store://review/?ProductId=9N1MD6585P4Q',
+            'https://apps.microsoft.com/detail/9n1md6585p4q',
+          ],
+          'the https detail page is the fallback when the store scheme cannot launch',
+        );
+
+        openedUrls.length = 0;
+        db.prepare(
+          "INSERT INTO settings (key, value, updated_at) VALUES ('offline_mode', 'true', ?) ON CONFLICT(key) DO UPDATE SET value = 'true'",
+        ).run(now());
+        const offline = (await openReview(event, 'msstore', ownerToken)) as {
+          success: boolean;
+          error?: string;
+        };
+        assert.equal(offline.success, false, 'offline mode refuses');
+        assert.match(String(offline.error), /offline/i);
+        db.prepare("UPDATE settings SET value = 'false' WHERE key = 'offline_mode'").run();
+
+        process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK = '1';
+        assert.equal(
+          ((await openReview(event, 'msstore', ownerToken)) as { success: boolean }).success,
+          false,
+          'the e2e no-network switch refuses',
+        );
+        delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
+        assert.deepEqual(openedUrls, [], 'refusals never open anything');
+      } finally {
+        Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
+        Object.defineProperty(process, 'execPath', { value: realExecPath, configurable: true });
+        delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
+      }
     }
 
     console.log('All Settings & Update IPC RBAC tests passed.');

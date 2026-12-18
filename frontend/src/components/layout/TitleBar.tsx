@@ -11,6 +11,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import ApplicationMenuRow from './ApplicationMenuRow';
 import UpdateBadge from './UpdateBadge';
 import { SupportFloCafeButton } from '@/components/support/SupportFloCafe';
+import { ReviewFloCafeButton } from '@/components/review/ReviewFloCafe';
 import { useDesktopTitleBarSync } from './titlebar-sync';
 
 const subscribeToElectronCapability = () => () => {};
@@ -84,6 +85,7 @@ export default function TitleBar() {
               <Bot size={16} />
             </button>
           )}
+          <ReviewFloCafeButton compact />
           <SupportFloCafeButton compact />
           <UpdateBadge />
         </div>

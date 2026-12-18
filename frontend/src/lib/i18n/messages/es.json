@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "El socio no confirmó. Consulta con él antes de enviar otro repartidor.",
     "unavailableOption": "{name} (No disponible)",
     "fallbackBadge": "Reserva"
+  },
+  "reviewPrompt": {
+    "closeAria": "Cerrar",
+    "dayCloseTitle": "Otro día más cerrado.",
+    "dayCloseBody": "Flo ha gestionado {orders, plural, one {# pedido} other {# pedidos}} por ti en {days, plural, one {# día} other {# días}}. Es gratis, de código abierto y funciona sin conexión, así que las reseñas en {store} son la forma en que el próximo dueño de una cafetería lo encuentra. Si Flo se ha ganado un lugar en tu día, dos frases sinceras significarían mucho.",
+    "milestoneTitle": "Pedido número {orders, number}.",
+    "milestoneBody": "Ahora mismo, otro dueño de cafetería está comparando sistemas de punto de venta y leyendo reseñas en {store}. ¿Qué le dirías sobre Flo? Cuéntale para qué lo usas más; eso es lo que le interesa.",
+    "lastAskTitle": "Una última nota de nuestra parte.",
+    "lastAskBody": "No vamos a insistir. Si Flo te ha sido útil, una reseña breve en {store} ayuda a otros dueños a decidir. Y si algo no va bien, preferimos saberlo directamente para poder arreglarlo.",
+    "write": "Escribir una reseña",
+    "writeStar": "Dar una estrella a Flo en GitHub",
+    "later": "Recordármelo en un mes",
+    "never": "No volver a preguntar",
+    "tellUs": "¿Algo no funciona? Cuéntanoslo",
+    "thanks": "Gracias. De verdad ayuda.",
+    "findLater": "Puedes dejar una reseña cuando quieras desde la barra de título.",
+    "button": "Dejar una reseña",
+    "buttonAria": "Dejar una reseña en {store}",
+    "openFailed": "No se pudo abrir {store}. Revisa tu conexión e inténtalo de nuevo."
   }
 }

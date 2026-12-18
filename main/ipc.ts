@@ -72,7 +72,8 @@ import { auditedSettings } from './services/settings-audit';
 import { DEMO_FILE_PREFIX, DEMO_TITLE_PREFIX } from '../shared/demo';
 import { DemoModeError, isDemoMode } from './demo/runtime';
 import { isSafeSupportUrl } from '../shared/support-links';
-import { isStoreBuild } from './build-flavor';
+import { isStoreBuild, resolveDistributionChannel } from './build-flavor';
+import { openReviewDestination } from './review-ipc';
 import { isOfflineMode } from './services/offline-mode';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
@@ -739,6 +740,7 @@ export function registerIpcHandlers(
       node: process.versions.node,
       platform: process.platform,
       isStoreBuild: isStoreBuild(),
+      distributionChannel: resolveDistributionChannel(),
     };
   });
 
@@ -766,6 +768,11 @@ export function registerIpcHandlers(
       }
     });
   });
+
+  // The renderer names a destination id; main maps it to the allowlisted URL for this install.
+  handle('review-open-link', (event, destination: unknown, authToken?: unknown) =>
+    openReviewDestination(event, destination, authToken),
+  );
 
   // Tail of the current session's log file, for attaching to support tickets.
   handle('get-log-tail', async () => {

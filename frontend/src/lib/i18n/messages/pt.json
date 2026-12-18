@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "O parceiro não confirmou. Verifique com ele antes de enviar outro entregador.",
     "unavailableOption": "{name} (Indisponível)",
     "fallbackBadge": "Reserva"
+  },
+  "reviewPrompt": {
+    "closeAria": "Fechar",
+    "dayCloseTitle": "Mais um dia encerrado.",
+    "dayCloseBody": "O Flo processou {orders, plural, one {# pedido} other {# pedidos}} para você em {days, plural, one {# dia} other {# dias}}. Ele é gratuito, de código aberto e funciona offline, então as avaliações na {store} são como o próximo dono de café o encontra. Se o Flo conquistou um lugar no seu dia, duas frases sinceras significariam muito.",
+    "milestoneTitle": "Pedido número {orders, number}.",
+    "milestoneBody": "Neste momento, outro dono de café está comparando sistemas de ponto de venda e lendo avaliações na {store}. O que você diria a ele sobre o Flo? Conte para que você mais o usa; é isso que importa para ele.",
+    "lastAskTitle": "Um último recado nosso.",
+    "lastAskBody": "Não vamos continuar pedindo. Se o Flo foi útil, uma avaliação curta na {store} ajuda outros donos a decidir. E se algo não está certo, preferimos ouvir diretamente para poder corrigir.",
+    "write": "Escrever uma avaliação",
+    "writeStar": "Dar uma estrela ao Flo no GitHub",
+    "later": "Lembrar em um mês",
+    "never": "Não perguntar novamente",
+    "tellUs": "Algo não funciona? Conte para nós",
+    "thanks": "Obrigado. Isso ajuda de verdade.",
+    "findLater": "Você pode deixar uma avaliação a qualquer momento pela barra de título.",
+    "button": "Deixar uma avaliação",
+    "buttonAria": "Deixar uma avaliação na {store}",
+    "openFailed": "Não foi possível abrir a {store}. Verifique sua conexão e tente novamente."
   }
 }

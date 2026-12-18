@@ -51,6 +51,9 @@ export interface ElectronAPI {
   // App info
   getAppInfo: () => Promise<ElectronAppInfo | ElectronIpcError>;
   openSupportLink?: (url: string) => Promise<ElectronActionResult | ElectronIpcError>;
+  openReviewLink?: (
+    destination: 'mas' | 'msstore' | 'github',
+  ) => Promise<ElectronActionResult | ElectronIpcError>;
   // Tail of the current session's log file, for attaching to support tickets.
   getLogTail: () => Promise<{ text: string; truncated: boolean } | ElectronIpcError>;
 
@@ -174,6 +177,7 @@ export interface ElectronAppInfo {
   node: string;
   platform: string;
   isStoreBuild: boolean;
+  distributionChannel?: 'mas' | 'msstore' | 'snap' | 'flatpak' | 'appimage' | 'direct';
 }
 
 export interface ElectronStatus {

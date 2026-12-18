@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "Abokin hulɗa bai tabbatar ba. Ka tuntuɓe shi kafin ka aika wani mai isar da kaya.",
     "unavailableOption": "{name} (Ba ya samuwa)",
     "fallbackBadge": "Madadi"
+  },
+  "reviewPrompt": {
+    "closeAria": "Rufe",
+    "dayCloseTitle": "Wata rana ta ƙare.",
+    "dayCloseBody": "Flo ya kula da {orders, plural, other {oda #}} a gare ka cikin {days, plural, other {kwana #}}. Kyauta ne, buɗaɗɗen tushe, kuma yana aiki ba tare da intanet ba, don haka bita a {store} ita ce hanyar da mai gidan shayi na gaba zai same shi. Idan Flo ya cancanci wuri a ranarka, jimloli biyu na gaskiya za su yi tasiri sosai.",
+    "milestoneTitle": "Oda lamba {orders, number}.",
+    "milestoneBody": "A yanzu, wani mai gidan shayi yana kwatanta tsarin sayarwa yana kuma karanta bita a {store}. Me za ka gaya masa game da Flo? Faɗi abin da kake amfani da shi mafi yawa; wannan shi ne abin da yake damuwa da shi.",
+    "lastAskTitle": "Saƙonmu na ƙarshe.",
+    "lastAskBody": "Ba za mu ci gaba da tambaya ba. Idan Flo ya taimaka maka, taƙaitaccen bita a {store} yana taimaka wa sauran masu mallaka su yanke shawara. Kuma idan wani abu bai yi daidai ba, muna fatan jin shi kai tsaye don mu gyara.",
+    "write": "Rubuta bita",
+    "writeStar": "Ba Flo tauraro a GitHub",
+    "later": "Tunatar da ni nan da wata ɗaya",
+    "never": "Kada ka sake tambaya",
+    "tellUs": "Akwai abin da bai yi aiki ba? Gaya mana",
+    "thanks": "Na gode. Wannan yana taimakawa sosai.",
+    "findLater": "Za ka iya bar bita a kowane lokaci daga sandar suna.",
+    "button": "Bar bita",
+    "buttonAria": "Bar bita a {store}",
+    "openFailed": "Ba a iya buɗe {store} ba. Duba haɗinka ka sake gwadawa."
   }
 }

@@ -5733,5 +5733,24 @@
     "checkBeforeRetry": "De partner heeft niet bevestigd. Vraag het eerst na voordat u nog een bezorger stuurt.",
     "unavailableOption": "{name} (Niet beschikbaar)",
     "fallbackBadge": "Reserve"
+  },
+  "reviewPrompt": {
+    "closeAria": "Sluiten",
+    "dayCloseTitle": "Alweer een dag afgesloten.",
+    "dayCloseBody": "Flo heeft {orders, plural, one {# bestelling} other {# bestellingen}} voor je verwerkt in {days, plural, one {# dag} other {# dagen}}. Het is gratis, open source en werkt offline, dus beoordelingen in {store} zijn hoe de volgende café-eigenaar Flo vindt. Als Flo een plek in je dag heeft verdiend, zouden twee eerlijke zinnen veel betekenen.",
+    "milestoneTitle": "Bestelling nummer {orders, number}.",
+    "milestoneBody": "Op dit moment vergelijkt een andere café-eigenaar kassasystemen en leest beoordelingen in {store}. Wat zou jij hem over Flo vertellen? Vertel waarvoor je Flo het meest gebruikt; dat is wat hem interesseert.",
+    "lastAskTitle": "Nog één laatste bericht van ons.",
+    "lastAskBody": "We blijven niet vragen. Als Flo nuttig is geweest, helpt een korte beoordeling in {store} andere eigenaren kiezen. En als er iets niet klopt, horen we dat liever rechtstreeks, zodat we het kunnen oplossen.",
+    "write": "Schrijf een beoordeling",
+    "writeStar": "Geef Flo een ster op GitHub",
+    "later": "Herinner me over een maand",
+    "never": "Niet meer vragen",
+    "tellUs": "Werkt iets niet? Laat het ons weten",
+    "thanks": "Dank je wel. Het helpt echt.",
+    "findLater": "Je kunt altijd een beoordeling achterlaten via de titelbalk.",
+    "button": "Beoordeling achterlaten",
+    "buttonAria": "Beoordeling achterlaten in {store}",
+    "openFailed": "{store} kon niet worden geopend. Controleer je verbinding en probeer het opnieuw."
   }
 }

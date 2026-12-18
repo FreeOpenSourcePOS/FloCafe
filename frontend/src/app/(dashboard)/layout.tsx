@@ -22,6 +22,8 @@ import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import api from '@/lib/api';
 import { SupportFloCafeButton, SupportFloCafeHost } from '@/components/support/SupportFloCafe';
+import { ReviewFloCafeButton } from '@/components/review/ReviewFloCafe';
+import ReviewPromptHost from '@/components/review/ReviewPromptHost';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
@@ -110,7 +112,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 no opener, so expose the trigger here (Refs #241). */}
             <div className="md:hidden flex items-center px-2 py-1.5 border-b border-border bg-card shrink-0">
               <SidebarTrigger className="size-8" aria-label="Open navigation" />
-              <div className="ms-auto">
+              <div className="ms-auto flex items-center gap-1">
+                <ReviewFloCafeButton />
                 <SupportFloCafeButton />
               </div>
             </div>
@@ -139,6 +142,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {pathname !== '/kds' && <AiAssistantPanel key={userId ?? 'anon'} />}
         <UpdateAvailableDialog />
         <SupportFloCafeHost />
+        <ReviewPromptHost />
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
         <ConnectPairingPrompt />

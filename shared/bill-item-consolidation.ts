@@ -1,0 +1,90 @@
+/**
+ * Printed-bill line merging shared by backend and renderer: identical items
+ * punched at different times print as one line. Display-only; never feed the
+ * result to tax or total calculations.
+ */
+
+import { isExcludedFromBillReceipt } from './order-item-status';
+
+interface ConsolidatableItem {
+  product_id?: unknown;
+  product_name?: unknown;
+  variant_selection?: unknown;
+  addons?: unknown;
+  unit_price?: unknown;
+  price?: unknown;
+  special_instructions?: unknown;
+  status?: unknown;
+  hsn_code?: unknown;
+  tax_breakdown?: unknown;
+  quantity?: unknown;
+  total?: unknown;
+}
+
+function stable(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    try {
+      return stable(JSON.parse(trimmed));
+    } catch {
+      return trimmed;
+    }
+  }
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+    return `{${entries.map(([k, v]) => `${k}:${stable(v)}`).join(',')}}`;
+  }
+  return String(value);
+}
+
+function taxRates(breakdown: unknown): string {
+  const parsed = typeof breakdown === 'string' ? stable(breakdown) : breakdown;
+  if (!Array.isArray(parsed)) return typeof parsed === 'string' ? parsed : '';
+  return parsed
+    .map((component) => String((component as { rate?: unknown } | null)?.rate ?? ''))
+    .join('+');
+}
+
+function mergeKey(item: ConsolidatableItem): string {
+  return [
+    stable(item.product_id),
+    stable(item.product_name),
+    stable(item.variant_selection),
+    stable(item.addons),
+    stable(item.unit_price ?? item.price),
+    stable(item.special_instructions),
+    stable(item.status),
+    stable(item.hsn_code),
+    taxRates(item.tax_breakdown),
+  ].join('|');
+}
+
+/** Bill lines: drops items excluded from receipts, then merges unless `merge` is false. */
+export function billLineItems<T extends ConsolidatableItem>(
+  items: readonly T[],
+  merge: boolean | undefined,
+): T[] {
+  const active = items.filter((item) => !isExcludedFromBillReceipt(item?.status));
+  return merge === false ? active : consolidateBillItems(active);
+}
+
+/** Merges items that match on everything but quantity and total, keeping first-seen order. */
+export function consolidateBillItems<T extends ConsolidatableItem>(items: readonly T[]): T[] {
+  const merged = new Map<string, T>();
+  for (const item of items) {
+    const key = mergeKey(item);
+    const existing = merged.get(key);
+    if (!existing) {
+      merged.set(key, { ...item });
+      continue;
+    }
+    existing.quantity = (Number(existing.quantity) || 0) + (Number(item.quantity) || 0);
+    existing.total = (Number(existing.total) || 0) + (Number(item.total) || 0);
+  }
+  return [...merged.values()];
+}

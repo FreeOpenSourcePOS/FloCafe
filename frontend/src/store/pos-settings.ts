@@ -105,6 +105,7 @@ export interface PosSettingsState {
   billDeliveryShowCustomerPhoneAlways: boolean;
   billShowTableNumber: boolean;
   billShowLargeOrderNumber: boolean;
+  billMergeIdenticalItems: boolean;
   // Thermal printer unicode support
   printerUseUnicode: boolean;
   // Printer firmware Arabic/Persian shaping; disabled by default for generic hardware.
@@ -153,6 +154,7 @@ export interface PosSettingsState {
   setBillDeliveryShowCustomerPhoneAlways: (v: boolean) => void;
   setBillShowTableNumber: (v: boolean) => void;
   setBillShowLargeOrderNumber: (v: boolean) => void;
+  setBillMergeIdenticalItems: (v: boolean) => void;
   setBillingType: (v: 'postpaid' | 'prepaid') => void;
   setServiceModel: (v: ServiceModel) => void;
   setTablesRequired: (v: boolean) => void;
@@ -192,6 +194,8 @@ export interface ReceiptSettingsHydrationData {
   billShowTableNumber?: boolean | string | null;
   bill_show_large_order_number?: boolean | string | null;
   billShowLargeOrderNumber?: boolean | string | null;
+  bill_merge_identical_items?: boolean | string | null;
+  billMergeIdenticalItems?: boolean | string | null;
   receipt_logo?: string | null;
   receiptLogo?: string | null;
   receipt_logo_raster?: string | null;
@@ -256,6 +260,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       billDeliveryShowCustomerPhoneAlways: true,
       billShowTableNumber: true,
       billShowLargeOrderNumber: true,
+      billMergeIdenticalItems: true,
       printerUseUnicode: false,
       printerArabicShaping: false,
       printerTrimDecimals: false,
@@ -303,6 +308,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
         set({ billDeliveryShowCustomerPhoneAlways: v }),
       setBillShowTableNumber: (v) => set({ billShowTableNumber: v }),
       setBillShowLargeOrderNumber: (v) => set({ billShowLargeOrderNumber: v }),
+      setBillMergeIdenticalItems: (v) => set({ billMergeIdenticalItems: v }),
       setBillingType: (v) => set({ billingType: v }),
       setServiceModel: (v) => set({ serviceModel: v }),
       setTablesRequired: (v) => set({ tablesRequired: v }),
@@ -366,6 +372,10 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           if (showLargeOrderNum !== undefined && showLargeOrderNum !== null) {
             updates.billShowLargeOrderNumber =
               showLargeOrderNum !== false && showLargeOrderNum !== 'false';
+          }
+          const mergeItems = d.bill_merge_identical_items ?? d.billMergeIdenticalItems;
+          if (mergeItems !== undefined && mergeItems !== null) {
+            updates.billMergeIdenticalItems = mergeItems !== false && mergeItems !== 'false';
           }
           const logo = d.receipt_logo ?? d.receiptLogo;
           if (logo !== undefined) {
@@ -491,6 +501,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
         }
         if (version < 6) {
           state.billShowLargeOrderNumber ??= true;
+          state.billMergeIdenticalItems ??= true;
         }
         return state as unknown as PosSettingsState;
       },

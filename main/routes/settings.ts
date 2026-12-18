@@ -183,6 +183,7 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   bill_footer_message: '',
   bill_show_logo: 'false',
   bill_show_large_order_number: 'true',
+  bill_merge_identical_items: 'true',
   receipt_logo: '',
   receipt_logo_raster: '',
   printer_trim_decimals: 'false',
@@ -248,6 +249,9 @@ function publicSettingsShape(settings: Record<string, string>): Record<string, s
   if (publicSettings.bill_show_large_order_number === undefined) {
     publicSettings.bill_show_large_order_number = 'true';
   }
+  if (publicSettings.bill_merge_identical_items === undefined) {
+    publicSettings.bill_merge_identical_items = 'true';
+  }
   return publicSettings;
 }
 
@@ -306,6 +310,7 @@ function businessShape(s: Record<string, string>) {
       s.bill_delivery_show_customer_phone_always !== 'false',
     bill_show_table_number: s.bill_show_table_number !== 'false',
     bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
+    bill_merge_identical_items: s.bill_merge_identical_items !== 'false',
     bill_show_logo: s.bill_show_logo === 'true',
     receipt_logo: s.receipt_logo || '',
     receipt_logo_raster: s.receipt_logo_raster || '',
@@ -400,6 +405,7 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
       bill_show_customer_phone,
       bill_show_table_number,
       bill_show_large_order_number,
+      bill_merge_identical_items,
       bill_delivery_show_customer_phone_always,
       receipt_logo,
       receipt_logo_raster,
@@ -574,6 +580,7 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
         bill_show_customer_phone,
         bill_show_table_number,
         bill_show_large_order_number,
+        bill_merge_identical_items,
         bill_delivery_show_customer_phone_always,
         bill_show_logo: boolFlag(bill_show_logo),
         receipt_logo: normalizedReceiptLogo,
@@ -2348,6 +2355,7 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'bill_show_customer_phone',
   'bill_show_table_number',
   'bill_show_large_order_number',
+  'bill_merge_identical_items',
   'tax_scheme',
   'taxes_enabled',
   'loyalty_enabled',
@@ -2480,6 +2488,7 @@ const PRINTING_BOOLEAN_KEYS = [
 const OPTIONAL_PRINTING_BOOLEAN_KEYS = [
   'bill_show_logo',
   'bill_show_large_order_number',
+  'bill_merge_identical_items',
   'auto_print_kot',
   'printer_use_unicode',
   'printer_arabic_shaping',
@@ -2538,6 +2547,7 @@ function printingShape(s: Record<string, string>) {
       s.bill_delivery_show_customer_phone_always !== 'false',
     bill_show_table_number: s.bill_show_table_number !== 'false',
     bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
+    bill_merge_identical_items: s.bill_merge_identical_items !== 'false',
     cash_drawer_pulse_enabled:
       s.cash_drawer_pulse_enabled === 'true'
         ? true

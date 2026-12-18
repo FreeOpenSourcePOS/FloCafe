@@ -44,6 +44,7 @@ import {
   maskPhoneOnReceipt,
   printLabelResolver,
   resolveBillPrintLanguages,
+  billMergeIdenticalItems,
 } from './print-document';
 import {
   getBlock,
@@ -64,7 +65,7 @@ import type { ResolvedPrintLanguages } from '@print/types';
 import { getLogoRasterBands } from '@print/image-raster';
 import { concatBytes, encodeGsV0Band, rasterCapabilityEnabled } from '@print/raster';
 import { formatItemHeading } from './item-heading';
-import { isExcludedFromBillReceipt } from '../../../../shared/order-item-status';
+import { billLineItems } from '../../../../shared/bill-item-consolidation';
 
 export interface ReceiptOptions {
   /** 58 mm (32 cols) or 80 mm (42 cols). Default: 58 */
@@ -1589,9 +1590,7 @@ export function buildDetailedReceiptBytes(
   const taxIdLabel = getCountryByCode(tenant.country)?.taxIdLabel || 'Tax ID';
   const order = bill.order;
   const taxComponents = resolveTaxComponents(bill);
-  const activeItems = (order?.items ?? []).filter(
-    (item) => !isExcludedFromBillReceipt(item?.status),
-  );
+  const activeItems = billLineItems(order?.items ?? [], billMergeIdenticalItems());
   const col4Layout = resolveCol4Widths(
     cols,
     activeItems.map((item) => ({

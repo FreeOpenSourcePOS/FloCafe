@@ -1286,8 +1286,7 @@ router.post(
         phone: settings.business_phone || '',
         taxRegistrationNumber: settings.tax_registration_number || '',
         currency,
-        // CLDR-derived only — a stored currency_symbol setting is not an input
-        // (docs/reference/product-invariants.md: no per-store override of a snapshot value).
+        // CLDR-derived only; a stored currency_symbol is not an input (product-invariants.md).
         currency_symbol: getCurrencySymbol(currency, getCountryByCode(country)?.locale) || currency,
         country,
         instagram_handle: settings.instagram_handle || '',
@@ -1316,6 +1315,7 @@ router.post(
         show_customer_name: settings.bill_show_customer_name !== 'false',
         show_table_number: settings.bill_show_table_number !== 'false',
         show_large_order_number: settings.bill_show_large_order_number !== 'false',
+        merge_identical_items: settings.bill_merge_identical_items !== 'false',
         show_logo: settings.bill_show_logo === 'true',
         receipt_logo: settings.receipt_logo || '',
         receipt_logo_raster: settings.receipt_logo_raster || '',

@@ -32,7 +32,7 @@ import { shouldShowCustomerNumber } from '@print/document';
 import type { Bill, Order, OrderItem } from '@/lib/types';
 import { formatItemHeading } from './item-heading';
 import { driveThroughKotNotes, driveThroughPrintLines } from '@/lib/drive-through';
-import { isExcludedFromBillReceipt } from '../../../../shared/order-item-status';
+import { billLineItems } from '../../../../shared/bill-item-consolidation';
 
 /** Business contact facts and visibility flags for one bill print run. */
 export interface BillBusinessOptions {
@@ -59,6 +59,11 @@ export interface BillBusinessOptions {
   showTableNumber?: boolean;
   showLargeOrderNumber?: boolean;
   isReprint?: boolean;
+}
+
+/** Printed-bill setting: identical items print as one line (default on). */
+export function billMergeIdenticalItems(): boolean {
+  return usePosSettingsStore.getState().billMergeIdenticalItems !== false;
 }
 
 /** Mask phone number for receipt display — shows only last 4 digits. */
@@ -181,7 +186,7 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
     customerCountryCode && customerPhone && !customerPhone.startsWith(customerCountryCode)
       ? `${customerCountryCode} ${customerPhone}`
       : customerPhone;
-  const items = (order?.items ?? []).filter((item) => !isExcludedFromBillReceipt(item?.status));
+  const items = billLineItems(order?.items ?? [], billMergeIdenticalItems());
 
   const showTaxId = opts.includeTaxId === true && !!opts.taxRegistrationNumber;
 

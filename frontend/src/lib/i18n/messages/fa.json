@@ -2643,6 +2643,7 @@
     "showTableNumber": "شماره میز",
     "showLargeOrderNumber": "شماره سفارش بزرگ و پررنگ",
     "showLargeOrderNumberHint": "شماره سفارش را در یک کادر بزرگ و پررنگ روی رسید مشتری و برگه آشپزخانه (KOT) برای تحویل و بررسی آسان‌تر چاپ می‌کند.",
+    "mergeIdenticalItems": "ادغام اقلام یکسان",
     "showTaxBreakdown": "تفکیک مالیات",
     "showTaxId": "کد اقتصادی",
     "softwareUpdates": "به‌روزرسانی نرم‌افزار",

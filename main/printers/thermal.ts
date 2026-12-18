@@ -3450,7 +3450,7 @@ function escposLineTemplateV1Lines(
   lines.push(dash);
 
   if (order.items) {
-    const items = billLineItems<any>(order.items, biz.merge_identical_items);
+    const items = billLineItems(order.items, biz.merge_identical_items) as typeof order.items;
     const amtLen = itemAmountWidth({ items }, prefix, locale, trimDecimals, cols, fractionDigits);
     const itemNameLen = itemNameWidth(cols, amtLen);
     for (const item of items) {

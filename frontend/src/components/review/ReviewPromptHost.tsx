@@ -29,6 +29,7 @@ import {
 import {
   REVIEW_CHANNEL_POLICY,
   isReviewDestinationId,
+  isReviewSuppressedPath,
   reviewClientBlocker,
   type ReviewClientEnv,
   type ReviewDestinationId,
@@ -75,6 +76,7 @@ export default function ReviewPromptHost() {
   const token = useAuthStore((s) => s.token);
   const canManage = useAuthStore((s) => tenantCan(s.currentTenant, 'settings.manage'));
   const canSupport = useAuthStore((s) => tenantCan(s.currentTenant, 'support.use'));
+  const cartItemCount = useCartStore((s) => s.items.length);
   const [offer, setOffer] = useState<{
     variant: ReviewVariant;
     destination: ReviewDestinationId;
@@ -151,7 +153,21 @@ export default function ReviewPromptHost() {
     findLater();
   }, [findLater]);
 
-  if (!offer) return null;
+  const [savingNever, setSavingNever] = useState(false);
+  // "Don't ask again" must stick: keep the card, and its button, until the server has recorded it.
+  const onNever = useCallback(async () => {
+    if (savingNever) return;
+    setSavingNever(true);
+    const saved = await postReviewEvent('declined');
+    setSavingNever(false);
+    if (!saved) return;
+    setOffer(null);
+    findLater();
+  }, [findLater, savingNever]);
+
+  // The card yields to the same screens that block asking; it returns when they clear.
+  const blocked = isReviewSuppressedPath(pathname) || cartItemCount > 0;
+  if (!offer || blocked) return null;
   const store = reviewStoreName(offer.destination);
 
   return (
@@ -159,21 +175,17 @@ export default function ReviewPromptHost() {
       {...offer}
       canContactSupport={canSupport}
       onLater={onLater}
-      onNever={() => {
-        setOffer(null);
-        void postReviewEvent('declined');
-        findLater();
-      }}
+      onNever={() => void onNever()}
       onTellUs={() => router.push('/support')}
       onWrite={() => {
-        void openReviewDestination(offer.destination).then(async (opened) => {
+        void openReviewDestination(offer.destination).then((opened) => {
           if (!opened) {
             toast.error(t('openFailed', { store }));
             return;
           }
-          await postReviewEvent('accepted');
           setOffer(null);
           toast.success(t('thanks'));
+          void postReviewEvent('accepted'); // best effort; the card is already gone
         });
       }}
     />

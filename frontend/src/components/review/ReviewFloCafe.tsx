@@ -23,6 +23,8 @@ import {
 } from '@/lib/review-client';
 import { REVIEW_CHANNEL_POLICY, type DistributionChannel } from '../../../../shared/review-prompt';
 
+const HEALTH_RETRY_DELAYS_MS = [3_000, 10_000, 30_000, 60_000] as const;
+
 function useReviewButtonState() {
   const currentTenant = useAuthStore((state) => state.currentTenant);
   const itemCount = useCartStore((state) => state.items.length);
@@ -33,11 +35,21 @@ function useReviewButtonState() {
   useEffect(() => {
     let active = true;
     void loadDistributionChannel().then((value) => active && setChannel(value));
-    fetchIsDemoMode()
-      .then((value) => active && setDemo(value))
-      .catch(() => undefined); // unreadable health keeps the button hidden
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    // Unreadable health keeps the button hidden; retry a few times so a slow start recovers.
+    const readHealth = (attempt: number) => {
+      fetchIsDemoMode()
+        .then((value) => active && setDemo(value))
+        .catch(() => {
+          if (active && attempt < HEALTH_RETRY_DELAYS_MS.length) {
+            retry = setTimeout(() => readHealth(attempt + 1), HEALTH_RETRY_DELAYS_MS[attempt]);
+          }
+        });
+    };
+    readHealth(0);
     return () => {
       active = false;
+      if (retry) clearTimeout(retry);
     };
   }, []);
 
@@ -73,6 +85,7 @@ export function ReviewFloCafeButton({ compact = false }: { compact?: boolean }) 
     return () => {
       window.removeEventListener(REVIEW_NUDGE_EVENT, play);
       if (timer) clearTimeout(timer);
+      setNudging(false); // a hidden button must not replay the nudge when it returns
     };
   }, [visible]);
 
@@ -96,6 +109,7 @@ export function ReviewFloCafeButton({ compact = false }: { compact?: boolean }) 
       onClick={() => void onClick()}
       className={cn(
         'h-7 gap-1.5 rounded-full border-amber-300/60 px-2 text-amber-600 hover:bg-amber-50 hover:text-amber-700 dark:text-amber-300 dark:hover:bg-amber-950/30',
+        !compact && 'min-h-11 min-w-11', // touch floor on the mobile bar; the title bar stays compact
         nudging && 'animate-review-nudge',
       )}
       aria-label={t('buttonAria', { store })}

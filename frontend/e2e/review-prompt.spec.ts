@@ -67,7 +67,7 @@ async function mockReviewApi(page: Page, options: { show: boolean }): Promise<Re
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        decision: options.show ? { show: true, variant: 'day_close' } : { show: false },
+        decision: options.show ? { show: true, variant: 'dayClose' } : { show: false },
         destination: 'msstore',
         orders: 240,
         days: 12,
@@ -95,6 +95,7 @@ test.describe('review prompt', () => {
 
     const card = page.getByTestId('review-prompt');
     await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).toContainText('Another day in the books.');
     expect(recorded.events).toContain('shown');
 
     await page.getByTestId('review-prompt-later').click();

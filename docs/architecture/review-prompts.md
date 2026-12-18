@@ -1,8 +1,9 @@
 # Review prompts
 
 FloCafe invites the owner of a store to review the store listing their copy came from. There are two
-surfaces: a rare, non-modal card, and a "Leave a review" button that is always visible in the title
-bar. There is no Settings page, no analytics event, and no free-text destination.
+surfaces: a rare, non-modal card, and a "Leave a review" button that stays available in the title
+bar. The button is hidden in demo mode, for users without `settings.manage`, while the cart has
+items, and on the KDS, standalone Server App, and customer-display routes (`isReviewSurfaceVisible`). There is no Settings page, no analytics event, and no free-text destination.
 
 The relevant code is [`shared/review-prompt.ts`](../../shared/review-prompt.ts),
 [`main/services/review-prompt.ts`](../../main/services/review-prompt.ts),

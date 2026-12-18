@@ -63,7 +63,7 @@ export async function leaveReview(): Promise<{ ok: boolean; store: string | null
   if (!(await openReviewDestination(destination))) {
     return { ok: false, store: reviewStoreName(destination) };
   }
-  await postReviewEvent('accepted');
+  void postReviewEvent('accepted'); // best effort; the UI must not wait on it
   window.dispatchEvent(new Event(REVIEW_ACCEPTED_EVENT));
   return { ok: true, store: reviewStoreName(destination) };
 }

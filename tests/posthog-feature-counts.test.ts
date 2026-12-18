@@ -16,7 +16,14 @@ process.env.FLO_E2E_DB_PATH = path.join(testDir, 'flo.db');
 
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
-    return { app: { isPackaged: false, getPath: () => testDir, getVersion: () => 'test' } };
+    return {
+      app: { isPackaged: false, getPath: () => testDir, getVersion: () => 'test' },
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (value: string) => Buffer.from(value, 'utf8').reverse(),
+        decryptString: (value: Buffer) => Buffer.from(value).reverse().toString('utf8'),
+      },
+    };
   }
   return originalLoad.apply(this, arguments as any);
 };
@@ -28,6 +35,7 @@ const { aiRoutes } = require('../main/routes/ai');
 const { assertEqualOrThrow, assertOrThrow, initTestDb } = require('./helpers/test-setup');
 const { getSettingValue, upsertSettings, closeDatabase } = require('../main/db');
 const { readDailyUsageSummary } = require('../main/services/posthog');
+const { saveAiCredential } = require('../main/services/ai-credentials');
 const {
   bumpUsageCounter,
   importCounterMiddleware,
@@ -169,15 +177,64 @@ async function run() {
   const db = initTestDb();
   readDailyUsageSummary(); // Drain anything a previous step counted.
 
-  upsertSettings({
-    ai_credential_id: 'cred-1',
-    ai_provider: 'openrouter',
-    gateway_url: 'https://shop.example.test',
-    connect_enabled: '1',
-  });
+  // Before the provider registry holds a row, chat runs on the single-provider settings.
+  const legacyNone = readDailyUsageSummary();
+  assertEqualOrThrow(legacyNone.ai_configured, false, 'OpenRouter, the default, needs a key');
+  assertOrThrow(!('ai_provider_kind' in legacyNone), 'no usable provider, no kind');
+  upsertSettings({ ai_provider: 'local' });
+  const legacyLocal = readDailyUsageSummary();
+  assertEqualOrThrow(legacyLocal.ai_configured, true, 'a local model runs without a key');
+  assertEqualOrThrow(legacyLocal.ai_provider_kind, 'local', 'the settings provider id travels');
+  // Chat falls back to OpenRouter for a value it does not know; the raw value never travels.
+  upsertSettings({ ai_credential_id: 'cred-1', ai_provider: 'https://shop.example.test/key?x=1' });
+  assertEqualOrThrow(readDailyUsageSummary().ai_configured, false, 'a key id with no readable key');
+  saveAiCredential('openrouter', 'sk-test-123456', '', 'cred-1');
+  const legacyOdd = readDailyUsageSummary();
+  assertEqualOrThrow(legacyOdd.ai_configured, true, 'a saved key reaches OpenRouter');
+  assertEqualOrThrow(legacyOdd.ai_provider_kind, 'openrouter', 'an unknown provider is dropped');
+
+  const aiProvider = db.prepare(
+    `INSERT INTO ai_providers (id, name, kind, created_at, updated_at) VALUES (?, 'p', ?, ?, ?)`,
+  );
+  // The built-in Flo Credits row alone does not activate the registry until a provider or assignment exists.
+  aiProvider.run('flo-credits', 'flo-credits', ago(70), ago(70));
+  assertEqualOrThrow(
+    readDailyUsageSummary().ai_provider_kind,
+    'openrouter',
+    'a lone Flo Credits row keeps single-provider settings active',
+  );
+
+  aiProvider.run('p-local', 'local', ago(70), ago(70));
+  aiProvider.run('p-router', 'openrouter', ago(70), ago(70));
+  aiProvider.run('p-mock', 'mock', ago(70), ago(70));
+  aiProvider.run('p-odd', 'https://shop.example.test/v1', ago(70), ago(70));
+  const assignCapability = (capability: string, providerId: string, enabled = 1) =>
+    db
+      .prepare(
+        `INSERT INTO ai_capability_assignments (capability, provider_id, model, enabled, updated_at)
+         VALUES (?, ?, 'm', ?, ?)
+         ON CONFLICT(capability) DO UPDATE SET provider_id = excluded.provider_id, enabled = excluded.enabled`,
+      )
+      .run(capability, providerId, enabled, ago());
+  const assignChat = (providerId: string, enabled = 1) =>
+    assignCapability('chat', providerId, enabled);
+
+  // Once the registry holds a provider, only a provider assigned to chat counts.
+  assertEqualOrThrow(
+    readDailyUsageSummary().ai_configured,
+    false,
+    'no provider is assigned to chat',
+  );
+
+  assignChat('p-local');
+  upsertSettings({ gateway_url: 'https://shop.example.test', connect_enabled: '1' });
   const counts = readDailyUsageSummary();
-  assertEqualOrThrow(counts.ai_configured, true, 'a saved AI credential means AI is configured');
-  assertEqualOrThrow(counts.ai_provider_kind, 'openrouter', 'the provider id travels, not the key');
+  assertEqualOrThrow(counts.ai_configured, true, 'a saved provider assigned to chat is configured');
+  assertEqualOrThrow(
+    counts.ai_provider_kind,
+    'local',
+    'the chat provider kind travels, not the key',
+  );
   assertEqualOrThrow(counts.ai_messages_24h, 3, 'three AI messages in 24h, one older excluded');
   assertEqualOrThrow(counts.ai_conversations_count, 2, 'two AI conversations in total');
   assertEqualOrThrow(counts.ai_proposals_applied_24h, 1, 'one proposal applied in 24h');
@@ -202,11 +259,78 @@ async function run() {
     'one enabled webhook endpoint; a disabled one is not counted',
   );
 
-  // A provider id this build does not know is left out, never sent as free text.
-  upsertSettings({ ai_provider: 'https://shop.example.test/key?x=1' });
-  assertOrThrow(!('ai_provider_kind' in readDailyUsageSummary()), 'an unknown provider is dropped');
-  upsertSettings({ ai_provider: 'local' });
-  assertEqualOrThrow(readDailyUsageSummary().ai_provider_kind, 'local', 'a known provider stays');
+  // A provider that needs a key and has none cannot chat.
+  assignChat('p-router');
+  const noKey = readDailyUsageSummary();
+  assertEqualOrThrow(noKey.ai_configured, false, 'a provider without its key is not configured');
+  assertOrThrow(!('ai_provider_kind' in noKey), 'an unusable provider sends no kind');
+  // The demo provider is not a real one.
+  assignChat('p-mock');
+  assertEqualOrThrow(readDailyUsageSummary().ai_configured, false, 'the demo provider is not AI');
+  // A kind this build does not know never travels as free text.
+  assignChat('p-odd');
+  const odd = readDailyUsageSummary();
+  assertOrThrow(!('ai_provider_kind' in odd), 'an unknown provider kind is dropped');
+  // Flo Credits needs no local key when assigned to chat.
+  assignChat('flo-credits');
+  const credits = readDailyUsageSummary();
+  assertEqualOrThrow(credits.ai_configured, true, 'Flo Credits assigned to chat is configured');
+  assertEqualOrThrow(
+    credits.ai_provider_kind,
+    'flo-credits',
+    'Flo Credits travels as its allowlisted kind',
+  );
+  // A disabled chat assignment is not configured.
+  assignChat('flo-credits', 0);
+  const disabledChat = readDailyUsageSummary();
+  assertEqualOrThrow(disabledChat.ai_configured, false, 'a disabled assignment is not configured');
+  assertOrThrow(!('ai_provider_kind' in disabledChat), 'a disabled assignment sends no kind');
+
+  // Until the tool registry's migration ships, the table is missing and both keys stay out.
+  if (!db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'ai_tool_calls'`).get()) {
+    const noTable = readDailyUsageSummary();
+    assertOrThrow(!('ai_tool_calls_24h' in noTable), 'no tool-call table, no count');
+    assertOrThrow(!('ai_tool_calls_failed_24h' in noTable), 'no tool-call table, no failed count');
+  }
+  // Tool calls count once the tool registry's table exists: all of them, and the failed ones.
+  db.exec(`CREATE TABLE IF NOT EXISTS ai_tool_calls (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, tool_id TEXT NOT NULL,
+    status TEXT NOT NULL, created_at TEXT NOT NULL)`);
+  const toolCall = db.prepare(
+    `INSERT INTO ai_tool_calls (id, user_id, tool_id, status, created_at) VALUES (?, 'u', 't', ?, ?)`,
+  );
+  toolCall.run('t1', 'ok', ago());
+  toolCall.run('t2', 'timeout', ago(1));
+  toolCall.run('t4', 'denied', ago(2));
+  toolCall.run('t5', 'error', ago(3));
+  toolCall.run('t6', 'invalid', ago(4));
+  toolCall.run('t7', 'disabled', ago(5));
+  toolCall.run('t3', 'ok', ago(48));
+  const tools = readDailyUsageSummary();
+  assertEqualOrThrow(tools.ai_tool_calls_24h, 6, 'six tool calls in 24h, one older excluded');
+  assertEqualOrThrow(
+    tools.ai_tool_calls_failed_24h,
+    3,
+    'timeout, error and invalid failed; denied and disabled are refusals',
+  );
+  const toolPlan = (sql: string) =>
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[])
+      .map((row) => row.detail)
+      .join(' ');
+  const totalPlan = toolPlan(
+    "SELECT COUNT(*) AS n FROM ai_tool_calls WHERE created_at >= datetime('now', '-1 day')",
+  );
+  const failedPlan = toolPlan(
+    "SELECT COUNT(*) AS n FROM ai_tool_calls WHERE created_at >= datetime('now', '-1 day') AND status IN ('error', 'timeout', 'invalid')",
+  );
+  assertOrThrow(
+    totalPlan.includes('idx_ai_tool_calls_created_status') && totalPlan.includes('SEARCH'),
+    `ai_tool_calls_24h uses time-range index (got: ${totalPlan})`,
+  );
+  assertOrThrow(
+    failedPlan.includes('idx_ai_tool_calls_created_status') && failedPlan.includes('SEARCH'),
+    `ai_tool_calls_failed_24h uses time-range index (got: ${failedPlan})`,
+  );
 
   // A menu import counts when it answered 2xx, and only on the import path.
   readUsageCounters();
@@ -334,6 +458,7 @@ async function run() {
   );
 
   // A preview never reaches the provider, so it is not a message that was sent.
+  assignCapability('vision', 'p-local');
   const preview = await chat([{ name: 'a.png', mimeType: 'image/png', dataBase64: png }]);
   assertEqualOrThrow(preview.status, 200, 'a preview is answered');
   assertEqualOrThrow(
@@ -372,6 +497,8 @@ async function run() {
         ai_conversations_count: 2,
         ai_image_messages_24h: 1,
         ai_file_messages_24h: 1,
+        ai_tool_calls_24h: 2,
+        ai_tool_calls_failed_24h: 1,
         connect_pairings_count: 2,
         connect_pairings_24h: 1,
         ai_proposals_applied_24h: 1,
@@ -401,6 +528,8 @@ async function run() {
     'ai_conversations_count',
     'ai_image_messages_24h',
     'ai_file_messages_24h',
+    'ai_tool_calls_24h',
+    'ai_tool_calls_failed_24h',
     'connect_pairings_count',
     'connect_pairings_24h',
     'ai_proposals_applied_24h',

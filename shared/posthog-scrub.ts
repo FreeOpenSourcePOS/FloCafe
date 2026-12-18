@@ -113,6 +113,8 @@ export const POSTHOG_USAGE_PROPERTY_KEYS = [
   'ai_conversations_count',
   'ai_image_messages_24h',
   'ai_file_messages_24h',
+  'ai_tool_calls_24h',
+  'ai_tool_calls_failed_24h',
   'connect_pairings_count',
   'connect_pairings_24h',
   'ai_proposals_applied_24h',

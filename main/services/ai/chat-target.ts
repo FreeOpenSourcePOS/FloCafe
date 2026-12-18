@@ -1,5 +1,4 @@
 import type { AiProviderKind, AiProviderSummary, AiRegistryProviderKind } from '../../../shared/ai';
-import { getDatabase, getSettingValue } from '../../db';
 import { AiError } from '../ai-error';
 import { createAiProvider, type AiProvider } from '../ai-provider';
 import type { AiCapability } from '../../../shared/ai';
@@ -8,23 +7,10 @@ import {
   resolveAiCapability,
   type ResolvedAiModel,
 } from './assignments';
-import { AI_PROVIDERS_ADOPTED_SETTING_KEY } from './registry';
 import { getStoredAiModel } from './models';
 import { readAiSecret } from './vault';
 
-/** Once saved providers exist, the older single-provider settings no longer drive chat. */
-export function aiRegistryActive(): boolean {
-  if (getSettingValue(AI_PROVIDERS_ADOPTED_SETTING_KEY) === '1') return true;
-  // The built-in Flo Credits row appears on its own; only a saved provider or an assignment is a choice.
-  return Boolean(
-    getDatabase()
-      .prepare(
-        `SELECT 1 FROM ai_providers WHERE kind != 'flo-credits'
-         UNION ALL SELECT 1 FROM ai_capability_assignments LIMIT 1`,
-      )
-      .get(),
-  );
-}
+export { aiRegistryActive } from './chat-provider-policy';
 
 export type AiChatTarget = {
   config: AiProviderSummary;

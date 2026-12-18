@@ -192,8 +192,8 @@ function run() {
   assert.equal(pkg.engines?.node, '>=22.12.0', 'root Node engine must match Electron 43 minimum');
   assert.ok(
     typeof pkg.devDependencies?.['node-abi'] === 'string' &&
-      pkg.devDependencies['node-abi'] === pkg.overrides?.['node-abi'],
-    'node-abi must be declared in both devDependencies and overrides to stay aligned on Electron bumps',
+      pkg.overrides?.['node-abi'] === '$node-abi',
+    'node-abi override must reference devDependencies ($node-abi) to stay aligned without conflicting on updates',
   );
   assert.match(
     resolveElectronAbi(electronPkg.version),

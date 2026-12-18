@@ -30,7 +30,8 @@ import {
 import { getStoredAiModel } from './models';
 import { aiSecretSummary, removeAiSecret, saveAiSecret } from './vault';
 
-export const AI_PROVIDERS_ADOPTED_SETTING_KEY = 'ai_providers_adopted';
+import { AI_PROVIDERS_ADOPTED_SETTING_KEY } from './chat-provider-policy';
+export { AI_PROVIDERS_ADOPTED_SETTING_KEY };
 
 const DEFAULT_BASE_URLS: Partial<Record<AiRegistryProviderKind, string>> = {
   openai: 'https://api.openai.com/v1',

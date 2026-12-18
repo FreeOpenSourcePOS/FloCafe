@@ -8,10 +8,10 @@ import {
 } from '../../../shared/ai';
 import { getDatabase, now, withTxn } from '../../db';
 import { AiError } from '../ai-error';
+import { AI_REGISTRY_NEEDS_KEY } from './chat-provider-policy';
 import { getStoredAiModel } from './models';
 import { getAiProviderConfig } from './registry';
 
-const NEEDS_KEY = new Set(['openrouter', 'openai', 'gemini']);
 const MAX_FALLBACKS = 3;
 
 const UNAVAILABLE_TEXT: Record<AiUnavailableReason, string> = {
@@ -148,7 +148,7 @@ export function clearAiAssignment(capability: unknown): void {
 
 function usable(provider: AiProviderSummary | null): AiUnavailableReason | null {
   if (!provider) return 'provider_missing';
-  return NEEDS_KEY.has(provider.kind) && !provider.hasKey ? 'no_key' : null;
+  return AI_REGISTRY_NEEDS_KEY.has(provider.kind) && !provider.hasKey ? 'no_key' : null;
 }
 
 export type ResolvedAiModel = { provider: AiProviderSummary; model: string };

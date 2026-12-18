@@ -65,4 +65,26 @@ assert.equal(
   2,
   'different statuses stay separate',
 );
+assert.equal(
+  consolidateBillItems([
+    item('Water', 1, 20, { status: 'served' }),
+    item('Water', 1, 20, { status: 'ready' }),
+  ]).length,
+  1,
+  'kitchen stages do not split lines',
+);
+assert.equal(
+  consolidateBillItems([item('Tea', 1, 30, { special_instructions: 'null' }), item('Tea', 1, 30)])
+    .length,
+  2,
+  'literal "null" note is not an empty note',
+);
+assert.equal(
+  consolidateBillItems([
+    item('1e3', 1, 30, { product_id: 1 }),
+    item('1000', 1, 30, { product_id: 1 }),
+  ]).length,
+  2,
+  'names are compared as text, not parsed',
+);
 console.log('bill-item-consolidation tests passed');

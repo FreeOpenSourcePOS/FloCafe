@@ -1,8 +1,4 @@
-/**
- * Printed-bill line merging shared by backend and renderer: identical items
- * punched at different times print as one line. Display-only; never feed the
- * result to tax or total calculations.
- */
+/** Display-only bill line merging; tax and totals must use the unmerged items. */
 
 import { isExcludedFromBillReceipt } from './order-item-status';
 
@@ -21,6 +17,11 @@ interface ConsolidatableItem {
   total?: unknown;
 }
 
+function plain(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value).trim();
+}
+
+/** Canonical form for JSON-ish fields (add-ons, variants) stored as text or objects. */
 function stable(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') {
@@ -52,14 +53,14 @@ function taxRates(breakdown: unknown): string {
 
 function mergeKey(item: ConsolidatableItem): string {
   return [
-    stable(item.product_id),
-    stable(item.product_name),
+    plain(item.product_id),
+    plain(item.product_name),
     stable(item.variant_selection),
     stable(item.addons),
-    stable(item.unit_price ?? item.price),
-    stable(item.special_instructions),
-    stable(item.status),
-    stable(item.hsn_code),
+    plain(item.unit_price ?? item.price),
+    plain(item.special_instructions),
+    item.status === 'refunded' ? 'refunded' : '',
+    plain(item.hsn_code),
     taxRates(item.tax_breakdown),
   ].join('|');
 }

@@ -3,7 +3,7 @@
   "id": "community-argentina",
   "publisher": "FloCafe Community",
   "sourceType": "community",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "country": "AR",
   "jurisdiction": "*",
   "currency": "ARS",
@@ -18,12 +18,52 @@
     "description": "11-digit Código Único de Identificación Tributaria, formatted NN-NNNNNNNN-N"
   },
   "categories": [
-    { "id": "standard", "label": "Standard (IVA 21%)", "ruleIds": ["iva"] },
-    { "id": "packaging", "label": "Packaging", "ruleIds": ["iva"] },
-    { "id": "delivery", "label": "Delivery", "ruleIds": ["iva"] },
-    { "id": "service_charge", "label": "Service charge", "ruleIds": ["iva"] },
-    { "id": "addon", "label": "Add-on", "ruleIds": ["iva"] },
-    { "id": "unclassified", "label": "Unclassified", "ruleIds": ["iva"] }
+    {
+      "id": "standard",
+      "label": "Standard (IVA 21%)",
+      "ruleIds": ["iva"]
+    },
+    {
+      "id": "reduced",
+      "label": "Reduced (IVA 10.5%)",
+      "ruleIds": ["iva_10_5"]
+    },
+    {
+      "id": "elevated",
+      "label": "Elevated (IVA 27%)",
+      "ruleIds": ["iva_27"]
+    },
+    {
+      "id": "exempt",
+      "label": "Exempt (Exento)",
+      "ruleIds": [],
+      "defaultBehavior": "exempt"
+    },
+    {
+      "id": "packaging",
+      "label": "Packaging",
+      "ruleIds": ["iva"]
+    },
+    {
+      "id": "delivery",
+      "label": "Delivery",
+      "ruleIds": ["iva"]
+    },
+    {
+      "id": "service_charge",
+      "label": "Service charge",
+      "ruleIds": ["iva"]
+    },
+    {
+      "id": "addon",
+      "label": "Add-on",
+      "ruleIds": ["iva"]
+    },
+    {
+      "id": "unclassified",
+      "label": "Unclassified",
+      "ruleIds": ["iva"]
+    }
   ],
   "defaultCategories": {
     "product": "standard",
@@ -38,8 +78,29 @@
       "id": "iva",
       "label": "IVA",
       "type": "percent",
-      "categoryIds": ["standard", "packaging", "delivery", "service_charge", "addon", "unclassified"],
+      "categoryIds": [
+        "standard",
+        "packaging",
+        "delivery",
+        "service_charge",
+        "addon",
+        "unclassified"
+      ],
       "rate": "21"
+    },
+    {
+      "id": "iva_10_5",
+      "label": "IVA 10.5%",
+      "type": "percent",
+      "categoryIds": ["reduced"],
+      "rate": "10.5"
+    },
+    {
+      "id": "iva_27",
+      "label": "IVA 27%",
+      "type": "percent",
+      "categoryIds": ["elevated"],
+      "rate": "27"
     }
   ],
   "taxRounding": {

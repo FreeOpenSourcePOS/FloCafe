@@ -1,4 +1,4 @@
-import { isAllowedPrivateIp, rateLimit, staticRouteRateLimit } from '../main/middleware/security';
+import { isAllowedOrigin, isAllowedPrivateIp, rateLimit, staticRouteRateLimit } from '../main/middleware/security';
 import express from 'express';
 import request from 'supertest';
 
@@ -10,6 +10,19 @@ async function run() {
       throw new Error(`Assertion failed: ${msg}`);
     }
   };
+
+  const previousOrigins = process.env.FLO_ALLOWED_ORIGINS;
+  try {
+    process.env.FLO_ALLOWED_ORIGINS = 'https://pos.example.com, https://kds.example.com';
+    assert(isAllowedOrigin('https://pos.example.com'), 'Configured HTTPS origin allowed');
+    assert(isAllowedOrigin('https://kds.example.com'), 'Second configured origin allowed');
+    assert(!isAllowedOrigin('https://pos.example.com.evil.example'), 'Lookalike rejected');
+    assert(!isAllowedOrigin('http://pos.example.com'), 'HTTP downgrade rejected');
+    assert(!isAllowedOrigin('https://pos.example.com/path'), 'Non-origin URL rejected');
+  } finally {
+    if (previousOrigins === undefined) delete process.env.FLO_ALLOWED_ORIGINS;
+    else process.env.FLO_ALLOWED_ORIGINS = previousOrigins;
+  }
 
   // 1. Localhost
   assert(isAllowedPrivateIp('127.0.0.1') === true, 'Should allow IPv4 loopback');

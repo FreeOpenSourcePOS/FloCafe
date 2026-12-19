@@ -665,6 +665,11 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
 
   try {
     const parsedOrigin = new URL(origin);
+    // Explicit opt-in for HTTPS reverse-proxy deployments. Never accept wildcards.
+    const configuredOrigins = (process.env.FLO_ALLOWED_ORIGINS ?? '').split(',').map(value => value.trim());
+    if (parsedOrigin.protocol === 'https:' && origin === parsedOrigin.origin &&
+        configuredOrigins.includes(parsedOrigin.origin)) return true;
+
     const rawHostname = parsedOrigin.hostname.toLowerCase();
     const hostname =
       rawHostname.startsWith('[') && rawHostname.endsWith(']')

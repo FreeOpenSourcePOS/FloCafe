@@ -40,7 +40,12 @@ import {
   wrapPrinterText,
   type PrintWarning,
 } from './warnings';
-import { billMergeIdenticalItems, maskPhoneOnReceipt, printLabelResolver } from './print-document';
+import { billLineItems } from '../../../../shared/bill-item-consolidation';
+import {
+  maskPhoneOnReceipt,
+  printLabelResolver,
+  resolveMergeIdenticalItems,
+} from './print-document';
 import { formatItemHeading } from './item-heading';
 import {
   GENERIC_THERMAL_CAPABILITIES,
@@ -48,7 +53,6 @@ import {
   type ThermalPrinterCapabilities,
 } from '@print/thermal-capabilities';
 import { rasterCapabilityEnabled } from '@print/raster';
-import { billLineItems } from '../../../../shared/bill-item-consolidation';
 
 export interface TaxBillOptions {
   /** 58 mm (2.5", 32 cols) or 80 mm (3.5", 42 cols). Default: 58 */
@@ -76,6 +80,8 @@ export interface TaxBillOptions {
   showTableNumber?: boolean;
   /** Print the Order Number in a large bold callout banner on customer receipts. */
   showLargeOrderNumber?: boolean;
+  /** Combine identical line items on the printed receipt (defaults to POS setting). */
+  mergeIdenticalItems?: boolean;
   /** State code for tax calculation */
   stateCode?: string;
   /** If false (default), replace ₹/€/£/etc. with ASCII (Rs, EUR, GBP…). */
@@ -453,7 +459,7 @@ export function buildTaxBillBytes(
   ).newline();
   enc.rule({ style: 'single' });
 
-  const items = billLineItems(order?.items ?? [], billMergeIdenticalItems());
+  const items = billLineItems(order?.items ?? [], resolveMergeIdenticalItems(opts));
   for (const item of items) {
     const line = formatItemHeading(item.product_name, item.variant_selection);
     const amount = formatAmount(item.total, currency, amountLocale, trimDecimals, rawEscPos);

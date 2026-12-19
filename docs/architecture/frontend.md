@@ -946,7 +946,7 @@ frontend/src/
 │   ├── settings/               The settings screen's building blocks:
 │   │   AboutSettingsTab, AccountSettingsTab, AiSettingsTab, AppearanceSettingsTab,
 │   │   AutoUpdateCheckToggle, BetaChannelToggle, ChargesSettingsCard,
-│   │   CountersSettingsTab, CurrencyResetDialog, CustomerDisplayCard,
+│   │   CloudServicesCard, ConnectCard, CountersSettingsTab, CurrencyResetDialog, CustomerDisplayCard,
 │   │   CustomersSettingsTab, DatabaseSettingsTab, DemoSettingsTab,
 │   │   DiscountsSettingsTab, GeneralSettingsTab, HealthCheckDialog,
 │   │   InitializeDatabaseDialog, IntegrationsSettingsTab, InvoiceDesigner,

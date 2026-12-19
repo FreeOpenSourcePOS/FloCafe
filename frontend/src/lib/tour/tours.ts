@@ -719,7 +719,7 @@ const SETTINGS_TABS: readonly {
   {
     tab: 'mobile-access',
     title: 'Mobile access',
-    body: 'Open the POS from phones and tablets on your network. Only share the link with people you trust.',
+    body: 'See live sales on your phone with the RevFlo app. Pair each phone here and give it a name.',
   },
   {
     tab: 'data',

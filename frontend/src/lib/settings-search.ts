@@ -32,6 +32,7 @@ export interface SettingsPermissions {
   canViewTaxConfiguration: boolean;
   canManageQrMenu: boolean;
   canManageMobileAccess: boolean;
+  canManageCloud: boolean;
   canManageDatabase: boolean;
   canImportCustomers: boolean;
   canManageIntegrations: boolean;
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
   canViewTaxConfiguration: true,
   canManageQrMenu: true,
   canManageMobileAccess: true,
+  canManageCloud: true,
   canManageDatabase: true,
   canImportCustomers: true,
   canManageIntegrations: true,
@@ -1670,41 +1672,24 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
 
   // ─── Integrations: Mobile Access (canManageMobileAccess) ───────────────────
   {
-    id: 'floadmin-reporting',
-    tab: 'mobile-access',
-    groupLabelKey: 'navGroupData',
-    tabLabelKey: 'tabMobileAccess',
-    titleKey: 'floadminSalesReporting',
-    hintKey: 'floadminSalesReportingHint',
-    extraKeys: [
-      'enableBillSync',
-      'enableBillSyncHint',
-      'cloudServicesDisabled',
-      'cloudServicesDisabledHint',
-      'apiKey',
-      'storeId',
-    ],
-    keywords: [
-      'floadmin',
-      'cloud sync',
-      'cloud services',
-      'account recovery',
-      'password recovery',
-      'support tickets',
-      'diagnostics',
-      'api key',
-      'store id',
-    ],
-    permission: 'canManageMobileAccess',
-  },
-  {
     id: 'revflo-mobile',
     tab: 'mobile-access',
     groupLabelKey: 'navGroupData',
     tabLabelKey: 'tabMobileAccess',
     titleKey: 'revflo',
-    hintKey: 'revfloHint',
-    extraKeys: ['tabMobileAccess', 'downloadForIos', 'downloadForAndroid'],
+    hintKey: 'connect:hint',
+    extraKeys: [
+      'tabMobileAccess',
+      'downloadForIos',
+      'downloadForAndroid',
+      'connect:title',
+      'connect:app.title',
+      'connect:enable',
+      'connect:pair.title',
+      'connect:devices.title',
+      'connect:devices.nameLabel',
+      'connect:advanced.serverUrl',
+    ],
     keywords: [
       'revflo',
       'mobile access',
@@ -1714,29 +1699,14 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'phone reports',
       'ios app',
       'android app',
-    ],
-    permission: 'canManageMobileAccess',
-  },
-  {
-    id: 'connect-live-reports',
-    tab: 'mobile-access',
-    groupLabelKey: 'navGroupData',
-    tabLabelKey: 'tabMobileAccess',
-    titleKey: 'connect:title',
-    hintKey: 'connect:hint',
-    extraKeys: [
-      'connect:enable',
-      'connect:pair.title',
-      'connect:devices.title',
-      'connect:advanced.serverUrl',
-    ],
-    keywords: [
       'floconnect',
       'connect',
       'live reports',
       'pair mobile device',
       'pairing code',
       'paired devices',
+      'linked devices',
+      'rename phone',
       'revoke phone',
       'server url',
     ],
@@ -2013,6 +1983,31 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'copy logs',
       'diagnostic logs',
     ],
+  },
+  {
+    id: 'cloud-services',
+    fallbackSectionId: 'privacy-telemetry',
+    tab: 'privacy',
+    groupLabelKey: 'navGroupAccount',
+    tabLabelKey: 'privacy',
+    titleKey: 'floadminSalesReporting',
+    hintKey: 'floadminSalesReportingHint',
+    extraKeys: [
+      'enableBillSync',
+      'enableBillSyncHint',
+      'cloudServicesDisabled',
+      'cloudServicesDisabledHint',
+    ],
+    keywords: [
+      'floadmin',
+      'cloud sync',
+      'cloud services',
+      'account recovery',
+      'password recovery',
+      'support tickets',
+      'diagnostics',
+    ],
+    permission: 'canManageCloud',
   },
   {
     id: 'cloud-privacy-controls',

@@ -8,6 +8,7 @@ const KEYS = {
   enrolledOrigin: 'connect_enrolled_origin',
   claimLog: 'connect_claim_log',
   stop: 'connect_stop',
+  deviceNames: 'connect_device_names',
 } as const;
 
 export type ConnectStop = { until: number; code: 'update_required' | 'blocked'; version: string };
@@ -54,6 +55,28 @@ export function clearConnectEnrollment(): void {
     [KEYS.enrolledOrigin]: '',
     [KEYS.claimLog]: '',
     [KEYS.stop]: '',
+    [KEYS.deviceNames]: '',
+  });
+}
+
+/** Names the owner gave to paired phones, by device id. They stay on this computer. */
+export function readDeviceNames(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(getSettingValue(KEYS.deviceNames) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function writeDeviceNames(names: Record<string, string>): void {
+  upsertSettings({
+    [KEYS.deviceNames]: Object.keys(names).length ? JSON.stringify(names) : '',
   });
 }
 

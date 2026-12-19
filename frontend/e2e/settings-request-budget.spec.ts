@@ -143,6 +143,18 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
   await expect.poll(() => apiPaths.includes('/api/connect/status')).toBe(true);
 });
 
+test('Cloud Services is on Privacy and not on Mobile Access', async ({ page }) => {
+  await startMockedSettingsSession(page, true);
+  const cloudCard = page.locator('[data-setting-section="cloud-services"]');
+
+  await page.goto(`${BASE}/settings?tab=privacy`);
+  await expect(cloudCard).toBeVisible();
+
+  await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
+  await expect(page.getByTestId('connect-card')).toBeVisible();
+  await expect(cloudCard).toHaveCount(0);
+});
+
 test('Privacy hydrates terminal cloud status before exposing deletion', async ({ page }) => {
   await startMockedSettingsSession(page, false, {
     cloud_registration_status: 'deleted',
@@ -246,9 +258,7 @@ test('Appearance hydrates the persisted theme when activated', async ({ page }) 
   await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked();
 });
 
-test('Mobile Access loads cloud and pairing data only when activated, once per tenant', async ({
-  page,
-}) => {
+test('Mobile Access loads pairing data only when activated, once per tenant', async ({ page }) => {
   await startMockedSettingsSession(page, true);
   const apiPaths = collectApiPaths(page);
 
@@ -265,15 +275,12 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
   await expect
     .poll(
-      () =>
-        apiPaths.includes('/api/more-apps/revflo') &&
-        apiPaths.includes('/api/settings/cloud') &&
-        apiPaths.includes('/api/connect/status'),
+      () => apiPaths.includes('/api/more-apps/revflo') && apiPaths.includes('/api/connect/status'),
     )
     .toBe(true);
   await flushUiTicks(page);
 
-  expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
+  expect(apiPaths).not.toContain('/api/settings/cloud');
   expect(apiPaths.filter((path) => path === '/api/connect/status')).toHaveLength(1);
   expect(apiPaths.filter((path) => path === '/api/connect/devices')).toHaveLength(0);
   expect(apiPaths.filter((path) => path === '/api/more-apps/revflo')).toHaveLength(1);
@@ -285,36 +292,86 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
   await flushUiTicks(page);
 
-  expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
+  expect(apiPaths).not.toContain('/api/settings/cloud');
   expect(apiPaths.filter((path) => path === '/api/connect/devices')).toHaveLength(0);
 });
 
-test('Mobile Access caches an unavailable cloud status without navigation retries', async ({
+test('RevFlo shows one QR code at a time and asks for a name once a phone is paired', async ({
   page,
 }) => {
-  await startMockedSettingsSession(page);
-  let cloudAttempts = 0;
-  await page.route('**/api/settings/cloud', async (route) => {
-    cloudAttempts += 1;
-    await route.fulfill({
-      status: 503,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'unavailable' }),
-    });
+  await startMockedSettingsSession(page, true);
+  const qr = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  const status = {
+    enabled: true,
+    connection: 'connected',
+    server_url: 'https://connect.example.com',
+    retry_at: null,
+    last_connected_at: null,
+    pairing: null as Record<string, unknown> | null,
+    attempt: null,
+  };
+  const phone = {
+    device_id: 'aaaa',
+    name: 'RevFlo iOS',
+    platform: 'ios',
+    created_at: 1_760_000_000,
+  };
+  let devices: Array<typeof phone & { label: string | null }> = [];
+  let savedName: unknown;
+  const json = (body: unknown) => ({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  await page.route('**/api/more-apps/revflo', (route) =>
+    route.fulfill(
+      json({
+        app: {
+          id: 'revflo',
+          name: 'RevFlo',
+          ios_url: 'https://apps.apple.com/app/example',
+          android_url: 'https://play.google.com/store/apps/details?id=example',
+          qr_data_url: qr,
+        },
+      }),
+    ),
+  );
+  await page.route('**/api/connect/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/connect/pairing') {
+      status.pairing = {
+        code: 'ABCD2345',
+        qr: 'x',
+        qr_data_url: qr,
+        expires_at: Date.now() + 600_000,
+      };
+    }
+    if (path === '/api/connect/devices/aaaa/name') {
+      savedName = route.request().postDataJSON().name;
+      devices = [{ ...phone, label: String(savedName) }];
+    }
+    await route.fulfill(json(path.startsWith('/api/connect/devices') ? { devices } : status));
   });
 
   await page.goto(`${BASE}/settings?tab=mobile-access`);
-  await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await expect.poll(() => cloudAttempts).toBeGreaterThan(0);
-  await flushUiTicks(page);
-  const initialCloudAttempts = cloudAttempts;
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/?$/);
-  await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await expect(page).toHaveURL(/tab=mobile-access/);
-  await flushUiTicks(page);
+  const card = page.getByTestId('connect-card');
+  await expect(card.getByText(/with your iPhone camera/)).toBeVisible();
+  await expect(card.locator('img')).toHaveCount(1);
+  await expect(card.getByText('No phones are paired.')).toBeVisible();
 
-  expect(cloudAttempts).toBe(initialCloudAttempts);
+  await card.getByRole('button', { name: 'Show pairing code', exact: true }).click();
+  await expect(page.getByTestId('connect-pairing-code')).toHaveText('ABCD2345');
+  await expect(card.locator('img')).toHaveCount(1);
+  await expect(card.getByText(/with your iPhone camera/)).toHaveCount(0);
+
+  devices = [{ ...phone, label: null }];
+  status.pairing = null;
+  const nameField = card.locator('#connect-device-name');
+  await expect(nameField).toBeFocused({ timeout: 15_000 });
+  await nameField.fill('Front desk phone');
+  await nameField.press('Enter');
+  await expect(card.getByTestId('connect-device')).toContainText('Front desk phone');
+  expect(savedName).toBe('Front desk phone');
 });
 
 test('Save All does not write cloud defaults after unavailable cloud hydration', async ({

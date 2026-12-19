@@ -563,8 +563,7 @@ export default function SettingsPage() {
   const loadedSettingsTabs = useRef(new Set<string>());
   const settingsTabLoadPromises = useRef(new Map<string, Promise<void>>());
   const settingsTabLoadControllers = useRef(new Map<string, AbortController>());
-  const mobileAccessRequestGeneration = useRef(0);
-  const mobileAccessRequestController = useRef<AbortController | null>(null);
+  const cloudReloadController = useRef<AbortController | null>(null);
   const businessHydrationPromise = useRef<Promise<void> | null>(null);
   const businessHydrationTenant = useRef<number | null>(null);
   const businessHydrated = useRef(false);
@@ -664,6 +663,7 @@ export default function SettingsPage() {
           canViewTaxConfiguration,
           canManageQrMenu,
           canManageMobileAccess,
+          canManageCloud,
           canManageDatabase,
           canImportCustomers,
           canManageIntegrations,
@@ -2182,11 +2182,7 @@ export default function SettingsPage() {
     setRequireKitchenDeliveredSetting(enabled);
   };
 
-  const loadSettingsTab = async (
-    tab: string,
-    signal: AbortSignal,
-    includeStatusOnly = true,
-  ): Promise<void> => {
+  const loadSettingsTab = async (tab: string, signal: AbortSignal): Promise<void> => {
     const get = async (path: string) => {
       for (let attempt = 0; ; attempt += 1) {
         try {
@@ -2942,7 +2938,7 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'mobile-access') {
-        if (includeStatusOnly && canManageMobileAccess) {
+        if (canManageMobileAccess) {
           try {
             const revfloResponse = await get('/more-apps/revflo');
             if (active()) setRevflo(revfloResponse.data.app || null);
@@ -2950,10 +2946,10 @@ export default function SettingsPage() {
             if (isRequestCancelled(error)) throw error;
           }
         }
-        if (canManageCloud || canManageMobileAccess) {
-          await loadCloud(!includeStatusOnly && canManageCloud);
-        }
+        return;
       }
+      // Save All hydrates cloud settings without the rest of the Privacy tab.
+      if (tab === 'cloud' && canManageCloud) await loadCloud(true);
     } catch (error) {
       if (!isRequestCancelled(error) && active()) {
         // Individual Settings sections are best-effort; the panel remains usable
@@ -2963,21 +2959,16 @@ export default function SettingsPage() {
     }
   };
 
-  const startSettingsTabLoad = (
-    tab: string,
-    controller: AbortController,
-    includeStatusOnly = true,
-  ): Promise<void> => {
+  const startSettingsTabLoad = (tab: string, controller: AbortController): Promise<void> => {
     const tenantId = currentTenant?.id;
     if (!tenantId) return Promise.resolve();
     const { signal } = controller;
-    const key = `${tenantId}:${tab}${tab === 'mobile-access' && !includeStatusOnly ? ':status' : ''}`;
-    const requiresCloudHydration =
-      tab === 'mobile-access' && !includeStatusOnly && !cloudHydrationSucceeded.current;
+    const key = `${tenantId}:${tab}`;
+    const requiresCloudHydration = tab === 'cloud' && !cloudHydrationSucceeded.current;
     if (loadedSettingsTabs.current.has(key) && !requiresCloudHydration) return Promise.resolve();
     const existing = settingsTabLoadPromises.current.get(key);
     if (existing) return existing;
-    const promise = loadSettingsTab(tab, signal, includeStatusOnly).then(() => {
+    const promise = loadSettingsTab(tab, signal).then(() => {
       if (!signal.aborted) loadedSettingsTabs.current.add(key);
     });
     settingsTabLoadPromises.current.set(key, promise);
@@ -3025,13 +3016,11 @@ export default function SettingsPage() {
   }, [activeTab, currentTenant?.id, isOwner]);
 
   useEffect(() => {
-    mobileAccessRequestGeneration.current += 1;
-    mobileAccessRequestController.current?.abort();
-    mobileAccessRequestController.current = null;
+    cloudReloadController.current?.abort();
+    cloudReloadController.current = null;
     return () => {
-      mobileAccessRequestGeneration.current += 1;
-      mobileAccessRequestController.current?.abort();
-      mobileAccessRequestController.current = null;
+      cloudReloadController.current?.abort();
+      cloudReloadController.current = null;
     };
   }, [activeTab, currentTenant?.id]);
 
@@ -3166,21 +3155,20 @@ export default function SettingsPage() {
       if (getActiveTenantId() !== tenantId) return;
       notifyCloudAccountStatusChanged();
       if (registrationStatus === 'registered') {
-        const mobileAccessKeys = [`${tenantId}:mobile-access`, `${tenantId}:mobile-access:status`];
-        mobileAccessKeys.forEach((key) => {
+        [`${tenantId}:privacy`, `${tenantId}:cloud`].forEach((key) => {
           settingsTabLoadControllers.current.get(key)?.abort();
           settingsTabLoadControllers.current.delete(key);
           settingsTabLoadPromises.current.delete(key);
           loadedSettingsTabs.current.delete(key);
         });
-        if (activeTabRef.current === 'mobile-access') {
+        if (activeTabRef.current === 'privacy') {
           const controller = new AbortController();
-          mobileAccessRequestController.current = controller;
+          cloudReloadController.current = controller;
           try {
-            await startSettingsTabLoad('mobile-access', controller);
+            await startSettingsTabLoad('privacy', controller);
           } finally {
-            if (mobileAccessRequestController.current === controller) {
-              mobileAccessRequestController.current = null;
+            if (cloudReloadController.current === controller) {
+              cloudReloadController.current = null;
             }
             controller.abort();
           }
@@ -3975,13 +3963,13 @@ export default function SettingsPage() {
         ...(isAdmin ? ['store'] : []),
         ...(isAdmin || canManagePrinters ? ['receipts-printers'] : []),
         ...(isAdmin ? ['loyalty', 'discounts'] : []),
-        ...(canManageCloud ? ['mobile-access'] : []),
+        ...(canManageCloud ? ['cloud'] : []),
       ];
       await Promise.all(
         tabsToHydrate.map((tab) => {
-          const key = `${currentTenant?.id}:${tab}${tab === 'mobile-access' ? ':status' : ''}`;
+          const key = `${currentTenant?.id}:${tab}`;
           if (loadedSettingsTabs.current.has(key)) return Promise.resolve();
-          return startSettingsTabLoad(tab, new AbortController(), false);
+          return startSettingsTabLoad(tab, new AbortController());
         }),
       );
       // Hydration updates state asynchronously. Let the next render run the
@@ -4705,6 +4693,21 @@ export default function SettingsPage() {
                 onRequestDeleteCloudData={() => setPinGate({ mode: 'delete-cloud' })}
                 onRefreshDeletionStatus={refreshDeletionStatus}
                 onRequestCancelCloudDeletion={() => setPinGate({ mode: 'cancel-cloud-deletion' })}
+                cloudServices={
+                  canManageCloud
+                    ? {
+                        cloudStatus,
+                        cloudServicesStopped,
+                        cloudSettings,
+                        registeringCloud,
+                        onRegisterCloud: (email) => void registerCloud(email),
+                        onToggleCloudSync: (enabled) => {
+                          markHydrationTouched('cloud_sync_enabled');
+                          setCloudSettings((prev) => ({ ...prev, cloud_sync_enabled: enabled }));
+                        },
+                      }
+                    : null
+                }
               />
             </TabsContent>
 
@@ -4810,20 +4813,8 @@ export default function SettingsPage() {
             <TabsContent value="mobile-access">
               <MobileAccessSettingsTab
                 canManageMobileAccess={canManageMobileAccess}
-                canManageCloud={canManageCloud}
-                isOwnerRole={currentTenant?.role === 'owner'}
-                cloudStatus={cloudStatus}
-                cloudServicesStopped={cloudServicesStopped}
-                cloudSettings={cloudSettings}
-                registeringCloud={registeringCloud}
+                canChangeSettings={canManageCloud && currentTenant?.role === 'owner'}
                 revflo={revflo}
-                onRegisterCloud={(email) => {
-                  void registerCloud(email);
-                }}
-                onToggleCloudSync={(enabled) => {
-                  markHydrationTouched('cloud_sync_enabled');
-                  setCloudSettings((prev) => ({ ...prev, cloud_sync_enabled: enabled }));
-                }}
               />
             </TabsContent>
 

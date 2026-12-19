@@ -6,6 +6,10 @@ import { CloudOff, Lock, Trash2 } from 'lucide-react';
 import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
 import type { ProductAnalyticsLevel } from '@/components/analytics/ProductAnalyticsDialog';
+import {
+  CloudServicesCard,
+  type CloudServicesCardProps,
+} from '@/components/settings/CloudServicesCard';
 import { OfflineModeCard } from '@/components/settings/OfflineModeCard';
 import {
   SettingsSectionCard,
@@ -34,6 +38,8 @@ export interface PrivacySettingsTabProps {
   onRequestDeleteCloudData: () => void;
   onRefreshDeletionStatus: () => Promise<void>;
   onRequestCancelCloudDeletion: () => void;
+  /** Null hides the card from staff who cannot manage cloud services. */
+  cloudServices: CloudServicesCardProps | null;
 }
 
 export function PrivacySettingsTab({
@@ -56,6 +62,7 @@ export function PrivacySettingsTab({
   onRequestDeleteCloudData,
   onRefreshDeletionStatus,
   onRequestCancelCloudDeletion,
+  cloudServices,
 }: PrivacySettingsTabProps) {
   const t = useTranslations('settings');
   const tAnalytics = useTranslations('productAnalytics');
@@ -114,6 +121,8 @@ export function PrivacySettingsTab({
           <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
         </div>
       </SettingsSectionCard>
+
+      {cloudServices && <CloudServicesCard {...cloudServices} />}
 
       {isOwner && (
         <SettingsSectionCard data-setting-section="cloud-privacy-controls">

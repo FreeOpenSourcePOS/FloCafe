@@ -1,3 +1,4 @@
+import { configureTrustedProxies } from './middleware/trusted-proxy';
 import express, { Express, Request, Response, NextFunction } from 'express';
 import { changeContextMiddleware, forwardedAttributionHeaders } from './services/change-context';
 import cors from 'cors';
@@ -233,17 +234,7 @@ export function startServerApp(): Promise<void> {
     startReject = reject;
     const app: Express = express();
 
-    // Trust only explicitly configured proxy IP addresses, never all peers.
-    const trustedProxies = (process.env.FLO_TRUSTED_PROXIES ?? '')
-      .split(',').map(value => value.trim()).filter(Boolean);
-    if (trustedProxies.length) {
-      const { isIP } = require('node:net') as typeof import('node:net');
-      if (!trustedProxies.every(value => isIP(value) !== 0)) {
-        throw new Error('FLO_TRUSTED_PROXIES must contain only literal IP addresses');
-      }
-      app.set('trust proxy', trustedProxies);
-    }
-
+    configureTrustedProxies(app);
     app.use(cors(corsOptions));
     app.use((req: Request, res: Response, next: NextFunction) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');

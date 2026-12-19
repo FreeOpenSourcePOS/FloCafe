@@ -393,6 +393,7 @@ export const usePrinterStore = create<PrinterState>()(
             billDeliveryShowCustomerPhoneAlways,
             billShowTableNumber,
             billShowLargeOrderNumber,
+            billMergeIdenticalItems,
             printerPaperSize,
             printerUseUnicode,
             printerArabicShaping,
@@ -456,6 +457,7 @@ export const usePrinterStore = create<PrinterState>()(
                 deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
                 showTableNumber: billShowTableNumber,
                 showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
+                mergeIdenticalItems: opts?.mergeIdenticalItems ?? billMergeIdenticalItems,
                 useUnicode: printerUseUnicode,
                 isReprint,
                 trimDecimals: printerTrimDecimals,
@@ -580,6 +582,7 @@ export const usePrinterStore = create<PrinterState>()(
             deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
             showTableNumber: billShowTableNumber,
             showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
+            mergeIdenticalItems: opts?.mergeIdenticalItems ?? billMergeIdenticalItems,
             useUnicode: printerUseUnicode,
             arabicShaping: printerArabicShaping,
             isReprint,
@@ -742,6 +745,7 @@ export const usePrinterStore = create<PrinterState>()(
             billDeliveryShowCustomerPhoneAlways,
             billShowTableNumber,
             billShowLargeOrderNumber,
+            billMergeIdenticalItems,
           } = usePosSettingsStore.getState();
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
           const taxBillColumns = columnsForConfiguredPrinter(
@@ -788,6 +792,7 @@ export const usePrinterStore = create<PrinterState>()(
               deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
               showTableNumber: billShowTableNumber,
               showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
+              mergeIdenticalItems: opts?.mergeIdenticalItems ?? billMergeIdenticalItems,
               useUnicode: printerUseUnicode,
               trimDecimals: printerTrimDecimals,
             });
@@ -821,6 +826,7 @@ export const usePrinterStore = create<PrinterState>()(
               deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
               showTableNumber: billShowTableNumber,
               showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
+              mergeIdenticalItems: opts?.mergeIdenticalItems ?? billMergeIdenticalItems,
               useUnicode: printerUseUnicode,
               arabicShaping: printerArabicShaping,
               trimDecimals: printerTrimDecimals,

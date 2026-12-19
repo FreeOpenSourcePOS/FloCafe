@@ -1599,4 +1599,32 @@ console.log('\n▶ Large bold Order Number banner on customer receipts');
   ok('raster divider lines are drawn as full-width dashes');
 }
 
+// ---------------------------------------------------------------------------
+// Bill line consolidation on receipts (display only)
+// ---------------------------------------------------------------------------
+
+{
+  const line = (name: string, qty: number, price: number) => ({
+    product_id: 1,
+    product_name: name,
+    quantity: qty,
+    unit_price: price,
+    total: qty * price,
+    status: 'pending',
+  });
+  const order = {
+    order_number: 'ORD-MERGE',
+    created_at: '2025-01-01T12:00:00.000Z',
+    items: [line('Coffee', 1, 50), line('Coffee', 1, 50)],
+  };
+  const bill = { bill_number: 'INV-MERGE', subtotal: 100, tax_amount: 0, total: 100 };
+  const merged = buildBillPrintData(order, bill, { merge_identical_items: true }, false);
+  assert.equal(merged.order.items.length, 1, 'classic print data merges identical lines');
+  assert.equal(merged.order.items[0]?.quantity, 2);
+  assert.equal(merged.order.items[0]?.total, 100);
+  const separate = buildBillPrintData(order, bill, { merge_identical_items: false }, false);
+  assert.equal(separate.order.items.length, 2, 'merge disabled keeps separate lines');
+  ok('buildBillPrintData respects merge_identical_items for receipt lines');
+}
+
 console.log(`\nPrintDocument unit tests: ${passed} checks passed.`);

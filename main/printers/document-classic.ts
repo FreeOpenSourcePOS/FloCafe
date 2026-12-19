@@ -122,7 +122,10 @@ export function buildBillPrintData(
   business: any,
   isReprint: boolean,
 ): PrintData {
-  const items = billLineItems(order?.items, business?.merge_identical_items);
+  const rawItems = Array.isArray(order?.items) ? order.items : [];
+  const mergeItems = business?.merge_identical_items !== false;
+  const taxItems = billLineItems(rawItems, false);
+  const items = billLineItems(rawItems, mergeItems);
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
   const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
@@ -175,7 +178,7 @@ export function buildBillPrintData(
       deliveryCharge: Number(bill?.delivery_charge) || 0,
       packagingCharge: Number(bill?.packaging_charge) || 0,
       chargesBreakdown: bill?.charges_breakdown ?? null,
-      taxComponents: resolveTaxComponents({ ...bill, items }).map((component) => ({
+      taxComponents: resolveTaxComponents({ ...bill, items: taxItems }).map((component) => ({
         ...component,
         title: safeLine(component.title),
       })),

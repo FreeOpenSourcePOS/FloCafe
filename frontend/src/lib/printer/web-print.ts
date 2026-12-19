@@ -98,6 +98,8 @@ export interface WebPrintOptions {
   showTableNumber?: boolean;
   /** Print the Order Number in a large bold callout banner on customer receipts. */
   showLargeOrderNumber?: boolean;
+  /** Combine identical line items on the printed receipt (defaults to POS setting). */
+  mergeIdenticalItems?: boolean;
   /** Ignored for browser receipts: HTML uses locale currency formatting and code fallback. */
   useUnicode?: boolean;
   /** Show a large "REPRINT" banner so a reprinted bill can't be mistaken for the original. */
@@ -330,6 +332,7 @@ export function generateBillHtml(
     deliveryShowCustomerPhoneAlways,
     showTableNumber,
     showLargeOrderNumber: opts.showLargeOrderNumber,
+    mergeIdenticalItems: opts.mergeIdenticalItems,
     isReprint,
     trimDecimals,
     languages,

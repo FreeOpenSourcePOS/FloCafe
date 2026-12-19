@@ -21,7 +21,7 @@ export function formatIntegrationLabel(
 ): string {
   if (id === 'whatsapp') return whatsappLabel;
   if (id === 'cloud') return 'FloCloud';
-  return 'FloConnect';
+  return 'RevFlo';
 }
 
 export function StatusBarAttentionChip({

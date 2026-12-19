@@ -626,6 +626,13 @@ export type ConnectConnection =
   | 'update_required'
   | 'blocked';
 
+export const DEVICE_LABEL_MAX_LENGTH = 40;
+
+/** A paired phone as the settings page lists it. `label` is the owner's own name, kept only on this POS. */
+export interface NamedDevice extends DeviceInfo {
+  label: string | null;
+}
+
 /** What the settings page shows. `qr` carries the pairing secret and is for the signed-in owner only. */
 export interface ConnectStatus {
   enabled: boolean;

@@ -295,6 +295,7 @@ export const AUDIT_ACTIONS = {
   'connect.disabled': action('integrations', 'critical'),
   'connect.server_changed': action('integrations', 'critical'),
   'connect.device_paired': action('security', 'critical'),
+  'connect.device_renamed': action('security', 'notable'),
   'connect.device_revoked': action('security', 'critical'),
   'table_qr.updated': action('settings', 'notable'),
   'table_qr.rotated': action('security', 'notable'),

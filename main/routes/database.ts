@@ -82,6 +82,7 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'connect_enrolled_origin',
   'connect_claim_log',
   'connect_stop',
+  'connect_device_names',
   // Ordering gateway identity belongs to one installation; its credential lives in secure storage.
   'gateway_url',
   'gateway_domain',

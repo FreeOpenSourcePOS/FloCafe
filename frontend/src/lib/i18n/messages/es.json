@@ -724,7 +724,9 @@
     "auditLog": "Registro de auditoría",
     "channelOrders": "Pedidos en línea",
     "driveThrough": "Autoservicio en coche",
-    "myReports": "Mis informes"
+    "myReports": "Mis informes",
+    "varianceReview": "Revisión de diferencias",
+    "staffComparison": "Comparación de empleados"
   },
   "myReports": {
     "title": "Mis informes",
@@ -746,6 +748,42 @@
     "noShifts": "Aún no hay turnos.",
     "noOpenShift": "No tienes un turno abierto.",
     "loadFailed": "No se pudo cargar tu informe."
+  },
+  "cashVariance": {
+    "title": "Revisión de diferencias de caja",
+    "comparisonTitle": "Comparación de empleados",
+    "flagOver": "Sobrante",
+    "flagShort": "Faltante",
+    "systemClosed": "Cerrado por el sistema",
+    "flagWarning": "Este recuento está fuera de la tolerancia permitida y se marcará para revisión.",
+    "closeNote": "Nota para el gerente",
+    "unreviewed": "Sin revisar",
+    "reviewed": "Revisado",
+    "markReviewed": "Marcar como revisado",
+    "reviewNote": "Nota de revisión",
+    "reviewedBy": "Revisado por {name}",
+    "empty": "Nada que revisar.",
+    "allStaff": "Todo el personal",
+    "loadFailed": "No se pudo cargar este informe.",
+    "tolerance": "Tolerancia de diferencia de caja",
+    "toleranceHint": "Marca un turno o cierre del día cuando el recuento difiera en más de este importe. Déjalo vacío para desactivar el marcado.",
+    "noticeEnabled": "Avisar al propietario al cerrar un turno",
+    "noticeOnlyFlagged": "Solo turnos marcados",
+    "noticeRecipient": "WhatsApp del propietario",
+    "noticeHint": "Envía un mensaje corto por turno cerrado. Se omite sin conexión o en horas de silencio.",
+    "includeStaff": "Incluir ventas por empleado y diferencias de caja en el resumen diario",
+    "collected": "Cobrado",
+    "avgTicket": "Ticket promedio",
+    "discounts": "Descuentos",
+    "voids": "Anulaciones",
+    "cancellations": "Cancelaciones",
+    "shifts": "Turnos",
+    "flaggedShifts": "Turnos marcados",
+    "moneyHidden": "Las columnas de dinero están ocultas porque no puedes ver cifras financieras.",
+    "exportCsv": "Exportar CSV",
+    "viewReport": "Ver informe",
+    "history": "Historial de recuentos de caja",
+    "saved": "Ajustes guardados"
   },
   "orders": {
     "manageBills": "Gestionar facturas",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Comprar y canjear créditos de IA",
       "onlinePaymentsManage": "Configurar los pagos en línea",
       "dropboxManage": "Conectar y administrar las copias de seguridad de Dropbox",
-      "reportsOwn": "Ver tus ventas cobradas e informes de turno"
+      "reportsOwn": "Ver tus ventas cobradas e informes de turno",
+      "cashVarianceReview": "Revisar diferencias de caja"
     },
     "editorSubtitle": "Configura los valores predeterminados de los roles o crea una excepción para un miembro del personal. Los cambios se aplican en su próxima acción.",
     "roleDefaultsTab": "Valores del rol",
@@ -4128,7 +4167,8 @@
       "connect": "Informes en vivo de FloConnect",
       "ai_mcp": "Servidor MCP local",
       "partner": "Socio de reparto",
-      "delivery_job": "Trabajo de entrega"
+      "delivery_job": "Trabajo de entrega",
+      "cash_variance": "Diferencia de caja"
     },
     "verb": {
       "created": "Creada",
@@ -4210,7 +4250,8 @@
       "tool_called": "Herramienta invocada",
       "import_undone": "Importación deshecha",
       "queue_retried": "Reintentado",
-      "queue_cleared": "Borrado"
+      "queue_cleared": "Borrado",
+      "reviewed": "Revisado"
     },
     "title": "Registro de auditoría",
     "subtitle": "Quién hizo qué, cuándo y desde dónde.",

@@ -13,6 +13,7 @@ import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { useTranslations } from 'use-intl';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import type { CustomPaymentMethod } from '@/lib/payment-methods';
+import { CashVarianceSettingsCard } from '@/components/settings/CashVarianceSettingsCard';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 interface MergeRecord {
@@ -435,6 +436,8 @@ export function PaymentMethodsSettings({
           }}
         />
       </SettingsSectionCard>
+
+      <CashVarianceSettingsCard />
 
       {merges.length > 0 && (
         <SettingsSectionCard>

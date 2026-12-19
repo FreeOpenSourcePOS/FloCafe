@@ -724,7 +724,9 @@
     "auditLog": "Talaan ng audit",
     "channelOrders": "Mga online na order",
     "driveThrough": "Serbisyo sa Sasakyan",
-    "myReports": "Aking mga ulat"
+    "myReports": "Aking mga ulat",
+    "varianceReview": "Pagsusuri ng variance",
+    "staffComparison": "Paghahambing ng staff"
   },
   "myReports": {
     "title": "Aking mga ulat",
@@ -746,6 +748,42 @@
     "noShifts": "Wala pang shift.",
     "noOpenShift": "Wala kang bukas na shift.",
     "loadFailed": "Hindi ma-load ang iyong ulat."
+  },
+  "cashVariance": {
+    "title": "Pagsusuri ng kulang/sobra sa cash",
+    "comparisonTitle": "Paghahambing ng staff",
+    "flagOver": "Sobra",
+    "flagShort": "Kulang",
+    "systemClosed": "Isinara ng system",
+    "flagWarning": "Wala sa pinapayagang tolerance ang bilang na ito at mamarkahan para sa pagsusuri.",
+    "closeNote": "Tala para sa manager",
+    "unreviewed": "Hindi pa nasusuri",
+    "reviewed": "Nasuri na",
+    "markReviewed": "Markahang nasuri",
+    "reviewNote": "Tala sa pagsusuri",
+    "reviewedBy": "Sinuri ni {name}",
+    "empty": "Walang susuriin.",
+    "allStaff": "Lahat ng staff",
+    "loadFailed": "Hindi ma-load ang ulat na ito.",
+    "tolerance": "Tolerance sa kulang/sobra sa cash",
+    "toleranceHint": "Markahan ang shift o day close kapag lumampas sa halagang ito ang pagkakaiba ng bilang. Iwanang blangko para i-off ang pagmamarka.",
+    "noticeEnabled": "Padalhan ng mensahe ang may-ari kapag nagsara ng shift",
+    "noticeOnlyFlagged": "Para lang sa mga namarkahang shift",
+    "noticeRecipient": "WhatsApp number ng may-ari",
+    "noticeHint": "Nagpapadala ng isang maikling mensahe bawat saradong shift. Nilalaktawan kapag offline o sa quiet hours.",
+    "includeStaff": "Isama ang benta ng staff at cash variance sa pang-araw-araw na buod",
+    "collected": "Nakolekta",
+    "avgTicket": "Average na tiket",
+    "discounts": "Mga diskwento",
+    "voids": "Mga void",
+    "cancellations": "Mga kanselasyon",
+    "shifts": "Mga shift",
+    "flaggedShifts": "Mga namarkahang shift",
+    "moneyHidden": "Nakatago ang mga column ng pera dahil hindi mo makikita ang mga pinansyal na numero.",
+    "exportCsv": "I-export ang CSV",
+    "viewReport": "Tingnan ang ulat",
+    "history": "Kasaysayan ng bilang ng cash",
+    "saved": "Na-save ang mga setting"
   },
   "orders": {
     "manageBills": "Pamahalaan ang mga invoice",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Bumili at mag-redeem ng mga AI credit",
       "onlinePaymentsManage": "I-configure ang online payments",
       "dropboxManage": "Ikonekta at pamahalaan ang mga Dropbox backup",
-      "reportsOwn": "Tingnan ang sarili mong nakolektang benta at ulat ng shift"
+      "reportsOwn": "Tingnan ang sarili mong nakolektang benta at ulat ng shift",
+      "cashVarianceReview": "Suriin ang cash variance"
     },
     "editorSubtitle": "I-configure ang mga default ng tungkulin o gumawa ng eksepsiyon para sa isang miyembro ng staff. Magkakabisa ang mga pagbabago sa susunod nilang aksyon.",
     "roleDefaultsTab": "Mga default ng tungkulin",
@@ -4128,7 +4167,8 @@
       "connect": "Mga live na ulat ng FloConnect",
       "ai_mcp": "Lokal na MCP server",
       "partner": "Kasosyo sa paghahatid",
-      "delivery_job": "Trabaho sa paghahatid"
+      "delivery_job": "Trabaho sa paghahatid",
+      "cash_variance": "Kulang/sobra sa cash"
     },
     "verb": {
       "created": "Nagawa",
@@ -4210,7 +4250,8 @@
       "tool_called": "Tinawag ang tool",
       "import_undone": "Na-undo ang pag-import",
       "queue_retried": "Sinubukang muli",
-      "queue_cleared": "Na-clear"
+      "queue_cleared": "Na-clear",
+      "reviewed": "Nasuri na"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",

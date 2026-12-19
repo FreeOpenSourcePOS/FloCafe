@@ -724,7 +724,9 @@
     "auditLog": "Audit log",
     "channelOrders": "Online orders",
     "driveThrough": "Drive-through",
-    "myReports": "My reports"
+    "myReports": "My reports",
+    "varianceReview": "Variance review",
+    "staffComparison": "Staff comparison"
   },
   "myReports": {
     "title": "My reports",
@@ -746,6 +748,42 @@
     "noShifts": "No shifts yet.",
     "noOpenShift": "You have no open shift.",
     "loadFailed": "Could not load your report."
+  },
+  "cashVariance": {
+    "title": "Cash variance review",
+    "comparisonTitle": "Staff comparison",
+    "flagOver": "Over",
+    "flagShort": "Short",
+    "systemClosed": "Closed by system",
+    "flagWarning": "This count is outside the allowed tolerance and will be flagged for review.",
+    "closeNote": "Note for the manager",
+    "unreviewed": "Unreviewed",
+    "reviewed": "Reviewed",
+    "markReviewed": "Mark reviewed",
+    "reviewNote": "Review note",
+    "reviewedBy": "Reviewed by {name}",
+    "empty": "Nothing to review.",
+    "allStaff": "All staff",
+    "loadFailed": "Could not load this report.",
+    "tolerance": "Cash variance tolerance",
+    "toleranceHint": "Flag a shift or day close when the count is off by more than this amount. Leave empty to turn flagging off.",
+    "noticeEnabled": "Message the owner when a shift is closed",
+    "noticeOnlyFlagged": "Only for flagged shifts",
+    "noticeRecipient": "Owner's WhatsApp number",
+    "noticeHint": "Sends one short message per closed shift. Skipped while offline or in quiet hours.",
+    "includeStaff": "Include staff sales and cash variance in the daily summary",
+    "collected": "Collected",
+    "avgTicket": "Average ticket",
+    "discounts": "Discounts",
+    "voids": "Voids",
+    "cancellations": "Cancellations",
+    "shifts": "Shifts",
+    "flaggedShifts": "Flagged shifts",
+    "moneyHidden": "Money columns are hidden because you cannot view financial figures.",
+    "exportCsv": "Export CSV",
+    "viewReport": "View report",
+    "history": "Cash count history",
+    "saved": "Settings saved"
   },
   "orders": {
     "manageBills": "Manage invoices",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Buy and redeem AI credits",
       "onlinePaymentsManage": "Configure online payments",
       "dropboxManage": "Connect and manage Dropbox backups",
-      "reportsOwn": "View own collected sales and shift reports"
+      "reportsOwn": "View own collected sales and shift reports",
+      "cashVarianceReview": "Review cash variances"
     },
     "editorSubtitle": "Configure role defaults or make an exception for one staff member. Changes apply to their next action.",
     "roleDefaultsTab": "Role defaults",
@@ -4198,7 +4237,8 @@
       "connect": "FloConnect live reports",
       "ai_mcp": "Local MCP server",
       "partner": "Delivery partner",
-      "delivery_job": "Delivery job"
+      "delivery_job": "Delivery job",
+      "cash_variance": "Cash variance"
     },
     "verb": {
       "created": "Created",
@@ -4280,7 +4320,8 @@
       "tool_called": "Tool called",
       "import_undone": "Import undone",
       "queue_retried": "Retried",
-      "queue_cleared": "Cleared"
+      "queue_cleared": "Cleared",
+      "reviewed": "Reviewed"
     }
   },
   "sounds": {

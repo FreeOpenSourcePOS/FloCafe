@@ -724,7 +724,9 @@
     "auditLog": "稽核日誌",
     "channelOrders": "線上訂單",
     "driveThrough": "得來速",
-    "myReports": "我的報表"
+    "myReports": "我的報表",
+    "varianceReview": "差異審核",
+    "staffComparison": "員工比較"
   },
   "myReports": {
     "title": "我的報表",
@@ -746,6 +748,42 @@
     "noShifts": "尚無班次。",
     "noOpenShift": "你沒有進行中的班次。",
     "loadFailed": "無法載入你的報表。"
+  },
+  "cashVariance": {
+    "title": "現金差異審核",
+    "comparisonTitle": "員工比較",
+    "flagOver": "多出",
+    "flagShort": "短缺",
+    "systemClosed": "系統已關閉",
+    "flagWarning": "此次清點超出允許的容差，將被標記待審核。",
+    "closeNote": "給經理的備註",
+    "unreviewed": "未審核",
+    "reviewed": "已審核",
+    "markReviewed": "標記為已審核",
+    "reviewNote": "審核備註",
+    "reviewedBy": "由 {name} 審核",
+    "empty": "沒有需要審核的項目。",
+    "allStaff": "全部員工",
+    "loadFailed": "無法載入此報表。",
+    "tolerance": "現金差異容差",
+    "toleranceHint": "當清點差額超過此金額時，標記該班次或日結。留空則關閉標記。",
+    "noticeEnabled": "班次關閉時通知店主",
+    "noticeOnlyFlagged": "僅限已標記的班次",
+    "noticeRecipient": "店主的 WhatsApp 號碼",
+    "noticeHint": "每個關閉的班次傳送一則簡短訊息。離線或靜音時段將略過。",
+    "includeStaff": "在每日摘要中包含員工銷售額與現金差異",
+    "collected": "已收款",
+    "avgTicket": "平均客單價",
+    "discounts": "折扣",
+    "voids": "作廢",
+    "cancellations": "取消",
+    "shifts": "班次",
+    "flaggedShifts": "已標記班次",
+    "moneyHidden": "由於你無權檢視財務數字，金額欄已隱藏。",
+    "exportCsv": "匯出 CSV",
+    "viewReport": "檢視報表",
+    "history": "現金清點紀錄",
+    "saved": "設定已儲存"
   },
   "orders": {
     "manageBills": "管理發票",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "購買 AI 點數並兌換代碼",
       "onlinePaymentsManage": "設定線上付款",
       "dropboxManage": "連線並管理 Dropbox 備份",
-      "reportsOwn": "查看你自己收款的銷售額與班次報表"
+      "reportsOwn": "查看你自己收款的銷售額與班次報表",
+      "cashVarianceReview": "審核現金差異"
     },
     "editorSubtitle": "設定角色預設值，或為單一位員工建立例外。變更會從他的下一個操作開始生效。",
     "roleDefaultsTab": "角色預設值",
@@ -4128,7 +4167,8 @@
       "connect": "FloConnect 即時報表",
       "ai_mcp": "本機 MCP 伺服器",
       "partner": "外送合作夥伴",
-      "delivery_job": "外送任務"
+      "delivery_job": "外送任務",
+      "cash_variance": "現金差異"
     },
     "verb": {
       "created": "已建立",
@@ -4210,7 +4250,8 @@
       "tool_called": "已呼叫工具",
       "import_undone": "已復原匯入",
       "queue_retried": "已重試",
-      "queue_cleared": "已清除"
+      "queue_cleared": "已清除",
+      "reviewed": "已審核"
     },
     "title": "稽核日誌",
     "subtitle": "誰在何時何地做了什麼。",

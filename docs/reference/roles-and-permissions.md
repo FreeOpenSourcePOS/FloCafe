@@ -264,6 +264,15 @@ every other report and export stays behind `reports.view` and its siblings. With
 totals come from My reports. Owners and managers (holders of `reports.view`) can pick any staff
 member on the same page.
 
+**Cash variance review.** `cash.variance.review` (owner and manager by default) opens **Variance
+review** and the `/api/cash-variances` list, count, review and settings routes, and the
+variance-review badge in the sidebar. Review is bookkeeping only: it never blocks closing a shift
+and never changes the closure row. Only the owner can change the variance tolerance and the
+shift-close message. `GET /api/cash-variances/policy` also answers holders of `cash.shifts.close`,
+so the close dialogs can preview the flag. `GET /api/staff-reports/comparison` needs `reports.view`;
+its money columns are returned only to holders of `reports.financial.view`. Holders of only
+`reports.own.view` get `403` on every one of these routes.
+
 **Order cancellation and completion overrides.** Staff holding `orders.status.update` can cancel a
 whole order without a PIN only while the order and all of its items are `pending` and no bill holds
 collected funds. If the order or any item has advanced to `preparing` or later, or if any bill holds

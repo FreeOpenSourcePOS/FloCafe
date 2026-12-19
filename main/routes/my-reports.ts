@@ -4,7 +4,9 @@ import { dayBoundsInTimezone, getDatabase, now } from '../db';
 import { readAllSettings, resolveLiveReportContext } from '../services/live-reports';
 import { requireAnyPermission } from '../services/authorization';
 import { resolveStaffReportScope } from '../services/staff-report-scope';
+import { countStaffAuditEvents } from '../services/staff-audit-counts';
 import { buildStaffSales } from '../services/staff-sales-report';
+import { systemClosedSql } from '../services/cash-variance';
 
 const router = Router();
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,42 +39,6 @@ function resolveStaff(req: Request, res: Response): string | null {
   }
   // 'all' without a staff_id means "myself" on this per-person page.
   return scope.staffId ?? actorId(req);
-}
-
-type AuditAgg = { discounts: number; cancellations: number };
-
-function auditCounts(
-  db: ReturnType<typeof getDatabase>,
-  staffId: string,
-  startUtc: string,
-  endUtc: string,
-): AuditAgg {
-  const rows = db
-    .prepare(
-      `SELECT action, details_json FROM order_audit_log
-       WHERE actor_user_id = ? AND created_at >= ? AND created_at < ?
-         AND action IN ('item_discount_applied', 'order_discount_applied', 'status_changed')`,
-    )
-    .all(staffId, startUtc, endUtc) as Array<{
-    action: string;
-    details_json: string | null;
-  }>;
-  const out: AuditAgg = { discounts: 0, cancellations: 0 };
-  for (const row of rows) {
-    if (row.action === 'status_changed') {
-      try {
-        const details = JSON.parse(row.details_json || '{}') as {
-          to?: unknown;
-        };
-        if (details.to === 'cancelled') out.cancellations += 1;
-      } catch {
-        // Unreadable details cannot be classified.
-      }
-    } else {
-      out.discounts += 1;
-    }
-  }
-  return out;
 }
 
 // GET /summary — one staff member's collected sales for a business-date range or one shift.
@@ -138,7 +104,11 @@ router.get('/summary', (req: Request, res: Response) => {
     const startUtc =
       window?.startUtc ?? dayBoundsInTimezone(from, ctx.timezone, ctx.businessDayStart)[0];
     const endUtc = window?.endUtc ?? dayBoundsInTimezone(to, ctx.timezone, ctx.businessDayStart)[1];
-    const audit = auditCounts(db, staffId, startUtc, endUtc);
+    const audit = countStaffAuditEvents(db, startUtc, endUtc, staffId).get(staffId) ?? {
+      discounts: 0,
+      voids: 0,
+      cancellations: 0,
+    };
     const user = db.prepare('SELECT name FROM users WHERE id = ?').get(staffId) as
       | { name?: string }
       | undefined;
@@ -165,6 +135,7 @@ router.get('/summary', (req: Request, res: Response) => {
         .sort((a, b) => b.total_cents - a.total_cents || a.method.localeCompare(b.method)),
       estimated: row?.estimated ?? false,
       discounts_applied: audit.discounts,
+      voids: audit.voids,
       cancellations: audit.cancellations,
     });
   } catch (error: any) {
@@ -189,7 +160,8 @@ router.get('/shifts', (req: Request, res: Response) => {
     const rows = db
       .prepare(
         `SELECT s.id, s.status, s.opened_at, s.closed_at, s.opening_float_cents, s.closure_id,
-                c.z_number, c.expected_cash_cents, c.counted_cash_cents, c.variance_cents
+                c.z_number, c.expected_cash_cents, c.counted_cash_cents, c.variance_cents,
+                c.variance_flag, ${systemClosedSql('c')} AS system_closed
          FROM cash_sessions s
          LEFT JOIN cash_closures c ON c.id = s.closure_id
          WHERE s.opened_by = ?
@@ -211,6 +183,8 @@ router.get('/shifts', (req: Request, res: Response) => {
         expected_cash_cents: r.expected_cash_cents ?? null,
         counted_cash_cents: r.counted_cash_cents ?? null,
         variance_cents: r.variance_cents ?? null,
+        variance_flag: r.variance_flag ?? null,
+        system_closed: Boolean(r.system_closed),
       })),
     });
   } catch (error: any) {

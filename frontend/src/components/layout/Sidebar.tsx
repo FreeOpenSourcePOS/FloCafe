@@ -30,6 +30,8 @@ import {
   ScrollText,
   HelpCircle,
   FileBarChart,
+  Columns3,
+  Scale,
   type LucideIcon,
 } from 'lucide-react';
 import { startTour } from '@/lib/tour/engine';
@@ -101,6 +103,20 @@ const ALL_NAV_ITEMS: NavItem[] = [
     labelKey: 'myReports',
     icon: FileBarChart,
     permission: 'reports.own.view',
+    businessTypes: null,
+  },
+  {
+    href: '/staff-comparison',
+    labelKey: 'staffComparison',
+    icon: Columns3,
+    permission: 'reports.view',
+    businessTypes: null,
+  },
+  {
+    href: '/variance-review',
+    labelKey: 'varianceReview',
+    icon: Scale,
+    permission: 'cash.variance.review',
     businessTypes: null,
   },
   {
@@ -236,6 +252,25 @@ export default function AppSidebar() {
   const ThemeModeIcon = themeModeIcon;
 
   const channelSummary = useChannelOrderStore((s) => s.summary);
+  const [unreviewedVariances, setUnreviewedVariances] = useState(0);
+  const canReviewVariance = tenantCan(currentTenant, 'cash.variance.review');
+  useEffect(() => {
+    if (!canReviewVariance) return;
+    let cancelled = false;
+    const refresh = () =>
+      api
+        .get('/cash-variances/count')
+        .then((res) => !cancelled && setUnreviewedVariances(res.data?.unreviewed ?? 0))
+        .catch(() => {});
+    void refresh();
+    window.addEventListener('flo-variance-reviewed', refresh);
+    window.addEventListener('flo-shift-changed', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('flo-variance-reviewed', refresh);
+      window.removeEventListener('flo-shift-changed', refresh);
+    };
+  }, [canReviewVariance, pathname]);
   const refreshChannelOrders = useChannelOrderStore((s) => s.refresh);
   const clearChannelOrders = useChannelOrderStore((s) => s.clear);
   const canUseChannelOrders = tenantCan(currentTenant, 'channel-orders.manage');
@@ -373,6 +408,14 @@ export default function AppSidebar() {
                             )}
                           </span>
                           <span>{t(item.labelKey)}</span>
+                          {item.href === '/variance-review' && unreviewedVariances > 0 && (
+                            <span
+                              data-testid="sidebar-variance-count"
+                              className="ms-auto min-w-5 rounded-full bg-red-500 px-1.5 text-center text-xs font-semibold text-white"
+                            >
+                              {unreviewedVariances}
+                            </span>
+                          )}
                           {item.href === '/channel-orders' &&
                             (channelSummary?.pending ?? 0) + (channelSummary?.assists ?? 0) > 0 && (
                               <span

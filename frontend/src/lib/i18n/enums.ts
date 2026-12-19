@@ -103,6 +103,7 @@ export const PERMISSION_LABEL_KEYS = {
   'cash.shifts.view': 'cashShiftsView',
   'cash.shifts.open': 'shiftOpen',
   'cash.shifts.close': 'shiftClose',
+  'cash.variance.review': 'cashVarianceReview',
   'cash.movements.manage': 'cashMovements',
   'cash.movements.void': 'cashMovements',
   'cash.day-close': 'cashDayClose',

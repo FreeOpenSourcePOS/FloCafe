@@ -724,7 +724,9 @@
     "auditLog": "Cathetan audit",
     "channelOrders": "Pesenan online",
     "driveThrough": "Drive-thru",
-    "myReports": "Laporanku"
+    "myReports": "Laporanku",
+    "varianceReview": "Tinjauan selisih",
+    "staffComparison": "Bandhingan staf"
   },
   "myReports": {
     "title": "Laporanku",
@@ -746,6 +748,42 @@
     "noShifts": "Durung ana shift.",
     "noOpenShift": "Sampeyan ora duwe shift sing mbukak.",
     "loadFailed": "Laporan sampeyan ora bisa dimuat."
+  },
+  "cashVariance": {
+    "title": "Tinjauan selisih kas",
+    "comparisonTitle": "Bandhingan staf",
+    "flagOver": "Luwih",
+    "flagShort": "Kurang",
+    "systemClosed": "Ditutup dening sistem",
+    "flagWarning": "Itungan iki ana ing njaba toleransi sing diidini lan bakal ditandhani kanggo ditinjau.",
+    "closeNote": "Cathetan kanggo manajer",
+    "unreviewed": "Durung ditinjau",
+    "reviewed": "Wis ditinjau",
+    "markReviewed": "Tandhani wis ditinjau",
+    "reviewNote": "Cathetan tinjauan",
+    "reviewedBy": "Ditinjau dening {name}",
+    "empty": "Ora ana sing perlu ditinjau.",
+    "allStaff": "Kabeh staf",
+    "loadFailed": "Laporan iki ora bisa dimuat.",
+    "tolerance": "Toleransi selisih kas",
+    "toleranceHint": "Tandhani shift utawa tutup dina yen itungan beda luwih saka jumlah iki. Kosongake kanggo mateni penandhaan.",
+    "noticeEnabled": "Kirim pesen marang pemilik nalika shift ditutup",
+    "noticeOnlyFlagged": "Mung kanggo shift sing ditandhani",
+    "noticeRecipient": "Nomer WhatsApp pemilik",
+    "noticeHint": "Ngirim siji pesen cendhak saben shift sing ditutup. Dilewati nalika offline utawa jam tenang.",
+    "includeStaff": "Lebokake dodolan staf lan selisih kas ing ringkesan saben dina",
+    "collected": "Ditampa",
+    "avgTicket": "Rata-rata struk",
+    "discounts": "Diskon",
+    "voids": "Void",
+    "cancellations": "Pembatalan",
+    "shifts": "Shift",
+    "flaggedShifts": "Shift ditandhani",
+    "moneyHidden": "Kolom dhuwit didhelikake amarga sampeyan ora bisa ndeleng angka keuangan.",
+    "exportCsv": "Ekspor CSV",
+    "viewReport": "Deleng laporan",
+    "history": "Riwayat itungan kas",
+    "saved": "Pangaturan wis disimpen"
   },
   "orders": {
     "manageBills": "Atur faktur",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Tuku lan nebus kredit AI",
       "onlinePaymentsManage": "Setel pembayaran online",
       "dropboxManage": "Sambungake lan kelola serep Dropbox",
-      "reportsOwn": "Deleng dodolan sing sampeyan tampa lan laporan shift sampeyan"
+      "reportsOwn": "Deleng dodolan sing sampeyan tampa lan laporan shift sampeyan",
+      "cashVarianceReview": "Tinjau selisih kas"
     },
     "editorSubtitle": "Konfigurasi default peran utawa gawe pambebasan kanggo siji staf. Owah-owahan lumaku ing tumindak sabanjure.",
     "roleDefaultsTab": "Default peran",
@@ -4128,7 +4167,8 @@
       "connect": "Laporan langsung FloConnect",
       "ai_mcp": "Server MCP lokal",
       "partner": "Mitra pangiriman",
-      "delivery_job": "Tugas pangiriman"
+      "delivery_job": "Tugas pangiriman",
+      "cash_variance": "Selisih kas"
     },
     "verb": {
       "created": "Digawe",
@@ -4210,7 +4250,8 @@
       "tool_called": "Piranti diceluk",
       "import_undone": "Impor dibatalake",
       "queue_retried": "Dicoba maneh",
-      "queue_cleared": "Dibusak"
+      "queue_cleared": "Dibusak",
+      "reviewed": "Wis ditinjau"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",

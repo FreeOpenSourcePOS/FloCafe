@@ -41,6 +41,8 @@ import {
 import { recordAudit } from '../services/audit-log';
 import { fromMinorUnits } from '../services/audit-amount';
 import { computeCashReportExtras } from '../services/cash-report-extras';
+import { STALE_AUTO_CLOSE_NOTE, closureVarianceFields } from '../services/cash-variance';
+import { notifyShiftClosed } from '../services/shift-close-notice';
 
 const router = Router();
 
@@ -111,16 +113,19 @@ function closeSessionTxn(
   countedCashCents: number,
   closerId: string,
   notes: string | null,
+  systemClosed = false,
 ): {
   closure_id: number;
   variance_cents: number;
   expected_cash_cents: number;
   counted_cash_cents: number;
+  variance_flag: 'over' | 'short' | null;
 } {
   const closedAt = now();
   const aggregates = computeSessionAggregates(db, session, closedAt);
   const expectedCashCents = sessionExpectedCash(db, session, closedAt, aggregates.cashMovements);
   const varianceCents = countedCashCents - expectedCashCents;
+  const variance = closureVarianceFields(varianceCents, systemClosed);
   let zNumber: number;
   try {
     zNumber = nextZNumber();
@@ -138,7 +143,8 @@ function closeSessionTxn(
       bill_count, refund_count,
       payment_methods_json, staff_sales_json, tax_components_json,
       pay_in_cents, pay_out_cents, safe_drop_cents, cash_movements_json,
-      z_number, closed_by, notes, created_at, extras_json
+      z_number, closed_by, notes, created_at, extras_json,
+      variance_flag, variance_tolerance_cents, system_closed
     ) VALUES (
       'session', ?, ?, ?,
       ?, ?, ?, ?,
@@ -146,7 +152,8 @@ function closeSessionTxn(
       ?, ?,
       ?, ?, ?,
       ?, ?, ?, ?,
-      ?, ?, ?, ?, ?
+      ?, ?, ?, ?, ?,
+      ?, ?, ?
     )
   `,
     )
@@ -175,6 +182,9 @@ function closeSessionTxn(
       notes,
       closedAt,
       JSON.stringify(computeCashReportExtras(db, session.opened_at, closedAt)),
+      variance.flag,
+      variance.tolerance,
+      variance.systemClosed,
     );
   const closureId = Number(insert.lastInsertRowid);
   db.prepare(
@@ -190,6 +200,7 @@ function closeSessionTxn(
       counted_cash_cents: countedCashCents,
       expected_cash_cents: expectedCashCents,
       variance_cents: varianceCents,
+      variance_flag: variance.flag,
       note: notes,
     },
     eventData: { closure_id: closureId },
@@ -199,6 +210,7 @@ function closeSessionTxn(
     variance_cents: varianceCents,
     expected_cash_cents: expectedCashCents,
     counted_cash_cents: countedCashCents,
+    variance_flag: variance.flag,
   };
 }
 
@@ -251,13 +263,7 @@ router.post('/open', requirePermission('cash.shifts.open'), (req: Request, res: 
           .get(cutoff, cutoff, cutoff, cutoff) as { active: number };
         if (!activity.active) {
           for (const s of stale) {
-            closeSessionTxn(
-              db,
-              s,
-              0,
-              openedBy,
-              'System auto-close: stale session, flagged for manager review',
-            );
+            closeSessionTxn(db, s, 0, openedBy, STALE_AUTO_CLOSE_NOTE, true);
           }
         }
       }
@@ -535,6 +541,7 @@ router.post('/:id/close', requirePermission('cash.shifts.close'), (req: Request,
     });
     operationCommitted = true;
     res.json(result);
+    notifyShiftClosed(result.closure_id);
   } catch (error: unknown) {
     res.locals.postHogError = error;
     const status = errorStatus(error);

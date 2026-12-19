@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
+import { useVariancePolicy } from '@/hooks/useVariancePolicy';
 import { Ltr } from '@/components/layout/Ltr';
 import {
   Dialog,
@@ -28,6 +29,8 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
     setSelectedSessionId,
     countedInput,
     setCountedInput,
+    closeNote,
+    setCloseNote,
     submitting,
     submitError,
     closedResult,
@@ -46,6 +49,9 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
   } = model;
   const targetSession = activeSession ?? session;
   const tPos = useTranslations('pos');
+  const tVariance = useTranslations('cashVariance');
+  const { previewFlag } = useVariancePolicy(closeModalOpen);
+  const previewedFlag = previewFlag(variancePreviewCents);
   const unpaidInShiftCount =
     closePreview?.unpaid_in_shift.count ?? closePreview?.unpaid_in_shift.bill_count ?? 0;
   const unpaidInShiftSample = closePreview?.unpaid_in_shift.sample ?? [];
@@ -193,6 +199,27 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
                   </span>
                 </div>
               )}
+              {previewedFlag && (
+                <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
+                  {tVariance('flagWarning')}
+                </p>
+              )}
+              <div>
+                <label
+                  htmlFor="shift-close-note"
+                  className="block text-sm text-muted-foreground mb-1"
+                >
+                  {tVariance('closeNote')} ({tCommon('optional')})
+                </label>
+                <textarea
+                  id="shift-close-note"
+                  rows={2}
+                  maxLength={500}
+                  value={closeNote}
+                  onChange={(e) => setCloseNote(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-card px-3 py-2 text-foreground"
+                />
+              </div>
             </>
           )}
           {closedResult && (
@@ -213,6 +240,11 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
                 <span className="text-muted-foreground">{t('variance')}</span>
                 <span className="font-semibold text-foreground">
                   <Ltr>{fmt(closedResult.variance_cents / minorFactor)}</Ltr>
+                  {closedResult.variance_flag && (
+                    <span className="text-amber-700 dark:text-amber-300 ms-2 text-xs">
+                      {tVariance(closedResult.variance_flag === 'over' ? 'flagOver' : 'flagShort')}
+                    </span>
+                  )}
                 </span>
               </div>
             </div>

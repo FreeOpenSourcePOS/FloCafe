@@ -724,7 +724,9 @@
     "auditLog": "Prüfprotokoll",
     "channelOrders": "Online-Bestellungen",
     "driveThrough": "Drive-in",
-    "myReports": "Meine Berichte"
+    "myReports": "Meine Berichte",
+    "varianceReview": "Differenzprüfung",
+    "staffComparison": "Mitarbeitervergleich"
   },
   "myReports": {
     "title": "Meine Berichte",
@@ -746,6 +748,42 @@
     "noShifts": "Noch keine Schichten.",
     "noOpenShift": "Sie haben keine offene Schicht.",
     "loadFailed": "Ihr Bericht konnte nicht geladen werden."
+  },
+  "cashVariance": {
+    "title": "Kassendifferenzen prüfen",
+    "comparisonTitle": "Mitarbeitervergleich",
+    "flagOver": "Überschuss",
+    "flagShort": "Fehlbetrag",
+    "systemClosed": "Vom System geschlossen",
+    "flagWarning": "Dieser Zählwert liegt außerhalb der erlaubten Toleranz und wird zur Prüfung markiert.",
+    "closeNote": "Notiz für die Leitung",
+    "unreviewed": "Ungeprüft",
+    "reviewed": "Geprüft",
+    "markReviewed": "Als geprüft markieren",
+    "reviewNote": "Prüfnotiz",
+    "reviewedBy": "Geprüft von {name}",
+    "empty": "Nichts zu prüfen.",
+    "allStaff": "Alle Mitarbeiter",
+    "loadFailed": "Dieser Bericht konnte nicht geladen werden.",
+    "tolerance": "Toleranz für Kassendifferenzen",
+    "toleranceHint": "Schicht oder Tagesabschluss markieren, wenn der Zählwert um mehr als diesen Betrag abweicht. Leer lassen, um die Markierung auszuschalten.",
+    "noticeEnabled": "Inhaber bei Schichtabschluss benachrichtigen",
+    "noticeOnlyFlagged": "Nur für markierte Schichten",
+    "noticeRecipient": "WhatsApp-Nummer des Inhabers",
+    "noticeHint": "Sendet pro abgeschlossener Schicht eine kurze Nachricht. Entfällt offline oder in Ruhezeiten.",
+    "includeStaff": "Mitarbeiterumsätze und Kassendifferenzen in die Tageszusammenfassung aufnehmen",
+    "collected": "Kassiert",
+    "avgTicket": "Durchschnittsbon",
+    "discounts": "Rabatte",
+    "voids": "Stornos",
+    "cancellations": "Abbrüche",
+    "shifts": "Schichten",
+    "flaggedShifts": "Markierte Schichten",
+    "moneyHidden": "Geldspalten sind ausgeblendet, da Sie keine Finanzzahlen einsehen dürfen.",
+    "exportCsv": "CSV exportieren",
+    "viewReport": "Bericht ansehen",
+    "history": "Verlauf der Kassenzählungen",
+    "saved": "Einstellungen gespeichert"
   },
   "orders": {
     "manageBills": "Rechnungen verwalten",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "KI-Guthaben kaufen und Codes einlösen",
       "onlinePaymentsManage": "Online-Zahlungen konfigurieren",
       "dropboxManage": "Dropbox-Sicherungen verbinden und verwalten",
-      "reportsOwn": "Eigene kassierte Umsätze und Schichtberichte ansehen"
+      "reportsOwn": "Eigene kassierte Umsätze und Schichtberichte ansehen",
+      "cashVarianceReview": "Kassendifferenzen prüfen"
     },
     "editorSubtitle": "Konfigurieren Sie Rollenvorgaben oder legen Sie eine Ausnahme für ein Teammitglied fest. Änderungen gelten ab der nächsten Aktion.",
     "roleDefaultsTab": "Rollenvorgaben",
@@ -4128,7 +4167,8 @@
       "connect": "FloConnect-Liveberichte",
       "ai_mcp": "Lokaler MCP-Server",
       "partner": "Lieferpartner",
-      "delivery_job": "Lieferauftrag"
+      "delivery_job": "Lieferauftrag",
+      "cash_variance": "Kassendifferenz"
     },
     "verb": {
       "created": "Erstellt",
@@ -4210,7 +4250,8 @@
       "tool_called": "Werkzeug aufgerufen",
       "import_undone": "Import rückgängig gemacht",
       "queue_retried": "Erneut versucht",
-      "queue_cleared": "Gelöscht"
+      "queue_cleared": "Gelöscht",
+      "reviewed": "Geprüft"
     },
     "title": "Prüfprotokoll",
     "subtitle": "Wer hat was getan, wann und von wo.",

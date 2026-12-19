@@ -724,7 +724,9 @@
     "auditLog": "監査ログ",
     "channelOrders": "オンライン注文",
     "driveThrough": "ドライブスルー",
-    "myReports": "マイレポート"
+    "myReports": "マイレポート",
+    "varianceReview": "過不足の確認",
+    "staffComparison": "スタッフ比較"
   },
   "myReports": {
     "title": "マイレポート",
@@ -746,6 +748,42 @@
     "noShifts": "まだシフトはありません。",
     "noOpenShift": "開始中のシフトはありません。",
     "loadFailed": "レポートを読み込めませんでした。"
+  },
+  "cashVariance": {
+    "title": "現金過不足の確認",
+    "comparisonTitle": "スタッフ比較",
+    "flagOver": "過剰",
+    "flagShort": "不足",
+    "systemClosed": "システムが終了",
+    "flagWarning": "この集計は許容範囲外のため、確認対象としてフラグが付きます。",
+    "closeNote": "マネージャー向けメモ",
+    "unreviewed": "未確認",
+    "reviewed": "確認済み",
+    "markReviewed": "確認済みにする",
+    "reviewNote": "確認メモ",
+    "reviewedBy": "{name}が確認",
+    "empty": "確認する項目はありません。",
+    "allStaff": "全スタッフ",
+    "loadFailed": "このレポートを読み込めませんでした。",
+    "tolerance": "現金過不足の許容額",
+    "toleranceHint": "集計の差がこの金額を超えたシフトや日締めにフラグを付けます。空欄でフラグ付けをオフにします。",
+    "noticeEnabled": "シフト終了時にオーナーへ通知",
+    "noticeOnlyFlagged": "フラグ付きのシフトのみ",
+    "noticeRecipient": "オーナーのWhatsApp番号",
+    "noticeHint": "終了したシフトごとに短いメッセージを1通送信します。オフライン時や静音時間はスキップします。",
+    "includeStaff": "日次サマリーにスタッフ別売上と現金過不足を含める",
+    "collected": "受取額",
+    "avgTicket": "平均会計額",
+    "discounts": "割引",
+    "voids": "取消",
+    "cancellations": "キャンセル",
+    "shifts": "シフト",
+    "flaggedShifts": "フラグ付きシフト",
+    "moneyHidden": "財務の数値を表示する権限がないため、金額の列は非表示です。",
+    "exportCsv": "CSVを書き出す",
+    "viewReport": "レポートを表示",
+    "history": "現金集計の履歴",
+    "saved": "設定を保存しました"
   },
   "orders": {
     "manageBills": "請求書を管理",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "AIクレジットの購入とコードの引き換え",
       "onlinePaymentsManage": "オンライン決済を設定",
       "dropboxManage": "Dropboxバックアップの接続と管理",
-      "reportsOwn": "自分が受け取った売上とシフトレポートを表示"
+      "reportsOwn": "自分が受け取った売上とシフトレポートを表示",
+      "cashVarianceReview": "現金過不足を確認する"
     },
     "editorSubtitle": "役割の既定値を設定するか、特定のスタッフの例外を作成します。変更は次の操作から適用されます。",
     "roleDefaultsTab": "役割の既定値",
@@ -4128,7 +4167,8 @@
       "connect": "FloConnect ライブレポート",
       "ai_mcp": "ローカルMCPサーバー",
       "partner": "配達パートナー",
-      "delivery_job": "配達ジョブ"
+      "delivery_job": "配達ジョブ",
+      "cash_variance": "現金過不足"
     },
     "verb": {
       "created": "作成済み",
@@ -4210,7 +4250,8 @@
       "tool_called": "ツール呼び出し",
       "import_undone": "インポートを取り消しました",
       "queue_retried": "再試行しました",
-      "queue_cleared": "消去しました"
+      "queue_cleared": "消去しました",
+      "reviewed": "確認済み"
     },
     "title": "監査ログ",
     "subtitle": "誰が、何を、いつ、どこから行ったか。",

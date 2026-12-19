@@ -724,7 +724,9 @@
     "auditLog": "Denetim günlüğü",
     "channelOrders": "Çevrimiçi siparişler",
     "driveThrough": "Arabaya servis",
-    "myReports": "Raporlarım"
+    "myReports": "Raporlarım",
+    "varianceReview": "Fark incelemesi",
+    "staffComparison": "Personel karşılaştırması"
   },
   "myReports": {
     "title": "Raporlarım",
@@ -746,6 +748,42 @@
     "noShifts": "Henüz vardiya yok.",
     "noOpenShift": "Açık bir vardiyanız yok.",
     "loadFailed": "Raporunuz yüklenemedi."
+  },
+  "cashVariance": {
+    "title": "Kasa farkı incelemesi",
+    "comparisonTitle": "Personel karşılaştırması",
+    "flagOver": "Fazla",
+    "flagShort": "Eksik",
+    "systemClosed": "Sistem tarafından kapatıldı",
+    "flagWarning": "Bu sayım izin verilen toleransın dışında ve incelenmek üzere işaretlenecek.",
+    "closeNote": "Yönetici için not",
+    "unreviewed": "İncelenmedi",
+    "reviewed": "İncelendi",
+    "markReviewed": "İncelendi olarak işaretle",
+    "reviewNote": "İnceleme notu",
+    "reviewedBy": "{name} inceledi",
+    "empty": "İncelenecek bir şey yok.",
+    "allStaff": "Tüm personel",
+    "loadFailed": "Bu rapor yüklenemedi.",
+    "tolerance": "Kasa farkı toleransı",
+    "toleranceHint": "Sayım bu tutardan fazla saparsa vardiyayı veya gün kapanışını işaretle. İşaretlemeyi kapatmak için boş bırakın.",
+    "noticeEnabled": "Vardiya kapanınca sahibine mesaj gönder",
+    "noticeOnlyFlagged": "Yalnızca işaretli vardiyalar için",
+    "noticeRecipient": "Sahibin WhatsApp numarası",
+    "noticeHint": "Kapanan her vardiya için kısa bir mesaj gönderir. Çevrimdışıyken veya sessiz saatlerde atlanır.",
+    "includeStaff": "Günlük özete personel satışlarını ve kasa farkını ekle",
+    "collected": "Tahsil edilen",
+    "avgTicket": "Ortalama adisyon",
+    "discounts": "İndirimler",
+    "voids": "İptaller",
+    "cancellations": "Sipariş iptalleri",
+    "shifts": "Vardiyalar",
+    "flaggedShifts": "İşaretli vardiyalar",
+    "moneyHidden": "Finansal rakamları görme izniniz olmadığı için para sütunları gizlendi.",
+    "exportCsv": "CSV dışa aktar",
+    "viewReport": "Raporu görüntüle",
+    "history": "Kasa sayım geçmişi",
+    "saved": "Ayarlar kaydedildi"
   },
   "orders": {
     "manageBills": "Faturaları yönet",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Yapay zeka kredisi satın alma ve kod kullanma",
       "onlinePaymentsManage": "Çevrimiçi ödemeleri yapılandır",
       "dropboxManage": "Dropbox yedeklerini bağla ve yönet",
-      "reportsOwn": "Kendi tahsil ettiğiniz satışları ve vardiya raporlarını görün"
+      "reportsOwn": "Kendi tahsil ettiğiniz satışları ve vardiya raporlarını görün",
+      "cashVarianceReview": "Kasa farklarını incele"
     },
     "editorSubtitle": "Rol varsayılanlarını yapılandırın veya tek bir personel için istisna oluşturun. Değişiklikler bir sonraki işlemlerinde geçerli olur.",
     "roleDefaultsTab": "Rol varsayılanları",
@@ -4128,7 +4167,8 @@
       "connect": "FloConnect canlı raporlar",
       "ai_mcp": "Yerel MCP sunucusu",
       "partner": "Teslimat ortağı",
-      "delivery_job": "Teslimat işi"
+      "delivery_job": "Teslimat işi",
+      "cash_variance": "Kasa farkı"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -4210,7 +4250,8 @@
       "tool_called": "Araç çağrıldı",
       "import_undone": "İçe aktarma geri alındı",
       "queue_retried": "Yeniden denendi",
-      "queue_cleared": "Temizlendi"
+      "queue_cleared": "Temizlendi",
+      "reviewed": "İncelendi"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",

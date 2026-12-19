@@ -29,6 +29,8 @@ export interface MyReportShift {
   expected_cash_cents: number | null;
   counted_cash_cents: number | null;
   variance_cents: number | null;
+  variance_flag?: 'over' | 'short' | null;
+  system_closed?: number | boolean | null;
 }
 
 export type MyReportPreset = 'today' | 'thisShift' | 'yesterday' | 'custom';

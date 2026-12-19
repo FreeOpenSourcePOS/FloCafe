@@ -724,7 +724,9 @@
     "auditLog": "Controlelogboek",
     "channelOrders": "Onlinebestellingen",
     "driveThrough": "Autoloket",
-    "myReports": "Mijn rapporten"
+    "myReports": "Mijn rapporten",
+    "varianceReview": "Verschillen beoordelen",
+    "staffComparison": "Medewerkers vergelijken"
   },
   "myReports": {
     "title": "Mijn rapporten",
@@ -746,6 +748,42 @@
     "noShifts": "Nog geen diensten.",
     "noOpenShift": "Je hebt geen open dienst.",
     "loadFailed": "Je rapport kon niet worden geladen."
+  },
+  "cashVariance": {
+    "title": "Kasverschillen beoordelen",
+    "comparisonTitle": "Medewerkers vergelijken",
+    "flagOver": "Overschot",
+    "flagShort": "Tekort",
+    "systemClosed": "Gesloten door systeem",
+    "flagWarning": "Deze telling valt buiten de toegestane marge en wordt gemarkeerd voor beoordeling.",
+    "closeNote": "Notitie voor de manager",
+    "unreviewed": "Niet beoordeeld",
+    "reviewed": "Beoordeeld",
+    "markReviewed": "Markeer als beoordeeld",
+    "reviewNote": "Beoordelingsnotitie",
+    "reviewedBy": "Beoordeeld door {name}",
+    "empty": "Niets te beoordelen.",
+    "allStaff": "Alle medewerkers",
+    "loadFailed": "Dit rapport kon niet worden geladen.",
+    "tolerance": "Marge voor kasverschil",
+    "toleranceHint": "Markeer een dienst of dagafsluiting wanneer de telling meer dan dit bedrag afwijkt. Laat leeg om markeren uit te zetten.",
+    "noticeEnabled": "Eigenaar een bericht sturen bij het sluiten van een dienst",
+    "noticeOnlyFlagged": "Alleen voor gemarkeerde diensten",
+    "noticeRecipient": "WhatsApp-nummer van de eigenaar",
+    "noticeHint": "Stuurt één kort bericht per gesloten dienst. Overgeslagen offline of in stille uren.",
+    "includeStaff": "Medewerkeromzet en kasverschillen opnemen in het dagoverzicht",
+    "collected": "Ontvangen",
+    "avgTicket": "Gemiddelde bon",
+    "discounts": "Kortingen",
+    "voids": "Annuleringen op bon",
+    "cancellations": "Annuleringen",
+    "shifts": "Diensten",
+    "flaggedShifts": "Gemarkeerde diensten",
+    "moneyHidden": "Geldkolommen zijn verborgen omdat je geen financiële cijfers mag zien.",
+    "exportCsv": "CSV exporteren",
+    "viewReport": "Rapport bekijken",
+    "history": "Geschiedenis van kastellingen",
+    "saved": "Instellingen opgeslagen"
   },
   "orders": {
     "manageBills": "Facturen beheren",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "AI-tegoed kopen en codes inwisselen",
       "onlinePaymentsManage": "Online betalingen configureren",
       "dropboxManage": "Dropbox-back-ups verbinden en beheren",
-      "reportsOwn": "Bekijk je eigen ontvangen omzet en dienstrapporten"
+      "reportsOwn": "Bekijk je eigen ontvangen omzet en dienstrapporten",
+      "cashVarianceReview": "Kasverschillen beoordelen"
     },
     "editorSubtitle": "Standaardinstellingen per rol configureren of een uitzondering maken voor één medewerker. Wijzigingen gelden vanaf diens volgende actie.",
     "roleDefaultsTab": "Rolstandaarden",
@@ -4128,7 +4167,8 @@
       "connect": "FloConnect live rapporten",
       "ai_mcp": "Lokale MCP-server",
       "partner": "Bezorgpartner",
-      "delivery_job": "Bezorgopdracht"
+      "delivery_job": "Bezorgopdracht",
+      "cash_variance": "Kasverschil"
     },
     "verb": {
       "created": "Gemaakt",
@@ -4210,7 +4250,8 @@
       "tool_called": "Hulpmiddel aangeroepen",
       "import_undone": "Import ongedaan gemaakt",
       "queue_retried": "Opnieuw geprobeerd",
-      "queue_cleared": "Gewist"
+      "queue_cleared": "Gewist",
+      "reviewed": "Beoordeeld"
     },
     "title": "Controlelogboek",
     "subtitle": "Wie deed wat, wanneer en vanaf waar.",

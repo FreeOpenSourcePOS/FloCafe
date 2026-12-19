@@ -1,5 +1,6 @@
 'use client';
 
+import { Overlay } from '@/components/ui/overlay';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -720,7 +721,8 @@ export default function ScheduledOrdersDrawer({
   };
 
   return (
-    <div
+    <Overlay
+      onEscape={onClose}
       data-testid="scheduled-orders-drawer"
       className="fixed inset-x-0 bottom-0 top-[var(--flo-sidebar-block-start,0px)] z-50 flex justify-end bg-black/50"
       onClick={(e) => {
@@ -819,6 +821,6 @@ export default function ScheduledOrdersDrawer({
           onIdentityChanged={() => setEditingItemTarget(null)}
         />
       )}
-    </div>
+    </Overlay>
   );
 }

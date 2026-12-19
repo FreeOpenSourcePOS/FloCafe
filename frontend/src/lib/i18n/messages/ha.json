@@ -724,7 +724,9 @@
     "auditLog": "Rajistar bincike",
     "channelOrders": "Odar ta intanet",
     "driveThrough": "Hidimar Mota",
-    "myReports": "Rahotannina"
+    "myReports": "Rahotannina",
+    "varianceReview": "Duba bambanci",
+    "staffComparison": "Kwatanta ma'aikata"
   },
   "myReports": {
     "title": "Rahotannina",
@@ -746,6 +748,42 @@
     "noShifts": "Babu wani aiki tukuna.",
     "noOpenShift": "Ba ka da buɗaɗɗen aiki.",
     "loadFailed": "Ba a iya loda rahotonka ba."
+  },
+  "cashVariance": {
+    "title": "Duba bambancin kuɗi",
+    "comparisonTitle": "Kwatanta ma'aikata",
+    "flagOver": "Ya wuce",
+    "flagShort": "Ya gaza",
+    "systemClosed": "Tsarin ya rufe",
+    "flagWarning": "Wannan ƙidayar ta wuce iyakar da aka yarda kuma za a yi mata alama don dubawa.",
+    "closeNote": "Bayani ga manaja",
+    "unreviewed": "Ba a duba ba",
+    "reviewed": "An duba",
+    "markReviewed": "Yi alamar an duba",
+    "reviewNote": "Bayanin dubawa",
+    "reviewedBy": "{name} ya duba",
+    "empty": "Babu abin dubawa.",
+    "allStaff": "Dukkan ma'aikata",
+    "loadFailed": "Ba a iya loda wannan rahoton ba.",
+    "tolerance": "Iyakar bambancin kuɗi",
+    "toleranceHint": "Yi alama ga aiki ko rufe rana idan ƙidayar ta bambanta fiye da wannan adadi. Bar shi babu komai don kashe alamar.",
+    "noticeEnabled": "Aika wa mai shago saƙo idan an rufe aiki",
+    "noticeOnlyFlagged": "Aikin da aka yi wa alama kawai",
+    "noticeRecipient": "Lambar WhatsApp ta mai shago",
+    "noticeHint": "Yana aika gajeren saƙo ɗaya ga kowane aikin da aka rufe. Ba a aika idan babu intanet ko lokacin shiru.",
+    "includeStaff": "Haɗa tallace-tallacen ma'aikata da bambancin kuɗi a taƙaitaccen yau da kullum",
+    "collected": "An karɓa",
+    "avgTicket": "Matsakaicin takarda",
+    "discounts": "Rangwame",
+    "voids": "Soke-soke",
+    "cancellations": "Sokewa",
+    "shifts": "Aikace-aikace",
+    "flaggedShifts": "Aikace-aikacen da aka yi wa alama",
+    "moneyHidden": "An ɓoye ginshiƙan kuɗi saboda ba ka da izinin ganin lambobin kuɗi.",
+    "exportCsv": "Fitar da CSV",
+    "viewReport": "Duba rahoto",
+    "history": "Tarihin ƙidayar kuɗi",
+    "saved": "An ajiye saituna"
   },
   "orders": {
     "manageBills": "Sarrafa takardun biya",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Sayi kiredit na AI da fansar lambobi",
       "onlinePaymentsManage": "Saita biyan kuɗi ta intanet",
       "dropboxManage": "Haɗa da sarrafa ajiyar madadi ta Dropbox",
-      "reportsOwn": "Duba tallace-tallacen da ka karɓa da rahotannin aikinka"
+      "reportsOwn": "Duba tallace-tallacen da ka karɓa da rahotannin aikinka",
+      "cashVarianceReview": "Duba bambancin kuɗi"
     },
     "editorSubtitle": "Saita izinin asali na matsayi ko yi keɓancewa ga ma'aikaci ɗaya. Sauye-sauye suna aiki a matakinsu na gaba.",
     "roleDefaultsTab": "Asalin matsayi",
@@ -4128,7 +4167,8 @@
       "connect": "Rahotannin FloConnect kai tsaye",
       "ai_mcp": "Sabar MCP ta gida",
       "partner": "Abokin isar da kaya",
-      "delivery_job": "Aikin isar da kaya"
+      "delivery_job": "Aikin isar da kaya",
+      "cash_variance": "Bambancin kuɗi"
     },
     "verb": {
       "created": "An ƙirƙira",
@@ -4210,7 +4250,8 @@
       "tool_called": "An kira kayan aiki",
       "import_undone": "An soke shigo da bayanai",
       "queue_retried": "An sake gwadawa",
-      "queue_cleared": "An share"
+      "queue_cleared": "An share",
+      "reviewed": "An duba"
     },
     "title": "Rajistar bincike",
     "subtitle": "Wane ne ya yi me, yaushe, kuma daga ina.",

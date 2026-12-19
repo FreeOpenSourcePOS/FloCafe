@@ -20,6 +20,7 @@ export function MyShiftsList({ shifts, minorFactor, onPrintX, onExport, onReprin
   const t = useTranslations('myReports');
   const tDashboard = useTranslations('dashboard');
   const tCommon = useTranslations('common');
+  const tVariance = useTranslations('cashVariance');
   const fmt = useFormatCurrency();
   const { formatDateTime, formatTime } = useFormatDate();
   const money = (cents: number | null) => (cents === null ? '—' : fmt(cents / minorFactor));
@@ -79,6 +80,15 @@ export function MyShiftsList({ shifts, minorFactor, onPrintX, onExport, onReprin
                   }
                 >
                   {money(shift.variance_cents)}
+                  {shift.system_closed ? (
+                    <span className="text-muted-foreground ms-2 text-xs">
+                      {tVariance('systemClosed')}
+                    </span>
+                  ) : shift.variance_flag ? (
+                    <span className="text-destructive ms-2 text-xs">
+                      {tVariance(shift.variance_flag === 'over' ? 'flagOver' : 'flagShort')}
+                    </span>
+                  ) : null}
                 </dd>
               </div>
             </dl>

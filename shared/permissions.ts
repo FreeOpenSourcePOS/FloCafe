@@ -411,6 +411,13 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'cash.variance.review',
+    area: 'cash',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
     id: 'reports.own.view',
     area: 'reports',
     defaultRoles: OWNER_MANAGER_CASHIER,

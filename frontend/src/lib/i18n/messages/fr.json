@@ -724,7 +724,9 @@
     "auditLog": "Journal d’audit",
     "channelOrders": "Commandes en ligne",
     "driveThrough": "Drive",
-    "myReports": "Mes rapports"
+    "myReports": "Mes rapports",
+    "varianceReview": "Revue des écarts",
+    "staffComparison": "Comparaison du personnel"
   },
   "myReports": {
     "title": "Mes rapports",
@@ -746,6 +748,42 @@
     "noShifts": "Aucun service pour l'instant.",
     "noOpenShift": "Vous n'avez aucun service ouvert.",
     "loadFailed": "Impossible de charger votre rapport."
+  },
+  "cashVariance": {
+    "title": "Revue des écarts de caisse",
+    "comparisonTitle": "Comparaison du personnel",
+    "flagOver": "Excédent",
+    "flagShort": "Manquant",
+    "systemClosed": "Clôturé par le système",
+    "flagWarning": "Ce comptage dépasse la tolérance autorisée et sera signalé pour revue.",
+    "closeNote": "Note pour le responsable",
+    "unreviewed": "Non révisé",
+    "reviewed": "Révisé",
+    "markReviewed": "Marquer comme révisé",
+    "reviewNote": "Note de revue",
+    "reviewedBy": "Révisé par {name}",
+    "empty": "Rien à réviser.",
+    "allStaff": "Tout le personnel",
+    "loadFailed": "Impossible de charger ce rapport.",
+    "tolerance": "Tolérance d'écart de caisse",
+    "toleranceHint": "Signale un service ou une clôture du jour lorsque le comptage diffère de plus que ce montant. Laissez vide pour désactiver le signalement.",
+    "noticeEnabled": "Prévenir le propriétaire à la clôture d'un service",
+    "noticeOnlyFlagged": "Seulement pour les services signalés",
+    "noticeRecipient": "Numéro WhatsApp du propriétaire",
+    "noticeHint": "Envoie un court message par service clôturé. Ignoré hors ligne ou pendant les heures calmes.",
+    "includeStaff": "Inclure les ventes par employé et les écarts de caisse dans le résumé quotidien",
+    "collected": "Encaissé",
+    "avgTicket": "Ticket moyen",
+    "discounts": "Remises",
+    "voids": "Annulations en caisse",
+    "cancellations": "Annulations de commande",
+    "shifts": "Services",
+    "flaggedShifts": "Services signalés",
+    "moneyHidden": "Les colonnes d'argent sont masquées car vous ne pouvez pas voir les chiffres financiers.",
+    "exportCsv": "Exporter en CSV",
+    "viewReport": "Voir le rapport",
+    "history": "Historique des comptages de caisse",
+    "saved": "Réglages enregistrés"
   },
   "orders": {
     "manageBills": "Gérer les factures",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Acheter des crédits IA et utiliser des codes",
       "onlinePaymentsManage": "Configurer les paiements en ligne",
       "dropboxManage": "Connecter et gérer les sauvegardes Dropbox",
-      "reportsOwn": "Voir vos ventes encaissées et rapports de service"
+      "reportsOwn": "Voir vos ventes encaissées et rapports de service",
+      "cashVarianceReview": "Réviser les écarts de caisse"
     },
     "editorSubtitle": "Configurez les permissions par défaut d'un rôle ou créez une exception pour un membre du personnel. Les modifications s'appliquent à sa prochaine action.",
     "roleDefaultsTab": "Permissions du rôle",
@@ -4128,7 +4167,8 @@
       "connect": "Rapports en direct FloConnect",
       "ai_mcp": "Serveur MCP local",
       "partner": "Partenaire de livraison",
-      "delivery_job": "Course de livraison"
+      "delivery_job": "Course de livraison",
+      "cash_variance": "Écart de caisse"
     },
     "verb": {
       "created": "Créé",
@@ -4210,7 +4250,8 @@
       "tool_called": "Outil appelé",
       "import_undone": "Import annulé",
       "queue_retried": "Réessayé",
-      "queue_cleared": "Effacé"
+      "queue_cleared": "Effacé",
+      "reviewed": "Révisé"
     },
     "title": "Journal d’audit",
     "subtitle": "Qui a fait quoi, quand et d’où.",

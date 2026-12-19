@@ -99,6 +99,8 @@ export const PAGE_PERMISSIONS = [
   ['/support', 'support.use'],
   ['/print-test', 'printers.manage'],
   ['/audit', 'audit.view'],
+  ['/staff-comparison', 'reports.view'],
+  ['/variance-review', 'cash.variance.review'],
 ] as const;
 
 /** My Reports opens for own-scope holders and for anyone with store-wide report access. */

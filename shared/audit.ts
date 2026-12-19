@@ -190,6 +190,7 @@ export const AUDIT_ACTIONS = {
   'cash_movement.recorded': action('cash', 'notable'),
   'cash_movement.voided': action('cash', 'critical'),
   'cash_day.closed': action('cash', 'critical', 'cash.day_closed'),
+  'cash_variance.reviewed': action('cash', 'notable'),
   'expense_category.created': action('expenses'),
   'expense_category.updated': action('expenses'),
   'expense_category.archived': action('expenses', 'notable'),

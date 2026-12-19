@@ -724,7 +724,9 @@
     "auditLog": "Kumbukumbu ya ukaguzi",
     "channelOrders": "Maagizo ya mtandaoni",
     "driveThrough": "Huduma ya Gari",
-    "myReports": "Ripoti zangu"
+    "myReports": "Ripoti zangu",
+    "varianceReview": "Mapitio ya tofauti",
+    "staffComparison": "Ulinganisho wa wafanyakazi"
   },
   "myReports": {
     "title": "Ripoti zangu",
@@ -746,6 +748,42 @@
     "noShifts": "Bado hakuna zamu.",
     "noOpenShift": "Huna zamu iliyo wazi.",
     "loadFailed": "Imeshindwa kupakia ripoti yako."
+  },
+  "cashVariance": {
+    "title": "Mapitio ya tofauti ya pesa taslimu",
+    "comparisonTitle": "Ulinganisho wa wafanyakazi",
+    "flagOver": "Zaidi",
+    "flagShort": "Pungufu",
+    "systemClosed": "Imefungwa na mfumo",
+    "flagWarning": "Hesabu hii iko nje ya kiwango kinachoruhusiwa na itawekewa alama ya kukaguliwa.",
+    "closeNote": "Dokezo kwa meneja",
+    "unreviewed": "Haijakaguliwa",
+    "reviewed": "Imekaguliwa",
+    "markReviewed": "Weka alama imekaguliwa",
+    "reviewNote": "Dokezo la ukaguzi",
+    "reviewedBy": "Imekaguliwa na {name}",
+    "empty": "Hakuna cha kukagua.",
+    "allStaff": "Wafanyakazi wote",
+    "loadFailed": "Imeshindwa kupakia ripoti hii.",
+    "tolerance": "Kiwango cha tofauti ya pesa taslimu",
+    "toleranceHint": "Weka alama zamu au kufunga siku hesabu inapotofautiana kwa zaidi ya kiasi hiki. Acha wazi ili kuzima kuweka alama.",
+    "noticeEnabled": "Mtumie mmiliki ujumbe zamu inapofungwa",
+    "noticeOnlyFlagged": "Kwa zamu zilizowekwa alama pekee",
+    "noticeRecipient": "Nambari ya WhatsApp ya mmiliki",
+    "noticeHint": "Hutuma ujumbe mfupi mmoja kwa kila zamu iliyofungwa. Huruka ukiwa nje ya mtandao au saa za utulivu.",
+    "includeStaff": "Jumuisha mauzo ya wafanyakazi na tofauti ya pesa taslimu kwenye muhtasari wa kila siku",
+    "collected": "Zilizokusanywa",
+    "avgTicket": "Wastani wa risiti",
+    "discounts": "Punguzo",
+    "voids": "Vibatilisho",
+    "cancellations": "Ughairi",
+    "shifts": "Zamu",
+    "flaggedShifts": "Zamu zilizowekwa alama",
+    "moneyHidden": "Safu za pesa zimefichwa kwa sababu huwezi kuona takwimu za kifedha.",
+    "exportCsv": "Hamisha CSV",
+    "viewReport": "Tazama ripoti",
+    "history": "Historia ya hesabu ya pesa taslimu",
+    "saved": "Mipangilio imehifadhiwa"
   },
   "orders": {
     "manageBills": "Dhibiti ankara",
@@ -3249,7 +3287,8 @@
       "aiCreditsManage": "Nunua na ukomboe mikopo ya AI",
       "onlinePaymentsManage": "Sanidi malipo ya mtandaoni",
       "dropboxManage": "Unganisha na simamia nakala rudufu za Dropbox",
-      "reportsOwn": "Tazama mauzo uliyokusanya na ripoti za zamu zako"
+      "reportsOwn": "Tazama mauzo uliyokusanya na ripoti za zamu zako",
+      "cashVarianceReview": "Kagua tofauti za pesa taslimu"
     },
     "editorSubtitle": "Sanidi chaguomsingi za majukumu au weka ubaguzi kwa mfanyakazi mmoja. Mabadiliko yanatumika kwa hatua yake inayofuata.",
     "roleDefaultsTab": "Chaguomsingi za jukumu",
@@ -4128,7 +4167,8 @@
       "connect": "Ripoti za moja kwa moja za FloConnect",
       "ai_mcp": "Seva ya MCP ya ndani",
       "partner": "Mshirika wa uwasilishaji",
-      "delivery_job": "Kazi ya uwasilishaji"
+      "delivery_job": "Kazi ya uwasilishaji",
+      "cash_variance": "Tofauti ya pesa taslimu"
     },
     "verb": {
       "created": "Imeundwa",
@@ -4210,7 +4250,8 @@
       "tool_called": "Zana iliitwa",
       "import_undone": "Uagizaji umebatilishwa",
       "queue_retried": "Imejaribiwa tena",
-      "queue_cleared": "Imefutwa"
+      "queue_cleared": "Imefutwa",
+      "reviewed": "Imekaguliwa"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",

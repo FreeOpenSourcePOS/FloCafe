@@ -397,6 +397,36 @@ test.describe('Copilot panel', () => {
     await expect(dialog).toBeHidden();
   });
 
+  test('close button closes the panel and reopening is clean', async ({ page }) => {
+    const dialog = await openPanel(page);
+    await dialog.getByTestId('ai-images-toggle').click();
+    await expect(dialog.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'true');
+    const close = dialog.getByRole('button', { name: 'Close assistant' });
+    expect((await close.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(dialog).toBeHidden();
+    const reopened = await openPanel(page);
+    await expect(reopened.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('shortcut toggle resets state like the close button', async ({ page }) => {
+    const dialog = await openPanel(page);
+    await dialog.getByTestId('ai-images-toggle').click();
+    await page.keyboard.press('Control+Shift+A');
+    await expect(dialog).toBeHidden();
+    const reopened = await openPanel(page);
+    await expect(reopened.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('panel starts below the desktop title bar offset', async ({ page }) => {
+    await page.evaluate(() => {
+      document.documentElement.dataset.floDesktopTitlebar = 'true';
+      document.documentElement.style.setProperty('--flo-sidebar-block-start', '40px');
+    });
+    const dialog = await openPanel(page);
+    expect((await dialog.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
+  });
+
   const richSpec = {
     root: 'main',
     elements: {

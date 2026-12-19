@@ -42,7 +42,12 @@ export default function MyReportsPage() {
   const [preset, setPreset] = useState<MyReportPreset>('today');
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
-  const [staffId, setStaffId] = useState('');
+  // A comparison row links here with ?staff=<id>; read once, the picker owns it afterwards.
+  const [staffId, setStaffId] = useState(() =>
+    typeof window === 'undefined'
+      ? ''
+      : (new URLSearchParams(window.location.search).get('staff') ?? ''),
+  );
   const [roster, setRoster] = useState<Array<{ id: string; name: string }>>([]);
   const [openShiftId, setOpenShiftId] = useState<number | null>(null);
   const [result, setResult] = useState<{

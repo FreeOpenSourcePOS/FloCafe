@@ -615,6 +615,14 @@ never re-parsed as tokens. All six automated rules ship disabled (`enabled: fals
   without queuing a row or triggering a delayed send on reconnection. When WhatsApp is disconnected or
   delivery fails, the single row is recorded as `failed` without automatic retry or opening a manual
   share window, leaving manual retry available through `POST /api/whatsapp/messages/:messageId/retry`.
+- **Shift-close notice.** When the owner enables `shift_close_notice_config` (managed through
+  `PUT /api/cash-variances/settings`, owner only) with an explicit E.164 recipient, closing a shift
+  sends one short message after the response (closer, Z number, expected, counted, variance, flag).
+  `onlyFlagged` (default on) limits it to flagged closes; system-closed shifts never notify. It uses
+  kind `z_report` with `created_by_user_id = 'rule:shift_close_notice'` and claims one row per
+  `cash_closure_id` (`idx_whatsapp_shift_close_notice_closure`). It is skipped, without queuing a
+  row, when WhatsApp is off, Offline mode is on, or quiet hours apply, and it never blocks or fails
+  the close.
 - `POST /api/whatsapp/automation/broadcast` sends a selected template to up to 50 active customers
   matching visit, inactivity, and loyalty-point filters.
 - Automated sends record `created_by_user_id` as `rule:<trigger>` (or `rule:broadcast`), which

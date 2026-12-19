@@ -460,6 +460,7 @@ test.describe('Global Command Palette - non-owner RBAC', () => {
     await expect(page.getByTestId('command-palette-item-page-staff')).toHaveCount(0);
     await expect(page.getByTestId('command-palette-item-page-audit')).toHaveCount(0);
     await expect(page.getByTestId('command-palette-item-action-toggle-theme')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-theme-toggle')).toHaveCount(0);
     await expect(page.getByTestId('command-palette-item-action-kick-drawer')).toHaveCount(0);
     await expect(page.getByTestId('command-palette-item-action-open-day-close')).toHaveCount(0);
 

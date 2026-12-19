@@ -29,6 +29,7 @@ import {
   Palette,
   ScrollText,
   HelpCircle,
+  FileBarChart,
   type LucideIcon,
 } from 'lucide-react';
 import { startTour } from '@/lib/tour/engine';
@@ -93,6 +94,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     labelKey: 'dashboard',
     icon: LayoutDashboard,
     permission: 'dashboard.view',
+    businessTypes: null,
+  },
+  {
+    href: '/my-reports',
+    labelKey: 'myReports',
+    icon: FileBarChart,
+    permission: 'reports.own.view',
     businessTypes: null,
   },
   {
@@ -272,7 +280,10 @@ export default function AppSidebar() {
               'kitchen.stations.manage',
               'whatsapp.manage',
             ].some((permission) => tenantCan(currentTenant, permission as PermissionId))
-          : tenantCan(currentTenant, item.permission);
+          : item.href === '/my-reports'
+            ? tenantCan(currentTenant, 'reports.own.view') ||
+              tenantCan(currentTenant, 'reports.view')
+            : tenantCan(currentTenant, item.permission);
     return permitted && (item.businessTypes === null || item.businessTypes.includes(businessType));
   });
   const homeHref = getLandingPage(currentTenant);

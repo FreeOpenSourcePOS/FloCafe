@@ -12,7 +12,7 @@ import {
   parseDbTimestamp,
   tenantBusinessDayStartTime,
 } from '../db';
-import { hasPermission, requirePermission } from '../services/authorization';
+import { hasPermission, ownShiftReport, requirePermission } from '../services/authorization';
 import { getHttpRequestSignal, trackHttpRequestWork } from '../shutdown';
 import * as whatsapp from '../services/whatsapp';
 import { parsePhoneE164 } from '../lib/phone';
@@ -1301,7 +1301,7 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
 //   opening_float_cents. Consumers must not compare them directly; X is the
 //   live drawer expectation, Z is the point-in-time snapshot that bakes in the
 //   float.
-router.get('/x-report', requirePermission('reports.view'), (req: Request, res: Response) => {
+router.get('/x-report', ...ownShiftReport, (req: Request, res: Response) => {
   try {
     const db = getDatabase();
     const minorFactor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
@@ -1498,7 +1498,7 @@ router.get('/x-report', requirePermission('reports.view'), (req: Request, res: R
 // POST /x-report/print — interim X report on the default thermal printer (no drawer pulse, never a close).
 router.post(
   '/x-report/print',
-  requirePermission('reports.view'),
+  ...ownShiftReport,
   requirePermission('printing.execute'),
   async (req: Request, res: Response) => {
     try {
@@ -1606,134 +1606,130 @@ function resolveCashCloseHtmlOptions(db: ReturnType<typeof getDatabase>): CashCl
   }
 }
 
-router.get(
-  '/x-report/export',
-  requirePermission('reports.view'),
-  async (req: Request, res: Response) => {
-    try {
-      const format =
-        req.query.format === 'csv'
-          ? 'csv'
-          : req.query.format === 'xlsx'
-            ? 'xlsx'
-            : req.query.format === 'html'
-              ? 'html'
-              : null;
-      if (!format) return res.status(400).json({ error: 'format must be xlsx, csv, or html' });
+router.get('/x-report/export', ...ownShiftReport, async (req: Request, res: Response) => {
+  try {
+    const format =
+      req.query.format === 'csv'
+        ? 'csv'
+        : req.query.format === 'xlsx'
+          ? 'xlsx'
+          : req.query.format === 'html'
+            ? 'html'
+            : null;
+    if (!format) return res.status(400).json({ error: 'format must be xlsx, csv, or html' });
 
-      const db = getDatabase();
-      const session = resolveRequestedCashSession(db, req, res);
-      if (session === 'responded') return;
+    const db = getDatabase();
+    const session = resolveRequestedCashSession(db, req, res);
+    if (session === 'responded') return;
 
-      const minorFactor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
-      let report: XReportExport;
-      let filename: string;
-      if (session) {
-        const shiftDate = sessionBusinessDate(db, session);
-        const sessionEnd = session.closed_at || now();
-        const openingFloatCents = Number(session.opening_float_cents || 0);
-        const sessionAggregates = computeSessionAggregates(db, session, sessionEnd);
-        const totalExpectedCashCents = sessionExpectedCash(
-          db,
-          session,
-          sessionEnd,
-          sessionAggregates.cashMovements,
-        );
-        report = {
-          businessDate: shiftDate,
-          periodStart: session.opened_at,
-          periodEnd: sessionEnd,
-          grossSales: sessionAggregates.grossCollectedCents / minorFactor,
-          refunds: sessionAggregates.refundedCents / minorFactor,
-          netCollections: sessionAggregates.netCollectedCents / minorFactor,
-          billCount: sessionAggregates.billCount,
-          expectedCash: totalExpectedCashCents / minorFactor,
-          openingFloat: openingFloatCents / minorFactor,
-          payIn: sessionAggregates.payInCents / minorFactor,
-          payOut: sessionAggregates.payOutCents / minorFactor,
-          safeDrops: sessionAggregates.safeDropCents / minorFactor,
-          paymentMethods: sessionAggregates.paymentMethods.map((row) => ({
-            method: row.method,
-            count: row.count,
-            total: row.total_cents / minorFactor,
-          })),
-          staffSales: sessionAggregates.staffSales.map((row) => ({
-            name: row.name,
-            role: row.role,
-            orderCount: row.orderCount,
-            revenue: row.revenue_cents / minorFactor,
-          })),
-          taxComponents: sessionAggregates.taxComponents.map((comp) => ({
-            title: comp.title,
-            rate: comp.rate,
-            amount: comp.amount,
-          })),
-          session: {
-            id: session.id,
-            openedByName: session.opened_by_name || session.opened_by,
-          },
-        };
-        filename = `x-report-${shiftDate}-shift-${session.id}.${format}`;
-      } else {
-        const date = reportDate(req.query.date, reportToday());
-        const [periodStart, periodEnd] = reportDayBounds(date);
-        const aggregates = computeDayAggregates(db, date);
-        report = {
-          businessDate: date,
-          periodStart,
-          periodEnd,
-          grossSales: aggregates.grossCollectedCents / minorFactor,
-          refunds: aggregates.refundedCents / minorFactor,
-          netCollections: aggregates.netCollectedCents / minorFactor,
-          billCount: aggregates.billCount,
-          expectedCash: expectedCashFromAggregates(aggregates) / minorFactor,
-          openingFloat: aggregates.openingFloatCents / minorFactor,
-          payIn: aggregates.payInCents / minorFactor,
-          payOut: aggregates.payOutCents / minorFactor,
-          safeDrops: aggregates.safeDropCents / minorFactor,
-          paymentMethods: aggregates.paymentMethods.map((row) => ({
-            method: row.method,
-            count: row.count,
-            total: row.total_cents / minorFactor,
-          })),
-          staffSales: aggregates.staffSales.map((row) => ({
-            name: row.name,
-            role: row.role,
-            orderCount: row.orderCount,
-            revenue: row.revenue_cents / minorFactor,
-          })),
-          taxComponents: aggregates.taxComponents.map((comp) => ({
-            title: comp.title,
-            rate: comp.rate,
-            amount: comp.amount,
-          })),
-        };
-        filename = `x-report-${date}.${format}`;
-      }
-      Object.assign(report, xExportExtras(db, report.periodStart, report.periodEnd));
-      if (format === 'xlsx') {
-        res.setHeader(
-          'Content-Type',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        );
-        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        return res.send(await serializeXReportXlsx(report));
-      }
-      if (format === 'html') {
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        return res.send(serializeXReportHtml(report, resolveCashCloseHtmlOptions(db)));
-      }
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      return res.send(serializeXReportCsv(report));
-    } catch (error: unknown) {
-      res.locals.postHogError = error;
-      console.error('[API] X report export error:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+    const minorFactor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
+    let report: XReportExport;
+    let filename: string;
+    if (session) {
+      const shiftDate = sessionBusinessDate(db, session);
+      const sessionEnd = session.closed_at || now();
+      const openingFloatCents = Number(session.opening_float_cents || 0);
+      const sessionAggregates = computeSessionAggregates(db, session, sessionEnd);
+      const totalExpectedCashCents = sessionExpectedCash(
+        db,
+        session,
+        sessionEnd,
+        sessionAggregates.cashMovements,
+      );
+      report = {
+        businessDate: shiftDate,
+        periodStart: session.opened_at,
+        periodEnd: sessionEnd,
+        grossSales: sessionAggregates.grossCollectedCents / minorFactor,
+        refunds: sessionAggregates.refundedCents / minorFactor,
+        netCollections: sessionAggregates.netCollectedCents / minorFactor,
+        billCount: sessionAggregates.billCount,
+        expectedCash: totalExpectedCashCents / minorFactor,
+        openingFloat: openingFloatCents / minorFactor,
+        payIn: sessionAggregates.payInCents / minorFactor,
+        payOut: sessionAggregates.payOutCents / minorFactor,
+        safeDrops: sessionAggregates.safeDropCents / minorFactor,
+        paymentMethods: sessionAggregates.paymentMethods.map((row) => ({
+          method: row.method,
+          count: row.count,
+          total: row.total_cents / minorFactor,
+        })),
+        staffSales: sessionAggregates.staffSales.map((row) => ({
+          name: row.name,
+          role: row.role,
+          orderCount: row.orderCount,
+          revenue: row.revenue_cents / minorFactor,
+        })),
+        taxComponents: sessionAggregates.taxComponents.map((comp) => ({
+          title: comp.title,
+          rate: comp.rate,
+          amount: comp.amount,
+        })),
+        session: {
+          id: session.id,
+          openedByName: session.opened_by_name || session.opened_by,
+        },
+      };
+      filename = `x-report-${shiftDate}-shift-${session.id}.${format}`;
+    } else {
+      const date = reportDate(req.query.date, reportToday());
+      const [periodStart, periodEnd] = reportDayBounds(date);
+      const aggregates = computeDayAggregates(db, date);
+      report = {
+        businessDate: date,
+        periodStart,
+        periodEnd,
+        grossSales: aggregates.grossCollectedCents / minorFactor,
+        refunds: aggregates.refundedCents / minorFactor,
+        netCollections: aggregates.netCollectedCents / minorFactor,
+        billCount: aggregates.billCount,
+        expectedCash: expectedCashFromAggregates(aggregates) / minorFactor,
+        openingFloat: aggregates.openingFloatCents / minorFactor,
+        payIn: aggregates.payInCents / minorFactor,
+        payOut: aggregates.payOutCents / minorFactor,
+        safeDrops: aggregates.safeDropCents / minorFactor,
+        paymentMethods: aggregates.paymentMethods.map((row) => ({
+          method: row.method,
+          count: row.count,
+          total: row.total_cents / minorFactor,
+        })),
+        staffSales: aggregates.staffSales.map((row) => ({
+          name: row.name,
+          role: row.role,
+          orderCount: row.orderCount,
+          revenue: row.revenue_cents / minorFactor,
+        })),
+        taxComponents: aggregates.taxComponents.map((comp) => ({
+          title: comp.title,
+          rate: comp.rate,
+          amount: comp.amount,
+        })),
+      };
+      filename = `x-report-${date}.${format}`;
     }
-  },
-);
+    Object.assign(report, xExportExtras(db, report.periodStart, report.periodEnd));
+    if (format === 'xlsx') {
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send(await serializeXReportXlsx(report));
+    }
+    if (format === 'html') {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send(serializeXReportHtml(report, resolveCashCloseHtmlOptions(db)));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.send(serializeXReportCsv(report));
+  } catch (error: unknown) {
+    res.locals.postHogError = error;
+    console.error('[API] X report export error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 router.get(
   '/z-report/export',

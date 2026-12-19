@@ -723,7 +723,29 @@
     "tables": "টেবিল",
     "auditLog": "অডিট লগ",
     "channelOrders": "অনলাইন অর্ডার",
-    "driveThrough": "ড্রাইভ-থ্রু"
+    "driveThrough": "ড্রাইভ-থ্রু",
+    "myReports": "আমার রিপোর্ট"
+  },
+  "myReports": {
+    "title": "আমার রিপোর্ট",
+    "collectedByYou": "আপনার সংগ্রহ করা",
+    "collectedBy": "{name}-এর সংগ্রহ করা",
+    "presetToday": "আজ",
+    "presetThisShift": "এই শিফট",
+    "presetYesterday": "গতকাল",
+    "presetCustom": "কাস্টম",
+    "staffPicker": "কর্মী",
+    "collected": "সংগৃহীত",
+    "ordersTaken": "নেওয়া অর্ডার",
+    "avgTicket": "গড় বিল",
+    "discountsApplied": "প্রয়োগ করা ছাড়",
+    "estimatedNote": "এতে পুরোনো পেমেন্ট আছে যেগুলোর সংগ্রাহক নথিভুক্ত নেই, তাই এই সংখ্যাগুলো আনুমানিক।",
+    "shifts": "শিফট",
+    "shiftLabel": "শিফট {id}",
+    "statusOpen": "চালু",
+    "noShifts": "এখনও কোনো শিফট নেই।",
+    "noOpenShift": "আপনার কোনো চালু শিফট নেই।",
+    "loadFailed": "আপনার রিপোর্ট লোড করা যায়নি।"
   },
   "orders": {
     "manageBills": "ইনভয়েস পরিচালনা",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "টিকিটে প্লেট প্রিন্ট করুন",
     "logoUnsupportedWarning": "{printer} ছবি প্রিন্ট করতে পারে না, তাই এর বিল লোগো ছাড়াই ছাপা হয়।",
     "dtRequiredFields": "আবশ্যক ঘর",
-    "dtAlertMinutes": "অপেক্ষার সতর্কতা (মিনিট পরে, 0 দিলে বন্ধ)"
+    "dtAlertMinutes": "অপেক্ষার সতর্কতা (মিনিট পরে, 0 দিলে বন্ধ)",
+    "oneShiftPerStaffReportsHint": "এটি চালু করলে প্রতিটি ক্যাশিয়ার আমার রিপোর্টে নিজের ড্রয়ার ও Z রিপোর্ট পাবেন।"
   },
   "setup": {
     "alreadyCompleted": "এই ইনস্টলে সেটআপ ইতিমধ্যেই সম্পন্ন হয়েছে। লগইন করার জন্য পুনঃনির্দেশ করা হচ্ছে...",
@@ -3225,7 +3248,8 @@
       "aiManage": "AI সহকারী ও তার প্রদানকারীর কী কনফিগার করুন",
       "aiCreditsManage": "এআই ক্রেডিট কেনা এবং কোড রিডিম করা",
       "onlinePaymentsManage": "অনলাইন পেমেন্ট কনফিগার করুন",
-      "dropboxManage": "Dropbox ব্যাকআপ সংযুক্ত ও পরিচালনা করুন"
+      "dropboxManage": "Dropbox ব্যাকআপ সংযুক্ত ও পরিচালনা করুন",
+      "reportsOwn": "নিজের সংগৃহীত বিক্রি ও শিফট রিপোর্ট দেখুন"
     },
     "editorSubtitle": "ভূমিকার ডিফল্ট সেটিংস কনফিগার করুন বা একজন স্টাফের জন্য ব্যতিক্রম তৈরি করুন। পরিবর্তনগুলো তার পরবর্তী কাজে প্রযোজ্য হবে।",
     "roleDefaultsTab": "ভূমিকার ডিফল্ট",

@@ -723,7 +723,29 @@
     "tables": "Mesas",
     "auditLog": "Registro de auditoria",
     "channelOrders": "Pedidos online",
-    "driveThrough": "Drive-thru"
+    "driveThrough": "Drive-thru",
+    "myReports": "Meus relatórios"
+  },
+  "myReports": {
+    "title": "Meus relatórios",
+    "collectedByYou": "Cobrado por você",
+    "collectedBy": "Cobrado por {name}",
+    "presetToday": "Hoje",
+    "presetThisShift": "Este turno",
+    "presetYesterday": "Ontem",
+    "presetCustom": "Personalizado",
+    "staffPicker": "Funcionário",
+    "collected": "Cobrado",
+    "ordersTaken": "Pedidos feitos",
+    "avgTicket": "Ticket médio",
+    "discountsApplied": "Descontos aplicados",
+    "estimatedNote": "Inclui pagamentos antigos sem cobrador registrado, portanto estes valores são estimados.",
+    "shifts": "Turnos",
+    "shiftLabel": "Turno {id}",
+    "statusOpen": "Aberto",
+    "noShifts": "Ainda não há turnos.",
+    "noOpenShift": "Você não tem um turno aberto.",
+    "loadFailed": "Não foi possível carregar seu relatório."
   },
   "orders": {
     "manageBills": "Gerir faturas",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Imprimir a placa nos tickets",
     "logoUnsupportedWarning": "{printer} não imprime imagens, por isso as contas saem sem o logotipo.",
     "dtRequiredFields": "Campos obrigatórios",
-    "dtAlertMinutes": "Alerta de espera após (minutos, 0 desativa)"
+    "dtAlertMinutes": "Alerta de espera após (minutos, 0 desativa)",
+    "oneShiftPerStaffReportsHint": "Ative para que cada caixa tenha sua própria gaveta e relatório Z em Meus relatórios."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Configurar o assistente de IA e a chave do provedor",
       "aiCreditsManage": "Comprar e resgatar créditos de IA",
       "onlinePaymentsManage": "Configurar pagamentos online",
-      "dropboxManage": "Conectar e gerenciar os backups do Dropbox"
+      "dropboxManage": "Conectar e gerenciar os backups do Dropbox",
+      "reportsOwn": "Ver suas vendas cobradas e relatórios de turno"
     },
     "editorSubtitle": "Configure os padrões da função ou crie uma exceção para um funcionário. As alterações se aplicam na próxima ação dele.",
     "roleDefaultsTab": "Padrões da função",

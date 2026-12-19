@@ -723,7 +723,29 @@
     "tables": "Tafels",
     "auditLog": "Controlelogboek",
     "channelOrders": "Onlinebestellingen",
-    "driveThrough": "Autoloket"
+    "driveThrough": "Autoloket",
+    "myReports": "Mijn rapporten"
+  },
+  "myReports": {
+    "title": "Mijn rapporten",
+    "collectedByYou": "Door jou ontvangen",
+    "collectedBy": "Ontvangen door {name}",
+    "presetToday": "Vandaag",
+    "presetThisShift": "Deze dienst",
+    "presetYesterday": "Gisteren",
+    "presetCustom": "Aangepast",
+    "staffPicker": "Medewerker",
+    "collected": "Ontvangen",
+    "ordersTaken": "Opgenomen bestellingen",
+    "avgTicket": "Gemiddelde bon",
+    "discountsApplied": "Toegepaste kortingen",
+    "estimatedNote": "Bevat oudere betalingen zonder geregistreerde ontvanger, dus deze cijfers zijn schattingen.",
+    "shifts": "Diensten",
+    "shiftLabel": "Dienst {id}",
+    "statusOpen": "Geopend",
+    "noShifts": "Nog geen diensten.",
+    "noOpenShift": "Je hebt geen open dienst.",
+    "loadFailed": "Je rapport kon niet worden geladen."
   },
   "orders": {
     "manageBills": "Facturen beheren",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Kenteken op bonnen afdrukken",
     "logoUnsupportedWarning": "{printer} kan geen afbeeldingen afdrukken, dus bonnen worden zonder logo afgedrukt.",
     "dtRequiredFields": "Verplichte velden",
-    "dtAlertMinutes": "Wachtmelding na (minuten, 0 zet uit)"
+    "dtAlertMinutes": "Wachtmelding na (minuten, 0 zet uit)",
+    "oneShiftPerStaffReportsHint": "Zet dit aan zodat elke kassier een eigen lade en Z-rapport krijgt in Mijn rapporten."
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",
@@ -3225,7 +3248,8 @@
       "aiManage": "De AI-assistent en de sleutel van de provider configureren",
       "aiCreditsManage": "AI-tegoed kopen en codes inwisselen",
       "onlinePaymentsManage": "Online betalingen configureren",
-      "dropboxManage": "Dropbox-back-ups verbinden en beheren"
+      "dropboxManage": "Dropbox-back-ups verbinden en beheren",
+      "reportsOwn": "Bekijk je eigen ontvangen omzet en dienstrapporten"
     },
     "editorSubtitle": "Standaardinstellingen per rol configureren of een uitzondering maken voor één medewerker. Wijzigingen gelden vanaf diens volgende actie.",
     "roleDefaultsTab": "Rolstandaarden",

@@ -723,7 +723,29 @@
     "tables": "टेबल्स",
     "auditLog": "ऑडिट नोंद",
     "channelOrders": "ऑनलाइन ऑर्डर",
-    "driveThrough": "ड्राइव्ह-थ्रू"
+    "driveThrough": "ड्राइव्ह-थ्रू",
+    "myReports": "माझे अहवाल"
+  },
+  "myReports": {
+    "title": "माझे अहवाल",
+    "collectedByYou": "तुम्ही वसूल केलेले",
+    "collectedBy": "{name} यांनी वसूल केलेले",
+    "presetToday": "आज",
+    "presetThisShift": "ही शिफ्ट",
+    "presetYesterday": "काल",
+    "presetCustom": "सानुकूल",
+    "staffPicker": "कर्मचारी",
+    "collected": "वसूल",
+    "ordersTaken": "घेतलेल्या ऑर्डर",
+    "avgTicket": "सरासरी बिल",
+    "discountsApplied": "लागू केलेल्या सवलती",
+    "estimatedNote": "यात वसूल करणाऱ्याची नोंद नसलेली जुनी देयके समाविष्ट आहेत, त्यामुळे हे आकडे अंदाजित आहेत.",
+    "shifts": "शिफ्ट",
+    "shiftLabel": "शिफ्ट {id}",
+    "statusOpen": "सुरू",
+    "noShifts": "अजून कोणतीही शिफ्ट नाही.",
+    "noOpenShift": "तुमची कोणतीही शिफ्ट सुरू नाही.",
+    "loadFailed": "तुमचा अहवाल लोड करता आला नाही."
   },
   "orders": {
     "manageBills": "चलने व्यवस्थापित करा",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "तिकिटांवर प्लेट छापा",
     "logoUnsupportedWarning": "{printer} प्रतिमा प्रिंट करू शकत नाही, त्यामुळे त्याची बिले लोगोशिवाय छापली जातात.",
     "dtRequiredFields": "आवश्यक फील्ड",
-    "dtAlertMinutes": "प्रतीक्षा सूचना (मिनिटांनंतर, 0 ने बंद)"
+    "dtAlertMinutes": "प्रतीक्षा सूचना (मिनिटांनंतर, 0 ने बंद)",
+    "oneShiftPerStaffReportsHint": "हे चालू करा म्हणजे प्रत्येक कॅशियरला माझे अहवालमध्ये स्वतःचा ड्रॉअर आणि Z अहवाल मिळेल."
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",
@@ -3225,7 +3248,8 @@
       "aiManage": "AI सहाय्यक आणि त्याची प्रदाता की कॉन्फिगर करा",
       "aiCreditsManage": "एआय क्रेडिट खरेदी करा आणि कोड रिडीम करा",
       "onlinePaymentsManage": "ऑनलाइन पेमेंट कॉन्फिगर करा",
-      "dropboxManage": "Dropbox बॅकअप कनेक्ट करा आणि व्यवस्थापित करा"
+      "dropboxManage": "Dropbox बॅकअप कनेक्ट करा आणि व्यवस्थापित करा",
+      "reportsOwn": "स्वतः वसूल केलेली विक्री आणि शिफ्ट अहवाल पहा"
     },
     "editorSubtitle": "भूमिका डीफॉल्ट कॉन्फिगर करा किंवा एका कर्मचाऱ्यासाठी अपवाद करा. बदल त्यांच्या पुढील कृतीवर लागू होतील.",
     "roleDefaultsTab": "भूमिका डीफॉल्ट",

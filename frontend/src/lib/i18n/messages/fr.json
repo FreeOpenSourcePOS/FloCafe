@@ -723,7 +723,29 @@
     "tables": "Tables",
     "auditLog": "Journal d’audit",
     "channelOrders": "Commandes en ligne",
-    "driveThrough": "Drive"
+    "driveThrough": "Drive",
+    "myReports": "Mes rapports"
+  },
+  "myReports": {
+    "title": "Mes rapports",
+    "collectedByYou": "Encaissé par vous",
+    "collectedBy": "Encaissé par {name}",
+    "presetToday": "Aujourd'hui",
+    "presetThisShift": "Ce service",
+    "presetYesterday": "Hier",
+    "presetCustom": "Personnalisé",
+    "staffPicker": "Employé",
+    "collected": "Encaissé",
+    "ordersTaken": "Commandes prises",
+    "avgTicket": "Ticket moyen",
+    "discountsApplied": "Remises appliquées",
+    "estimatedNote": "Inclut d'anciens paiements sans encaisseur enregistré ; ces chiffres sont donc estimés.",
+    "shifts": "Services",
+    "shiftLabel": "Service {id}",
+    "statusOpen": "Ouvert",
+    "noShifts": "Aucun service pour l'instant.",
+    "noOpenShift": "Vous n'avez aucun service ouvert.",
+    "loadFailed": "Impossible de charger votre rapport."
   },
   "orders": {
     "manageBills": "Gérer les factures",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Imprimer la plaque sur les tickets",
     "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo.",
     "dtRequiredFields": "Champs obligatoires",
-    "dtAlertMinutes": "Alerte d’attente après (minutes, 0 pour désactiver)"
+    "dtAlertMinutes": "Alerte d’attente après (minutes, 0 pour désactiver)",
+    "oneShiftPerStaffReportsHint": "Activez pour que chaque caissier ait son propre tiroir et son rapport Z dans Mes rapports."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Configurer l'assistant IA et la clé de son fournisseur",
       "aiCreditsManage": "Acheter des crédits IA et utiliser des codes",
       "onlinePaymentsManage": "Configurer les paiements en ligne",
-      "dropboxManage": "Connecter et gérer les sauvegardes Dropbox"
+      "dropboxManage": "Connecter et gérer les sauvegardes Dropbox",
+      "reportsOwn": "Voir vos ventes encaissées et rapports de service"
     },
     "editorSubtitle": "Configurez les permissions par défaut d'un rôle ou créez une exception pour un membre du personnel. Les modifications s'appliquent à sa prochaine action.",
     "roleDefaultsTab": "Permissions du rôle",

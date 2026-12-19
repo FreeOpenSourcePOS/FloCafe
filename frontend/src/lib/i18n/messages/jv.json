@@ -723,7 +723,29 @@
     "tables": "Meja",
     "auditLog": "Cathetan audit",
     "channelOrders": "Pesenan online",
-    "driveThrough": "Drive-thru"
+    "driveThrough": "Drive-thru",
+    "myReports": "Laporanku"
+  },
+  "myReports": {
+    "title": "Laporanku",
+    "collectedByYou": "Ditampa dening sampeyan",
+    "collectedBy": "Ditampa dening {name}",
+    "presetToday": "Dina iki",
+    "presetThisShift": "Shift iki",
+    "presetYesterday": "Wingi",
+    "presetCustom": "Khusus",
+    "staffPicker": "Staf",
+    "collected": "Ditampa",
+    "ordersTaken": "Pesenan dijupuk",
+    "avgTicket": "Rata-rata struk",
+    "discountsApplied": "Diskon sing ditrapake",
+    "estimatedNote": "Kalebu pembayaran lawas tanpa panampa sing dicathet, mula angka iki mung prakiraan.",
+    "shifts": "Shift",
+    "shiftLabel": "Giliran {id}",
+    "statusOpen": "Mbukak",
+    "noShifts": "Durung ana shift.",
+    "noOpenShift": "Sampeyan ora duwe shift sing mbukak.",
+    "loadFailed": "Laporan sampeyan ora bisa dimuat."
   },
   "orders": {
     "manageBills": "Atur faktur",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Cithak plat ing tiket",
     "logoUnsupportedWarning": "{printer} ora bisa nyetak gambar, mula tagihane dicetak tanpa logo.",
     "dtRequiredFields": "Kolom sing wajib",
-    "dtAlertMinutes": "Pepeling ngenteni sawisé (menit, 0 kanggo mateni)"
+    "dtAlertMinutes": "Pepeling ngenteni sawisé (menit, 0 kanggo mateni)",
+    "oneShiftPerStaffReportsHint": "Aktifake supaya saben kasir duwe laci lan laporan Z dhewe ing Laporanku."
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Setel asisten AI lan kunci panyedhiyane",
       "aiCreditsManage": "Tuku lan nebus kredit AI",
       "onlinePaymentsManage": "Setel pembayaran online",
-      "dropboxManage": "Sambungake lan kelola serep Dropbox"
+      "dropboxManage": "Sambungake lan kelola serep Dropbox",
+      "reportsOwn": "Deleng dodolan sing sampeyan tampa lan laporan shift sampeyan"
     },
     "editorSubtitle": "Konfigurasi default peran utawa gawe pambebasan kanggo siji staf. Owah-owahan lumaku ing tumindak sabanjure.",
     "roleDefaultsTab": "Default peran",

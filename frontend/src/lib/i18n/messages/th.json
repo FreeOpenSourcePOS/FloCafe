@@ -723,7 +723,29 @@
     "inventory": "สินค้าคงคลัง",
     "auditLog": "บันทึกการตรวจสอบ",
     "channelOrders": "ออเดอร์ออนไลน์",
-    "driveThrough": "ไดร์ฟทรู"
+    "driveThrough": "ไดร์ฟทรู",
+    "myReports": "รายงานของฉัน"
+  },
+  "myReports": {
+    "title": "รายงานของฉัน",
+    "collectedByYou": "คุณเป็นผู้รับเงิน",
+    "collectedBy": "{name} เป็นผู้รับเงิน",
+    "presetToday": "วันนี้",
+    "presetThisShift": "กะนี้",
+    "presetYesterday": "เมื่อวาน",
+    "presetCustom": "กำหนดเอง",
+    "staffPicker": "พนักงาน",
+    "collected": "ยอดที่รับ",
+    "ordersTaken": "ออเดอร์ที่รับ",
+    "avgTicket": "บิลเฉลี่ย",
+    "discountsApplied": "ส่วนลดที่ใช้",
+    "estimatedNote": "รวมการชำระเงินเก่าที่ไม่มีบันทึกผู้รับเงิน ตัวเลขเหล่านี้จึงเป็นค่าประมาณ",
+    "shifts": "กะ",
+    "shiftLabel": "กะ {id}",
+    "statusOpen": "เปิดอยู่",
+    "noShifts": "ยังไม่มีกะ",
+    "noOpenShift": "คุณไม่มีกะที่เปิดอยู่",
+    "loadFailed": "โหลดรายงานของคุณไม่ได้"
   },
   "orders": {
     "manageBills": "จัดการใบแจ้งหนี้",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "พิมพ์ทะเบียนบนใบสั่ง",
     "logoUnsupportedWarning": "{printer} พิมพ์รูปภาพไม่ได้ บิลจึงพิมพ์โดยไม่มีโลโก้",
     "dtRequiredFields": "ช่องที่จำเป็น",
-    "dtAlertMinutes": "แจ้งเตือนการรอหลังจาก (นาที, 0 คือปิด)"
+    "dtAlertMinutes": "แจ้งเตือนการรอหลังจาก (นาที, 0 คือปิด)",
+    "oneShiftPerStaffReportsHint": "เปิดใช้เพื่อให้แคชเชียร์แต่ละคนมีลิ้นชักและรายงาน Z ของตัวเองในรายงานของฉัน"
   },
   "setup": {
     "alreadyCompleted": "ตั้งค่าการติดตั้งนี้เสร็จสมบูรณ์แล้ว กำลังกลับไปหน้าเข้าสู่ระบบ…",
@@ -3225,7 +3248,8 @@
       "aiManage": "ตั้งค่าผู้ช่วย AI และคีย์ของผู้ให้บริการ",
       "aiCreditsManage": "ซื้อเครดิต AI และแลกรหัส",
       "onlinePaymentsManage": "ตั้งค่าการชำระเงินออนไลน์",
-      "dropboxManage": "เชื่อมต่อและจัดการการสำรองข้อมูล Dropbox"
+      "dropboxManage": "เชื่อมต่อและจัดการการสำรองข้อมูล Dropbox",
+      "reportsOwn": "ดูยอดขายที่คุณรับเงินและรายงานกะของคุณ"
     },
     "editorSubtitle": "กำหนดค่าเริ่มต้นของบทบาท หรือสร้างข้อยกเว้นสำหรับพนักงานหนึ่งคน การเปลี่ยนแปลงจะมีผลกับการกระทำครั้งถัดไปของเขา",
     "roleDefaultsTab": "ค่าเริ่มต้นตามบทบาท",

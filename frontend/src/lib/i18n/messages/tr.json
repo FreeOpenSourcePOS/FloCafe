@@ -723,7 +723,29 @@
     "inventory": "Stok",
     "auditLog": "Denetim günlüğü",
     "channelOrders": "Çevrimiçi siparişler",
-    "driveThrough": "Arabaya servis"
+    "driveThrough": "Arabaya servis",
+    "myReports": "Raporlarım"
+  },
+  "myReports": {
+    "title": "Raporlarım",
+    "collectedByYou": "Sizin tahsil ettiğiniz",
+    "collectedBy": "{name} tahsil etti",
+    "presetToday": "Bugün",
+    "presetThisShift": "Bu vardiya",
+    "presetYesterday": "Dün",
+    "presetCustom": "Özel",
+    "staffPicker": "Personel",
+    "collected": "Tahsil edilen",
+    "ordersTaken": "Alınan siparişler",
+    "avgTicket": "Ortalama adisyon",
+    "discountsApplied": "Uygulanan indirimler",
+    "estimatedNote": "Tahsilatçısı kaydedilmemiş eski ödemeleri içerir, bu nedenle bu rakamlar tahminidir.",
+    "shifts": "Vardiyalar",
+    "shiftLabel": "Vardiya {id}",
+    "statusOpen": "Açık",
+    "noShifts": "Henüz vardiya yok.",
+    "noOpenShift": "Açık bir vardiyanız yok.",
+    "loadFailed": "Raporunuz yüklenemedi."
   },
   "orders": {
     "manageBills": "Faturaları yönet",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Plakayı fişlerde yazdır",
     "logoUnsupportedWarning": "{printer} görsel yazdıramaz, bu yüzden adisyonlar logosuz yazdırılır.",
     "dtRequiredFields": "Zorunlu alanlar",
-    "dtAlertMinutes": "Bekleme uyarısı süresi (dakika, 0 kapatır)"
+    "dtAlertMinutes": "Bekleme uyarısı süresi (dakika, 0 kapatır)",
+    "oneShiftPerStaffReportsHint": "Her kasiyerin Raporlarım içinde kendi çekmecesi ve Z raporu olması için bunu açın."
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Yapay zekâ asistanını ve sağlayıcı anahtarını yapılandır",
       "aiCreditsManage": "Yapay zeka kredisi satın alma ve kod kullanma",
       "onlinePaymentsManage": "Çevrimiçi ödemeleri yapılandır",
-      "dropboxManage": "Dropbox yedeklerini bağla ve yönet"
+      "dropboxManage": "Dropbox yedeklerini bağla ve yönet",
+      "reportsOwn": "Kendi tahsil ettiğiniz satışları ve vardiya raporlarını görün"
     },
     "editorSubtitle": "Rol varsayılanlarını yapılandırın veya tek bir personel için istisna oluşturun. Değişiklikler bir sonraki işlemlerinde geçerli olur.",
     "roleDefaultsTab": "Rol varsayılanları",

@@ -723,7 +723,29 @@
     "tables": "Tebura",
     "auditLog": "Rajistar bincike",
     "channelOrders": "Odar ta intanet",
-    "driveThrough": "Hidimar Mota"
+    "driveThrough": "Hidimar Mota",
+    "myReports": "Rahotannina"
+  },
+  "myReports": {
+    "title": "Rahotannina",
+    "collectedByYou": "Abin da ka karɓa",
+    "collectedBy": "Abin da {name} ya karɓa",
+    "presetToday": "Yau",
+    "presetThisShift": "Wannan aikin",
+    "presetYesterday": "Jiya",
+    "presetCustom": "Na musamman",
+    "staffPicker": "Ma'aikaci",
+    "collected": "An karɓa",
+    "ordersTaken": "Odar da aka ɗauka",
+    "avgTicket": "Matsakaicin takarda",
+    "discountsApplied": "Rangwamen da aka yi amfani da su",
+    "estimatedNote": "Ya haɗa da tsofaffin biyan kuɗi ba tare da wanda ya karɓa ba, don haka waɗannan lambobin kimantawa ne.",
+    "shifts": "Aikace-aikace",
+    "shiftLabel": "Aiki {id}",
+    "statusOpen": "A buɗe",
+    "noShifts": "Babu wani aiki tukuna.",
+    "noOpenShift": "Ba ka da buɗaɗɗen aiki.",
+    "loadFailed": "Ba a iya loda rahotonka ba."
   },
   "orders": {
     "manageBills": "Sarrafa takardun biya",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Buga lambar mota a tikiti",
     "logoUnsupportedWarning": "{printer} ba ya iya buga hotuna, saboda haka ana buga takardun kuɗinsa ba tare da tambari ba.",
     "dtRequiredFields": "Filayen da ake buƙata",
-    "dtAlertMinutes": "Faɗakarwar jira bayan (mintuna, 0 yana kashewa)"
+    "dtAlertMinutes": "Faɗakarwar jira bayan (mintuna, 0 yana kashewa)",
+    "oneShiftPerStaffReportsHint": "Kunna wannan don kowane mai karɓar kuɗi ya sami nasa aljihun kuɗi da rahoton Z a Rahotannina."
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Saita mataimakin AI da makullin mai samar da shi",
       "aiCreditsManage": "Sayi kiredit na AI da fansar lambobi",
       "onlinePaymentsManage": "Saita biyan kuɗi ta intanet",
-      "dropboxManage": "Haɗa da sarrafa ajiyar madadi ta Dropbox"
+      "dropboxManage": "Haɗa da sarrafa ajiyar madadi ta Dropbox",
+      "reportsOwn": "Duba tallace-tallacen da ka karɓa da rahotannin aikinka"
     },
     "editorSubtitle": "Saita izinin asali na matsayi ko yi keɓancewa ga ma'aikaci ɗaya. Sauye-sauye suna aiki a matakinsu na gaba.",
     "roleDefaultsTab": "Asalin matsayi",

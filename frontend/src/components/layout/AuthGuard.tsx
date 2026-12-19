@@ -101,6 +101,9 @@ export const PAGE_PERMISSIONS = [
   ['/audit', 'audit.view'],
 ] as const;
 
+/** My Reports opens for own-scope holders and for anyone with store-wide report access. */
+const MY_REPORTS_PERMISSIONS = ['reports.own.view', 'reports.view'] as const;
+
 const SETUP_STATUS_MAX_RETRIES = 2;
 const SETUP_STATUS_RETRY_DELAY_MS = 400;
 
@@ -231,12 +234,16 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
         pathname === '/staff' &&
         (tenantCan(currentTenant, 'staff.view') ||
           tenantCan(currentTenant, 'authorization.manage'));
+      const canOpenMyReports =
+        pathname === '/my-reports' &&
+        MY_REPORTS_PERMISSIONS.some((permission) => tenantCan(currentTenant, permission));
       const canOpenSettings =
         pathname === '/settings' &&
         SETTINGS_PAGE_ENTRY_PERMISSIONS.some((permission) => tenantCan(currentTenant, permission));
       if (
         (pagePermission && !tenantCan(currentTenant, pagePermission[1])) ||
         (pathname === '/staff' && !canOpenStaff) ||
+        (pathname === '/my-reports' && !canOpenMyReports) ||
         (pathname === '/settings' && !canOpenSettings)
       ) {
         router.replace(getLandingPage(currentTenant));

@@ -203,6 +203,29 @@ export function requireAnyPermission(...permissionIds: PermissionId[]): RequestH
 }
 
 /**
+ * Guards shift report routes opened to `reports.own.view`: without `reports.view` the caller must
+ * name a shift (`session_id`), which `resolveRequestedCashSession` then limits to their own.
+ * Never falls through to store-wide day totals.
+ */
+const requireShiftForOwnScope: RequestHandler = (req, res, next) => {
+  const userId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
+  if (hasPermission(userId, 'reports.view')) return next();
+  if (req.query.session_id === undefined || String(req.query.session_id).trim() === '') {
+    return res.status(403).json({
+      error: 'A shift is required: staff reports are limited to your own shifts',
+      code: 'staff_report_forbidden',
+    });
+  }
+  next();
+};
+
+/** Shift report gate: `reports.view`, or `reports.own.view` limited to an own `session_id`. */
+export const ownShiftReport: RequestHandler[] = [
+  requireAnyPermission('reports.view', 'reports.own.view'),
+  requireShiftForOwnScope,
+];
+
+/**
  * The administrative surface an install must never lose: the permission editor,
  * owner/manager account control, the gate on every staff mutation, and store
  * configuration. Losing all four strands the store.

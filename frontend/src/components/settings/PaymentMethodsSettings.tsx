@@ -404,6 +404,7 @@ export function PaymentMethodsSettings({
           <p id="one-shift-per-staff-hint" className="text-sm text-muted-foreground mt-1">
             {t('oneShiftPerStaffHint')}
           </p>
+          <p className="text-xs text-muted-foreground mt-1">{t('oneShiftPerStaffReportsHint')}</p>
           <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">
             {t('oneShiftPerStaffSharedDrawerWarning')}
           </p>

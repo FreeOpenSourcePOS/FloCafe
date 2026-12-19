@@ -723,7 +723,29 @@
     "inventory": "庫存",
     "auditLog": "稽核日誌",
     "channelOrders": "線上訂單",
-    "driveThrough": "得來速"
+    "driveThrough": "得來速",
+    "myReports": "我的報表"
+  },
+  "myReports": {
+    "title": "我的報表",
+    "collectedByYou": "由你收款",
+    "collectedBy": "由 {name} 收款",
+    "presetToday": "今天",
+    "presetThisShift": "本班次",
+    "presetYesterday": "昨天",
+    "presetCustom": "自訂",
+    "staffPicker": "員工",
+    "collected": "已收款",
+    "ordersTaken": "已接訂單",
+    "avgTicket": "平均客單價",
+    "discountsApplied": "已用折扣",
+    "estimatedNote": "包含未記錄收款人的舊付款，因此這些數字為估算值。",
+    "shifts": "班次",
+    "shiftLabel": "班次 {id}",
+    "statusOpen": "進行中",
+    "noShifts": "尚無班次。",
+    "noOpenShift": "你沒有進行中的班次。",
+    "loadFailed": "無法載入你的報表。"
   },
   "orders": {
     "manageBills": "管理發票",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "在單據上列印車牌",
     "logoUnsupportedWarning": "{printer} 無法列印圖片，因此帳單列印時不含標誌。",
     "dtRequiredFields": "必填欄位",
-    "dtAlertMinutes": "等候提醒時間（分鐘，0 為關閉）"
+    "dtAlertMinutes": "等候提醒時間（分鐘，0 為關閉）",
+    "oneShiftPerStaffReportsHint": "開啟後，每位收銀員在「我的報表」中都有自己的錢箱與 Z 報表。"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",
@@ -3225,7 +3248,8 @@
       "aiManage": "設定 AI 助理及其供應商金鑰",
       "aiCreditsManage": "購買 AI 點數並兌換代碼",
       "onlinePaymentsManage": "設定線上付款",
-      "dropboxManage": "連線並管理 Dropbox 備份"
+      "dropboxManage": "連線並管理 Dropbox 備份",
+      "reportsOwn": "查看你自己收款的銷售額與班次報表"
     },
     "editorSubtitle": "設定角色預設值，或為單一位員工建立例外。變更會從他的下一個操作開始生效。",
     "roleDefaultsTab": "角色預設值",

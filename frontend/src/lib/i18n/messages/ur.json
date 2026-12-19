@@ -723,7 +723,29 @@
     "tables": "میزیں",
     "auditLog": "آڈٹ لاگ",
     "channelOrders": "آن لائن آرڈرز",
-    "driveThrough": "ڈرائیو تھرو"
+    "driveThrough": "ڈرائیو تھرو",
+    "myReports": "میری رپورٹس"
+  },
+  "myReports": {
+    "title": "میری رپورٹس",
+    "collectedByYou": "آپ کی طرف سے وصول شدہ",
+    "collectedBy": "{name} کی طرف سے وصول شدہ",
+    "presetToday": "آج",
+    "presetThisShift": "یہ شفٹ",
+    "presetYesterday": "کل",
+    "presetCustom": "حسبِ ضرورت",
+    "staffPicker": "اسٹاف رکن",
+    "collected": "وصول شدہ",
+    "ordersTaken": "لیے گئے آرڈر",
+    "avgTicket": "اوسط بل",
+    "discountsApplied": "لاگو کردہ رعایتیں",
+    "estimatedNote": "اس میں پرانی ادائیگیاں شامل ہیں جن کا وصول کنندہ درج نہیں، اس لیے یہ اعداد تخمینی ہیں۔",
+    "shifts": "شفٹیں",
+    "shiftLabel": "شفٹ {id}",
+    "statusOpen": "کھلی",
+    "noShifts": "ابھی کوئی شفٹ نہیں۔",
+    "noOpenShift": "آپ کی کوئی شفٹ کھلی نہیں ہے۔",
+    "loadFailed": "آپ کی رپورٹ لوڈ نہیں ہو سکی۔"
   },
   "orders": {
     "manageBills": "انوائسز کا انتظام کریں",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "ٹکٹوں پر نمبر پلیٹ پرنٹ کریں",
     "logoUnsupportedWarning": "{printer} تصاویر پرنٹ نہیں کر سکتا، اس لیے اس کے بل لوگو کے بغیر چھپتے ہیں۔",
     "dtRequiredFields": "لازمی خانے",
-    "dtAlertMinutes": "انتظار کا الرٹ (منٹ بعد، 0 سے بند)"
+    "dtAlertMinutes": "انتظار کا الرٹ (منٹ بعد، 0 سے بند)",
+    "oneShiftPerStaffReportsHint": "اسے آن کریں تاکہ ہر کیشیئر کو میری رپورٹس میں اپنا دراز اور Z رپورٹ ملے۔"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",
@@ -3225,7 +3248,8 @@
       "aiManage": "AI اسسٹنٹ اور اس کی فراہم کنندہ کلید ترتیب دیں",
       "aiCreditsManage": "اے آئی کریڈٹ خریدیں اور کوڈ ریڈیم کریں",
       "onlinePaymentsManage": "آن لائن ادائیگیاں ترتیب دیں",
-      "dropboxManage": "Dropbox بیک اپ کنیکٹ اور منظم کریں"
+      "dropboxManage": "Dropbox بیک اپ کنیکٹ اور منظم کریں",
+      "reportsOwn": "اپنی وصول شدہ فروخت اور شفٹ رپورٹس دیکھیں"
     },
     "editorSubtitle": "کردار کی طے شدہ ترتیبات ترتیب دیں یا ایک ملازم کے لیے استثنیٰ کریں۔ تبدیلیاں اس کے اگلے عمل پر لاگو ہوں گی۔",
     "roleDefaultsTab": "کردار کی طے شدہ ترتیبات",

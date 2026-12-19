@@ -723,7 +723,29 @@
     "inventory": "المخزون",
     "auditLog": "سجل التدقيق",
     "channelOrders": "الطلبات عبر الإنترنت",
-    "driveThrough": "خدمة السيارات"
+    "driveThrough": "خدمة السيارات",
+    "myReports": "تقاريري"
+  },
+  "myReports": {
+    "title": "تقاريري",
+    "collectedByYou": "حصّلتَها أنت",
+    "collectedBy": "حصّلها {name}",
+    "presetToday": "اليوم",
+    "presetThisShift": "هذه الوردية",
+    "presetYesterday": "أمس",
+    "presetCustom": "مخصص",
+    "staffPicker": "الموظف",
+    "collected": "المحصّل",
+    "ordersTaken": "الطلبات المستلمة",
+    "avgTicket": "متوسط الفاتورة",
+    "discountsApplied": "الخصومات المطبقة",
+    "estimatedNote": "تتضمن مدفوعات أقدم بلا محصّل مسجّل، لذا فهذه الأرقام تقديرية.",
+    "shifts": "الورديات",
+    "shiftLabel": "الوردية {id}",
+    "statusOpen": "مفتوحة",
+    "noShifts": "لا توجد ورديات بعد.",
+    "noOpenShift": "ليس لديك وردية مفتوحة.",
+    "loadFailed": "تعذر تحميل تقريرك."
   },
   "orders": {
     "manageBills": "إدارة الفواتير",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "اطبع اللوحة على التذاكر",
     "logoUnsupportedWarning": "لا يمكن للطابعة {printer} طباعة الصور، لذا تُطبع فواتيرها بدون الشعار.",
     "dtRequiredFields": "الحقول المطلوبة",
-    "dtAlertMinutes": "تنبيه الانتظار بعد (بالدقائق، 0 لإيقافه)"
+    "dtAlertMinutes": "تنبيه الانتظار بعد (بالدقائق، 0 لإيقافه)",
+    "oneShiftPerStaffReportsHint": "فعّل هذا ليحصل كل أمين صندوق على درجه الخاص وتقرير Z في تقاريري."
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",
@@ -3225,7 +3248,8 @@
       "aiManage": "إعداد مساعد الذكاء الاصطناعي ومفتاح مزوّده",
       "aiCreditsManage": "شراء رصيد الذكاء الاصطناعي واستخدام رموز الاسترداد",
       "onlinePaymentsManage": "إعداد المدفوعات عبر الإنترنت",
-      "dropboxManage": "ربط النسخ الاحتياطية على Dropbox وإدارتها"
+      "dropboxManage": "ربط النسخ الاحتياطية على Dropbox وإدارتها",
+      "reportsOwn": "عرض مبيعاتك المحصّلة وتقارير ورديتك"
     },
     "editorSubtitle": "قم بتكوين إعدادات الأدوار الافتراضية أو أنشئ استثناءً لموظف واحد. يتم تطبيق التغييرات على إجراءاته التالية.",
     "roleDefaultsTab": "إعدادات الدور",

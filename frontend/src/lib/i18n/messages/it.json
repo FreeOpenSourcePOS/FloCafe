@@ -723,7 +723,29 @@
     "tables": "Tavoli",
     "auditLog": "Registro di controllo",
     "channelOrders": "Ordini online",
-    "driveThrough": "Servizio in auto"
+    "driveThrough": "Servizio in auto",
+    "myReports": "I miei report"
+  },
+  "myReports": {
+    "title": "I miei report",
+    "collectedByYou": "Incassato da te",
+    "collectedBy": "Incassato da {name}",
+    "presetToday": "Oggi",
+    "presetThisShift": "Questo turno",
+    "presetYesterday": "Ieri",
+    "presetCustom": "Personalizzato",
+    "staffPicker": "Dipendente",
+    "collected": "Incassato",
+    "ordersTaken": "Ordini presi",
+    "avgTicket": "Scontrino medio",
+    "discountsApplied": "Sconti applicati",
+    "estimatedNote": "Include pagamenti precedenti senza incassatore registrato, quindi queste cifre sono stimate.",
+    "shifts": "Turni",
+    "shiftLabel": "Turno {id}",
+    "statusOpen": "Aperto",
+    "noShifts": "Ancora nessun turno.",
+    "noOpenShift": "Non hai un turno aperto.",
+    "loadFailed": "Impossibile caricare il tuo report."
   },
   "orders": {
     "manageBills": "Gestisci fatture",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Stampa la targa sugli scontrini",
     "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo.",
     "dtRequiredFields": "Campi obbligatori",
-    "dtAlertMinutes": "Avviso di attesa dopo (minuti, 0 lo disattiva)"
+    "dtAlertMinutes": "Avviso di attesa dopo (minuti, 0 lo disattiva)",
+    "oneShiftPerStaffReportsHint": "Attiva per dare a ogni cassiere il proprio cassetto e report Z in I miei report."
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Configurare l'assistente IA e la chiave del suo provider",
       "aiCreditsManage": "Acquistare e riscattare crediti IA",
       "onlinePaymentsManage": "Configurare i pagamenti online",
-      "dropboxManage": "Connettere e gestire i backup Dropbox"
+      "dropboxManage": "Connettere e gestire i backup Dropbox",
+      "reportsOwn": "Vedi le tue vendite incassate e i report dei turni"
     },
     "editorSubtitle": "Configura le impostazioni predefinite del ruolo o crea un'eccezione per un membro dello staff. Le modifiche si applicano alla prossima azione.",
     "roleDefaultsTab": "Impostazioni ruolo",

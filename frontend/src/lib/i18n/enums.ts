@@ -128,6 +128,7 @@ export const PERMISSION_LABEL_KEYS = {
 
   'dashboard.view': 'dashboard',
   'reports.view': 'reports',
+  'reports.own.view': 'reportsOwn',
   'reports.financial.view': 'reports',
   'reports.daily-sales.export': 'reportsDailySalesExport',
   'reports.customer-sales.export': 'reportsCustomerSalesExport',

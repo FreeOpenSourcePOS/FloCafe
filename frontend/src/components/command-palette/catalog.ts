@@ -128,6 +128,15 @@ const PAGE_DEFINITIONS: readonly PageDefinition[] = [
     isVisible: (ctx) => tenantCan(ctx.tenant, 'dashboard.view'),
   },
   {
+    id: 'page-my-reports',
+    href: '/my-reports',
+    navKey: 'myReports',
+    icon: 'dashboard',
+    keywords: ['my reports', 'my sales', 'my shift', 'x report', 'z report', 'collected'],
+    isVisible: (ctx) =>
+      tenantCan(ctx.tenant, 'reports.own.view') || tenantCan(ctx.tenant, 'reports.view'),
+  },
+  {
     id: 'page-channel-orders',
     href: '/channel-orders',
     navKey: 'channelOrders',

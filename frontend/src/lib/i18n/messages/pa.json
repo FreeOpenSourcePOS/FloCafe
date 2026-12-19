@@ -723,7 +723,29 @@
     "tables": "ਟੇਬਲ",
     "auditLog": "ਆਡਿਟ ਲੌਗ",
     "channelOrders": "ਆਨਲਾਈਨ ਆਰਡਰ",
-    "driveThrough": "ਡਰਾਈਵ-ਥਰੂ"
+    "driveThrough": "ਡਰਾਈਵ-ਥਰੂ",
+    "myReports": "ਮੇਰੀਆਂ ਰਿਪੋਰਟਾਂ"
+  },
+  "myReports": {
+    "title": "ਮੇਰੀਆਂ ਰਿਪੋਰਟਾਂ",
+    "collectedByYou": "ਤੁਹਾਡੇ ਵੱਲੋਂ ਵਸੂਲਿਆ",
+    "collectedBy": "{name} ਵੱਲੋਂ ਵਸੂਲਿਆ",
+    "presetToday": "ਅੱਜ",
+    "presetThisShift": "ਇਹ ਸ਼ਿਫਟ",
+    "presetYesterday": "ਕੱਲ੍ਹ",
+    "presetCustom": "ਕਸਟਮ",
+    "staffPicker": "ਸਟਾਫ਼ ਮੈਂਬਰ",
+    "collected": "ਵਸੂਲਿਆ",
+    "ordersTaken": "ਲਏ ਗਏ ਆਰਡਰ",
+    "avgTicket": "ਔਸਤ ਬਿੱਲ",
+    "discountsApplied": "ਲਾਗੂ ਕੀਤੀਆਂ ਛੋਟਾਂ",
+    "estimatedNote": "ਇਸ ਵਿੱਚ ਪੁਰਾਣੇ ਭੁਗਤਾਨ ਸ਼ਾਮਲ ਹਨ ਜਿਨ੍ਹਾਂ ਦਾ ਵਸੂਲਣ ਵਾਲਾ ਦਰਜ ਨਹੀਂ, ਇਸ ਲਈ ਇਹ ਅੰਕੜੇ ਅਨੁਮਾਨਿਤ ਹਨ।",
+    "shifts": "ਸ਼ਿਫਟਾਂ",
+    "shiftLabel": "ਸ਼ਿਫਟ {id}",
+    "statusOpen": "ਖੁੱਲ੍ਹੀ",
+    "noShifts": "ਹਾਲੇ ਕੋਈ ਸ਼ਿਫਟ ਨਹੀਂ।",
+    "noOpenShift": "ਤੁਹਾਡੀ ਕੋਈ ਸ਼ਿਫਟ ਖੁੱਲ੍ਹੀ ਨਹੀਂ ਹੈ।",
+    "loadFailed": "ਤੁਹਾਡੀ ਰਿਪੋਰਟ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ।"
   },
   "orders": {
     "manageBills": "ਇਨਵੌਇਸ ਪ੍ਰਬੰਧਿਤ ਕਰੋ",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "ਟਿਕਟਾਂ ਤੇ ਪਲੇਟ ਛਾਪੋ",
     "logoUnsupportedWarning": "{printer} ਤਸਵੀਰਾਂ ਪ੍ਰਿੰਟ ਨਹੀਂ ਕਰ ਸਕਦਾ, ਇਸ ਲਈ ਇਸ ਦੇ ਬਿੱਲ ਲੋਗੋ ਤੋਂ ਬਿਨਾਂ ਛਪਦੇ ਹਨ।",
     "dtRequiredFields": "ਲੋੜੀਂਦੇ ਖੇਤਰ",
-    "dtAlertMinutes": "ਉਡੀਕ ਚੇਤਾਵਨੀ (ਮਿੰਟਾਂ ਬਾਅਦ, 0 ਨਾਲ ਬੰਦ)"
+    "dtAlertMinutes": "ਉਡੀਕ ਚੇਤਾਵਨੀ (ਮਿੰਟਾਂ ਬਾਅਦ, 0 ਨਾਲ ਬੰਦ)",
+    "oneShiftPerStaffReportsHint": "ਇਸਨੂੰ ਚਾਲੂ ਕਰੋ ਤਾਂ ਜੋ ਹਰ ਕੈਸ਼ੀਅਰ ਨੂੰ ਮੇਰੀਆਂ ਰਿਪੋਰਟਾਂ ਵਿੱਚ ਆਪਣਾ ਦਰਾਜ਼ ਅਤੇ Z ਰਿਪੋਰਟ ਮਿਲੇ।"
   },
   "setup": {
     "alreadyCompleted": "ਇਸ ਇੰਸਟਾਲ ਉੱਤੇ ਸੈੱਟਅੱਪ ਪਹਿਲਾਂ ਹੀ ਪੂਰਾ ਹੋ ਚੁੱਕਾ ਹੈ। ਲੌਗਇਨ ਉੱਤੇ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
@@ -3225,7 +3248,8 @@
       "aiManage": "AI ਸਹਾਇਕ ਅਤੇ ਉਸਦੀ ਪ੍ਰਦਾਤਾ ਕੁੰਜੀ ਸੰਰਚਿਤ ਕਰੋ",
       "aiCreditsManage": "ਏਆਈ ਕ੍ਰੈਡਿਟ ਖਰੀਦੋ ਅਤੇ ਕੋਡ ਰੀਡੀਮ ਕਰੋ",
       "onlinePaymentsManage": "ਔਨਲਾਈਨ ਭੁਗਤਾਨ ਸੰਰਚਿਤ ਕਰੋ",
-      "dropboxManage": "Dropbox ਬੈਕਅੱਪ ਕਨੈਕਟ ਅਤੇ ਪ੍ਰਬੰਧਿਤ ਕਰੋ"
+      "dropboxManage": "Dropbox ਬੈਕਅੱਪ ਕਨੈਕਟ ਅਤੇ ਪ੍ਰਬੰਧਿਤ ਕਰੋ",
+      "reportsOwn": "ਆਪਣੀ ਵਸੂਲੀ ਵਿਕਰੀ ਅਤੇ ਸ਼ਿਫਟ ਰਿਪੋਰਟਾਂ ਵੇਖੋ"
     },
     "editorSubtitle": "ਭੂਮਿਕਾ ਦੀਆਂ ਡਿਫੌਲਟ ਸੈਟਿੰਗਾਂ ਕੌਂਫਿਗਰ ਕਰੋ ਜਾਂ ਕਿਸੇ ਇੱਕ ਸਟਾਫ ਮੈਂਬਰ ਲਈ ਛੋਟ ਬਣਾਓ। ਬਦਲਾਅ ਉਹਨਾਂ ਦੀ ਅਗਲੀ ਕਾਰਵਾਈ ਉੱਤੇ ਲਾਗੂ ਹੁੰਦੇ ਹਨ।",
     "roleDefaultsTab": "ਭੂਮਿਕਾ ਡਿਫੌਲਟ",

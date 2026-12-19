@@ -723,7 +723,29 @@
     "tables": "Tische",
     "auditLog": "Prüfprotokoll",
     "channelOrders": "Online-Bestellungen",
-    "driveThrough": "Drive-in"
+    "driveThrough": "Drive-in",
+    "myReports": "Meine Berichte"
+  },
+  "myReports": {
+    "title": "Meine Berichte",
+    "collectedByYou": "Von Ihnen kassiert",
+    "collectedBy": "Kassiert von {name}",
+    "presetToday": "Heute",
+    "presetThisShift": "Diese Schicht",
+    "presetYesterday": "Gestern",
+    "presetCustom": "Benutzerdefiniert",
+    "staffPicker": "Mitarbeiter",
+    "collected": "Kassiert",
+    "ordersTaken": "Aufgenommene Bestellungen",
+    "avgTicket": "Durchschnittsbon",
+    "discountsApplied": "Angewendete Rabatte",
+    "estimatedNote": "Enthält ältere Zahlungen ohne erfassten Kassierer; diese Zahlen sind daher geschätzt.",
+    "shifts": "Schichten",
+    "shiftLabel": "Schicht {id}",
+    "statusOpen": "Offen",
+    "noShifts": "Noch keine Schichten.",
+    "noOpenShift": "Sie haben keine offene Schicht.",
+    "loadFailed": "Ihr Bericht konnte nicht geladen werden."
   },
   "orders": {
     "manageBills": "Rechnungen verwalten",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Kennzeichen auf Belegen drucken",
     "logoUnsupportedWarning": "{printer} kann keine Bilder drucken, daher werden Rechnungen ohne Logo gedruckt.",
     "dtRequiredFields": "Pflichtfelder",
-    "dtAlertMinutes": "Wartehinweis nach (Minuten, 0 schaltet ihn aus)"
+    "dtAlertMinutes": "Wartehinweis nach (Minuten, 0 schaltet ihn aus)",
+    "oneShiftPerStaffReportsHint": "Aktivieren, damit jeder Kassierer seine eigene Kasse und seinen Z-Bericht unter Meine Berichte erhält."
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",
@@ -3225,7 +3248,8 @@
       "aiManage": "KI-Assistent und dessen Anbieterschlüssel konfigurieren",
       "aiCreditsManage": "KI-Guthaben kaufen und Codes einlösen",
       "onlinePaymentsManage": "Online-Zahlungen konfigurieren",
-      "dropboxManage": "Dropbox-Sicherungen verbinden und verwalten"
+      "dropboxManage": "Dropbox-Sicherungen verbinden und verwalten",
+      "reportsOwn": "Eigene kassierte Umsätze und Schichtberichte ansehen"
     },
     "editorSubtitle": "Konfigurieren Sie Rollenvorgaben oder legen Sie eine Ausnahme für ein Teammitglied fest. Änderungen gelten ab der nächsten Aktion.",
     "roleDefaultsTab": "Rollenvorgaben",

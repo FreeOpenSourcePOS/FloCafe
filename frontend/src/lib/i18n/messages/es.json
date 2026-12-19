@@ -723,7 +723,29 @@
     "tables": "Mesas",
     "auditLog": "Registro de auditoría",
     "channelOrders": "Pedidos en línea",
-    "driveThrough": "Autoservicio en coche"
+    "driveThrough": "Autoservicio en coche",
+    "myReports": "Mis informes"
+  },
+  "myReports": {
+    "title": "Mis informes",
+    "collectedByYou": "Cobrado por ti",
+    "collectedBy": "Cobrado por {name}",
+    "presetToday": "Hoy",
+    "presetThisShift": "Este turno",
+    "presetYesterday": "Ayer",
+    "presetCustom": "Personalizado",
+    "staffPicker": "Empleado",
+    "collected": "Cobrado",
+    "ordersTaken": "Pedidos tomados",
+    "avgTicket": "Ticket promedio",
+    "discountsApplied": "Descuentos aplicados",
+    "estimatedNote": "Incluye pagos antiguos sin cobrador registrado, por lo que estas cifras son estimadas.",
+    "shifts": "Turnos",
+    "shiftLabel": "Turno {id}",
+    "statusOpen": "Abierto",
+    "noShifts": "Aún no hay turnos.",
+    "noOpenShift": "No tienes un turno abierto.",
+    "loadFailed": "No se pudo cargar tu informe."
   },
   "orders": {
     "manageBills": "Gestionar facturas",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Imprimir la matrícula en los tickets",
     "logoUnsupportedWarning": "{printer} no puede imprimir imágenes, así que sus cuentas salen sin el logotipo.",
     "dtRequiredFields": "Campos obligatorios",
-    "dtAlertMinutes": "Aviso de espera después de (minutos, 0 lo desactiva)"
+    "dtAlertMinutes": "Aviso de espera después de (minutos, 0 lo desactiva)",
+    "oneShiftPerStaffReportsHint": "Actívalo para que cada cajero tenga su propia caja e informe Z en Mis informes."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Configurar el asistente de IA y la clave de su proveedor",
       "aiCreditsManage": "Comprar y canjear créditos de IA",
       "onlinePaymentsManage": "Configurar los pagos en línea",
-      "dropboxManage": "Conectar y administrar las copias de seguridad de Dropbox"
+      "dropboxManage": "Conectar y administrar las copias de seguridad de Dropbox",
+      "reportsOwn": "Ver tus ventas cobradas e informes de turno"
     },
     "editorSubtitle": "Configura los valores predeterminados de los roles o crea una excepción para un miembro del personal. Los cambios se aplican en su próxima acción.",
     "roleDefaultsTab": "Valores del rol",

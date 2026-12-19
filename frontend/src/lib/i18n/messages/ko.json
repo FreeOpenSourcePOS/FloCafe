@@ -723,7 +723,29 @@
     "tables": "테이블",
     "auditLog": "감사 로그",
     "channelOrders": "온라인 주문",
-    "driveThrough": "드라이브스루"
+    "driveThrough": "드라이브스루",
+    "myReports": "내 보고서"
+  },
+  "myReports": {
+    "title": "내 보고서",
+    "collectedByYou": "내가 수납함",
+    "collectedBy": "{name}님이 수납함",
+    "presetToday": "오늘",
+    "presetThisShift": "이번 근무",
+    "presetYesterday": "어제",
+    "presetCustom": "직접 지정",
+    "staffPicker": "직원",
+    "collected": "수납액",
+    "ordersTaken": "접수한 주문",
+    "avgTicket": "평균 결제액",
+    "discountsApplied": "적용된 할인",
+    "estimatedNote": "수납자가 기록되지 않은 이전 결제가 포함되어 있어 이 수치는 추정치입니다.",
+    "shifts": "근무",
+    "shiftLabel": "근무 {id}",
+    "statusOpen": "진행 중",
+    "noShifts": "아직 근무 기록이 없습니다.",
+    "noOpenShift": "진행 중인 근무가 없습니다.",
+    "loadFailed": "보고서를 불러오지 못했습니다."
   },
   "orders": {
     "manageBills": "청구서 관리",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "주문서에 번호판 인쇄",
     "logoUnsupportedWarning": "{printer}은(는) 이미지를 인쇄할 수 없어 계산서가 로고 없이 인쇄됩니다.",
     "dtRequiredFields": "필수 항목",
-    "dtAlertMinutes": "대기 알림 시간(분, 0이면 끔)"
+    "dtAlertMinutes": "대기 알림 시간(분, 0이면 끔)",
+    "oneShiftPerStaffReportsHint": "켜면 각 계산원이 내 보고서에서 자신의 금전함과 Z 보고서를 볼 수 있습니다."
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",
@@ -3225,7 +3248,8 @@
       "aiManage": "AI 어시스턴트와 제공업체 키 설정",
       "aiCreditsManage": "AI 크레딧 구매 및 코드 교환",
       "onlinePaymentsManage": "온라인 결제 설정",
-      "dropboxManage": "Dropbox 백업 연결 및 관리"
+      "dropboxManage": "Dropbox 백업 연결 및 관리",
+      "reportsOwn": "내가 수납한 매출과 근무 보고서 보기"
     },
     "editorSubtitle": "역할 기본값을 구성하거나 특정 직원에 대한 예외를 만드세요. 변경 사항은 다음 작업부터 적용됩니다.",
     "roleDefaultsTab": "역할 기본값",

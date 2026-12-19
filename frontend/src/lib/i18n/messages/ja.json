@@ -723,7 +723,29 @@
     "tables": "テーブル",
     "auditLog": "監査ログ",
     "channelOrders": "オンライン注文",
-    "driveThrough": "ドライブスルー"
+    "driveThrough": "ドライブスルー",
+    "myReports": "マイレポート"
+  },
+  "myReports": {
+    "title": "マイレポート",
+    "collectedByYou": "あなたが受け取った金額",
+    "collectedBy": "{name}が受け取った金額",
+    "presetToday": "今日",
+    "presetThisShift": "このシフト",
+    "presetYesterday": "昨日",
+    "presetCustom": "カスタム",
+    "staffPicker": "スタッフ",
+    "collected": "受取額",
+    "ordersTaken": "受付した注文",
+    "avgTicket": "平均会計額",
+    "discountsApplied": "適用した割引",
+    "estimatedNote": "受取担当者が記録されていない過去の支払いを含むため、この数値は推定値です。",
+    "shifts": "シフト",
+    "shiftLabel": "シフト {id}",
+    "statusOpen": "開始中",
+    "noShifts": "まだシフトはありません。",
+    "noOpenShift": "開始中のシフトはありません。",
+    "loadFailed": "レポートを読み込めませんでした。"
   },
   "orders": {
     "manageBills": "請求書を管理",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "伝票にナンバーを印刷する",
     "logoUnsupportedWarning": "{printer} は画像を印刷できないため、会計伝票はロゴなしで印刷されます。",
     "dtRequiredFields": "必須項目",
-    "dtAlertMinutes": "待ち時間の警告（分、0で無効）"
+    "dtAlertMinutes": "待ち時間の警告（分、0で無効）",
+    "oneShiftPerStaffReportsHint": "オンにすると、各レジ担当者がマイレポートで自分専用のドロワーとZレポートを使えます。"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",
@@ -3225,7 +3248,8 @@
       "aiManage": "AIアシスタントとプロバイダーキーを設定",
       "aiCreditsManage": "AIクレジットの購入とコードの引き換え",
       "onlinePaymentsManage": "オンライン決済を設定",
-      "dropboxManage": "Dropboxバックアップの接続と管理"
+      "dropboxManage": "Dropboxバックアップの接続と管理",
+      "reportsOwn": "自分が受け取った売上とシフトレポートを表示"
     },
     "editorSubtitle": "役割の既定値を設定するか、特定のスタッフの例外を作成します。変更は次の操作から適用されます。",
     "roleDefaultsTab": "役割の既定値",

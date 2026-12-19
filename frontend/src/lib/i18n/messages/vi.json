@@ -723,7 +723,29 @@
     "tables": "Bàn",
     "auditLog": "Nhật ký kiểm tra",
     "channelOrders": "Đơn đặt trực tuyến",
-    "driveThrough": "Mua tại xe"
+    "driveThrough": "Mua tại xe",
+    "myReports": "Báo cáo của tôi"
+  },
+  "myReports": {
+    "title": "Báo cáo của tôi",
+    "collectedByYou": "Bạn đã thu",
+    "collectedBy": "{name} đã thu",
+    "presetToday": "Hôm nay",
+    "presetThisShift": "Ca này",
+    "presetYesterday": "Hôm qua",
+    "presetCustom": "Tùy chỉnh",
+    "staffPicker": "Nhân viên",
+    "collected": "Đã thu",
+    "ordersTaken": "Đơn đã nhận",
+    "avgTicket": "Hóa đơn trung bình",
+    "discountsApplied": "Giảm giá đã áp dụng",
+    "estimatedNote": "Bao gồm các khoản thanh toán cũ không ghi người thu, nên các số liệu này là ước tính.",
+    "shifts": "Ca làm",
+    "shiftLabel": "Ca {id}",
+    "statusOpen": "Đang mở",
+    "noShifts": "Chưa có ca nào.",
+    "noOpenShift": "Bạn không có ca đang mở.",
+    "loadFailed": "Không thể tải báo cáo của bạn."
   },
   "orders": {
     "manageBills": "Quản lý hóa đơn",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "In biển số trên phiếu",
     "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo.",
     "dtRequiredFields": "Trường bắt buộc",
-    "dtAlertMinutes": "Cảnh báo chờ sau (phút, 0 để tắt)"
+    "dtAlertMinutes": "Cảnh báo chờ sau (phút, 0 để tắt)",
+    "oneShiftPerStaffReportsHint": "Bật để mỗi thu ngân có ngăn kéo và báo cáo Z riêng trong Báo cáo của tôi."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Cấu hình trợ lý AI và khóa nhà cung cấp",
       "aiCreditsManage": "Mua tín dụng AI và đổi mã",
       "onlinePaymentsManage": "Cấu hình thanh toán trực tuyến",
-      "dropboxManage": "Kết nối và quản lý sao lưu Dropbox"
+      "dropboxManage": "Kết nối và quản lý sao lưu Dropbox",
+      "reportsOwn": "Xem doanh thu bạn đã thu và báo cáo ca của bạn"
     },
     "editorSubtitle": "Cấu hình mặc định theo vai trò hoặc tạo ngoại lệ cho một nhân viên. Thay đổi sẽ áp dụng từ hành động tiếp theo của họ.",
     "roleDefaultsTab": "Mặc định vai trò",

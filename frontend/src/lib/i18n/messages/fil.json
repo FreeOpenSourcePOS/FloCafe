@@ -723,7 +723,29 @@
     "inventory": "Imbentaryo",
     "auditLog": "Talaan ng audit",
     "channelOrders": "Mga online na order",
-    "driveThrough": "Serbisyo sa Sasakyan"
+    "driveThrough": "Serbisyo sa Sasakyan",
+    "myReports": "Aking mga ulat"
+  },
+  "myReports": {
+    "title": "Aking mga ulat",
+    "collectedByYou": "Kinolekta mo",
+    "collectedBy": "Kinolekta ni {name}",
+    "presetToday": "Ngayon",
+    "presetThisShift": "Shift na ito",
+    "presetYesterday": "Kahapon",
+    "presetCustom": "Pasadya",
+    "staffPicker": "Staff",
+    "collected": "Nakolekta",
+    "ordersTaken": "Mga order na kinuha",
+    "avgTicket": "Average na tiket",
+    "discountsApplied": "Mga diskwentong ginamit",
+    "estimatedNote": "May kasamang mas lumang bayad na walang naitalang kumolekta, kaya tinatayang halaga ang mga ito.",
+    "shifts": "Mga shift",
+    "shiftLabel": "Shift Blg. {id}",
+    "statusOpen": "Bukas",
+    "noShifts": "Wala pang shift.",
+    "noOpenShift": "Wala kang bukas na shift.",
+    "loadFailed": "Hindi ma-load ang iyong ulat."
   },
   "orders": {
     "manageBills": "Pamahalaan ang mga invoice",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "I-print ang plaka sa mga tiket",
     "logoUnsupportedWarning": "Hindi makapag-print ng larawan ang {printer}, kaya walang logo ang mga bill nito.",
     "dtRequiredFields": "Mga kinakailangang field",
-    "dtAlertMinutes": "Alerto sa paghihintay pagkalipas ng (minuto, 0 para i-off)"
+    "dtAlertMinutes": "Alerto sa paghihintay pagkalipas ng (minuto, 0 para i-off)",
+    "oneShiftPerStaffReportsHint": "I-on ito para magkaroon ang bawat cashier ng sariling drawer at Z report sa Aking mga ulat."
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",
@@ -3225,7 +3248,8 @@
       "aiManage": "I-configure ang AI assistant at ang key ng provider nito",
       "aiCreditsManage": "Bumili at mag-redeem ng mga AI credit",
       "onlinePaymentsManage": "I-configure ang online payments",
-      "dropboxManage": "Ikonekta at pamahalaan ang mga Dropbox backup"
+      "dropboxManage": "Ikonekta at pamahalaan ang mga Dropbox backup",
+      "reportsOwn": "Tingnan ang sarili mong nakolektang benta at ulat ng shift"
     },
     "editorSubtitle": "I-configure ang mga default ng tungkulin o gumawa ng eksepsiyon para sa isang miyembro ng staff. Magkakabisa ang mga pagbabago sa susunod nilang aksyon.",
     "roleDefaultsTab": "Mga default ng tungkulin",

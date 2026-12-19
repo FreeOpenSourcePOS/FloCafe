@@ -723,7 +723,29 @@
     "tables": "टेबल",
     "auditLog": "ऑडिट लॉग",
     "channelOrders": "ऑनलाइन ऑर्डर",
-    "driveThrough": "ड्राइव-थ्रू"
+    "driveThrough": "ड्राइव-थ्रू",
+    "myReports": "मेरी रिपोर्ट"
+  },
+  "myReports": {
+    "title": "मेरी रिपोर्ट",
+    "collectedByYou": "आपके द्वारा वसूला गया",
+    "collectedBy": "{name} द्वारा वसूला गया",
+    "presetToday": "आज",
+    "presetThisShift": "यह शिफ्ट",
+    "presetYesterday": "कल",
+    "presetCustom": "कस्टम",
+    "staffPicker": "स्टाफ सदस्य",
+    "collected": "वसूला गया",
+    "ordersTaken": "लिए गए ऑर्डर",
+    "avgTicket": "औसत बिल",
+    "discountsApplied": "लागू छूट",
+    "estimatedNote": "इसमें पुराने भुगतान शामिल हैं जिनका वसूलने वाला दर्ज नहीं है, इसलिए ये आँकड़े अनुमानित हैं।",
+    "shifts": "शिफ्ट",
+    "shiftLabel": "शिफ्ट {id}",
+    "statusOpen": "खुली",
+    "noShifts": "अभी कोई शिफ्ट नहीं।",
+    "noOpenShift": "आपकी कोई शिफ्ट खुली नहीं है।",
+    "loadFailed": "आपकी रिपोर्ट लोड नहीं हो सकी।"
   },
   "orders": {
     "manageBills": "इनवॉइस प्रबंधित करें",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "टिकट पर प्लेट प्रिंट करें",
     "logoUnsupportedWarning": "{printer} चित्र प्रिंट नहीं कर सकता, इसलिए इसके बिल लोगो के बिना छपते हैं।",
     "dtRequiredFields": "ज़रूरी फ़ील्ड",
-    "dtAlertMinutes": "प्रतीक्षा चेतावनी (मिनट बाद, 0 से बंद)"
+    "dtAlertMinutes": "प्रतीक्षा चेतावनी (मिनट बाद, 0 से बंद)",
+    "oneShiftPerStaffReportsHint": "इसे चालू करें ताकि हर कैशियर को मेरी रिपोर्ट में अपना ड्रॉअर और Z रिपोर्ट मिले।"
   },
   "setup": {
     "alreadyCompleted": "इस इंस्टाल पर सेटअप पहले ही पूरा हो चुका है. लॉगिन करने के लिए पुनः निर्देशित किया जा रहा है...",
@@ -3225,7 +3248,8 @@
       "aiManage": "AI सहायक और उसकी प्रदाता कुंजी कॉन्फ़िगर करें",
       "aiCreditsManage": "एआई क्रेडिट खरीदें और कोड रीडीम करें",
       "onlinePaymentsManage": "ऑनलाइन भुगतान कॉन्फ़िगर करें",
-      "dropboxManage": "Dropbox बैकअप कनेक्ट और प्रबंधित करें"
+      "dropboxManage": "Dropbox बैकअप कनेक्ट और प्रबंधित करें",
+      "reportsOwn": "अपनी वसूली गई बिक्री और शिफ्ट रिपोर्ट देखें"
     },
     "editorSubtitle": "भूमिका की डिफ़ॉल्ट सेटिंग्स कॉन्फ़िगर करें या एक कर्मचारी के लिए अपवाद बनाएँ। बदलाव उनके अगले कार्य पर लागू होंगे।",
     "roleDefaultsTab": "भूमिका डिफ़ॉल्ट",

@@ -723,7 +723,29 @@
     "tables": "Meja",
     "auditLog": "Log audit",
     "channelOrders": "Pesanan daring",
-    "driveThrough": "Drive-thru"
+    "driveThrough": "Drive-thru",
+    "myReports": "Laporan saya"
+  },
+  "myReports": {
+    "title": "Laporan saya",
+    "collectedByYou": "Ditagih oleh Anda",
+    "collectedBy": "Ditagih oleh {name}",
+    "presetToday": "Hari ini",
+    "presetThisShift": "Shift ini",
+    "presetYesterday": "Kemarin",
+    "presetCustom": "Kustom",
+    "staffPicker": "Staf",
+    "collected": "Ditagih",
+    "ordersTaken": "Pesanan diambil",
+    "avgTicket": "Rata-rata struk",
+    "discountsApplied": "Diskon diterapkan",
+    "estimatedNote": "Termasuk pembayaran lama tanpa penagih tercatat, sehingga angka ini hanya perkiraan.",
+    "shifts": "Shift",
+    "shiftLabel": "Giliran {id}",
+    "statusOpen": "Buka",
+    "noShifts": "Belum ada shift.",
+    "noOpenShift": "Anda tidak memiliki shift yang terbuka.",
+    "loadFailed": "Laporan Anda tidak dapat dimuat."
   },
   "orders": {
     "manageBills": "Kelola faktur",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Cetak pelat pada tiket",
     "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo.",
     "dtRequiredFields": "Kolom wajib",
-    "dtAlertMinutes": "Peringatan tunggu setelah (menit, 0 untuk mematikan)"
+    "dtAlertMinutes": "Peringatan tunggu setelah (menit, 0 untuk mematikan)",
+    "oneShiftPerStaffReportsHint": "Aktifkan agar setiap kasir mendapat laci dan laporan Z sendiri di Laporan saya."
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",
@@ -3225,7 +3248,8 @@
       "aiManage": "Konfigurasi asisten AI dan kunci penyedianya",
       "aiCreditsManage": "Beli dan tukarkan kredit AI",
       "onlinePaymentsManage": "Konfigurasi pembayaran online",
-      "dropboxManage": "Hubungkan dan kelola pencadangan Dropbox"
+      "dropboxManage": "Hubungkan dan kelola pencadangan Dropbox",
+      "reportsOwn": "Lihat penjualan yang Anda tagih dan laporan shift Anda"
     },
     "editorSubtitle": "Konfigurasikan default peran atau buat pengecualian untuk satu staf. Perubahan berlaku pada tindakan berikutnya.",
     "roleDefaultsTab": "Default peran",

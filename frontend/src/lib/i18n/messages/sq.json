@@ -723,7 +723,29 @@
     "inventory": "Inventari",
     "auditLog": "Regjistri i auditimit",
     "channelOrders": "Porositë online",
-    "driveThrough": "Shërbim në makinë"
+    "driveThrough": "Shërbim në makinë",
+    "myReports": "Raportet e mia"
+  },
+  "myReports": {
+    "title": "Raportet e mia",
+    "collectedByYou": "Arkëtuar nga ju",
+    "collectedBy": "Arkëtuar nga {name}",
+    "presetToday": "Sot",
+    "presetThisShift": "Kjo ndërresë",
+    "presetYesterday": "Dje",
+    "presetCustom": "E personalizuar",
+    "staffPicker": "Anëtar i stafit",
+    "collected": "Arkëtuar",
+    "ordersTaken": "Porosi të marra",
+    "avgTicket": "Fatura mesatare",
+    "discountsApplied": "Zbritje të aplikuara",
+    "estimatedNote": "Përfshin pagesa më të vjetra pa arkëtues të regjistruar, ndaj këto shifra janë të vlerësuara.",
+    "shifts": "Ndërresat",
+    "shiftLabel": "Ndërresa {id}",
+    "statusOpen": "E hapur",
+    "noShifts": "Ende pa ndërresa.",
+    "noOpenShift": "Nuk keni ndërresë të hapur.",
+    "loadFailed": "Raporti juaj nuk u ngarkua."
   },
   "orders": {
     "manageBills": "Menaxho faturat",
@@ -2968,7 +2990,8 @@
     "dtPrintPlate": "Printo targën në bileta",
     "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo.",
     "dtRequiredFields": "Fushat e detyrueshme",
-    "dtAlertMinutes": "Sinjalizim pritjeje pas (minuta, 0 e çaktivizon)"
+    "dtAlertMinutes": "Sinjalizim pritjeje pas (minuta, 0 e çaktivizon)",
+    "oneShiftPerStaffReportsHint": "Aktivizojeni që çdo arkëtar të ketë sirtarin dhe raportin Z të vet te Raportet e mia."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -3225,7 +3248,8 @@
       "aiManage": "Konfiguro asistentin AI dhe çelësin e ofruesit të tij",
       "aiCreditsManage": "Blini kredite AI dhe përdorni kode promocionale",
       "onlinePaymentsManage": "Konfiguro pagesat online",
-      "dropboxManage": "Lidh dhe menaxho kopjet rezervë të Dropbox"
+      "dropboxManage": "Lidh dhe menaxho kopjet rezervë të Dropbox",
+      "reportsOwn": "Shihni shitjet tuaja të arkëtuara dhe raportet e ndërresave"
     },
     "editorSubtitle": "Konfiguroni vlerat e parazgjedhura të rolit ose bëni një përjashtim për një staf. Ndryshimet zbatohen në veprimin e tij të ardhshëm.",
     "roleDefaultsTab": "Vlerat e parazgjedhura të rolit",

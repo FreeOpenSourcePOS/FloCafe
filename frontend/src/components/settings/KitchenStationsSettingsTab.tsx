@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { ChefHat, Plus, Trash2 } from 'lucide-react';
@@ -22,11 +22,24 @@ import {
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { RoutingModeCards } from '@/components/settings/kitchen-stations/RoutingModeCards';
+import { StationItemPicker } from '@/components/settings/kitchen-stations/StationItemPicker';
+import { StationRouteCheck } from '@/components/settings/kitchen-stations/StationRouteCheck';
+import {
+  describeDefaultRoute,
+  parseIdList,
+  stationMode,
+  stationPicks,
+  type MenuProduct,
+  type StationMode,
+} from '@/components/settings/kitchen-stations/routing';
 
 export interface KitchenStation {
   id: string;
   name: string;
   category_ids?: string | null;
+  routing_mode?: string | null;
+  product_ids?: string | null;
   printer_id?: string | null;
   is_active: number;
   sort_order: number;
@@ -41,6 +54,8 @@ export interface StaffOption {
 export interface CategoryOption {
   id: string;
   name: string;
+  parent_id?: string | null;
+  is_active?: number | boolean;
 }
 
 export interface KitchenStationsSettingsTabProps {
@@ -57,6 +72,24 @@ export interface KitchenStationsSettingsTabProps {
   onFetchStations: () => Promise<boolean>;
   onFetchStationUsers: (stationId: string) => Promise<void>;
 }
+
+interface StationForm {
+  name: string;
+  mode: StationMode;
+  category_ids: string[];
+  product_ids: string[];
+  printer_id: string;
+  chef_user_ids: string[];
+}
+
+const EMPTY_STATION_FORM: StationForm = {
+  name: '',
+  mode: 'selected',
+  category_ids: [],
+  product_ids: [],
+  printer_id: '',
+  chef_user_ids: [],
+};
 
 const inFlightStationSaves = new Set<string>();
 const stationSaveListeners = new Set<() => void>();
@@ -96,12 +129,24 @@ export function KitchenStationsSettingsTab({
   const [stationRemoval, setStationRemoval] = useState<RemovalTarget | null>(null);
   const [showStationForm, setShowStationForm] = useState(false);
   const [editingStationId, setEditingStationId] = useState<string | null>(null);
-  const [stationForm, setStationForm] = useState<{
-    name: string;
-    category_ids: string[];
-    printer_id: string;
-    chef_user_ids: string[];
-  }>({ name: '', category_ids: [], printer_id: '', chef_user_ids: [] });
+  const [stationForm, setStationForm] = useState<StationForm>(EMPTY_STATION_FORM);
+  const [pickMissing, setPickMissing] = useState(false);
+  const [products, setProducts] = useState<MenuProduct[]>([]);
+  useEffect(() => {
+    if (!canManageKitchenStations) return;
+    let cancelled = false;
+    api
+      .get('/kitchen-stations/menu-items')
+      .then((res) => {
+        if (!cancelled) setProducts(res.data.products || []);
+      })
+      .catch(() => {
+        /* picking categories still works without the item list */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canManageKitchenStations]);
   const saveKey = stationSaveKey(currentTenantId);
   const savingStation = useSyncExternalStore(
     subscribeStationSaving,
@@ -109,62 +154,24 @@ export function KitchenStationsSettingsTab({
     () => false,
   );
 
-  const stationCategoryIdsByStation = new Map<string, string[]>();
-  const stationsByCategoryId = new Map<string, KitchenStation[]>();
-  for (const station of stations) {
-    let categoryIds: string[] = [];
-    try {
-      const parsed = station.category_ids ? JSON.parse(station.category_ids) : [];
-      categoryIds = Array.isArray(parsed) ? parsed.map(String) : [];
-    } catch {
-      /* ignore malformed legacy values */
-    }
-    stationCategoryIdsByStation.set(station.id, categoryIds);
-    for (const categoryId of categoryIds) {
-      const assignedStations = stationsByCategoryId.get(categoryId) || [];
-      assignedStations.push(station);
-      stationsByCategoryId.set(categoryId, assignedStations);
-    }
-  }
-  const defaultStationCategories = stationCategories.filter(
-    (category) => !stationsByCategoryId.has(category.id),
-  );
   const defaultKitchenPrinter = [...hwPrinters]
     .filter((printer) => printer.connection_type !== 'webusb')
     .sort((a, b) => b.is_default - a.is_default || a.name.localeCompare(b.name))[0];
-  const selectedStationCategories = stationCategories.filter((category) =>
-    stationForm.category_ids.includes(category.id),
-  );
-  const availableStationCategories = stationCategories.filter((category) => {
-    if (stationForm.category_ids.includes(category.id)) return false;
-    const assignedElsewhere = (stationsByCategoryId.get(category.id) || []).some(
-      (station) => station.id !== editingStationId,
-    );
-    return !assignedElsewhere;
-  });
-  const categoriesAssignedElsewhere = stationCategories.filter((category) => {
-    if (stationForm.category_ids.includes(category.id)) return false;
-    return (stationsByCategoryId.get(category.id) || []).some(
-      (station) => station.id !== editingStationId,
-    );
-  });
+  const otherStations = stations.filter((station) => station.id !== editingStationId);
+  const restStation = otherStations.find((station) => stationMode(station) === 'rest');
+  const defaultRoute = describeDefaultRoute(stations, hwPrinters);
 
   const openAddStation = () => {
     if (!canManageKitchenStations) return;
     setEditingStationId(null);
-    setStationForm({ name: '', category_ids: [], printer_id: '', chef_user_ids: [] });
+    setStationForm(EMPTY_STATION_FORM);
+    setPickMissing(false);
     setShowStationForm(true);
   };
 
   const openEditStation = async (station: KitchenStation) => {
     if (!canManageKitchenStations) return;
     setEditingStationId(station.id);
-    let categoryIds: string[] = [];
-    try {
-      categoryIds = station.category_ids ? JSON.parse(station.category_ids) : [];
-    } catch {
-      categoryIds = [];
-    }
     let chefUserIds = (stationUsersByStation[station.id] || [])
       .filter((u) => u.role === 'chef')
       .map((u) => u.id);
@@ -180,16 +187,19 @@ export function KitchenStationsSettingsTab({
         /* ignore */
       }
     }
+    setPickMissing(false);
     setStationForm({
       name: station.name,
-      category_ids: categoryIds,
+      mode: stationMode(station),
+      category_ids: parseIdList(station.category_ids),
+      product_ids: parseIdList(station.product_ids),
       printer_id: station.printer_id || '',
       chef_user_ids: chefUserIds,
     });
     setShowStationForm(true);
   };
 
-  const toggleStationFormValue = (field: 'category_ids', value: string) => {
+  const toggleStationFormValue = (field: 'category_ids' | 'product_ids', value: string) => {
     if (!canManageKitchenStations) return;
     setStationForm((prev) => {
       const set = new Set(prev[field]);
@@ -197,6 +207,7 @@ export function KitchenStationsSettingsTab({
       else set.add(value);
       return { ...prev, [field]: Array.from(set) };
     });
+    setPickMissing(false);
   };
 
   const saveStation = async () => {
@@ -205,12 +216,23 @@ export function KitchenStationsSettingsTab({
       toast.error(t('stationNameRequired'));
       return;
     }
+    if (
+      stationForm.mode === 'selected' &&
+      stationForm.category_ids.length === 0 &&
+      stationForm.product_ids.length === 0
+    ) {
+      setPickMissing(true);
+      return;
+    }
     inFlightStationSaves.add(saveKey);
     notifyStationSaveListeners();
     try {
+      const picked = stationForm.mode === 'selected';
       const payload = {
         name: stationForm.name.trim(),
-        category_ids: stationForm.category_ids,
+        routing_mode: stationForm.mode,
+        category_ids: picked ? stationForm.category_ids : [],
+        product_ids: picked ? stationForm.product_ids : [],
         printer_id: stationForm.printer_id || null,
       };
       let stationId = editingStationId;
@@ -278,9 +300,13 @@ export function KitchenStationsSettingsTab({
                 {defaultKitchenPrinter?.name || t('stationNoPrinterConfigured')}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {defaultStationCategories.length > 0
-                  ? defaultStationCategories.map((category) => category.name).join(', ')
-                  : t('stationNoDefaultCategories')}
+                {defaultRoute.kind === 'nothing'
+                  ? defaultRoute.by === 'rest'
+                    ? t('stationDefaultNothingRest', { station: defaultRoute.station })
+                    : t('stationDefaultNothingAll', { station: defaultRoute.station })
+                  : defaultRoute.kind === 'copies'
+                    ? t('stationDefaultCopiesOnly')
+                    : `${t('stationDefaultUnpicked')}${defaultRoute.alsoCopies ? ` ${t('stationDefaultAlsoCopies')}` : ''}`}
               </p>
             </div>
           </div>
@@ -290,10 +316,23 @@ export function KitchenStationsSettingsTab({
           ) : (
             <>
               {stations.map((station) => {
-                const categoryIds = stationCategoryIdsByStation.get(station.id) || [];
-                const categoryNames = categoryIds
+                const mode = stationMode(station);
+                const picks = stationPicks(station);
+                const categoryNames = picks.categories
                   .map((id) => stationCategories.find((c) => c.id === id)?.name)
                   .filter(Boolean);
+                const summaryParts = [
+                  categoryNames.join(', '),
+                  picks.products.length > 0
+                    ? t('stationItemCount', { count: picks.products.length })
+                    : '',
+                ].filter(Boolean);
+                const summary =
+                  mode === 'all'
+                    ? t('stationModeAll')
+                    : mode === 'rest'
+                      ? t('stationModeRest')
+                      : summaryParts.join(' + ');
                 const printer = hwPrinters.find((p) => p.id === station.printer_id);
                 const chefs = (stationUsersByStation[station.id] || []).filter(
                   (u) => u.role === 'chef',
@@ -306,9 +345,7 @@ export function KitchenStationsSettingsTab({
                     <div className="min-w-0">
                       <p className="font-medium text-foreground">{station.name}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {categoryNames.length > 0
-                          ? categoryNames.join(', ')
-                          : t('stationNoCategories')}
+                        {summary}
                         {' · '}
                         {printer ? printer.name : t('stationNoPrinter')}
                         {' · '}
@@ -340,9 +377,22 @@ export function KitchenStationsSettingsTab({
           )}
         </div>
 
+        {canManageKitchenStations && (
+          <StationRouteCheck
+            products={products}
+            defaultPrinterName={defaultKitchenPrinter?.name}
+            stationsKey={stations
+              .map(
+                (st) =>
+                  `${st.id}:${st.routing_mode}:${st.category_ids}:${st.product_ids}:${st.printer_id}`,
+              )
+              .join('|')}
+          />
+        )}
+
         {canManageKitchenStations && showStationForm && (
           <Dialog open={showStationForm} onOpenChange={setShowStationForm}>
-            <DialogContent>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
               <DialogHeader>
                 <DialogTitle>{editingStationId ? t('editStation') : t('addStation')}</DialogTitle>
                 <DialogDescription>{t('stationFormHint')}</DialogDescription>
@@ -361,128 +411,39 @@ export function KitchenStationsSettingsTab({
                   />
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label className="block text-sm font-medium text-foreground">
-                      {t('stationCategories')}
-                    </label>
-                    {stationForm.category_ids.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setStationForm((f) => ({ ...f, category_ids: [] }))}
-                        className="text-xs font-medium text-brand hover:underline"
-                      >
-                        {tCommon('clear')}
-                      </button>
-                    )}
-                  </div>
-                  <div className="mb-2">
-                    <label
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-full text-xs cursor-pointer transition-colors ${
-                        stationForm.category_ids.length === 0
-                          ? 'border-brand/50 bg-brand/5 text-foreground font-medium hover:bg-brand/10'
-                          : 'border-border text-muted-foreground hover:bg-muted'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={stationForm.category_ids.length === 0}
-                        onChange={() => setStationForm((f) => ({ ...f, category_ids: [] }))}
-                        className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                <fieldset className="space-y-2">
+                  <legend className="block text-sm font-medium text-foreground mb-1.5">
+                    {t('stationWhatPrints')}
+                  </legend>
+                  <RoutingModeCards
+                    value={stationForm.mode}
+                    onChange={(mode) => {
+                      setStationForm((f) => ({ ...f, mode }));
+                      setPickMissing(false);
+                    }}
+                    restTakenBy={restStation?.name ?? null}
+                  />
+                  {stationForm.mode === 'selected' ? (
+                    stationCategories.length === 0 && products.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">{t('noCategoriesYet')}</p>
+                    ) : (
+                      <StationItemPicker
+                        categories={stationCategories}
+                        products={products}
+                        categoryIds={stationForm.category_ids}
+                        productIds={stationForm.product_ids}
+                        onToggleCategory={(id) => toggleStationFormValue('category_ids', id)}
+                        onToggleProduct={(id) => toggleStationFormValue('product_ids', id)}
+                        otherStations={otherStations}
                       />
-                      {t('stationNoCategories')}
-                    </label>
-                  </div>
-                  {stationCategories.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t('noCategoriesYet')}</p>
-                  ) : (
-                    <div className="space-y-3 max-h-56 overflow-y-auto pe-1">
-                      <div>
-                        <p className="text-xs font-medium text-foreground mb-1.5">
-                          {t('stationSelectedCategories')}
-                        </p>
-                        {selectedStationCategories.length > 0 ? (
-                          <div className="flex flex-wrap gap-2">
-                            {selectedStationCategories.map((cat) => (
-                              <label
-                                key={cat.id}
-                                className="flex items-center gap-1.5 px-2.5 py-1 border border-brand/50 bg-brand/5 rounded-full text-xs cursor-pointer hover:bg-brand/10"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={stationForm.category_ids.includes(cat.id)}
-                                  onChange={() => toggleStationFormValue('category_ids', cat.id)}
-                                  className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                                />
-                                {cat.name}
-                              </label>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-muted-foreground">
-                            {t('stationNoCategories')}
-                          </p>
-                        )}
-                      </div>
-
-                      <div>
-                        <p className="text-xs font-medium text-foreground mb-1.5">
-                          {t('stationAvailableCategories')}
-                        </p>
-                        {availableStationCategories.length > 0 ? (
-                          <div className="flex flex-wrap gap-2">
-                            {availableStationCategories.map((cat) => (
-                              <label
-                                key={cat.id}
-                                className="flex items-center gap-1.5 px-2.5 py-1 border border-border rounded-full text-xs cursor-pointer hover:bg-muted"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={stationForm.category_ids.includes(cat.id)}
-                                  onChange={() => toggleStationFormValue('category_ids', cat.id)}
-                                  className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                                />
-                                {cat.name}
-                              </label>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-muted-foreground">
-                            {t('stationNoAvailableCategories')}
-                          </p>
-                        )}
-                      </div>
-
-                      {categoriesAssignedElsewhere.length > 0 && (
-                        <div>
-                          <p className="text-xs font-medium text-muted-foreground mb-1.5">
-                            {t('stationAssignedCategories')}
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {categoriesAssignedElsewhere.map((cat) => (
-                              <label
-                                key={cat.id}
-                                className="flex items-center gap-1.5 px-2.5 py-1 border border-border rounded-full text-xs cursor-pointer hover:bg-muted"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={stationForm.category_ids.includes(cat.id)}
-                                  onChange={() => toggleStationFormValue('category_ids', cat.id)}
-                                  className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                                />
-                                {cat.name} ·{' '}
-                                {(stationsByCategoryId.get(cat.id) || [])
-                                  .filter((station) => station.id !== editingStationId)
-                                  .map((station) => station.name)
-                                  .join(', ')}
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                    )
+                  ) : null}
+                  {pickMissing ? (
+                    <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                      {t('stationPickAtLeastOne')}
+                    </p>
+                  ) : null}
+                </fieldset>
 
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1">

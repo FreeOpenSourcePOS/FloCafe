@@ -2440,6 +2440,14 @@ async function testKitchenStationsRemountPendingSaveGuard() {
       assert.ok(nameInput, 'Station name input rendered');
       nameInput.props.onChange({ target: { value: 'Grill' } });
 
+      const treeMode = harness.render(KitchenStationsSettingsTab, baseProps);
+      const allRadio = collectElements(
+        treeMode,
+        (el) => el.type === 'input' && el.props?.type === 'radio' && el.props.value === 'all',
+      )[0];
+      assert.ok(allRadio, 'Every item radio rendered');
+      allRadio.props.onChange();
+
       const tree3 = harness.render(KitchenStationsSettingsTab, baseProps);
       const saveBtn = collectElements(
         tree3,

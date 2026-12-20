@@ -557,8 +557,8 @@ async function main() {
   await ok('kitchen_station', 'k-1', { action: 'restore' }, 'restore station');
   assertEqualOrThrow(
     one('SELECT category_ids FROM kitchen_stations WHERE id = ?', 'k-1').category_ids,
-    '[]',
-    'categories claimed elsewhere are not taken back',
+    '["c-b"]',
+    'a restored station keeps all its categories even when another station picked them',
   );
   await ok('kitchen_station', 'k-2', { action: 'delete' }, 'delete station');
 

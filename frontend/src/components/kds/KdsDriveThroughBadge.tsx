@@ -25,7 +25,12 @@ export default function KdsDriveThroughBadge({ info }: { info?: KdsDriveThrough 
     .join(' · ');
   if (!text) return null;
   return (
-    <Badge variant="secondary" dir="auto" data-testid="kds-drive-through">
+    <Badge
+      variant="secondary"
+      dir="auto"
+      data-testid="kds-drive-through"
+      className="max-w-full shrink justify-start rounded-lg whitespace-normal break-words"
+    >
       {text}
     </Badge>
   );

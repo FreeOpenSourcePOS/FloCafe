@@ -122,10 +122,9 @@ export function buildBillPrintData(
   business: any,
   isReprint: boolean,
 ): PrintData {
-  const rawItems = Array.isArray(order?.items) ? order.items : [];
-  const mergeItems = business?.merge_identical_items !== false;
-  const taxItems = billLineItems(rawItems, false);
-  const items = billLineItems(rawItems, mergeItems);
+  const items = billLineItems(order?.items, business?.merge_identical_items);
+  // Tax is resolved from unmerged lines so merging never alters per-rate components.
+  const taxItems = billLineItems(order?.items, false);
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
   const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));

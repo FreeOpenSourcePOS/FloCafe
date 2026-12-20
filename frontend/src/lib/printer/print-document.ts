@@ -59,18 +59,12 @@ export interface BillBusinessOptions {
   deliveryShowCustomerPhoneAlways?: boolean;
   showTableNumber?: boolean;
   showLargeOrderNumber?: boolean;
-  /** When omitted, follows POS `billMergeIdenticalItems` (default on). */
-  mergeIdenticalItems?: boolean;
   isReprint?: boolean;
 }
 
-export function resolveMergeIdenticalItems(opts: BillBusinessOptions = {}): boolean {
-  if (opts.mergeIdenticalItems !== undefined) return opts.mergeIdenticalItems;
-  try {
-    return usePosSettingsStore.getState().billMergeIdenticalItems !== false;
-  } catch {
-    return true;
-  }
+/** Printed-bill setting: identical items print as one line (default on). */
+export function billMergeIdenticalItems(): boolean {
+  return usePosSettingsStore.getState().billMergeIdenticalItems !== false;
 }
 
 /** Mask phone number for receipt display — shows only last 4 digits. */
@@ -193,9 +187,7 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
     customerCountryCode && customerPhone && !customerPhone.startsWith(customerCountryCode)
       ? `${customerCountryCode} ${customerPhone}`
       : customerPhone;
-  const rawItems = order?.items ?? [];
-  const mergeItems = resolveMergeIdenticalItems(opts);
-  const items = billLineItems(rawItems, mergeItems);
+  const items = billLineItems(order?.items ?? [], billMergeIdenticalItems());
 
   const showTaxId = opts.includeTaxId === true && !!opts.taxRegistrationNumber;
 

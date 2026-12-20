@@ -723,7 +723,10 @@
     "inventory": "Inventari",
     "auditLog": "Regjistri i auditimit",
     "channelOrders": "Porositë online",
-    "driveThrough": "Shërbim në makinë"
+    "driveThrough": "Shërbim në makinë",
+    "myReports": "Raportet e mia",
+    "varianceReview": "Shqyrtimi i diferencave",
+    "staffComparison": "Krahasimi i stafit"
   },
   "orders": {
     "manageBills": "Menaxho faturat",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "Printo targën në bileta",
     "logoUnsupportedWarning": "{printer} nuk mund të printojë imazhe, prandaj faturat printohen pa logo.",
     "dtRequiredFields": "Fushat e detyrueshme",
-    "dtAlertMinutes": "Sinjalizim pritjeje pas (minuta, 0 e çaktivizon)"
+    "dtAlertMinutes": "Sinjalizim pritjeje pas (minuta, 0 e çaktivizon)",
+    "oneShiftPerStaffReportsHint": "Aktivizojeni që çdo arkëtar të ketë sirtarin dhe raportin Z të vet te Raportet e mia."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -3223,7 +3227,9 @@
       "aiManage": "Konfiguro asistentin AI dhe çelësin e ofruesit të tij",
       "aiCreditsManage": "Blini kredite AI dhe përdorni kode promocionale",
       "onlinePaymentsManage": "Konfiguro pagesat online",
-      "dropboxManage": "Lidh dhe menaxho kopjet rezervë të Dropbox"
+      "dropboxManage": "Lidh dhe menaxho kopjet rezervë të Dropbox",
+      "reportsOwn": "Shihni shitjet tuaja të arkëtuara dhe raportet e ndërresave",
+      "cashVarianceReview": "Shqyrto diferencat e arkës"
     },
     "editorSubtitle": "Konfiguroni vlerat e parazgjedhura të rolit ose bëni një përjashtim për një staf. Ndryshimet zbatohen në veprimin e tij të ardhshëm.",
     "roleDefaultsTab": "Vlerat e parazgjedhura të rolit",
@@ -4102,7 +4108,8 @@
       "connect": "Raportet live të RevFlo",
       "ai_mcp": "Serveri lokal MCP",
       "partner": "Partner dërgese",
-      "delivery_job": "Detyrë dërgese"
+      "delivery_job": "Detyrë dërgese",
+      "cash_variance": "Diferenca e arkës"
     },
     "verb": {
       "created": "Krijuar",
@@ -4185,7 +4192,8 @@
       "import_undone": "Importi u zhbë",
       "queue_retried": "Provuar përsëri",
       "queue_cleared": "Pastruar",
-      "device_renamed": "Telefoni u riemërtua"
+      "device_renamed": "Telefoni u riemërtua",
+      "reviewed": "Shqyrtuar"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",
@@ -5759,5 +5767,62 @@
     "button": "Lër një vlerësim",
     "buttonAria": "Lër një vlerësim në {store}",
     "openFailed": "{store} nuk u hap. Kontrolloni lidhjen dhe provoni përsëri."
+  },
+  "myReports": {
+    "title": "Raportet e mia",
+    "collectedByYou": "Arkëtuar nga ju",
+    "collectedBy": "Arkëtuar nga {name}",
+    "presetToday": "Sot",
+    "presetThisShift": "Kjo ndërresë",
+    "presetYesterday": "Dje",
+    "presetCustom": "E personalizuar",
+    "staffPicker": "Anëtar i stafit",
+    "collected": "Arkëtuar",
+    "ordersTaken": "Porosi të marra",
+    "avgTicket": "Fatura mesatare",
+    "discountsApplied": "Zbritje të aplikuara",
+    "estimatedNote": "Përfshin pagesa më të vjetra pa arkëtues të regjistruar, ndaj këto shifra janë të vlerësuara.",
+    "shifts": "Ndërresat",
+    "shiftLabel": "Ndërresa {id}",
+    "statusOpen": "E hapur",
+    "noShifts": "Ende pa ndërresa.",
+    "noOpenShift": "Nuk keni ndërresë të hapur.",
+    "loadFailed": "Raporti juaj nuk u ngarkua."
+  },
+  "cashVariance": {
+    "title": "Shqyrtimi i diferencave të arkës",
+    "comparisonTitle": "Krahasimi i stafit",
+    "flagOver": "Teprica",
+    "flagShort": "Mungesa",
+    "systemClosed": "Mbyllur nga sistemi",
+    "flagWarning": "Ky numërim është jashtë tolerancës së lejuar dhe do të shënohet për shqyrtim.",
+    "closeNote": "Shënim për menaxherin",
+    "unreviewed": "Pa shqyrtuar",
+    "reviewed": "Shqyrtuar",
+    "markReviewed": "Shëno si të shqyrtuar",
+    "reviewNote": "Shënimi i shqyrtimit",
+    "reviewedBy": "Shqyrtuar nga {name}",
+    "empty": "Nuk ka asgjë për të shqyrtuar.",
+    "allStaff": "I gjithë stafi",
+    "loadFailed": "Ky raport nuk u ngarkua.",
+    "tolerance": "Toleranca e diferencës së arkës",
+    "toleranceHint": "Shëno një ndërresë ose mbylljen e ditës kur numërimi ndryshon më shumë se kjo shumë. Lëre bosh për ta fikur shënimin.",
+    "noticeEnabled": "Njofto pronarin kur mbyllet një ndërresë",
+    "noticeOnlyFlagged": "Vetëm për ndërresat e shënuara",
+    "noticeRecipient": "Numri WhatsApp i pronarit",
+    "noticeHint": "Dërgon një mesazh të shkurtër për çdo ndërresë të mbyllur. Anashkalohet jashtë linje ose në orët e qeta.",
+    "includeStaff": "Përfshi shitjet e stafit dhe diferencat e arkës në përmbledhjen ditore",
+    "collected": "Arkëtuar",
+    "avgTicket": "Fatura mesatare",
+    "discounts": "Zbritje",
+    "voids": "Anulime faturash",
+    "cancellations": "Anulime",
+    "shifts": "Ndërresat",
+    "flaggedShifts": "Ndërresa të shënuara",
+    "moneyHidden": "Kolonat e parave janë të fshehura sepse nuk mund të shihni shifrat financiare.",
+    "exportCsv": "Eksporto CSV",
+    "viewReport": "Shiko raportin",
+    "history": "Historiku i numërimeve të arkës",
+    "saved": "Cilësimet u ruajtën"
   }
 }

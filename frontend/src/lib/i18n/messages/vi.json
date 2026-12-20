@@ -723,7 +723,10 @@
     "tables": "Bàn",
     "auditLog": "Nhật ký kiểm tra",
     "channelOrders": "Đơn đặt trực tuyến",
-    "driveThrough": "Mua tại xe"
+    "driveThrough": "Mua tại xe",
+    "myReports": "Báo cáo của tôi",
+    "varianceReview": "Xem xét chênh lệch",
+    "staffComparison": "So sánh nhân viên"
   },
   "orders": {
     "manageBills": "Quản lý hóa đơn",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "In biển số trên phiếu",
     "logoUnsupportedWarning": "{printer} không in được hình ảnh, nên hóa đơn in ra không có logo.",
     "dtRequiredFields": "Trường bắt buộc",
-    "dtAlertMinutes": "Cảnh báo chờ sau (phút, 0 để tắt)"
+    "dtAlertMinutes": "Cảnh báo chờ sau (phút, 0 để tắt)",
+    "oneShiftPerStaffReportsHint": "Bật để mỗi thu ngân có ngăn kéo và báo cáo Z riêng trong Báo cáo của tôi."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",
@@ -3223,7 +3227,9 @@
       "aiManage": "Cấu hình trợ lý AI và khóa nhà cung cấp",
       "aiCreditsManage": "Mua tín dụng AI và đổi mã",
       "onlinePaymentsManage": "Cấu hình thanh toán trực tuyến",
-      "dropboxManage": "Kết nối và quản lý sao lưu Dropbox"
+      "dropboxManage": "Kết nối và quản lý sao lưu Dropbox",
+      "reportsOwn": "Xem doanh thu bạn đã thu và báo cáo ca của bạn",
+      "cashVarianceReview": "Xem xét chênh lệch tiền mặt"
     },
     "editorSubtitle": "Cấu hình mặc định theo vai trò hoặc tạo ngoại lệ cho một nhân viên. Thay đổi sẽ áp dụng từ hành động tiếp theo của họ.",
     "roleDefaultsTab": "Mặc định vai trò",
@@ -4102,7 +4108,8 @@
       "connect": "Báo cáo trực tiếp RevFlo",
       "ai_mcp": "Máy chủ MCP cục bộ",
       "partner": "Đối tác giao hàng",
-      "delivery_job": "Công việc giao hàng"
+      "delivery_job": "Công việc giao hàng",
+      "cash_variance": "Chênh lệch tiền mặt"
     },
     "verb": {
       "created": "Đã tạo",
@@ -4185,7 +4192,8 @@
       "import_undone": "Đã hoàn tác nhập",
       "queue_retried": "Đã thử lại",
       "queue_cleared": "Đã xóa",
-      "device_renamed": "Đã đổi tên điện thoại"
+      "device_renamed": "Đã đổi tên điện thoại",
+      "reviewed": "Đã xem xét"
     },
     "title": "Nhật ký kiểm tra",
     "subtitle": "Ai đã làm gì, khi nào và từ đâu.",
@@ -5759,5 +5767,62 @@
     "button": "Để lại đánh giá",
     "buttonAria": "Để lại đánh giá trên {store}",
     "openFailed": "Không mở được {store}. Hãy kiểm tra kết nối và thử lại."
+  },
+  "myReports": {
+    "title": "Báo cáo của tôi",
+    "collectedByYou": "Bạn đã thu",
+    "collectedBy": "{name} đã thu",
+    "presetToday": "Hôm nay",
+    "presetThisShift": "Ca này",
+    "presetYesterday": "Hôm qua",
+    "presetCustom": "Tùy chỉnh",
+    "staffPicker": "Nhân viên",
+    "collected": "Đã thu",
+    "ordersTaken": "Đơn đã nhận",
+    "avgTicket": "Hóa đơn trung bình",
+    "discountsApplied": "Giảm giá đã áp dụng",
+    "estimatedNote": "Bao gồm các khoản thanh toán cũ không ghi người thu, nên các số liệu này là ước tính.",
+    "shifts": "Ca làm",
+    "shiftLabel": "Ca {id}",
+    "statusOpen": "Đang mở",
+    "noShifts": "Chưa có ca nào.",
+    "noOpenShift": "Bạn không có ca đang mở.",
+    "loadFailed": "Không thể tải báo cáo của bạn."
+  },
+  "cashVariance": {
+    "title": "Xem xét chênh lệch tiền mặt",
+    "comparisonTitle": "So sánh nhân viên",
+    "flagOver": "Thừa",
+    "flagShort": "Thiếu",
+    "systemClosed": "Hệ thống đã đóng",
+    "flagWarning": "Số đếm này vượt ngoài mức cho phép và sẽ được đánh dấu để xem xét.",
+    "closeNote": "Ghi chú cho quản lý",
+    "unreviewed": "Chưa xem xét",
+    "reviewed": "Đã xem xét",
+    "markReviewed": "Đánh dấu đã xem xét",
+    "reviewNote": "Ghi chú xem xét",
+    "reviewedBy": "{name} đã xem xét",
+    "empty": "Không có gì để xem xét.",
+    "allStaff": "Tất cả nhân viên",
+    "loadFailed": "Không thể tải báo cáo này.",
+    "tolerance": "Ngưỡng chênh lệch tiền mặt",
+    "toleranceHint": "Đánh dấu ca hoặc chốt ngày khi số đếm lệch hơn mức này. Để trống để tắt đánh dấu.",
+    "noticeEnabled": "Nhắn cho chủ quán khi đóng ca",
+    "noticeOnlyFlagged": "Chỉ với ca bị đánh dấu",
+    "noticeRecipient": "Số WhatsApp của chủ quán",
+    "noticeHint": "Gửi một tin nhắn ngắn cho mỗi ca đã đóng. Bỏ qua khi ngoại tuyến hoặc trong giờ yên tĩnh.",
+    "includeStaff": "Đưa doanh số nhân viên và chênh lệch tiền mặt vào tóm tắt hằng ngày",
+    "collected": "Đã thu",
+    "avgTicket": "Hóa đơn trung bình",
+    "discounts": "Giảm giá",
+    "voids": "Hủy món",
+    "cancellations": "Hủy đơn",
+    "shifts": "Ca làm",
+    "flaggedShifts": "Ca bị đánh dấu",
+    "moneyHidden": "Các cột tiền bị ẩn vì bạn không có quyền xem số liệu tài chính.",
+    "exportCsv": "Xuất CSV",
+    "viewReport": "Xem báo cáo",
+    "history": "Lịch sử đếm tiền mặt",
+    "saved": "Đã lưu cài đặt"
   }
 }

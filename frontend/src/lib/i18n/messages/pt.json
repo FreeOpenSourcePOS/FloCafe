@@ -723,7 +723,10 @@
     "tables": "Mesas",
     "auditLog": "Registro de auditoria",
     "channelOrders": "Pedidos online",
-    "driveThrough": "Drive-thru"
+    "driveThrough": "Drive-thru",
+    "myReports": "Meus relatórios",
+    "varianceReview": "Revisão de diferenças",
+    "staffComparison": "Comparação da equipe"
   },
   "orders": {
     "manageBills": "Gerir faturas",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "Imprimir a placa nos tickets",
     "logoUnsupportedWarning": "{printer} não imprime imagens, por isso as contas saem sem o logotipo.",
     "dtRequiredFields": "Campos obrigatórios",
-    "dtAlertMinutes": "Alerta de espera após (minutos, 0 desativa)"
+    "dtAlertMinutes": "Alerta de espera após (minutos, 0 desativa)",
+    "oneShiftPerStaffReportsHint": "Ative para que cada caixa tenha sua própria gaveta e relatório Z em Meus relatórios."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",
@@ -3223,7 +3227,9 @@
       "aiManage": "Configurar o assistente de IA e a chave do provedor",
       "aiCreditsManage": "Comprar e resgatar créditos de IA",
       "onlinePaymentsManage": "Configurar pagamentos online",
-      "dropboxManage": "Conectar e gerenciar os backups do Dropbox"
+      "dropboxManage": "Conectar e gerenciar os backups do Dropbox",
+      "reportsOwn": "Ver suas vendas cobradas e relatórios de turno",
+      "cashVarianceReview": "Revisar diferenças de caixa"
     },
     "editorSubtitle": "Configure os padrões da função ou crie uma exceção para um funcionário. As alterações se aplicam na próxima ação dele.",
     "roleDefaultsTab": "Padrões da função",
@@ -4102,7 +4108,8 @@
       "connect": "Relatórios ao vivo do RevFlo",
       "ai_mcp": "Servidor MCP local",
       "partner": "Parceiro de entrega",
-      "delivery_job": "Tarefa de entrega"
+      "delivery_job": "Tarefa de entrega",
+      "cash_variance": "Diferença de caixa"
     },
     "verb": {
       "created": "Criado",
@@ -4185,7 +4192,8 @@
       "import_undone": "Importação desfeita",
       "queue_retried": "Tentado novamente",
       "queue_cleared": "Limpo",
-      "device_renamed": "Celular renomeado"
+      "device_renamed": "Celular renomeado",
+      "reviewed": "Revisado"
     },
     "title": "Registro de auditoria",
     "subtitle": "Quem fez o quê, quando e de onde.",
@@ -5759,5 +5767,62 @@
     "button": "Deixar uma avaliação",
     "buttonAria": "Deixar uma avaliação na {store}",
     "openFailed": "Não foi possível abrir a {store}. Verifique sua conexão e tente novamente."
+  },
+  "myReports": {
+    "title": "Meus relatórios",
+    "collectedByYou": "Cobrado por você",
+    "collectedBy": "Cobrado por {name}",
+    "presetToday": "Hoje",
+    "presetThisShift": "Este turno",
+    "presetYesterday": "Ontem",
+    "presetCustom": "Personalizado",
+    "staffPicker": "Funcionário",
+    "collected": "Cobrado",
+    "ordersTaken": "Pedidos feitos",
+    "avgTicket": "Ticket médio",
+    "discountsApplied": "Descontos aplicados",
+    "estimatedNote": "Inclui pagamentos antigos sem cobrador registrado, portanto estes valores são estimados.",
+    "shifts": "Turnos",
+    "shiftLabel": "Turno {id}",
+    "statusOpen": "Aberto",
+    "noShifts": "Ainda não há turnos.",
+    "noOpenShift": "Você não tem um turno aberto.",
+    "loadFailed": "Não foi possível carregar seu relatório."
+  },
+  "cashVariance": {
+    "title": "Revisão de diferenças de caixa",
+    "comparisonTitle": "Comparação da equipe",
+    "flagOver": "Sobra",
+    "flagShort": "Falta",
+    "systemClosed": "Fechado pelo sistema",
+    "flagWarning": "Esta contagem está fora da tolerância permitida e será marcada para revisão.",
+    "closeNote": "Observação para o gerente",
+    "unreviewed": "Não revisado",
+    "reviewed": "Revisado",
+    "markReviewed": "Marcar como revisado",
+    "reviewNote": "Observação da revisão",
+    "reviewedBy": "Revisado por {name}",
+    "empty": "Nada para revisar.",
+    "allStaff": "Toda a equipe",
+    "loadFailed": "Não foi possível carregar este relatório.",
+    "tolerance": "Tolerância de diferença de caixa",
+    "toleranceHint": "Marca um turno ou fechamento do dia quando a contagem divergir mais que este valor. Deixe vazio para desligar a marcação.",
+    "noticeEnabled": "Avisar o proprietário ao fechar um turno",
+    "noticeOnlyFlagged": "Somente turnos marcados",
+    "noticeRecipient": "WhatsApp do proprietário",
+    "noticeHint": "Envia uma mensagem curta por turno fechado. Ignorado offline ou em horário de silêncio.",
+    "includeStaff": "Incluir vendas da equipe e diferenças de caixa no resumo diário",
+    "collected": "Cobrado",
+    "avgTicket": "Ticket médio",
+    "discounts": "Descontos",
+    "voids": "Cancelamentos de item",
+    "cancellations": "Cancelamentos",
+    "shifts": "Turnos",
+    "flaggedShifts": "Turnos marcados",
+    "moneyHidden": "As colunas de valores estão ocultas porque você não pode ver números financeiros.",
+    "exportCsv": "Exportar CSV",
+    "viewReport": "Ver relatório",
+    "history": "Histórico de contagens de caixa",
+    "saved": "Configurações salvas"
   }
 }

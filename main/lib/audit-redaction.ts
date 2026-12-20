@@ -26,7 +26,12 @@ export function isSecretKey(key: string): boolean {
 
 /** Setting prefixes owned by dedicated permission-gated routes and never exposed in bulk/scalar settings. */
 export function isPrivateSettingsKey(key: string): boolean {
-  return key.startsWith('google_drive_') || key.startsWith('dropbox_') || key.startsWith('ai_');
+  return (
+    key.startsWith('google_drive_') ||
+    key.startsWith('dropbox_') ||
+    key.startsWith('ai_') ||
+    key === 'shift_close_notice_config'
+  );
 }
 
 export function isPersonalKey(key: string): boolean {

@@ -723,7 +723,10 @@
     "inventory": "المخزون",
     "auditLog": "سجل التدقيق",
     "channelOrders": "الطلبات عبر الإنترنت",
-    "driveThrough": "خدمة السيارات"
+    "driveThrough": "خدمة السيارات",
+    "myReports": "تقاريري",
+    "varianceReview": "مراجعة الفروقات",
+    "staffComparison": "مقارنة الموظفين"
   },
   "orders": {
     "manageBills": "إدارة الفواتير",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "اطبع اللوحة على التذاكر",
     "logoUnsupportedWarning": "لا يمكن للطابعة {printer} طباعة الصور، لذا تُطبع فواتيرها بدون الشعار.",
     "dtRequiredFields": "الحقول المطلوبة",
-    "dtAlertMinutes": "تنبيه الانتظار بعد (بالدقائق، 0 لإيقافه)"
+    "dtAlertMinutes": "تنبيه الانتظار بعد (بالدقائق، 0 لإيقافه)",
+    "oneShiftPerStaffReportsHint": "فعّل هذا ليحصل كل أمين صندوق على درجه الخاص وتقرير Z في تقاريري."
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",
@@ -3223,7 +3227,9 @@
       "aiManage": "إعداد مساعد الذكاء الاصطناعي ومفتاح مزوّده",
       "aiCreditsManage": "شراء رصيد الذكاء الاصطناعي واستخدام رموز الاسترداد",
       "onlinePaymentsManage": "إعداد المدفوعات عبر الإنترنت",
-      "dropboxManage": "ربط النسخ الاحتياطية على Dropbox وإدارتها"
+      "dropboxManage": "ربط النسخ الاحتياطية على Dropbox وإدارتها",
+      "reportsOwn": "عرض مبيعاتك المحصّلة وتقارير ورديتك",
+      "cashVarianceReview": "مراجعة فروقات النقد"
     },
     "editorSubtitle": "قم بتكوين إعدادات الأدوار الافتراضية أو أنشئ استثناءً لموظف واحد. يتم تطبيق التغييرات على إجراءاته التالية.",
     "roleDefaultsTab": "إعدادات الدور",
@@ -4102,7 +4108,8 @@
       "connect": "تقارير RevFlo المباشرة",
       "ai_mcp": "خادم MCP المحلي",
       "partner": "شريك التوصيل",
-      "delivery_job": "مهمة توصيل"
+      "delivery_job": "مهمة توصيل",
+      "cash_variance": "فرق النقد"
     },
     "verb": {
       "created": "تم إنشاؤه",
@@ -4185,7 +4192,8 @@
       "import_undone": "تم التراجع عن الاستيراد",
       "queue_retried": "أُعيدت المحاولة",
       "queue_cleared": "تم المسح",
-      "device_renamed": "تمت إعادة تسمية الهاتف"
+      "device_renamed": "تمت إعادة تسمية الهاتف",
+      "reviewed": "تمت المراجعة"
     },
     "title": "سجل التدقيق",
     "subtitle": "من فعل ماذا ومتى ومن أين.",
@@ -5759,5 +5767,62 @@
     "button": "اترك تقييمًا",
     "buttonAria": "اترك تقييمًا على {store}",
     "openFailed": "تعذّر فتح {store}. تحقق من اتصالك وحاول مرة أخرى."
+  },
+  "myReports": {
+    "title": "تقاريري",
+    "collectedByYou": "حصّلتَها أنت",
+    "collectedBy": "حصّلها {name}",
+    "presetToday": "اليوم",
+    "presetThisShift": "هذه الوردية",
+    "presetYesterday": "أمس",
+    "presetCustom": "مخصص",
+    "staffPicker": "الموظف",
+    "collected": "المحصّل",
+    "ordersTaken": "الطلبات المستلمة",
+    "avgTicket": "متوسط الفاتورة",
+    "discountsApplied": "الخصومات المطبقة",
+    "estimatedNote": "تتضمن مدفوعات أقدم بلا محصّل مسجّل، لذا فهذه الأرقام تقديرية.",
+    "shifts": "الورديات",
+    "shiftLabel": "الوردية {id}",
+    "statusOpen": "مفتوحة",
+    "noShifts": "لا توجد ورديات بعد.",
+    "noOpenShift": "ليس لديك وردية مفتوحة.",
+    "loadFailed": "تعذر تحميل تقريرك."
+  },
+  "cashVariance": {
+    "title": "مراجعة فروقات النقد",
+    "comparisonTitle": "مقارنة الموظفين",
+    "flagOver": "زيادة",
+    "flagShort": "نقص",
+    "systemClosed": "أُغلقت بواسطة النظام",
+    "flagWarning": "هذا العدّ خارج الحد المسموح وسيُعلَّم للمراجعة.",
+    "closeNote": "ملاحظة للمدير",
+    "unreviewed": "غير مراجَع",
+    "reviewed": "تمت المراجعة",
+    "markReviewed": "وضع علامة مراجَع",
+    "reviewNote": "ملاحظة المراجعة",
+    "reviewedBy": "راجعه {name}",
+    "empty": "لا شيء للمراجعة.",
+    "allStaff": "كل الموظفين",
+    "loadFailed": "تعذر تحميل هذا التقرير.",
+    "tolerance": "حد تسامح فرق النقد",
+    "toleranceHint": "علّم الوردية أو إغلاق اليوم عندما يتجاوز فرق العدّ هذا المبلغ. اتركه فارغًا لإيقاف التعليم.",
+    "noticeEnabled": "أرسل رسالة للمالك عند إغلاق وردية",
+    "noticeOnlyFlagged": "للورديات المعلَّمة فقط",
+    "noticeRecipient": "رقم واتساب المالك",
+    "noticeHint": "يرسل رسالة قصيرة واحدة لكل وردية مغلقة. تُتخطى أثناء عدم الاتصال أو في ساعات الهدوء.",
+    "includeStaff": "تضمين مبيعات الموظفين وفرق النقد في الملخص اليومي",
+    "collected": "المحصّل",
+    "avgTicket": "متوسط الفاتورة",
+    "discounts": "الخصومات",
+    "voids": "الإلغاءات بعد الإصدار",
+    "cancellations": "الإلغاءات",
+    "shifts": "الورديات",
+    "flaggedShifts": "ورديات معلَّمة",
+    "moneyHidden": "أعمدة المبالغ مخفية لأنك لا تستطيع عرض الأرقام المالية.",
+    "exportCsv": "تصدير CSV",
+    "viewReport": "عرض التقرير",
+    "history": "سجل عدّ النقد",
+    "saved": "تم حفظ الإعدادات"
   }
 }

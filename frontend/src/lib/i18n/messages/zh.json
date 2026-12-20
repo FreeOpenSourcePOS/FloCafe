@@ -723,7 +723,10 @@
     "inventory": "库存",
     "auditLog": "审计日志",
     "channelOrders": "线上订单",
-    "driveThrough": "免下车"
+    "driveThrough": "免下车",
+    "myReports": "我的报表",
+    "varianceReview": "差异审核",
+    "staffComparison": "员工对比"
   },
   "orders": {
     "manageBills": "管理发票",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "在小票上打印车牌",
     "logoUnsupportedWarning": "{printer} 无法打印图像，因此账单打印时不含徽标。",
     "dtRequiredFields": "必填字段",
-    "dtAlertMinutes": "等候提醒时间（分钟，0 为关闭）"
+    "dtAlertMinutes": "等候提醒时间（分钟，0 为关闭）",
+    "oneShiftPerStaffReportsHint": "开启后，每位收银员在“我的报表”中都有自己的钱箱和 Z 报表。"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",
@@ -3223,7 +3227,9 @@
       "aiManage": "配置 AI 助手及其提供商密钥",
       "aiCreditsManage": "购买 AI 积分并兑换代码",
       "onlinePaymentsManage": "配置在线支付",
-      "dropboxManage": "连接并管理 Dropbox 备份"
+      "dropboxManage": "连接并管理 Dropbox 备份",
+      "reportsOwn": "查看你自己收款的销售额和班次报表",
+      "cashVarianceReview": "审核现金差异"
     },
     "editorSubtitle": "配置角色默认权限，或为某位员工设置例外。更改将在其下次操作时生效。",
     "roleDefaultsTab": "角色默认值",
@@ -4102,7 +4108,8 @@
       "connect": "RevFlo 实时报表",
       "ai_mcp": "本地 MCP 服务器",
       "partner": "配送合作伙伴",
-      "delivery_job": "配送任务"
+      "delivery_job": "配送任务",
+      "cash_variance": "现金差异"
     },
     "verb": {
       "created": "已创建",
@@ -4185,7 +4192,8 @@
       "import_undone": "已撤销导入",
       "queue_retried": "已重试",
       "queue_cleared": "已清除",
-      "device_renamed": "已重命名手机"
+      "device_renamed": "已重命名手机",
+      "reviewed": "已审核"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",
@@ -5759,5 +5767,62 @@
     "button": "留下评价",
     "buttonAria": "在 {store} 上留下评价",
     "openFailed": "无法打开 {store}。请检查网络连接后重试。"
+  },
+  "myReports": {
+    "title": "我的报表",
+    "collectedByYou": "由你收款",
+    "collectedBy": "由 {name} 收款",
+    "presetToday": "今天",
+    "presetThisShift": "本班次",
+    "presetYesterday": "昨天",
+    "presetCustom": "自定义",
+    "staffPicker": "员工",
+    "collected": "已收款",
+    "ordersTaken": "已接订单",
+    "avgTicket": "平均客单价",
+    "discountsApplied": "已用折扣",
+    "estimatedNote": "包含未记录收款人的旧付款，因此这些数字为估算值。",
+    "shifts": "班次",
+    "shiftLabel": "班次 {id}",
+    "statusOpen": "进行中",
+    "noShifts": "还没有班次。",
+    "noOpenShift": "你没有进行中的班次。",
+    "loadFailed": "无法加载你的报表。"
+  },
+  "cashVariance": {
+    "title": "现金差异审核",
+    "comparisonTitle": "员工对比",
+    "flagOver": "多出",
+    "flagShort": "短缺",
+    "systemClosed": "系统已关闭",
+    "flagWarning": "此次清点超出允许的容差，将被标记待审核。",
+    "closeNote": "给经理的备注",
+    "unreviewed": "未审核",
+    "reviewed": "已审核",
+    "markReviewed": "标记为已审核",
+    "reviewNote": "审核备注",
+    "reviewedBy": "由 {name} 审核",
+    "empty": "没有需要审核的内容。",
+    "allStaff": "全部员工",
+    "loadFailed": "无法加载此报表。",
+    "tolerance": "现金差异容差",
+    "toleranceHint": "当清点差额超过此金额时，标记该班次或日结。留空则关闭标记。",
+    "noticeEnabled": "班次关闭时通知店主",
+    "noticeOnlyFlagged": "仅限已标记的班次",
+    "noticeRecipient": "店主的 WhatsApp 号码",
+    "noticeHint": "每个关闭的班次发送一条简短消息。离线或静音时段将跳过。",
+    "includeStaff": "在每日摘要中包含员工销售额和现金差异",
+    "collected": "已收款",
+    "avgTicket": "平均客单价",
+    "discounts": "折扣",
+    "voids": "作废",
+    "cancellations": "取消",
+    "shifts": "班次",
+    "flaggedShifts": "已标记班次",
+    "moneyHidden": "由于你无权查看财务数字，金额列已隐藏。",
+    "exportCsv": "导出 CSV",
+    "viewReport": "查看报表",
+    "history": "现金清点历史",
+    "saved": "设置已保存"
   }
 }

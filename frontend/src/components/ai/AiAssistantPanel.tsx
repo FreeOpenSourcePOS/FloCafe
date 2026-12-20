@@ -23,6 +23,7 @@ import {
   getRouteStarterChips,
   type AiStarterChip,
 } from './recipes';
+import { pushEscapeLayer } from '@/components/ui/overlay';
 import { AiContextBar } from './AiContextBar';
 import { RouteStarterChips } from './RouteStarterChips';
 import { AiProposalSection } from './AiProposalSection';
@@ -119,39 +120,57 @@ export default function AiAssistantPanel() {
   );
   const knownPromptPrefixes = useMemo(() => getKnownPromptPrefixes(promptContext), [promptContext]);
 
+  const openerRef = useRef<HTMLElement | null>(null);
+  const openPanel = useCallback(() => {
+    const active = document.activeElement;
+    openerRef.current =
+      active && active !== document.body && 'focus' in active ? (active as HTMLElement) : null;
+    setOpen(true);
+  }, []);
+  // One close path: every route out resets list, Image Studio and topic state.
+  const closePanel = useCallback((restoreFocus = true) => {
+    setOpen(false);
+    setShowList(false);
+    setShowImages(false);
+    setImageSeed(null);
+    setKindChoice(null);
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (restoreFocus && opener?.isConnected) opener.focus();
+  }, []);
+
   // Open from the global event and shortcut.
   useEffect(() => {
     if (!allowed) return;
-    const show = () => setOpen(true);
-    window.addEventListener('flo:open-ai-assistant', show);
+    window.addEventListener('flo:open-ai-assistant', openPanel);
     const shortcut = (event: KeyboardEvent) => {
       if (isImeComposing(event)) return;
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'a') {
         event.preventDefault();
-        setShowList(false);
-        setOpen((value) => !value);
+        if (open) closePanel();
+        else openPanel();
       }
     };
     window.addEventListener('keydown', shortcut);
     return () => {
-      window.removeEventListener('flo:open-ai-assistant', show);
+      window.removeEventListener('flo:open-ai-assistant', openPanel);
       window.removeEventListener('keydown', shortcut);
     };
-  }, [allowed]);
+  }, [allowed, open, openPanel, closePanel]);
 
-  // Escape closes the panel; focus the composer when it opens.
+  // Focus the composer when the panel opens; Escape joins the shared layer stack, so a dialog
+  // opened above the panel closes first.
+  const escapeRef = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    escapeRef.current = () => {
+      if (dismissSlashRef.current?.()) return;
+      closePanel();
+    };
+  }, [closePanel]);
   useEffect(() => {
     if (!open || !allowed) return;
     textareaRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isImeComposing(event) || event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      if (dismissSlashRef.current?.()) return;
-      setOpen(false);
-      setShowList(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return pushEscapeLayer(escapeRef);
   }, [open, allowed]);
 
   // Closing, losing permission or unmounting aborts the turn in flight.
@@ -242,7 +261,7 @@ export default function AiAssistantPanel() {
           role="dialog"
           aria-modal="false"
           aria-label={t('assistantTitle')}
-          className="fixed inset-y-0 end-0 z-50 flex w-full max-w-md flex-col border-s border-border bg-card shadow-2xl"
+          className="fixed end-0 top-[var(--flo-sidebar-block-start,0px)] bottom-0 z-50 flex w-full max-w-md flex-col border-s border-border bg-card shadow-2xl"
         >
           <header className="flex items-center justify-between gap-1 border-b border-border p-4">
             <h2 className="font-semibold">{t('assistantTitle')}</h2>
@@ -288,11 +307,10 @@ export default function AiAssistantPanel() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                onClick={() => {
-                  setOpen(false);
-                  setShowList(false);
-                }}
+                className="touch-target"
+                onClick={() => closePanel()}
                 aria-label={t('close')}
+                title={t('close')}
               >
                 <X />
               </Button>
@@ -324,7 +342,7 @@ export default function AiAssistantPanel() {
                 variant="outline"
                 className="min-h-11"
                 onClick={() => {
-                  setOpen(false);
+                  closePanel(false);
                   router.push('/settings?tab=ai#settings-section-ai-credits');
                 }}
               >

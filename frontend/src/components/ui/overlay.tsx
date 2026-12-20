@@ -21,7 +21,9 @@ export function pushEscapeLayer(entry: Entry): () => void {
 }
 
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+  if (event.key !== 'Escape' || event.defaultPrevented) return;
+  // An IME composition's Escape cancels the composition, not the dialog.
+  if (event.isComposing || event.keyCode === 229) return;
   // A busy top layer swallows the key, so nothing underneath closes either.
   event.preventDefault();
   stack[stack.length - 1]?.current?.();

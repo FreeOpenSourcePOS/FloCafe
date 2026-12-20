@@ -117,3 +117,15 @@ export function requireOpenSessionForCashTender(
     throw httpError('No open shift: open a shift before taking cash', 409, 'cash_session_required');
   }
 }
+
+/** Shift and collector stamped on every new payment line (`collected_by` is absent for unknown actors). */
+export function paymentAttribution(
+  db: ReturnType<typeof getDatabase>,
+  collectorUserId?: string | null,
+): { cash_session_id: number; collected_by?: string } {
+  const collectedBy = typeof collectorUserId === 'string' ? collectorUserId.trim() : '';
+  return {
+    cash_session_id: getOpenSession(db, collectorUserId)?.id ?? NO_CASH_SESSION_ID,
+    ...(collectedBy ? { collected_by: collectedBy } : {}),
+  };
+}

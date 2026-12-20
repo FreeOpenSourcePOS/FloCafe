@@ -723,7 +723,10 @@
     "tables": "Tables",
     "auditLog": "Journal d’audit",
     "channelOrders": "Commandes en ligne",
-    "driveThrough": "Drive"
+    "driveThrough": "Drive",
+    "myReports": "Mes rapports",
+    "varianceReview": "Revue des écarts",
+    "staffComparison": "Comparaison du personnel"
   },
   "orders": {
     "manageBills": "Gérer les factures",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "Imprimer la plaque sur les tickets",
     "logoUnsupportedWarning": "{printer} ne peut pas imprimer d'images : ses additions sortent sans le logo.",
     "dtRequiredFields": "Champs obligatoires",
-    "dtAlertMinutes": "Alerte d’attente après (minutes, 0 pour désactiver)"
+    "dtAlertMinutes": "Alerte d’attente après (minutes, 0 pour désactiver)",
+    "oneShiftPerStaffReportsHint": "Activez pour que chaque caissier ait son propre tiroir et son rapport Z dans Mes rapports."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",
@@ -3223,7 +3227,9 @@
       "aiManage": "Configurer l'assistant IA et la clé de son fournisseur",
       "aiCreditsManage": "Acheter des crédits IA et utiliser des codes",
       "onlinePaymentsManage": "Configurer les paiements en ligne",
-      "dropboxManage": "Connecter et gérer les sauvegardes Dropbox"
+      "dropboxManage": "Connecter et gérer les sauvegardes Dropbox",
+      "reportsOwn": "Voir vos ventes encaissées et rapports de service",
+      "cashVarianceReview": "Réviser les écarts de caisse"
     },
     "editorSubtitle": "Configurez les permissions par défaut d'un rôle ou créez une exception pour un membre du personnel. Les modifications s'appliquent à sa prochaine action.",
     "roleDefaultsTab": "Permissions du rôle",
@@ -4102,7 +4108,8 @@
       "connect": "Rapports en direct RevFlo",
       "ai_mcp": "Serveur MCP local",
       "partner": "Partenaire de livraison",
-      "delivery_job": "Course de livraison"
+      "delivery_job": "Course de livraison",
+      "cash_variance": "Écart de caisse"
     },
     "verb": {
       "created": "Créé",
@@ -4185,7 +4192,8 @@
       "import_undone": "Import annulé",
       "queue_retried": "Réessayé",
       "queue_cleared": "Effacé",
-      "device_renamed": "Téléphone renommé"
+      "device_renamed": "Téléphone renommé",
+      "reviewed": "Révisé"
     },
     "title": "Journal d’audit",
     "subtitle": "Qui a fait quoi, quand et d’où.",
@@ -5759,5 +5767,62 @@
     "button": "Laisser un avis",
     "buttonAria": "Laisser un avis sur {store}",
     "openFailed": "Impossible d'ouvrir {store}. Vérifiez votre connexion et réessayez."
+  },
+  "myReports": {
+    "title": "Mes rapports",
+    "collectedByYou": "Encaissé par vous",
+    "collectedBy": "Encaissé par {name}",
+    "presetToday": "Aujourd'hui",
+    "presetThisShift": "Ce service",
+    "presetYesterday": "Hier",
+    "presetCustom": "Personnalisé",
+    "staffPicker": "Employé",
+    "collected": "Encaissé",
+    "ordersTaken": "Commandes prises",
+    "avgTicket": "Ticket moyen",
+    "discountsApplied": "Remises appliquées",
+    "estimatedNote": "Inclut d'anciens paiements sans encaisseur enregistré ; ces chiffres sont donc estimés.",
+    "shifts": "Services",
+    "shiftLabel": "Service {id}",
+    "statusOpen": "Ouvert",
+    "noShifts": "Aucun service pour l'instant.",
+    "noOpenShift": "Vous n'avez aucun service ouvert.",
+    "loadFailed": "Impossible de charger votre rapport."
+  },
+  "cashVariance": {
+    "title": "Revue des écarts de caisse",
+    "comparisonTitle": "Comparaison du personnel",
+    "flagOver": "Excédent",
+    "flagShort": "Manquant",
+    "systemClosed": "Clôturé par le système",
+    "flagWarning": "Ce comptage dépasse la tolérance autorisée et sera signalé pour revue.",
+    "closeNote": "Note pour le responsable",
+    "unreviewed": "Non révisé",
+    "reviewed": "Révisé",
+    "markReviewed": "Marquer comme révisé",
+    "reviewNote": "Note de revue",
+    "reviewedBy": "Révisé par {name}",
+    "empty": "Rien à réviser.",
+    "allStaff": "Tout le personnel",
+    "loadFailed": "Impossible de charger ce rapport.",
+    "tolerance": "Tolérance d'écart de caisse",
+    "toleranceHint": "Signale un service ou une clôture du jour lorsque le comptage diffère de plus que ce montant. Laissez vide pour désactiver le signalement.",
+    "noticeEnabled": "Prévenir le propriétaire à la clôture d'un service",
+    "noticeOnlyFlagged": "Seulement pour les services signalés",
+    "noticeRecipient": "Numéro WhatsApp du propriétaire",
+    "noticeHint": "Envoie un court message par service clôturé. Ignoré hors ligne ou pendant les heures calmes.",
+    "includeStaff": "Inclure les ventes par employé et les écarts de caisse dans le résumé quotidien",
+    "collected": "Encaissé",
+    "avgTicket": "Ticket moyen",
+    "discounts": "Remises",
+    "voids": "Annulations en caisse",
+    "cancellations": "Annulations de commande",
+    "shifts": "Services",
+    "flaggedShifts": "Services signalés",
+    "moneyHidden": "Les colonnes d'argent sont masquées car vous ne pouvez pas voir les chiffres financiers.",
+    "exportCsv": "Exporter en CSV",
+    "viewReport": "Voir le rapport",
+    "history": "Historique des comptages de caisse",
+    "saved": "Réglages enregistrés"
   }
 }

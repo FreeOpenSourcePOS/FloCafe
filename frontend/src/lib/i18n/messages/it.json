@@ -723,7 +723,10 @@
     "tables": "Tavoli",
     "auditLog": "Registro di controllo",
     "channelOrders": "Ordini online",
-    "driveThrough": "Servizio in auto"
+    "driveThrough": "Servizio in auto",
+    "myReports": "I miei report",
+    "varianceReview": "Revisione differenze",
+    "staffComparison": "Confronto del personale"
   },
   "orders": {
     "manageBills": "Gestisci fatture",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "Stampa la targa sugli scontrini",
     "logoUnsupportedWarning": "{printer} non può stampare immagini, quindi i conti vengono stampati senza logo.",
     "dtRequiredFields": "Campi obbligatori",
-    "dtAlertMinutes": "Avviso di attesa dopo (minuti, 0 lo disattiva)"
+    "dtAlertMinutes": "Avviso di attesa dopo (minuti, 0 lo disattiva)",
+    "oneShiftPerStaffReportsHint": "Attiva per dare a ogni cassiere il proprio cassetto e report Z in I miei report."
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",
@@ -3223,7 +3227,9 @@
       "aiManage": "Configurare l'assistente IA e la chiave del suo provider",
       "aiCreditsManage": "Acquistare e riscattare crediti IA",
       "onlinePaymentsManage": "Configurare i pagamenti online",
-      "dropboxManage": "Connettere e gestire i backup Dropbox"
+      "dropboxManage": "Connettere e gestire i backup Dropbox",
+      "reportsOwn": "Vedi le tue vendite incassate e i report dei turni",
+      "cashVarianceReview": "Rivedere le differenze di cassa"
     },
     "editorSubtitle": "Configura le impostazioni predefinite del ruolo o crea un'eccezione per un membro dello staff. Le modifiche si applicano alla prossima azione.",
     "roleDefaultsTab": "Impostazioni ruolo",
@@ -4102,7 +4108,8 @@
       "connect": "Report in tempo reale RevFlo",
       "ai_mcp": "Server MCP locale",
       "partner": "Partner di consegna",
-      "delivery_job": "Consegna"
+      "delivery_job": "Consegna",
+      "cash_variance": "Differenza di cassa"
     },
     "verb": {
       "created": "Creato",
@@ -4185,7 +4192,8 @@
       "import_undone": "Importazione annullata",
       "queue_retried": "Riprovato",
       "queue_cleared": "Cancellato",
-      "device_renamed": "Telefono rinominato"
+      "device_renamed": "Telefono rinominato",
+      "reviewed": "Rivisto"
     },
     "title": "Registro di controllo",
     "subtitle": "Chi ha fatto cosa, quando e da dove.",
@@ -5759,5 +5767,62 @@
     "button": "Lascia una recensione",
     "buttonAria": "Lascia una recensione su {store}",
     "openFailed": "Impossibile aprire {store}. Controlla la connessione e riprova."
+  },
+  "myReports": {
+    "title": "I miei report",
+    "collectedByYou": "Incassato da te",
+    "collectedBy": "Incassato da {name}",
+    "presetToday": "Oggi",
+    "presetThisShift": "Questo turno",
+    "presetYesterday": "Ieri",
+    "presetCustom": "Personalizzato",
+    "staffPicker": "Dipendente",
+    "collected": "Incassato",
+    "ordersTaken": "Ordini presi",
+    "avgTicket": "Scontrino medio",
+    "discountsApplied": "Sconti applicati",
+    "estimatedNote": "Include pagamenti precedenti senza incassatore registrato, quindi queste cifre sono stimate.",
+    "shifts": "Turni",
+    "shiftLabel": "Turno {id}",
+    "statusOpen": "Aperto",
+    "noShifts": "Ancora nessun turno.",
+    "noOpenShift": "Non hai un turno aperto.",
+    "loadFailed": "Impossibile caricare il tuo report."
+  },
+  "cashVariance": {
+    "title": "Revisione differenze di cassa",
+    "comparisonTitle": "Confronto del personale",
+    "flagOver": "Eccedenza",
+    "flagShort": "Ammanco",
+    "systemClosed": "Chiuso dal sistema",
+    "flagWarning": "Questo conteggio è fuori dalla tolleranza consentita e sarà segnalato per la revisione.",
+    "closeNote": "Nota per il responsabile",
+    "unreviewed": "Da rivedere",
+    "reviewed": "Rivisto",
+    "markReviewed": "Segna come rivisto",
+    "reviewNote": "Nota di revisione",
+    "reviewedBy": "Rivisto da {name}",
+    "empty": "Niente da rivedere.",
+    "allStaff": "Tutto il personale",
+    "loadFailed": "Impossibile caricare questo report.",
+    "tolerance": "Tolleranza differenza di cassa",
+    "toleranceHint": "Segnala un turno o una chiusura giornaliera quando il conteggio differisce di più di questo importo. Lascia vuoto per disattivare la segnalazione.",
+    "noticeEnabled": "Avvisa il titolare alla chiusura di un turno",
+    "noticeOnlyFlagged": "Solo per i turni segnalati",
+    "noticeRecipient": "Numero WhatsApp del titolare",
+    "noticeHint": "Invia un breve messaggio per ogni turno chiuso. Saltato offline o nelle ore di silenzio.",
+    "includeStaff": "Includi vendite del personale e differenze di cassa nel riepilogo giornaliero",
+    "collected": "Incassato",
+    "avgTicket": "Scontrino medio",
+    "discounts": "Sconti",
+    "voids": "Annullamenti",
+    "cancellations": "Cancellazioni",
+    "shifts": "Turni",
+    "flaggedShifts": "Turni segnalati",
+    "moneyHidden": "Le colonne degli importi sono nascoste perché non puoi vedere i dati finanziari.",
+    "exportCsv": "Esporta CSV",
+    "viewReport": "Vedi report",
+    "history": "Storico dei conteggi di cassa",
+    "saved": "Impostazioni salvate"
   }
 }

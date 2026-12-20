@@ -250,6 +250,9 @@ Module._load = function (reqName: string, parent: unknown, isMain: boolean) {
       __esModule: true,
       default: (props: any) => realReact.createElement('a', props, props.children),
     };
+  if (reqName === '@/components/ui/overlay') {
+    return { Overlay: () => null, pushEscapeLayer: () => () => {} };
+  }
   if (reqName === '@/components/ui/sidebar') return { useSidebar: () => ({ isMobile: false }) };
   if (reqName === '@/components/ui/drawer')
     return { Drawer: () => null, DrawerContent: () => null, DrawerTrigger: () => null };

@@ -723,7 +723,10 @@
     "tables": "Meja",
     "auditLog": "Log audit",
     "channelOrders": "Pesanan daring",
-    "driveThrough": "Drive-thru"
+    "driveThrough": "Drive-thru",
+    "myReports": "Laporan saya",
+    "varianceReview": "Tinjauan selisih",
+    "staffComparison": "Perbandingan staf"
   },
   "orders": {
     "manageBills": "Kelola faktur",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "Cetak pelat pada tiket",
     "logoUnsupportedWarning": "{printer} tidak dapat mencetak gambar, sehingga struknya dicetak tanpa logo.",
     "dtRequiredFields": "Kolom wajib",
-    "dtAlertMinutes": "Peringatan tunggu setelah (menit, 0 untuk mematikan)"
+    "dtAlertMinutes": "Peringatan tunggu setelah (menit, 0 untuk mematikan)",
+    "oneShiftPerStaffReportsHint": "Aktifkan agar setiap kasir mendapat laci dan laporan Z sendiri di Laporan saya."
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",
@@ -3223,7 +3227,9 @@
       "aiManage": "Konfigurasi asisten AI dan kunci penyedianya",
       "aiCreditsManage": "Beli dan tukarkan kredit AI",
       "onlinePaymentsManage": "Konfigurasi pembayaran online",
-      "dropboxManage": "Hubungkan dan kelola pencadangan Dropbox"
+      "dropboxManage": "Hubungkan dan kelola pencadangan Dropbox",
+      "reportsOwn": "Lihat penjualan yang Anda tagih dan laporan shift Anda",
+      "cashVarianceReview": "Tinjau selisih kas"
     },
     "editorSubtitle": "Konfigurasikan default peran atau buat pengecualian untuk satu staf. Perubahan berlaku pada tindakan berikutnya.",
     "roleDefaultsTab": "Default peran",
@@ -4102,7 +4108,8 @@
       "connect": "Laporan langsung RevFlo",
       "ai_mcp": "Server MCP lokal",
       "partner": "Mitra pengiriman",
-      "delivery_job": "Tugas pengiriman"
+      "delivery_job": "Tugas pengiriman",
+      "cash_variance": "Selisih kas"
     },
     "verb": {
       "created": "Dibuat",
@@ -4185,7 +4192,8 @@
       "import_undone": "Impor dibatalkan",
       "queue_retried": "Dicoba ulang",
       "queue_cleared": "Dihapus",
-      "device_renamed": "Nama ponsel diganti"
+      "device_renamed": "Nama ponsel diganti",
+      "reviewed": "Sudah ditinjau"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",
@@ -5759,5 +5767,62 @@
     "button": "Tulis ulasan",
     "buttonAria": "Tulis ulasan di {store}",
     "openFailed": "Tidak dapat membuka {store}. Periksa koneksi Anda lalu coba lagi."
+  },
+  "myReports": {
+    "title": "Laporan saya",
+    "collectedByYou": "Ditagih oleh Anda",
+    "collectedBy": "Ditagih oleh {name}",
+    "presetToday": "Hari ini",
+    "presetThisShift": "Shift ini",
+    "presetYesterday": "Kemarin",
+    "presetCustom": "Kustom",
+    "staffPicker": "Staf",
+    "collected": "Ditagih",
+    "ordersTaken": "Pesanan diambil",
+    "avgTicket": "Rata-rata struk",
+    "discountsApplied": "Diskon diterapkan",
+    "estimatedNote": "Termasuk pembayaran lama tanpa penagih tercatat, sehingga angka ini hanya perkiraan.",
+    "shifts": "Shift",
+    "shiftLabel": "Giliran {id}",
+    "statusOpen": "Buka",
+    "noShifts": "Belum ada shift.",
+    "noOpenShift": "Anda tidak memiliki shift yang terbuka.",
+    "loadFailed": "Laporan Anda tidak dapat dimuat."
+  },
+  "cashVariance": {
+    "title": "Tinjauan selisih kas",
+    "comparisonTitle": "Perbandingan staf",
+    "flagOver": "Lebih",
+    "flagShort": "Kurang",
+    "systemClosed": "Ditutup oleh sistem",
+    "flagWarning": "Hitungan ini di luar toleransi yang diizinkan dan akan ditandai untuk ditinjau.",
+    "closeNote": "Catatan untuk manajer",
+    "unreviewed": "Belum ditinjau",
+    "reviewed": "Sudah ditinjau",
+    "markReviewed": "Tandai sudah ditinjau",
+    "reviewNote": "Catatan tinjauan",
+    "reviewedBy": "Ditinjau oleh {name}",
+    "empty": "Tidak ada yang perlu ditinjau.",
+    "allStaff": "Semua staf",
+    "loadFailed": "Laporan ini tidak dapat dimuat.",
+    "tolerance": "Toleransi selisih kas",
+    "toleranceHint": "Tandai shift atau tutup hari jika hitungan berbeda lebih dari jumlah ini. Kosongkan untuk mematikan penandaan.",
+    "noticeEnabled": "Kirim pesan ke pemilik saat shift ditutup",
+    "noticeOnlyFlagged": "Hanya untuk shift yang ditandai",
+    "noticeRecipient": "Nomor WhatsApp pemilik",
+    "noticeHint": "Mengirim satu pesan singkat per shift yang ditutup. Dilewati saat offline atau jam tenang.",
+    "includeStaff": "Sertakan penjualan staf dan selisih kas dalam ringkasan harian",
+    "collected": "Ditagih",
+    "avgTicket": "Rata-rata struk",
+    "discounts": "Diskon",
+    "voids": "Void",
+    "cancellations": "Pembatalan",
+    "shifts": "Shift",
+    "flaggedShifts": "Shift ditandai",
+    "moneyHidden": "Kolom uang disembunyikan karena Anda tidak dapat melihat angka keuangan.",
+    "exportCsv": "Ekspor CSV",
+    "viewReport": "Lihat laporan",
+    "history": "Riwayat hitung kas",
+    "saved": "Pengaturan disimpan"
   }
 }

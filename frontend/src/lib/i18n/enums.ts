@@ -103,6 +103,7 @@ export const PERMISSION_LABEL_KEYS = {
   'cash.shifts.view': 'cashShiftsView',
   'cash.shifts.open': 'shiftOpen',
   'cash.shifts.close': 'shiftClose',
+  'cash.variance.review': 'cashVarianceReview',
   'cash.movements.manage': 'cashMovements',
   'cash.movements.void': 'cashMovements',
   'cash.day-close': 'cashDayClose',
@@ -128,6 +129,7 @@ export const PERMISSION_LABEL_KEYS = {
 
   'dashboard.view': 'dashboard',
   'reports.view': 'reports',
+  'reports.own.view': 'reportsOwn',
   'reports.financial.view': 'reports',
   'reports.daily-sales.export': 'reportsDailySalesExport',
   'reports.customer-sales.export': 'reportsCustomerSalesExport',

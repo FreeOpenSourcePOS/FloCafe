@@ -723,7 +723,10 @@
     "tables": "Tables",
     "auditLog": "Audit log",
     "channelOrders": "Online orders",
-    "driveThrough": "Drive-through"
+    "driveThrough": "Drive-through",
+    "myReports": "My reports",
+    "varianceReview": "Variance review",
+    "staffComparison": "Staff comparison"
   },
   "orders": {
     "manageBills": "Manage invoices",
@@ -2966,7 +2969,8 @@
     "dtPrintPlate": "Print the plate on tickets",
     "logoUnsupportedWarning": "{printer} cannot print images, so its bills print without the logo.",
     "dtRequiredFields": "Required fields",
-    "dtAlertMinutes": "Waiting alert after (minutes, 0 turns it off)"
+    "dtAlertMinutes": "Waiting alert after (minutes, 0 turns it off)",
+    "oneShiftPerStaffReportsHint": "Turn this on so each cashier gets their own drawer and Z report in My reports."
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
@@ -3223,7 +3227,9 @@
       "aiManage": "Configure the AI assistant and its provider key",
       "aiCreditsManage": "Buy and redeem AI credits",
       "onlinePaymentsManage": "Configure online payments",
-      "dropboxManage": "Connect and manage Dropbox backups"
+      "dropboxManage": "Connect and manage Dropbox backups",
+      "reportsOwn": "View own collected sales and shift reports",
+      "cashVarianceReview": "Review cash variances"
     },
     "editorSubtitle": "Configure role defaults or make an exception for one staff member. Changes apply to their next action.",
     "roleDefaultsTab": "Role defaults",
@@ -4172,7 +4178,8 @@
       "connect": "RevFlo live reports",
       "ai_mcp": "Local MCP server",
       "partner": "Delivery partner",
-      "delivery_job": "Delivery job"
+      "delivery_job": "Delivery job",
+      "cash_variance": "Cash variance"
     },
     "verb": {
       "created": "Created",
@@ -4255,7 +4262,8 @@
       "import_undone": "Import undone",
       "queue_retried": "Retried",
       "queue_cleared": "Cleared",
-      "device_renamed": "Phone renamed"
+      "device_renamed": "Phone renamed",
+      "reviewed": "Reviewed"
     }
   },
   "sounds": {
@@ -5759,5 +5767,62 @@
     "button": "Leave a review",
     "buttonAria": "Leave a review on {store}",
     "openFailed": "Couldn't open {store}. Check your connection and try again."
+  },
+  "myReports": {
+    "title": "My reports",
+    "collectedByYou": "Collected by you",
+    "collectedBy": "Collected by {name}",
+    "presetToday": "Today",
+    "presetThisShift": "This shift",
+    "presetYesterday": "Yesterday",
+    "presetCustom": "Custom",
+    "staffPicker": "Staff member",
+    "collected": "Collected",
+    "ordersTaken": "Orders taken",
+    "avgTicket": "Average ticket",
+    "discountsApplied": "Discounts applied",
+    "estimatedNote": "Includes older payments that have no recorded collector, so these figures are estimated.",
+    "shifts": "Shifts",
+    "shiftLabel": "Shift {id}",
+    "statusOpen": "Open",
+    "noShifts": "No shifts yet.",
+    "noOpenShift": "You have no open shift.",
+    "loadFailed": "Could not load your report."
+  },
+  "cashVariance": {
+    "title": "Cash variance review",
+    "comparisonTitle": "Staff comparison",
+    "flagOver": "Over",
+    "flagShort": "Short",
+    "systemClosed": "Closed by system",
+    "flagWarning": "This count is outside the allowed tolerance and will be flagged for review.",
+    "closeNote": "Note for the manager",
+    "unreviewed": "Unreviewed",
+    "reviewed": "Reviewed",
+    "markReviewed": "Mark reviewed",
+    "reviewNote": "Review note",
+    "reviewedBy": "Reviewed by {name}",
+    "empty": "Nothing to review.",
+    "allStaff": "All staff",
+    "loadFailed": "Could not load this report.",
+    "tolerance": "Cash variance tolerance",
+    "toleranceHint": "Flag a shift or day close when the count is off by more than this amount. Leave empty to turn flagging off.",
+    "noticeEnabled": "Message the owner when a shift is closed",
+    "noticeOnlyFlagged": "Only for flagged shifts",
+    "noticeRecipient": "Owner's WhatsApp number",
+    "noticeHint": "Sends one short message per closed shift. Skipped while offline or in quiet hours.",
+    "includeStaff": "Include staff sales and cash variance in the daily summary",
+    "collected": "Collected",
+    "avgTicket": "Average ticket",
+    "discounts": "Discounts",
+    "voids": "Voids",
+    "cancellations": "Cancellations",
+    "shifts": "Shifts",
+    "flaggedShifts": "Flagged shifts",
+    "moneyHidden": "Money columns are hidden because you cannot view financial figures.",
+    "exportCsv": "Export CSV",
+    "viewReport": "View report",
+    "history": "Cash count history",
+    "saved": "Settings saved"
   }
 }

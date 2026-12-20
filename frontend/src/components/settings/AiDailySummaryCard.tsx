@@ -12,7 +12,13 @@ import {
   SettingsSectionHeader,
 } from './SettingsSectionCard';
 
-type Config = { enabled: boolean; time: string; deliver: boolean; recipientPhone: string };
+type Config = {
+  enabled: boolean;
+  time: string;
+  deliver: boolean;
+  recipientPhone: string;
+  includeStaff: boolean;
+};
 type Latest = { businessDate: string; generatedAt: string; body: string } | null;
 
 function apiErrorMessage(error: unknown): string | undefined {
@@ -24,6 +30,7 @@ export function AiDailySummaryCard({ isActive }: { isActive: boolean }) {
   const t = useTranslations('ai');
   const tCommon = useTranslations('common');
   const tSettings = useTranslations('settings');
+  const tVariance = useTranslations('cashVariance');
   const [config, setConfig] = useState<Config | null>(null);
   const [latest, setLatest] = useState<Latest>(null);
   const [busy, setBusy] = useState(false);
@@ -132,6 +139,20 @@ export function AiDailySummaryCard({ isActive }: { isActive: boolean }) {
                 disabled={busy || !config.enabled || !config.recipientPhone}
                 checked={config.deliver}
                 onChange={(event) => void save({ ...config, deliver: event.target.checked })}
+              />
+            }
+          />
+          <SettingsControlRow
+            title={tVariance('includeStaff')}
+            control={
+              <input
+                type="checkbox"
+                data-testid="ai-daily-summary-include-staff"
+                className="h-5 w-5"
+                aria-label={tVariance('includeStaff')}
+                disabled={busy || !config.enabled}
+                checked={config.includeStaff}
+                onChange={(event) => void save({ ...config, includeStaff: event.target.checked })}
               />
             }
           />

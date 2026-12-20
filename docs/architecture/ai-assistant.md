@@ -688,6 +688,10 @@ today's text without storing or sending it.
   Passes never overlap, and the attempt is stored before each send; a send whose outcome was never
   recorded (the app stopped mid-send) is not repeated.
   Delivery failures are silent; the POS never waits on the scheduler.
+- **Staff section.** `includeStaff` (default off, set through the same `PUT`) appends a plain text
+  section from `main/services/staff-summary-section.ts`: collected and refunds per staff member for the
+  business day and the number of flagged and unreviewed cash variances. It rides the same once per day,
+  offline and quiet hours rules, and the stored in-app copy carries it too.
 
 ### Prepared actions
 

@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import type { getDatabase } from '../db';
 import type { AuthedRequest } from '../routes/cash-sessions';
+import { hasPermission } from './authorization';
 import type { CashSessionRow } from './shift-session-gate';
 
 /** Resolves ?session_id= for the X report routes; null when absent, 'responded' after an error reply. */
@@ -28,13 +29,12 @@ export function resolveRequestedCashSession(
     return 'responded';
   }
   const actor = (req as AuthedRequest).user;
-  const actorRole = String(actor?.role || '');
   const actorUserId = String(actor?.userId || '');
-  if (
-    actorRole !== 'owner' &&
-    actorRole !== 'manager' &&
-    String(session.opened_by) !== actorUserId
-  ) {
+  const actorRole = String(actor?.role || '');
+  const seesAllShifts =
+    (actorRole === 'owner' || actorRole === 'manager') &&
+    hasPermission(actorUserId, 'reports.view');
+  if (String(session.opened_by) !== actorUserId && !seesAllShifts) {
     res.status(403).json({
       error: "Only owners and managers can view another staff member's shift report",
       code: 'shift_access_forbidden',

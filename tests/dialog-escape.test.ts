@@ -77,4 +77,20 @@ for (const name of fs.readdirSync(src, { recursive: true, encoding: 'utf8' })) {
 }
 assert.ok(overlays > 30, `expected the audited overlays, found ${overlays}`);
 
+// Side panels and drawers (`fixed inset-y-0`, or `fixed inset-x-0 bottom-0 top-...`) must sit
+// below the desktop title bar and close on Escape through the shared layer stack.
+let panels = 0;
+for (const name of fs.readdirSync(src, { recursive: true, encoding: 'utf8' })) {
+  if (!name.endsWith('.tsx')) continue;
+  const file = name.split(path.sep).join('/');
+  if (NOT_DIALOGS.has(file)) continue;
+  const source = fs.readFileSync(path.join(src, name), 'utf8');
+  if (!/fixed inset-y-0|fixed (?:end|start)-0 top-|fixed inset-x-0 bottom-0 top-/.test(source))
+    continue;
+  panels += 1;
+  assert.match(source, /--flo-sidebar-block-start/, `${file}: offset side panels by the title bar`);
+  assert.match(source, /<Overlay\b|pushEscapeLayer/, `${file}: side panels must close on Escape`);
+}
+assert.ok(panels >= 3, `expected the audited side panels, found ${panels}`);
+
 console.log('dialog escape checks passed');

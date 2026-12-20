@@ -404,7 +404,7 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
       await expect(page.getByTestId('status-bar-role-badge')).toHaveText('Server');
 
       // Manager-only nav links are absent for server
-      await expect(page.locator('a[href^="/staff"]')).toHaveCount(0);
+      await expect(page.locator('a[href^="/staff"]:not([href^="/staff-"])')).toHaveCount(0);
       await expect(page.locator('a[href^="/pos"]')).toHaveCount(0);
 
       // 3. Navigate to /kds and verify access denial
@@ -423,7 +423,7 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
       // Verify sidebar and status bar STILL display server identity while access denial is visible
       await expect(sidebarFooter).toContainText('E2E server');
       await expect(page.getByTestId('status-bar-cashier-name')).toHaveText('E2E server');
-      await expect(page.locator('a[href^="/staff"]')).toHaveCount(0);
+      await expect(page.locator('a[href^="/staff"]:not([href^="/staff-"])')).toHaveCount(0);
 
       // 4. Sign in as manager@flo.local on the embedded KDS login form
       await page.getByTestId('kds-login-email').fill('manager@flo.local');
@@ -443,7 +443,7 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
       await expect(page.getByTestId('status-bar-role-badge')).toHaveText('Manager');
 
       // Manager-level navigation items become visible in sidebar
-      await expect(page.locator('a[href^="/staff"]')).toBeVisible();
+      await expect(page.locator('a[href^="/staff"]:not([href^="/staff-"])')).toBeVisible();
       await expect(page.locator('a[href^="/pos"]').first()).toBeVisible();
       await expect(page.locator('a[href^="/products"]')).toBeVisible();
 
@@ -492,7 +492,7 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
 
       const sidebarFooter = page.locator('[data-sidebar="footer"]');
       await expect(sidebarFooter).toContainText('E2E server');
-      await expect(page.locator('a[href^="/staff"]')).toHaveCount(0);
+      await expect(page.locator('a[href^="/staff"]:not([href^="/staff-"])')).toHaveCount(0);
 
       await page.goto(`${E2E_BASE_URL}/kds`);
       const pinPicker = page.getByTestId('pin-user-picker');
@@ -509,7 +509,7 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
       await expect(sidebarFooter).toContainText('PIN KDS Manager');
       await expect(page.getByTestId('status-bar-cashier-name')).toHaveText('PIN KDS Manager');
       await expect(page.getByTestId('status-bar-role-badge')).toHaveText('Manager');
-      await expect(page.locator('a[href^="/staff"]')).toBeVisible();
+      await expect(page.locator('a[href^="/staff"]:not([href^="/staff-"])')).toBeVisible();
       await expect(page.locator('a[href^="/pos"]').first()).toBeVisible();
 
       const storedUser = await page.evaluate(() => localStorage.getItem('user'));

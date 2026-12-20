@@ -15,6 +15,7 @@ import {
 import { AiError } from '../ai-error';
 import { currencyMeta, resolveBoundedDateRange, roundMoney } from '../ai-tools-shared';
 import { isOfflineMode } from '../offline-mode';
+import { buildStaffSummarySection } from '../staff-summary-section';
 import { resolveStoreTimezone } from '../scheduled-orders';
 import { shiftDate, storeTime } from './reads/common';
 
@@ -29,6 +30,8 @@ export type DailySummaryConfig = {
   deliver: boolean;
   /** Owner-entered E.164 number the summary is sent to. */
   recipientPhone: string;
+  /** Opt-in per-staff section: collected and refunds per person, plus cash variance flags. */
+  includeStaff: boolean;
 };
 
 export type DailySummaryState = {
@@ -46,6 +49,7 @@ export const DEFAULT_DAILY_SUMMARY_CONFIG: DailySummaryConfig = {
   time: '21:00',
   deliver: false,
   recipientPhone: '',
+  includeStaff: false,
 };
 
 const MAX_DELIVERY_ATTEMPTS = 3;
@@ -70,6 +74,7 @@ export function getDailySummaryConfig(): DailySummaryConfig {
     time: typeof raw.time === 'string' && HHMM.test(raw.time) ? raw.time : '21:00',
     deliver: raw.deliver === true,
     recipientPhone: typeof raw.recipientPhone === 'string' ? raw.recipientPhone : '',
+    includeStaff: raw.includeStaff === true,
   };
 }
 
@@ -109,6 +114,12 @@ export function saveDailySummaryConfig(input: unknown): DailySummaryConfig {
   if (body.deliver !== undefined) {
     if (typeof body.deliver !== 'boolean') throw new AiError(400, 'deliver must be true or false');
     next.deliver = body.deliver;
+  }
+  if (body.includeStaff !== undefined) {
+    if (typeof body.includeStaff !== 'boolean') {
+      throw new AiError(400, 'includeStaff must be true or false');
+    }
+    next.includeStaff = body.includeStaff;
   }
   if (body.time !== undefined) {
     if (typeof body.time !== 'string' || !HHMM.test(body.time)) {
@@ -200,7 +211,11 @@ export function buildDailySummaryData(args: { date?: unknown } = {}) {
 /** The message body the scheduler stores and sends: the same text the daily sales report sends. */
 export function buildDailySummaryText(date?: string): { businessDate: string; body: string } {
   const { data, dataset } = buildDailySummaryData({ date });
-  return { businessDate: data.businessDate, body: formatDailySalesWhatsAppMessage(dataset) };
+  const base = formatDailySalesWhatsAppMessage(dataset);
+  const staff = getDailySummaryConfig().includeStaff
+    ? `\n\n${buildStaffSummarySection(data.businessDate)}`
+    : '';
+  return { businessDate: data.businessDate, body: base + staff };
 }
 
 function minutes(hhmm: string): number {

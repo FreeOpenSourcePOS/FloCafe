@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getDatabase, withTxn } from '../db';
 import { requireAnyPermission, requirePermission } from '../services/authorization';
+import { notifyKdsUpdate } from '../services/kds';
 import {
   DriveThroughError,
   getDriveThroughConfig,
@@ -34,7 +35,12 @@ router.put('/config', requirePermission('settings.manage'), (req: Request, res: 
       return res
         .status(403)
         .json({ error: 'Only the store owner can change drive-through settings' });
-    res.json({ config: saveDriveThroughConfig(getDatabase(), req.body) });
+    const db = getDatabase();
+    const plateWasShown = getDriveThroughConfig(db).print_plate;
+    const config = saveDriveThroughConfig(db, req.body);
+    // Open kitchen screens hold the last snapshot, so push one that adds or drops the plate.
+    if (config.print_plate !== plateWasShown) notifyKdsUpdate();
+    res.json({ config });
   } catch (error) {
     fail(res, error);
   }

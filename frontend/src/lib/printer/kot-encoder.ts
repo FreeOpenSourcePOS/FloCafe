@@ -25,6 +25,7 @@ import {
 } from './warnings';
 import { printLabelResolver } from './print-document';
 import { isKotItemPending } from '@print/document';
+import { resolveKotTicketTime } from '@print/kot-time';
 import { layoutStyledUnit } from '@print/layout';
 import { formatItemHeading } from './item-heading';
 import { driveThroughKotNotes } from '@/lib/drive-through';
@@ -238,13 +239,14 @@ export function buildKotBytes(
   }
 
   enc.bold(false);
+  const ticketTime = resolveKotTicketTime(order, order.items);
   const time = formatTime(
-    order.created_at,
+    ticketTime,
     locale,
     opts.timezone ? { timeZone: opts.timezone } : undefined,
   );
   const fallbackTime = formatTime(
-    order.created_at,
+    ticketTime,
     'en-US',
     opts.timezone ? { timeZone: opts.timezone } : undefined,
   );
@@ -261,6 +263,7 @@ export function buildKotBytes(
       .find((val): val is string => typeof val === 'string' && val.trim().length > 0)
       ?.trim() ?? '',
     label('pos.dtLane'),
+    label('pos.dtPlate'),
   );
   if (orderNotes) {
     const noteLabel = thermalSafeHeaderText(
@@ -270,10 +273,11 @@ export function buildKotBytes(
       arabicShaping,
       opts.capabilities,
     );
-    const wrapped = wrapPrinterText(
-      normalizeThermalText(`${noteLabel}: ${orderNotes}`, thermalCapabilities),
-      Math.max(1, cols - 6),
-    );
+    const wrapped = `${noteLabel}: ${orderNotes}`
+      .split('\n')
+      .flatMap((segment) =>
+        wrapPrinterText(normalizeThermalText(segment, thermalCapabilities), Math.max(1, cols - 6)),
+      );
     enc.newline();
     enc.bold(true).height(2);
     wrapped.forEach((line, index) => {

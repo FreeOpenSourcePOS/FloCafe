@@ -9,6 +9,7 @@ import {
   tenantBusinessDayStartTime,
 } from '../db';
 import { buildDailySalesExportDataset, type DailySalesExportItemRow } from './daily-sales-export';
+import { buildStaffSales } from './staff-sales-report';
 
 const LIVE_REPORT_CONTRACT_VERSION = 1;
 const LIVE_REPORT_BASIS = 'daily-sales-export' as const;
@@ -22,7 +23,7 @@ const LIVE_REPORT_DAY_MS = 86_400_000;
 const LIVE_REPORT_MAX_RANGE_DAYS = 370;
 
 type LiveReportSingleDayView = 'dashboard' | 'hourly';
-type LiveReportRangeView = 'sales' | 'items' | 'payments';
+type LiveReportRangeView = 'sales' | 'items' | 'payments' | 'staff';
 type LiveReportView = LiveReportSingleDayView | LiveReportRangeView;
 type LiveSalesGroupBy = 'day' | 'week' | 'month';
 type LiveItemsSortBy = 'revenue' | 'qty';
@@ -106,7 +107,7 @@ function sanitizeReportCurrencySymbol(symbol: unknown): string | undefined {
   return trimmed;
 }
 
-function resolveLiveReportContext(
+export function resolveLiveReportContext(
   db: BetterSqlite3.Database,
   settings: Record<string, string>,
   nowInstant: Date = new Date(),
@@ -629,9 +630,68 @@ export function paymentsReport(payload?: Record<string, unknown>, nowInstant: Da
   };
 }
 
-export const LIVE_REPORT_VIEWS = ['dashboard', 'hourly', 'sales', 'items', 'payments'] as const;
+export function staffReport(payload?: Record<string, unknown>, nowInstant: Date = new Date()) {
+  const db = getDatabase();
+  const ctx = resolveLiveReportContext(db, readAllSettings(db), nowInstant);
+  const opts = assertReportPayloadObject('staff', payload);
+  if (
+    !isOmittedParam(opts.group_by) ||
+    !isOmittedParam(opts.sort_by) ||
+    !isOmittedParam(opts.limit)
+  ) {
+    throw new Error('Parameters group_by, sort_by, and limit are not allowed on staff report');
+  }
+  const { from, to } = resolveRangeReportBounds('staff', opts, ctx);
+  const meta = buildLiveReportBaseMeta('staff', from, to, ctx);
+  const minorFactor = getCurrencyMinorUnitFactor(ctx.currency);
+  const result = buildStaffSales(db, {
+    from,
+    to,
+    timezone: ctx.timezone,
+    businessDayStart: ctx.businessDayStart,
+    minorFactor,
+  });
+  const money = (cents: number) => cents / minorFactor;
+  return {
+    meta,
+    totals: {
+      collected: money(result.collected_cents),
+      refunded: money(result.refunded_cents),
+      net: money(result.collected_cents - result.refunded_cents),
+      bill_count: result.bill_count,
+    },
+    staff: result.staff.map((row) => {
+      const net = row.collected_cents - row.refunded_cents;
+      return {
+        staff_id: row.staff_id,
+        name: row.name,
+        collected: money(row.collected_cents),
+        refunded: money(row.refunded_cents),
+        net: money(net),
+        bill_count: row.bill_count,
+        orders_taken: row.orders_taken,
+        avg_ticket:
+          row.bill_count > 0 ? money(Math.round(row.collected_cents / row.bill_count)) : 0,
+        estimated: row.estimated,
+        payment_breakdown: Object.entries(row.methods).map(([method, cents]) => ({
+          method,
+          amount: money(cents),
+        })),
+      };
+    }),
+  };
+}
 
-function readAllSettings(db: BetterSqlite3.Database): Record<string, string> {
+export const LIVE_REPORT_VIEWS = [
+  'dashboard',
+  'hourly',
+  'sales',
+  'items',
+  'payments',
+  'staff',
+] as const;
+
+export function readAllSettings(db: BetterSqlite3.Database): Record<string, string> {
   const rows = db.prepare('SELECT key, value FROM settings').all() as {
     key: string;
     value: string;
@@ -654,6 +714,8 @@ export function runLiveReport(query: Record<string, unknown>, nowInstant: Date =
       return itemsReport(query, nowInstant);
     case 'payments':
       return paymentsReport(query, nowInstant);
+    case 'staff':
+      return staffReport(query, nowInstant);
     default:
       throw new Error(`Unsupported report view: ${String(query.view)}`);
   }

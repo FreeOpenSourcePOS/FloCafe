@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations } from 'use-intl';
+import { useVariancePolicy } from '@/hooks/useVariancePolicy';
 import { Ltr } from '@/components/layout/Ltr';
 import {
   CashCloseTicketPreview,
@@ -74,6 +75,8 @@ export function CashCloseModal({
     amountsValid,
     expectedCashTotalCents,
     varianceCents,
+    closeNote,
+    setCloseNote,
     closedZ,
     printingZ,
     exportingReport,
@@ -100,6 +103,8 @@ export function CashCloseModal({
     whatsappCountry,
   } = model;
   const tPos = useTranslations('pos');
+  const tVariance = useTranslations('cashVariance');
+  const { previewFlag } = useVariancePolicy(closeOpen);
   const blockingOpenShift = xReport?.blockingOpenShift ?? null;
   const dailySalesDate =
     closeStep === 3 ? closedZ?.business_date : xReport?.businessDate || (xReport && businessDate);
@@ -533,6 +538,27 @@ export function CashCloseModal({
                       <Ltr>{amountsValid ? fmt(varianceCents / minorFactor) : '—'}</Ltr>
                     </p>
                   </div>
+                </div>
+                {amountsValid && previewFlag(varianceCents) && (
+                  <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
+                    {tVariance('flagWarning')}
+                  </p>
+                )}
+                <div>
+                  <label
+                    htmlFor="day-close-note"
+                    className="block text-xs text-muted-foreground mb-1"
+                  >
+                    {tVariance('closeNote')} ({tCommon('optional')})
+                  </label>
+                  <textarea
+                    id="day-close-note"
+                    rows={2}
+                    maxLength={500}
+                    value={closeNote}
+                    onChange={(e) => setCloseNote(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground outline-none focus:ring-2 focus:ring-brand/30"
+                  />
                 </div>
                 {submitError && (
                   <div className="flex items-start gap-2 rounded-lg border border-red-300 dark:border-red-800/40 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">

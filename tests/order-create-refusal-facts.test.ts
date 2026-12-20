@@ -34,7 +34,10 @@ const {
 } = require('./helpers/test-setup');
 const { registerRoutes } = require('../main/routes/index');
 const { malformedOrderBodyPayload } = require('../main/routes/orders');
-const { classifyOrderRequestFailure } = require('../frontend/src/lib/order-attempt');
+const {
+  classifyOrderRequestFailure,
+  sanitizeServerError,
+} = require('../frontend/src/lib/order-attempt');
 
 async function main() {
   resetCounters();
@@ -285,6 +288,78 @@ async function main() {
       classifiedBody.trusted,
       true,
       'the client trusts a malformed body refusal instead of reporting an unconfirmed attempt',
+    );
+
+    // Every unavailable-resource refusal keeps its server message for the cashier.
+    db.prepare(
+      `INSERT INTO tables (id, number, capacity, status, is_active, created_at, updated_at)
+       VALUES ('table-off', 'R9', 4, 'available', 0, ?, ?)`,
+    ).run(now(), now());
+    seedProduct(db, 'refusal-gone', 'cat-refusal', 'Gone Burger', 100);
+    db.prepare("UPDATE products SET deleted_at = ? WHERE id = 'refusal-gone'").run(now());
+    seedProduct(db, 'refusal-off', 'cat-refusal', 'Off Burger', 100);
+    db.prepare("UPDATE products SET is_active = 0 WHERE id = 'refusal-off'").run();
+    const unavailableRefusals: Array<[string, Record<string, unknown>, string]> = [
+      [
+        'PRODUCT_UNAVAILABLE',
+        { type: 'takeaway', items: [{ product_id: 'refusal-gone', quantity: 1 }] },
+        'Product "Gone Burger" is no longer available in the catalog.',
+      ],
+      [
+        'PRODUCT_INACTIVE',
+        { type: 'takeaway', items: [{ product_id: 'refusal-off', quantity: 1 }] },
+        'Product "Off Burger" is currently inactive.',
+      ],
+      [
+        'table_unavailable',
+        {
+          type: 'dine_in',
+          table_id: 'table-off',
+          guest_count: 1,
+          items: [{ product_id: 'refusal-burger', quantity: 1 }],
+        },
+        'Selected table is no longer available',
+      ],
+      [
+        'customer_unavailable',
+        {
+          type: 'takeaway',
+          customer_id: 'no-such-customer',
+          items: [{ product_id: 'refusal-burger', quantity: 1 }],
+        },
+        'Selected customer is no longer available',
+      ],
+    ];
+    for (const [code, body, message] of unavailableRefusals) {
+      const refused = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: owner.authHeader,
+        body,
+      });
+      assertEqualOrThrow(refused.status, 409, `${code} is refused with 409`);
+      assertEqualOrThrow(refused.data.code, code, `${code} keeps its code`);
+      const classified = classifyOrderRequestFailure(
+        { response: { status: refused.status, data: refused.data } },
+        { operation: 'order.create', correlationId: refused.data.correlation_id },
+      );
+      assertEqualOrThrow(classified.trusted, true, `${code} is a trusted refusal`);
+      assertEqualOrThrow(classified.detail, message, `${code} shows the server message`);
+    }
+
+    // The relaxed table pattern must not expose SQLite or schema text.
+    for (const leaked of [
+      'database table is locked',
+      'SQLITE_ERROR: database table is locked: orders',
+      'table orders has no column named foo',
+      'no such table: orders',
+      'table users already exists',
+    ]) {
+      assertEqualOrThrow(sanitizeServerError(leaked), null, `"${leaked}" stays hidden`);
+    }
+    assertEqualOrThrow(
+      sanitizeServerError('Selected table is no longer available'),
+      'Selected table is no longer available',
+      'the unavailable-table refusal passes the sanitizer',
     );
 
     const posSource = fs.readFileSync(

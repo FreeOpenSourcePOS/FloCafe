@@ -28,6 +28,8 @@ export const LANDING_PAGE_CANDIDATES = [
   ['audit.view', '/audit'],
   ['support.use', '/support'],
   ['printers.manage', '/print-test'],
+  ['reports.view', '/staff-comparison'],
+  ['cash.variance.review', '/variance-review'],
 ] as const;
 
 export function getLandingPage(tenant?: Tenant | null): string {
@@ -99,7 +101,12 @@ export const PAGE_PERMISSIONS = [
   ['/support', 'support.use'],
   ['/print-test', 'printers.manage'],
   ['/audit', 'audit.view'],
+  ['/staff-comparison', 'reports.view'],
+  ['/variance-review', 'cash.variance.review'],
 ] as const;
+
+/** My Reports opens for own-scope holders and for anyone with store-wide report access. */
+const MY_REPORTS_PERMISSIONS = ['reports.own.view', 'reports.view'] as const;
 
 const SETUP_STATUS_MAX_RETRIES = 2;
 const SETUP_STATUS_RETRY_DELAY_MS = 400;
@@ -231,12 +238,16 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
         pathname === '/staff' &&
         (tenantCan(currentTenant, 'staff.view') ||
           tenantCan(currentTenant, 'authorization.manage'));
+      const canOpenMyReports =
+        pathname === '/my-reports' &&
+        MY_REPORTS_PERMISSIONS.some((permission) => tenantCan(currentTenant, permission));
       const canOpenSettings =
         pathname === '/settings' &&
         SETTINGS_PAGE_ENTRY_PERMISSIONS.some((permission) => tenantCan(currentTenant, permission));
       if (
         (pagePermission && !tenantCan(currentTenant, pagePermission[1])) ||
         (pathname === '/staff' && !canOpenStaff) ||
+        (pathname === '/my-reports' && !canOpenMyReports) ||
         (pathname === '/settings' && !canOpenSettings)
       ) {
         router.replace(getLandingPage(currentTenant));

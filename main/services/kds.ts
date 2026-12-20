@@ -7,11 +7,15 @@ import {
   getDatabase,
   getKdsItemParentOrderState,
   getKdsStationCategoryIds,
+  getKdsStationScopeKey,
   getKdsStationRoutingScope,
   getUserKdsStationIds,
   hasUserKdsStationAssignments,
   isDatabaseMaintenanceActive,
   isKdsStationItemAllowed,
+  kdsScopeArgs,
+  kdsTablelessOrderRoute,
+  kdsItemRoutes,
   now,
   parseItemJson,
   attachEffectiveAddons,
@@ -226,7 +230,7 @@ function isKdsClientAuthorized(client: KdsClient): boolean {
         );
     const nextStationIds = getUserKdsStationIds(getDatabase(), client.userId);
     const nextStationCategoryIds = nextStationIds
-      ? getKdsStationCategoryIds(getDatabase(), nextStationIds)
+      ? getKdsStationScopeKey(getDatabase(), nextStationIds)
       : null;
     const nextStationAssignmentsConfigured = hasUserKdsStationAssignments(
       getDatabase(),
@@ -517,7 +521,7 @@ function handleAuth(ws: WebSocket, client: KdsClient, message: any): void {
     client.stationAssignmentsConfigured = stationAssignmentsConfigured;
     client.categoryIdsChanged = false;
     client.stationIdsChanged = false;
-    client.stationCategoryIds = getKdsStationCategoryIds(getDatabase(), stationIds) || [];
+    client.stationCategoryIds = getKdsStationScopeKey(getDatabase(), stationIds) || [];
     client.token = token;
     clearClientAuthTimeout(client);
 
@@ -657,10 +661,7 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
             stationRoutingCategoryIds,
             station?.kitchen_station_id,
             existingItem.category_id,
-            station?.kitchen_station_id
-              ? stationScope.categoryIdsByStation[String(station?.kitchen_station_id)]
-              : undefined,
-            stationScope.hasUnrestrictedStation,
+            ...kdsScopeArgs(stationScope, existingItem.product_id, station?.kitchen_station_id),
           )
         ) {
           return { error: 'Not authorized to update this station' };
@@ -786,12 +787,9 @@ export function buildActiveOrdersSnapshot(
   const orderParams: string[] = [];
   if (stationIds.length > 0) {
     const stationPlaceholders = stationIds.map(() => '?').join(',');
-    const categoryRoute =
-      stationRoutingCategoryIds.length > 0
-        ? ` OR EXISTS (SELECT 1 FROM order_items routed_oi JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND routed_oi.requires_kitchen = 1 AND t.kitchen_station_id IS NULL AND routed_p.category_id IN (${stationRoutingCategoryIds.map(() => '?').join(',')}))`
-        : '';
-    query += ` AND (t.kitchen_station_id IN (${stationPlaceholders})${categoryRoute}${stationScope.hasUnrestrictedStation ? ' OR t.kitchen_station_id IS NULL' : ''})`;
-    orderParams.push(...stationIds, ...stationRoutingCategoryIds);
+    const routed = kdsTablelessOrderRoute(stationScope);
+    query += ` AND (t.kitchen_station_id IN (${stationPlaceholders})${routed.sql}${stationScope.hasUnrestrictedStation ? ' OR t.kitchen_station_id IS NULL' : ''})`;
+    orderParams.push(...stationIds, ...routed.params);
   }
   query += ' ORDER BY o.created_at ASC';
 
@@ -842,12 +840,11 @@ export function buildActiveOrdersSnapshot(
           stationRoutingCategoryIds,
           orderById.get(i.order_id)?.kitchen_station_id,
           i.category_id,
-          orderById.get(i.order_id)?.kitchen_station_id
-            ? stationScope.categoryIdsByStation[
-                String(orderById.get(i.order_id)?.kitchen_station_id)
-              ]
-            : undefined,
-          stationScope.hasUnrestrictedStation,
+          ...kdsScopeArgs(
+            stationScope,
+            i.product_id,
+            orderById.get(i.order_id)?.kitchen_station_id,
+          ),
         ),
     );
   const itemsWithAddons = attachEffectiveAddons(db, allVisibleItems.map(parseItemJson) as any[]);
@@ -868,10 +865,7 @@ export function buildActiveOrdersSnapshot(
               stationRoutingCategoryIds,
               order.kitchen_station_id,
               i.category_id,
-              order.kitchen_station_id
-                ? stationScope.categoryIdsByStation[String(order.kitchen_station_id)]
-                : undefined,
-              stationScope.hasUnrestrictedStation,
+              ...kdsScopeArgs(stationScope, i.product_id, order.kitchen_station_id),
             ),
         )
         .map((i: any) => addonsByItemId.get(i.id) || i);
@@ -907,26 +901,8 @@ export function buildActiveOrdersSnapshot(
   const countParams: any[] = [voidedCutoff];
 
   if (stationIds.length > 0) {
-    const stationRoutes: string[] = [];
-    for (const stationId of stationIds) {
-      const allowedCategoryIds = stationScope.categoryIdsByStation[String(stationId)];
-      if (allowedCategoryIds === null) {
-        stationRoutes.push('t.kitchen_station_id = ?');
-        countParams.push(stationId);
-      } else if (allowedCategoryIds.length > 0) {
-        stationRoutes.push(
-          `(t.kitchen_station_id = ? AND p.category_id IN (${allowedCategoryIds.map(() => '?').join(',')}))`,
-        );
-        countParams.push(stationId, ...allowedCategoryIds);
-      }
-    }
-    if (stationRoutingCategoryIds.length > 0) {
-      stationRoutes.push(
-        `(t.kitchen_station_id IS NULL AND p.category_id IN (${stationRoutingCategoryIds.map(() => '?').join(',')}))`,
-      );
-      countParams.push(...stationRoutingCategoryIds);
-    }
-    if (stationScope.hasUnrestrictedStation) stationRoutes.push('t.kitchen_station_id IS NULL');
+    const { routes: stationRoutes, params: routeParams } = kdsItemRoutes(stationScope, stationIds);
+    countParams.push(...routeParams);
     countsQuery += ` AND (${stationRoutes.length > 0 ? stationRoutes.join(' OR ') : '0'})`;
   }
   if (expandedCategoryIds.length > 0) {

@@ -30,6 +30,7 @@ const {
 } = require('./helpers/test-setup');
 const { orderRoutes } = require('../main/routes/orders');
 const { getJWTSecret } = require('../main/routes/auth');
+const { classifyOrderRequestFailure } = require('../frontend/src/lib/order-attempt');
 
 function seedServerUser(db: any) {
   const userId = 'server-255';
@@ -244,6 +245,53 @@ async function main() {
       String(mismatched.data.error || '').includes('different order request'),
       'mismatched append response explains the idempotency conflict',
     );
+
+    // A refused append (completed order) must carry trusted not_applied metadata and insert nothing.
+    const refusedOrder = await api(baseUrl, '/api/orders', {
+      method: 'POST',
+      body: { type: 'takeaway', items: [{ product_id: 'prod-255-base', quantity: 1 }] },
+      headers: authHeader,
+    });
+    const refusedOrderId = refusedOrder.data.order.id;
+    db.prepare("UPDATE orders SET status = 'completed' WHERE id = ?").run(refusedOrderId);
+    const refusalOperationId = '3f2b8a52-6f0e-4c1a-9d7e-5a1b2c3d4e5f';
+    const refusalKey = 'issue-255-append-refused';
+    const refused = await api(baseUrl, `/api/orders/${refusedOrderId}/items`, {
+      method: 'POST',
+      body: { items: [{ product_id: '001', quantity: 1 }] },
+      headers: {
+        ...authHeader,
+        'Idempotency-Key': refusalKey,
+        'x-operation-id': refusalOperationId,
+      },
+    });
+    assertEqual(refused.status, 400, 'append to a completed order is refused');
+    assertEqual(
+      refused.data.error,
+      'Cannot add items to a completed or cancelled order',
+      'refusal explains why',
+    );
+    assertEqual(refused.data.operation, 'order.append', 'refusal names the append operation');
+    assertEqual(refused.data.stage, 'validation', 'refusal reports the validation stage');
+    assertEqual(refused.data.reason_code, 'validation.rejected', 'refusal carries a reason code');
+    assertEqual(refused.data.outcome, 'not_applied', 'refusal reports not_applied');
+    assertEqual(refused.data.correlation_id, refusalOperationId, 'refusal echoes the operation id');
+    const refusedFailure = classifyOrderRequestFailure(
+      { response: { status: refused.status, data: refused.data } },
+      { operation: 'order.append', correlationId: refusalOperationId },
+    );
+    assert(
+      refusedFailure.trusted && refusedFailure.outcome === 'not_applied',
+      'the real refusal body classifies as a trusted not_applied failure',
+    );
+    const refusedInserted = db
+      .prepare('SELECT COUNT(*) AS count FROM order_items WHERE order_id = ?')
+      .get(refusedOrderId) as { count: number };
+    const refusedStored = db
+      .prepare('SELECT COUNT(*) AS count FROM order_idempotency WHERE idempotency_key = ?')
+      .get(refusalKey) as { count: number };
+    assertEqual(refusedInserted.count, 1, 'a refused append inserts no items');
+    assertEqual(refusedStored.count, 0, 'a refused append stores no idempotent response');
   } finally {
     server.close();
     closeDatabase();

@@ -5,6 +5,8 @@ import { now } from '../../db';
 import { isOwnerRole } from '../../routes/counters';
 import { countUsage } from '../../routes/payment-methods';
 import { notifyChannelSettingsChanged } from '../channel-orders';
+import { otherRestStationName } from '../station-routing-input';
+import { effectiveStationRoutingMode, type StationRoutingRow } from '../station-routing-mode';
 import { revokeTableCode } from '../table-qr';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 import { discardHeldCarts } from './held-carts';
@@ -111,21 +113,12 @@ registerRemovalAdapter('table', {
 
 // ── Kitchen stations ────────────────────────────────────────────────────────
 
-type StationRow = { id: string; name: string; category_ids: string | null; is_active: number };
+type StationRow = StationRoutingRow & { id: string; name: string; is_active: number };
 
 function stationRow(db: Database.Database, id: string): StationRow | undefined {
   return db.prepare('SELECT * FROM kitchen_stations WHERE id = ?').get(id) as
     | StationRow
     | undefined;
-}
-
-function storedIds(value: string | null): string[] {
-  try {
-    const parsed = value ? JSON.parse(value) : [];
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
 }
 
 registerRemovalAdapter('kitchen_station', {
@@ -151,6 +144,15 @@ registerRemovalAdapter('kitchen_station', {
           ['archive', 'delete'],
           ['unassign_tables'],
         ),
+        blocker(
+          'rest_station_active',
+          archived &&
+            effectiveStationRoutingMode(station) === 'rest' &&
+            otherRestStationName(db, id)
+            ? 1
+            : 0,
+          ['restore'],
+        ),
       ],
       actions: [archived ? 'restore' : 'archive', 'delete'],
     };
@@ -163,34 +165,24 @@ registerRemovalAdapter('kitchen_station', {
     },
   },
   apply: ({ db }, id, action) => {
-    const station = stationRow(db, id)!;
-    const categories = storedIds(station.category_ids);
     if (action === 'delete') {
       db.prepare('DELETE FROM kds_pairing_tokens WHERE station_id = ?').run(id);
       db.prepare('DELETE FROM station_users WHERE station_id = ?').run(id);
       db.prepare('DELETE FROM kitchen_stations WHERE id = ?').run(id);
-      return { snapshot: { category_count: categories.length } };
+      return {};
     }
     if (action === 'restore') {
-      // Categories claimed by another station while this one was away stay there.
-      const claimed = new Set(
-        (
-          db
-            .prepare('SELECT category_ids FROM kitchen_stations WHERE is_active = 1 AND id != ?')
-            .all(id) as { category_ids: string | null }[]
-        ).flatMap((row) => storedIds(row.category_ids)),
+      db.prepare('UPDATE kitchen_stations SET is_active = 1, updated_at = ? WHERE id = ?').run(
+        now(),
+        id,
       );
-      const kept = categories.filter((category) => !claimed.has(category));
-      db.prepare(
-        'UPDATE kitchen_stations SET is_active = 1, category_ids = ?, updated_at = ? WHERE id = ?',
-      ).run(JSON.stringify(kept), now(), id);
-      return { snapshot: { categories_not_restored: categories.length - kept.length } };
+      return {};
     }
     db.prepare('UPDATE kitchen_stations SET is_active = 0, updated_at = ? WHERE id = ?').run(
       now(),
       id,
     );
-    return { snapshot: { category_count: categories.length } };
+    return {};
   },
   listArchived: (db) =>
     db

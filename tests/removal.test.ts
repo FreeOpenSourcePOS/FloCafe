@@ -557,10 +557,20 @@ async function main() {
   await ok('kitchen_station', 'k-1', { action: 'restore' }, 'restore station');
   assertEqualOrThrow(
     one('SELECT category_ids FROM kitchen_stations WHERE id = ?', 'k-1').category_ids,
-    '[]',
-    'categories claimed elsewhere are not taken back',
+    '["c-b"]',
+    'a restored station keeps all its categories even when another station picked them',
   );
   await ok('kitchen_station', 'k-2', { action: 'delete' }, 'delete station');
+  insert('kitchen_stations', { id: 'k-3', name: 'Rest', routing_mode: 'rest', is_active: 0 });
+  insert('kitchen_stations', { id: 'k-4', name: 'New rest', routing_mode: 'rest' });
+  response = await act('kitchen_station', 'k-3', { action: 'restore' });
+  assertEqualOrThrow(
+    blocking(response.body, 'restore'),
+    'rest_station_active',
+    'a second everything-else station cannot be restored',
+  );
+  await ok('kitchen_station', 'k-4', { action: 'delete' }, 'delete the active one');
+  await ok('kitchen_station', 'k-3', { action: 'restore' }, 'then restore works');
 
   // ── Counters and printers ─────────────────────────────────────────────────
   insert('counters', { id: 'count-1', name: 'Front', role: 'combined' });

@@ -199,6 +199,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     canViewTaxConfiguration: false,
     canManageQrMenu: false,
     canManageMobileAccess: false,
+    canManageCloud: false,
     canManageDatabase: false,
     canImportCustomers: false,
     canManageIntegrations: false,
@@ -1509,22 +1510,8 @@ async function testExtractedTabsRenderCatalogAnchors() {
       'mobile-access': renderToStaticMarkup(
         RealReact.createElement(MobileAccessSettingsTab, {
           canManageMobileAccess: true,
-          canManageCloud: true,
-          isOwnerRole: true,
-          cloudStatus: {
-            cloud_registration_status: 'unregistered',
-            cloud_services_disabled_by_user: false,
-            cloud_connected: false,
-            cloud_last_heartbeat: null,
-            cloud_last_error: null,
-            cloud_deletion_status: '',
-          },
-          cloudServicesStopped: false,
-          cloudSettings: { cloud_sync_enabled: false, cloud_last_sync: null },
-          registeringCloud: false,
+          canChangeSettings: true,
           revflo: null,
-          onRegisterCloud: () => {},
-          onToggleCloudSync: () => {},
         }),
       ),
       pos: renderToStaticMarkup(
@@ -1553,6 +1540,21 @@ async function testExtractedTabsRenderCatalogAnchors() {
           analyticsLevel: 'off',
           savingAnalytics: false,
           onSaveAnalyticsLevel: async () => {},
+          cloudServices: {
+            cloudStatus: {
+              cloud_registration_status: 'unregistered',
+              cloud_services_disabled_by_user: false,
+              cloud_connected: false,
+              cloud_last_heartbeat: null,
+              cloud_last_error: null,
+              cloud_deletion_status: '',
+            },
+            cloudServicesStopped: false,
+            cloudSettings: { cloud_sync_enabled: false, cloud_last_sync: null },
+            registeringCloud: false,
+            onRegisterCloud: () => {},
+            onToggleCloudSync: () => {},
+          },
           diagnosticsConsent: false,
           savingDiagnosticsConsent: false,
           onSaveDiagnosticsConsent: async () => {},
@@ -2437,6 +2439,14 @@ async function testKitchenStationsRemountPendingSaveGuard() {
       )[0];
       assert.ok(nameInput, 'Station name input rendered');
       nameInput.props.onChange({ target: { value: 'Grill' } });
+
+      const treeMode = harness.render(KitchenStationsSettingsTab, baseProps);
+      const allRadio = collectElements(
+        treeMode,
+        (el) => el.type === 'input' && el.props?.type === 'radio' && el.props.value === 'all',
+      )[0];
+      assert.ok(allRadio, 'Every item radio rendered');
+      allRadio.props.onChange();
 
       const tree3 = harness.render(KitchenStationsSettingsTab, baseProps);
       const saveBtn = collectElements(

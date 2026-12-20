@@ -89,10 +89,18 @@ settings page keeps the button disabled until then.
 
 A phone requests a report through the server, and the POS answers with an encrypted payload. The
 views are `LIVE_REPORT_VIEWS` in [`main/services/live-reports.ts`](../../main/services/live-reports.ts):
-`dashboard`, `hourly`, `sales`, `items` and `payments`. The query keys are `QUERY_KEYS`, serialised
+`dashboard`, `hourly`, `sales`, `items`, `payments` and `staff`. The query keys are `QUERY_KEYS`, serialised
 by `canonicalQuery()` so both sides authenticate the same bytes. Data comes from the same builders
 FloAdmin live reports use (see the [daily sales export](daily-sales-export.md)). The reply
 carries `meta.generated_at`, which the phone displays.
+
+The `staff` view takes the range selectors of `sales` (`range` or `from`/`to`) and returns one row per
+staff member: collected, refunded, net, bill count, orders taken, average ticket and a payment-method
+split. Money is credited to the staff member who collected the payment, read from `collected_by` on
+the bill's payment line. A line without it falls back to the opener of its cash shift, then to the
+order's creator, and the row then carries `estimated: true`. Refunds go to `refunds.created_by`,
+and orders taken to `orders.user_id`. Amounts are decimal currency units like the other views.
+A POS that predates the view answers `bad_request`.
 
 The reply body is AES-256-GCM ciphertext under `K_dev`. An unknown view fails with `bad_request`. A
 phone whose key the POS no longer holds gets `not_found` ("pair it again") and no data.
@@ -111,10 +119,10 @@ phone whose key the POS no longer holds gets `not_found` ("pair it again") and n
 | --- | --- |
 | Credential | Operating-system secure storage, in `connect-credential.bin` under the app data directory. |
 | `K_dev` per phone | Operating-system secure storage, in `connect-keys.bin`. |
-| Settings | `connect_enabled`, `connect_server_url`, `connect_store_id`, `connect_enrolled_origin`, `connect_claim_log`, `connect_stop`. |
+| Settings | `connect_enabled`, `connect_server_url`, `connect_store_id`, `connect_enrolled_origin`, `connect_claim_log`, `connect_stop`, `connect_device_names`. |
 
 Neither secret is in the database. When secure storage is unavailable, the connection state is
-`secure_storage_unavailable` and the connector does not start. The six `connect_*` settings are
+`secure_storage_unavailable` and the connector does not start. The seven `connect_*` settings are
 redacted from the database export in `main/routes/database.ts`.
 
 A restore removes every `connect_*` setting (`invalidateIntegrationCredentials()` in
@@ -133,13 +141,18 @@ All routes are under `/api/connect`.
 | `PUT` | `/server` | `cloud.manage`, owner role | `url` | The status. `400` with `invalid_server_url` for a refused address. |
 | `POST` | `/pairing` | `mobile-access.manage` | `revoke_all?` | The status with a code, a QR and its expiry. |
 | `POST` | `/pairing/decision` | `mobile-access.manage` | `attempt_id`, `approve` | The status. |
-| `GET` | `/devices` | `mobile-access.manage` | none | `{ devices }`, each with `device_id`, `name`, `platform`, `key_id`, `created_at` and `last_used_day`. |
+| `GET` | `/devices` | `mobile-access.manage` | none | `{ devices }`, each with `device_id`, `name`, `platform`, `key_id`, `created_at`, `last_used_day` and `label`, the local name or `null`. |
+| `PUT` | `/devices/:deviceId/name` | `mobile-access.manage` | `name`, at most 40 characters; empty clears it | `{ devices }`. `400` for an invalid name, `404` for a phone that is not paired. |
 | `DELETE` | `/devices/:deviceId` | `mobile-access.manage` | none | The count of revoked devices. |
 | `DELETE` | `/devices` | `mobile-access.manage` | none | Revokes every device. |
 
 `connection` in the status is one of `disabled`, `demo`, `offline_mode`,
 `secure_storage_unavailable`, `not_enrolled`, `connecting`, `connected`, `disconnected`,
 `update_required` or `blocked`. `retry_at` is the next automatic attempt in epoch milliseconds.
+
+A phone's `label` is a name the owner gives it in Settings → Mobile Access. It stays in the
+`connect_device_names` setting, is sent to neither the server nor the phone, and is removed when the
+phone is revoked.
 
 Settings → Mobile Access polls the status only while a code is shown or a phone is waiting, and
 the pairing prompt is mounted for the whole dashboard so it appears on any screen.

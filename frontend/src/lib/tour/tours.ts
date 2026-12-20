@@ -1,5 +1,5 @@
 import type { PermissionId } from '@shared/permissions';
-import type { Tour, TourExemption, TourFeature, TourStep } from './types';
+import type { Tour, TourFeature, TourStep } from './types';
 
 /** English-only plain data. Add translations later by keying these strings. */
 
@@ -719,7 +719,7 @@ const SETTINGS_TABS: readonly {
   {
     tab: 'mobile-access',
     title: 'Mobile access',
-    body: 'Open the POS from phones and tablets on your network. Only share the link with people you trust.',
+    body: 'See live sales on your phone with the RevFlo app. Pair each phone here and give it a name.',
   },
   {
     tab: 'data',
@@ -966,11 +966,7 @@ const PAGES: readonly PageSpec[] = [
 
 export const PAGE_TOURS: readonly Tour[] = [...PAGES.map(pageTour), settingsTour];
 
-export const TOUR_EXEMPTIONS: readonly TourExemption[] = [
-  { route: '/print-test', reason: 'Developer print diagnostics, not part of staff workflows.' },
-  { route: '/order-history-demo', reason: 'Fixture page used only by automated tests.' },
-  { route: '/drive-through', reason: 'Opt-in waiting-car list with no setup steps.' },
-];
+export { TOUR_EXEMPTIONS } from './exemptions';
 
 export const FULL_TOUR_ID = 'full';
 

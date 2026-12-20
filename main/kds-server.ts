@@ -26,6 +26,9 @@ import {
   hasUserKdsStationAssignments,
   isDatabaseMaintenanceActive,
   isKdsStationItemAllowed,
+  kdsScopeArgs,
+  kdsTablelessOrderRoute,
+  getKdsVisibleCategoryIds,
   now,
   parseItemJson,
   attachEffectiveAddons,
@@ -713,12 +716,9 @@ export function startKdsServer(): Promise<void> {
         const orderParams: string[] = [voidedCutoff];
         if (stationIds.length > 0) {
           const stationPlaceholders = stationIds.map(() => '?').join(',');
-          const categoryRoute =
-            stationRoutingCategoryIds.length > 0
-              ? ` OR EXISTS (SELECT 1 FROM order_items routed_oi JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND routed_oi.requires_kitchen = 1 AND t.kitchen_station_id IS NULL AND routed_p.category_id IN (${stationRoutingCategoryIds.map(() => '?').join(',')}))`
-              : '';
-          query += ` AND (EXISTS (SELECT 1 FROM tables assigned_table WHERE assigned_table.id = o.table_id AND assigned_table.kitchen_station_id IN (${stationPlaceholders}))${categoryRoute}${stationScope.hasUnrestrictedStation ? ' OR t.kitchen_station_id IS NULL' : ''})`;
-          orderParams.push(...stationIds, ...stationRoutingCategoryIds);
+          const routed = kdsTablelessOrderRoute(stationScope);
+          query += ` AND (EXISTS (SELECT 1 FROM tables assigned_table WHERE assigned_table.id = o.table_id AND assigned_table.kitchen_station_id IN (${stationPlaceholders}))${routed.sql}${stationScope.hasUnrestrictedStation ? ' OR t.kitchen_station_id IS NULL' : ''})`;
+          orderParams.push(...stationIds, ...routed.params);
         }
         query += ' ORDER BY o.created_at ASC';
 
@@ -764,10 +764,7 @@ export function startKdsServer(): Promise<void> {
             stationRoutingCategoryIds,
             order.kitchen_station_id,
             item.category_id,
-            order.kitchen_station_id
-              ? stationScope?.categoryIdsByStation[String(order.kitchen_station_id)]
-              : undefined,
-            stationScope.hasUnrestrictedStation,
+            ...kdsScopeArgs(stationScope, item.product_id, order.kitchen_station_id),
           );
 
         const allVisibleItems = (orders as any[]).flatMap((order: any) =>
@@ -943,10 +940,7 @@ export function startKdsServer(): Promise<void> {
                   stationRoutingCategoryIds,
                   station?.kitchen_station_id,
                   item.category_id,
-                  station?.kitchen_station_id
-                    ? stationScope.categoryIdsByStation[String(station?.kitchen_station_id)]
-                    : undefined,
-                  stationScope.hasUnrestrictedStation,
+                  ...kdsScopeArgs(stationScope, item.product_id, station?.kitchen_station_id),
                 )
               ) {
                 return { statusCode: 403, error: 'Not authorized to update this station' };
@@ -1045,22 +1039,13 @@ export function startKdsServer(): Promise<void> {
         const stationRoutingCategoryIds = stationScope?.tablelessCategoryIds;
         if (!stationCategoryIds || !stationScope || !stationRoutingCategoryIds)
           return res.status(403).json({ error: 'Could not load station permissions' });
-        const hasUnrestrictedStation = liveStationIds.some(
-          (stationId) => stationScope.categoryIdsByStation[String(stationId)] === null,
+        const categoryIds = getKdsVisibleCategoryIds(
+          db,
+          stationScope,
+          liveStationIds,
+          liveCategoryIds,
         );
-        const categoryIds =
-          liveStationIds.length === 0
-            ? liveCategoryIds
-            : hasUnrestrictedStation
-              ? []
-              : stationRoutingCategoryIds.filter(
-                  (categoryId) =>
-                    liveCategoryIds.length === 0 || liveCategoryIds.includes(categoryId),
-                );
-        const categoryScopeConfigured =
-          !hasUnrestrictedStation &&
-          (stationRoutingCategoryIds.length > 0 || liveCategoryIds.length > 0);
-        const categories = categoryScopeConfigured
+        const categories = categoryIds
           ? db
               .prepare(
                 `SELECT * FROM categories WHERE is_active = 1 AND id IN (${categoryIds.length > 0 ? categoryIds.map(() => '?').join(',') : "''"}) ORDER BY sort_order`,

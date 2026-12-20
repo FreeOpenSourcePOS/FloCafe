@@ -615,6 +615,14 @@ never re-parsed as tokens. All six automated rules ship disabled (`enabled: fals
   without queuing a row or triggering a delayed send on reconnection. When WhatsApp is disconnected or
   delivery fails, the single row is recorded as `failed` without automatic retry or opening a manual
   share window, leaving manual retry available through `POST /api/whatsapp/messages/:messageId/retry`.
+- **Shift-close notice.** When the owner enables `shift_close_notice_config` (managed through
+  `PUT /api/cash-variances/settings`, owner only) with an explicit E.164 recipient, closing a shift
+  sends one short message after the response (closer, Z number, expected, counted, variance, flag).
+  `onlyFlagged` (default on) limits it to flagged closes; system-closed shifts never notify. It uses
+  kind `z_report` with `created_by_user_id = 'rule:shift_close_notice'` and claims one row per
+  `cash_closure_id` (`idx_whatsapp_shift_close_notice_closure`). It is skipped, without queuing a
+  row, when WhatsApp is off, Offline mode is on, or quiet hours apply, and it never blocks or fails
+  the close.
 - `POST /api/whatsapp/automation/broadcast` sends a selected template to up to 50 active customers
   matching visit, inactivity, and loyalty-point filters.
 - Automated sends record `created_by_user_id` as `rule:<trigger>` (or `rule:broadcast`), which
@@ -695,7 +703,8 @@ uses and a reason the containing filesystem matters:
 
 Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
 
-**Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
+**Enabled by** `cloud_sync_enabled`, the switch in Settings → Privacy → Cloud Services. It ships
+**on**: a fresh install writes it as `'1'`. Other
 flags in the same group are `cloud_reports_enabled` and `cloud_command_polling_enabled` (legacy
 `cloud_orders_enabled` rows on upgraded installs are ignored; marketplace integrations run through
 the [Ordering Gateway](../reference/gateway-protocol.md) instead of `/api/pos/events`).
@@ -740,7 +749,8 @@ settings API are in the [FloConnect protocol](../reference/connect-protocol.md);
 The POS dials out to a relay server and holds one WebSocket, so nothing listens for the phone. A
 phone is paired with a QR scan or a typed code, and the owner approves a typed code after comparing
 a six-digit number. Reports are encrypted with a per-phone key that only the POS and that phone
-hold, so the server relays them without reading them.
+hold, so the server relays them without reading them. The owner can name each paired phone; the name
+stays on this POS.
 
 **Offline and degraded states.** Without internet the connector retries with a growing delay and
 the settings page shows `disconnected` and the next attempt time. Offline mode and demo mode do not

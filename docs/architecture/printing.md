@@ -416,6 +416,13 @@ without failing (`{ success: true, skipped: true, warnings: [] }` on `/api/print
 - `frontend/src/lib/printer/kot-web-print.ts`, the browser KOT HTML path
 - `frontend/src/lib/printer/kot-encoder.ts`, the browser KOT encoder
 
+The time on a kitchen ticket comes from `resolveKotTicketTime()` in `shared/print/kot-time.ts`: the
+earliest valid `created_at` among the items printing on that ticket, falling back to the order's
+`created_at`, and never before the order's `released_at`. A later batch therefore shows its own time
+and a reprint of it matches; every KOT path above uses the helper. `/api/printers/print-kot` takes
+`created_at` only from stored rows: a requested item that matches none prints, but its
+client-supplied time is ignored. Bills and delivery slips keep the order's time.
+
 ## Menu catalog printing
 
 A product with active variants prints one sale row per active variant, in the catalog's variant

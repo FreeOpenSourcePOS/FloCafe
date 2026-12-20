@@ -44,6 +44,7 @@ export default function FloorWaitingStrip() {
             car.lane ? `${t('dtLane')} ${car.lane}` : '',
             car.call_out_name,
             car.vehicle,
+            car.plate,
           ]
             .filter(Boolean)
             .join(' · ')}

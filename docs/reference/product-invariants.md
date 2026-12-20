@@ -60,9 +60,16 @@ grep -rn "user_id !== " main/
 A match is a reintroduction of the pattern. Treat it as a bug, not a feature, and confirm with the
 user before keeping it.
 
+**Carve-out (aggregate reports):** the aggregate sales report endpoints under `/api/my-reports`
+may be limited to the requester's own collected sales, using SQL filters on actor ids
+(`collected_by`, `refunds.created_by`, `order_audit_log.actor_user_id`). This approves reporting
+only. Individual order visibility is unchanged: no order list, get, edit, or cancel endpoint
+compares an order's creator against the requester.
+
 **Change policy:** changing this needs an explicit product decision, because it is a deliberate
 opening of the system rather than an oversight. Any new endpoint that filters a list by the
-authenticated user is subject to the same review as a change to this entry.
+authenticated user is subject to the same review as a change to this entry; the carve-out above
+is that decision for aggregate reports only.
 
 ---
 

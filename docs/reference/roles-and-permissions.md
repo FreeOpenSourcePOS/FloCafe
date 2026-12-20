@@ -121,6 +121,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Kitchen      | Pair a kitchen display                                     |   ✓   |    ✓    |    —    |   —    |  —   |
 | Kitchen      | Manage kitchen stations and assignments                    |   ✓   |    ✓    |    —    |   —    |  —   |
 | Reports      | View sales and operations reports                          |   ✓   |    ✓    |    —    |   —    |  —   |
+| Reports      | View own collected sales and shift reports                 |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Reports      | View financial figures (revenue, refunds, payment mix)     |   ✓   |    —    |    —    |   —    |  —   |
 | Staff        | View and manage staff accounts                             |   ✓   |    ✓    |    —    |   —    |  —   |
 | Staff        | Reset staff passwords and PINs without their current credentials |   ✓   |    —    |    —    |   —    |  —   |
@@ -250,6 +251,27 @@ actor are read together. This is a context policy, not a permission - see
 [business time](../architecture/business-time.md#cash-closures), and per-route error codes in
 [Cash sessions](api.md#cash-sessions), [Cash closures](api.md#cash-closures), and
 [Reports](api.md#reports).
+
+**Own reports.** `reports.own.view` (shipped to owner, manager, and cashier) opens **My reports** and
+`/api/my-reports`: collected sales, refunds, orders taken, payment methods, discounts and
+cancellations, and the person's own shifts with Z history. Money is credited to the staff member
+who collected the payment (`collected_by` on the payment line; older lines fall back to the opener
+of the line's shift, then to the order creator, and are marked estimated). Holders of only
+`reports.own.view` get `403 staff_report_forbidden` for another `staff_id`, and the shift X-report
+routes (`/x-report`, `/x-report/print`, `/x-report/export`) require an own `session_id` for them;
+every other report and export stays behind `reports.view` and its siblings. With
+`one_shift_per_staff` off, an opener's shift report covers the whole shared drawer; personal
+totals come from My reports. Owners and managers (holders of `reports.view`) can pick any staff
+member on the same page.
+
+**Cash variance review.** `cash.variance.review` (owner and manager by default) opens **Variance
+review** and the `/api/cash-variances` list, count, review and settings routes, and the
+variance-review badge in the sidebar. Review is bookkeeping only: it never blocks closing a shift
+and never changes the closure row. Only the owner can change the variance tolerance and the
+shift-close message. `GET /api/cash-variances/policy` also answers holders of `cash.shifts.close`,
+so the close dialogs can preview the flag. `GET /api/staff-reports/comparison` needs `reports.view`;
+its money columns are returned only to holders of `reports.financial.view`. Holders of only
+`reports.own.view` get `403` on every one of these routes.
 
 **Order cancellation and completion overrides.** Staff holding `orders.status.update` can cancel a
 whole order without a PIN only while the order and all of its items are `pending` and no bill holds

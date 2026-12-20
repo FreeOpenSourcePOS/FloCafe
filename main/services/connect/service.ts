@@ -1,8 +1,9 @@
 /** What the settings page can do with FloConnect: turn it on or off, choose the server, pair and revoke phones. */
 import {
+  DEVICE_LABEL_MAX_LENGTH,
   normalizeServerUrl,
   type ConnectStatus,
-  type DeviceInfo,
+  type NamedDevice,
 } from '../../../shared/connect-protocol';
 import { withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
@@ -15,9 +16,11 @@ import { secureStorageAvailable } from './credential';
 import {
   clearConnectEnrollment,
   readConnectSettings,
+  readDeviceNames,
   setConnectEnabled,
   setConnectServerUrl,
   writeConnectStop,
+  writeDeviceNames,
 } from './settings';
 
 export { ConnectError } from './connector';
@@ -138,7 +141,10 @@ export async function setConnectServer(input: unknown): Promise<ConnectStatus> {
 
 export async function openConnectPairing(revokeAll: unknown) {
   const pairing = await connectConnector.openPairing(revokeAll === true);
-  if (revokeAll === true) audit('connect.device_revoked', { all: true, via: 'pair_open' });
+  if (revokeAll === true) {
+    writeDeviceNames({});
+    audit('connect.device_revoked', { all: true, via: 'pair_open' });
+  }
   return pairing;
 }
 
@@ -168,8 +174,44 @@ export async function decideConnectPairing(
   return connectStatus();
 }
 
-export function listConnectDevices(): Promise<DeviceInfo[]> {
-  return connectConnector.listDevices();
+export async function listConnectDevices(): Promise<NamedDevice[]> {
+  const devices = await connectConnector.listDevices();
+  const names = readDeviceNames();
+  return devices.map((device) => ({
+    ...device,
+    label: Object.hasOwn(names, device.device_id) ? names[device.device_id] : null,
+  }));
+}
+
+/** The name is a local label: neither the server nor the phone is told. An empty name clears it. */
+export async function renameConnectDevice(
+  deviceId: unknown,
+  input: unknown,
+): Promise<NamedDevice[]> {
+  const name = typeof input === 'string' ? input.trim() : null;
+  if (
+    name === null ||
+    name.length > DEVICE_LABEL_MAX_LENGTH ||
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f]/.test(name)
+  ) {
+    throw new ConnectError('bad_request', 400, 'Invalid phone name');
+  }
+  const devices = await connectConnector.listDevices();
+  const device = devices.find((d) => d.device_id === deviceId);
+  if (!device) throw new ConnectError('not_found', 404, 'This phone is not paired');
+  const paired = new Set(devices.map((d) => d.device_id));
+  const before = readDeviceNames();
+  const names = Object.fromEntries(Object.entries(before).filter(([id]) => paired.has(id)));
+  if (name) names[device.device_id] = name;
+  else delete names[device.device_id];
+  withTxn(() => writeDeviceNames(names));
+  audit('connect.device_renamed', {
+    device_id: device.device_id,
+    from: before[device.device_id] ?? device.name,
+    to: name || device.name,
+  });
+  return listConnectDevices();
 }
 
 export async function revokeConnectDevice(input: {
@@ -178,6 +220,7 @@ export async function revokeConnectDevice(input: {
 }): Promise<{ revoked: number }> {
   if (input.all === true) {
     const revoked = await connectConnector.revokeDevice({ all: true });
+    writeDeviceNames({});
     audit('connect.device_revoked', { all: true, revoked });
     return { revoked };
   }
@@ -187,6 +230,11 @@ export async function revokeConnectDevice(input: {
   const revoked = await connectConnector.revokeDevice({
     deviceId: input.deviceId,
   });
+  const names = readDeviceNames();
+  if (Object.hasOwn(names, input.deviceId)) {
+    delete names[input.deviceId];
+    writeDeviceNames(names);
+  }
   audit('connect.device_revoked', { device_id: input.deviceId, revoked });
   return { revoked };
 }

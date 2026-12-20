@@ -430,9 +430,7 @@ async function runIssue134Management() {
       assertEqual(restoreUpdate.status, 200, 'B: allows restoring a valid printer assignment');
     }
 
-    console.log(
-      '\n─── Scenario C: selecting an assigned category moves it to the current station ───',
-    );
+    console.log('\n─── Scenario C: the same category can be picked at several stations ───');
     {
       const secondBar = await api(baseUrl, '/api/kitchen-stations', {
         method: 'POST',
@@ -444,18 +442,17 @@ async function runIssue134Management() {
         201,
         'C: allows selecting a category assigned to another station',
       );
-      assertEqual(
-        secondBar.data.reassignedFrom[0].station_name,
-        'Bar',
-        'C: reports the station the category moved from',
+      assert(
+        secondBar.data.reassignedFrom === undefined,
+        'C: saving a station reports no reassignment',
       );
-      const originalAfterMove = db
+      const originalAfterShare = db
         .prepare('SELECT category_ids FROM kitchen_stations WHERE id = ?')
         .get(stationId) as { category_ids: string };
       assertEqual(
-        originalAfterMove.category_ids,
-        '[]',
-        'C: removes the moved category from its previous station',
+        originalAfterShare.category_ids,
+        '["cat-bev"]',
+        'C: the first station keeps the category another station also picked',
       );
 
       const malformed = await api(baseUrl, '/api/kitchen-stations', {
@@ -534,8 +531,8 @@ async function runIssue134Management() {
         .get(secondBar.data.kitchenStation.id) as { category_ids: string };
       assertEqual(
         secondBarAfterMove.category_ids,
-        '[]',
-        'C: moving a category back clears it from the other station',
+        '["cat-bev"]',
+        'C: picking a category again leaves the other station untouched',
       );
 
       const movingUpdate = await api(
@@ -553,8 +550,8 @@ async function runIssue134Management() {
         .get(stationId) as { category_ids: string };
       assertEqual(
         originalAfterUpdate.category_ids,
-        '[]',
-        'C: update removes the claimed category from the previous station',
+        '["cat-bev"]',
+        'C: update does not remove the category from the previous station',
       );
 
       db.prepare('UPDATE categories SET is_active = 0 WHERE id = ?').run('cat-bev');
@@ -880,13 +877,12 @@ function runIssue134Routing() {
     const groups = routeItemsToStations(db, items);
     assertEqual(
       groups.length,
-      1,
-      'E: dessert still routes via the station that has both a printer and the category',
+      2,
+      'E: dessert prints at the station with a printer and its copy from the unlinked station goes to the default printer',
     );
-    assertEqual(
-      groups[0].stationName,
-      'Kitchen',
-      'E: unlinked Dessert station is ignored in favor of the configured one',
+    assert(
+      groups.some((group) => group.printer === null && group.stationName === 'Kitchen'),
+      'E: the unlinked Dessert station hands its copy to the default printer',
     );
   }
 

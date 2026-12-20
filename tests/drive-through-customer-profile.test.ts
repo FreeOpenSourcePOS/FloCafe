@@ -182,6 +182,72 @@ async function main() {
     'null for other types',
   );
   check('kitchen-safe chip');
+  const putConfig = (value: unknown) =>
+    db
+      .prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES ('drive_through_config', ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      )
+      .run(JSON.stringify(value), ts);
+  const pair = (c: any) => `${c.show_plate}/${c.print_plate}`;
+  putConfig({ enabled: true, show_plate: false, print_plate: true });
+  assertEqualOrThrow(pair(dt.getDriveThroughConfig(db)), 'true/true', 'legacy config now asks');
+  putConfig({ enabled: true, show_plate: true, print_plate: false });
+  assertEqualOrThrow(pair(dt.getDriveThroughConfig(db)), 'true/false', 'ask-only stays');
+  assertEqualOrThrow(pair(dt.saveDriveThroughConfig(db, { print_plate: true })), 'true/true', 'on');
+  assertEqualOrThrow(
+    pair(dt.saveDriveThroughConfig(db, { show_plate: false })),
+    'false/false',
+    'off',
+  );
+  assertEqualOrThrow(
+    pair(dt.saveDriveThroughConfig(db, { show_plate: false, print_plate: true })),
+    'true/true',
+    'contradiction resolves on',
+  );
+  const stored = JSON.parse(
+    (db.prepare("SELECT value FROM settings WHERE key = 'drive_through_config'").get() as any)
+      .value,
+  );
+  assertOrThrow(stored.show_plate === true && stored.print_plate === true, 'stored normalised');
+
+  const kdsOn = dt.dtKds({ id: orderId, type: 'drive_through' }).drive_through;
+  assertEqualOrThrow(kdsOn.plate, 'AB12 CDE', 'kds plate when shown');
+  const waitingId = Number(
+    db
+      .prepare(
+        `INSERT INTO orders (order_number, type, status, created_at, updated_at) VALUES ('DT-Q','drive_through','pending',datetime('now'),datetime('now'))`,
+      )
+      .run().lastInsertRowid,
+  );
+  dt.saveOrderDriveThrough(db, waitingId, 'drive_through', { vehicle_plate: 'QQ 11' }, null);
+  const queueOn = dt.driveThroughQueue(db).cars.find((c: any) => c.order_id === waitingId);
+  assertEqualOrThrow(queueOn.plate, 'QQ 11', 'queue plate when shown');
+  assertEqualOrThrow(
+    dt.driveThroughSnapshot(db, dt.getOrderDriveThrough(db, orderId)).print_plate,
+    'AB12 CDE',
+    'snapshot plate when shown',
+  );
+  assertEqualOrThrow(
+    dt.driveThroughBillLines(db, orderId, 'Lane', 'Car number').at(-1),
+    'Car number: AB12 CDE',
+    'bill plate line',
+  );
+  dt.saveDriveThroughConfig(db, { show_plate: false });
+  const kdsOff = dt.dtKds({ id: orderId, type: 'drive_through' }).drive_through;
+  assertEqualOrThrow(kdsOff.plate, null, 'kds plate null when off');
+  const queueOff = dt.driveThroughQueue(db).cars.find((c: any) => c.order_id === waitingId);
+  assertEqualOrThrow(queueOff.plate, null, 'queue plate null when off');
+  assertEqualOrThrow(
+    dt.driveThroughSnapshot(db, dt.getOrderDriveThrough(db, orderId)).print_plate,
+    null,
+    'snapshot plate null when off',
+  );
+  assertOrThrow(
+    !dt.driveThroughBillLines(db, orderId, 'Lane', 'Car number').join().includes('AB12'),
+    'bill hides the plate when off',
+  );
+  check('plate follows the print_plate switch');
   db.prepare("UPDATE orders SET customer_id = 'cu1' WHERE id = ?").run(orderId);
   const { anonymizeCustomerProfileData } = require('../main/services/customer-profile');
   anonymizeCustomerProfileData(db, 'cu1');

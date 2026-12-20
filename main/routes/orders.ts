@@ -22,6 +22,7 @@ import {
   getUserKdsStationIds,
   hasUserKdsStationAssignments,
   isKdsStationItemAllowed,
+  kdsScopeArgs,
 } from '../db';
 import type { OrderCreateDisplayCode } from '../lib/order-create-display-codes';
 import { orderCreateDisplayCodeFromError } from '../lib/order-create-display-codes';
@@ -3844,14 +3845,18 @@ router.patch(
           }
           const activeItemCategories = db
             .prepare(`
-              SELECT oi.id, p.category_id
+              SELECT oi.id, oi.product_id, p.category_id
               FROM order_items oi
               LEFT JOIN products p ON p.id = oi.product_id
               WHERE oi.order_id = ?
                 AND oi.status NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
                 AND oi.quantity > 0
             `)
-            .all(req.params.id) as Array<{ id: number; category_id: string | null }>;
+            .all(req.params.id) as Array<{
+            id: number;
+            product_id: string | null;
+            category_id: string | null;
+          }>;
           if (activeItemCategories.length === 0) {
             if (
               categoryIds.length > 0 ||
@@ -3861,10 +3866,7 @@ router.patch(
                   stationScope.tablelessCategoryIds,
                   orderStationId,
                   null,
-                  orderStationId
-                    ? stationScope.categoryIdsByStation[String(orderStationId)]
-                    : undefined,
-                  stationScope.hasUnrestrictedStation,
+                  ...kdsScopeArgs(stationScope, null, orderStationId),
                 ))
             ) {
               throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
@@ -3884,10 +3886,7 @@ router.patch(
                 stationScope.tablelessCategoryIds,
                 orderStationId,
                 item.category_id,
-                orderStationId
-                  ? stationScope.categoryIdsByStation[String(orderStationId)]
-                  : undefined,
-                stationScope.hasUnrestrictedStation,
+                ...kdsScopeArgs(stationScope, item.product_id, orderStationId),
               )
             ) {
               throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });

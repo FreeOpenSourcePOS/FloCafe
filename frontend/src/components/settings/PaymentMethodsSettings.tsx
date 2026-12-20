@@ -13,6 +13,7 @@ import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { useTranslations } from 'use-intl';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import type { CustomPaymentMethod } from '@/lib/payment-methods';
+import { CashVarianceSettingsCard } from '@/components/settings/CashVarianceSettingsCard';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 interface MergeRecord {
@@ -404,6 +405,7 @@ export function PaymentMethodsSettings({
           <p id="one-shift-per-staff-hint" className="text-sm text-muted-foreground mt-1">
             {t('oneShiftPerStaffHint')}
           </p>
+          <p className="text-xs text-muted-foreground mt-1">{t('oneShiftPerStaffReportsHint')}</p>
           <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">
             {t('oneShiftPerStaffSharedDrawerWarning')}
           </p>
@@ -434,6 +436,8 @@ export function PaymentMethodsSettings({
           }}
         />
       </SettingsSectionCard>
+
+      <CashVarianceSettingsCard />
 
       {merges.length > 0 && (
         <SettingsSectionCard>

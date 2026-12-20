@@ -31,6 +31,7 @@ export interface ShiftCloseResult {
   variance_cents: number;
   expected_cash_cents: number;
   counted_cash_cents: number;
+  variance_flag?: 'over' | 'short' | null;
 }
 
 export interface CashSessionClosePreviewOrder {
@@ -91,6 +92,7 @@ export function useCashSession() {
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [floatInput, setFloatInput] = useState('');
   const [countedInput, setCountedInput] = useState('');
+  const [closeNote, setCloseNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [closedResult, setClosedResult] = useState<ShiftCloseResult | null>(null);
@@ -245,9 +247,11 @@ export function useCashSession() {
     try {
       const res = await api.post(`/cash-sessions/${activeSession.id}/close`, {
         counted_cash_cents: countedCents,
+        ...(closeNote.trim() ? { notes: closeNote.trim() } : {}),
       });
       setClosedResult(res.data);
       setCountedInput('');
+      setCloseNote('');
       setSelectedSessionId(null);
       setClosePreview(null);
       toast.success(t('shiftClosed'));
@@ -306,6 +310,8 @@ export function useCashSession() {
     setFloatInput,
     countedInput,
     setCountedInput,
+    closeNote,
+    setCloseNote,
     submitting,
     submitError,
     setSubmitError,

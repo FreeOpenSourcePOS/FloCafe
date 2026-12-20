@@ -20,8 +20,8 @@ const REVFLO_APP: AppEntry = {
   id: 'revflo',
   name: 'RevFlo',
   tagline: 'See live sales, daily summaries, and reports for your store from your phone.',
-  iosUrl: null,
-  androidUrl: null,
+  iosUrl: 'https://apps.apple.com/app/revflo-dash/id6781030849',
+  androidUrl: 'https://play.google.com/store/apps/details?id=com.codify.revflo',
   landingUrl: 'https://flopos.com/revflo',
 };
 

@@ -50,6 +50,7 @@ import {
   type DiscountType,
 } from '@/lib/discount-settings';
 import {
+  AppendAttemptPendingError,
   buildAppendItemsFingerprint,
   clearAppendAttempt,
   createSafeAppendAttemptStorage,
@@ -2086,7 +2087,7 @@ export default function OrdersPage() {
         }
         setAppendOutcomeUnknown(false);
         toast.error(
-          error instanceof Error && error.message === 'A previous append attempt is still pending'
+          error instanceof AppendAttemptPendingError
             ? `${tPos('appendOutcomeUnknown')} ${tPos('appendCompleteCheckOrders')}`
             : tOrders('addItemsFailed'),
         );

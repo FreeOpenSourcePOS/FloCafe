@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { pushEscapeLayer } from '@/components/ui/overlay';
 import {
   AlertTriangle,
   CalendarClock,
@@ -167,6 +168,13 @@ export default function ScheduledOrdersDrawer({
     onRegisterDismissHandler(() => dismissHandlerRef.current());
     return () => onRegisterDismissHandler(undefined);
   }, [onRegisterDismissHandler]);
+
+  // Shares the POS dismiss chain so a nested modal takes the first Escape.
+  const escapeRef = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    escapeRef.current = () => void dismissHandlerRef.current();
+  });
+  useEffect(() => (open ? pushEscapeLayer(escapeRef) : undefined), [open]);
 
   if (!open) return null;
 

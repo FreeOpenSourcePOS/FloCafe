@@ -2695,6 +2695,7 @@
     "stationNamePlaceholder": "ví dụ: Quầy bar, Quầy tráng miệng",
     "stationNameRequired": "Cần có tên khu vực",
     "stationNoChef": "Chưa gán đầu bếp",
+    "stationNoCategory": "Không có danh mục",
     "stationNoMatches": "Không có kết quả phù hợp",
     "stationNoPrinter": "Máy in mặc định",
     "stationNoPrinterConfigured": "Chưa cấu hình máy in",

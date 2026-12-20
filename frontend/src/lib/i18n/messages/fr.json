@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "p. ex. Bar, comptoir des desserts",
     "stationNameRequired": "Le nom du poste est requis",
     "stationNoChef": "Aucun chef affecté",
+    "stationNoCategory": "Sans catégorie",
     "stationNoMatches": "Aucun résultat pour votre recherche",
     "stationNoPrinter": "Imprimante par défaut",
     "stationNoPrinterConfigured": "Aucune imprimante configurée",

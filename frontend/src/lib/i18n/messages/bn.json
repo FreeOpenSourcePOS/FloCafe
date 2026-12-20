@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "যেমন বার, ডেজার্ট কাউন্টার",
     "stationNameRequired": "স্টেশনের নাম প্রয়োজন",
     "stationNoChef": "কোনো শেফ নিয়োগ করা হয়নি",
+    "stationNoCategory": "কোনো ক্যাটাগরি নেই",
     "stationNoMatches": "আপনার অনুসন্ধানের সঙ্গে কিছু মেলেনি",
     "stationNoPrinter": "ডিফল্ট প্রিন্টার",
     "stationNoPrinterConfigured": "কোনো প্রিন্টার কনফিগার করা নেই",

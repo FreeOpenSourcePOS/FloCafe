@@ -2685,6 +2685,7 @@
     "stationNamePlaceholder": "ej. Bar, Mostrador de postres",
     "stationNameRequired": "El nombre de la estación es obligatorio",
     "stationNoChef": "Sin chef asignado",
+    "stationNoCategory": "Sin categoría",
     "stationNoMatches": "Nada coincide con tu búsqueda",
     "stationNoPrinter": "Impresora predeterminada",
     "stationNoPrinterConfigured": "No hay impresora configurada",

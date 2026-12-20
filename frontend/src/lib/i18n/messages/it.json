@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "es. Bar, banco dessert",
     "stationNameRequired": "Il nome della postazione è obbligatorio",
     "stationNoChef": "Nessun cuoco assegnato",
+    "stationNoCategory": "Senza categoria",
     "stationNoMatches": "Nessun risultato per la ricerca",
     "stationNoPrinter": "Stampante predefinita",
     "stationNoPrinterConfigured": "Nessuna stampante configurata",

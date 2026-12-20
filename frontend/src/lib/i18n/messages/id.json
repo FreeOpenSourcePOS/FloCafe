@@ -2695,6 +2695,7 @@
     "stationNamePlaceholder": "misalnya Bar, Meja Hidangan Penutup",
     "stationNameRequired": "Nama stasiun wajib diisi",
     "stationNoChef": "Tidak ada koki yang ditugaskan",
+    "stationNoCategory": "Tanpa kategori",
     "stationNoMatches": "Tidak ada yang cocok dengan pencarian Anda",
     "stationNoPrinter": "Printer bawaan",
     "stationNoPrinterConfigured": "Tidak ada printer yang dikonfigurasi",

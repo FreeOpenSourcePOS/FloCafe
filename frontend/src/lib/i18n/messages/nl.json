@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "bijv. Bar, Dessertbalie",
     "stationNameRequired": "Naam van het station is vereist",
     "stationNoChef": "Geen kok toegewezen",
+    "stationNoCategory": "Geen categorie",
     "stationNoMatches": "Niets komt overeen met je zoekopdracht",
     "stationNoPrinter": "Standaardprinter",
     "stationNoPrinterConfigured": "Geen printer geconfigureerd",

@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "напр. Бар, Десертна станція",
     "stationNameRequired": "Назва станції обов’язкова",
     "stationNoChef": "Кухаря не призначено",
+    "stationNoCategory": "Без категорії",
     "stationNoMatches": "Нічого не знайдено",
     "stationNoPrinter": "Принтер за замовчуванням",
     "stationNoPrinterConfigured": "Принтер не налаштовано",

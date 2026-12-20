@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "例: バー、デザートカウンター",
     "stationNameRequired": "ステーション名は必須です",
     "stationNoChef": "シェフ未割り当て",
+    "stationNoCategory": "カテゴリなし",
     "stationNoMatches": "検索に一致するものはありません",
     "stationNoPrinter": "既定プリンター",
     "stationNoPrinterConfigured": "プリンターが設定されていません",

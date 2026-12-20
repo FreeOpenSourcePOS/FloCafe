@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "예: 바, 디저트 카운터",
     "stationNameRequired": "스테이션 이름은 필수입니다",
     "stationNoChef": "배정된 셰프 없음",
+    "stationNoCategory": "카테고리 없음",
     "stationNoMatches": "검색과 일치하는 항목이 없습니다",
     "stationNoPrinter": "기본 프린터",
     "stationNoPrinterConfigured": "설정된 프린터 없음",

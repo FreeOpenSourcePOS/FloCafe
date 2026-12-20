@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "எ.கா. பார், இனிப்புக் கவுண்டர்",
     "stationNameRequired": "பிரிவின் பெயர் தேவை",
     "stationNoChef": "சமையல்காரர் யாரும் நியமிக்கப்படவில்லை",
+    "stationNoCategory": "வகை இல்லை",
     "stationNoMatches": "உங்கள் தேடலுக்குப் பொருந்தும் எதுவும் இல்லை",
     "stationNoPrinter": "இயல்புநிலை பிரிண்டர்",
     "stationNoPrinterConfigured": "பிரிண்டர் அமைக்கப்படவில்லை",

@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "e.g. Bar, Dessert Counter",
     "stationNameRequired": "Station name is required",
     "stationNoChef": "No chef assigned",
+    "stationNoCategory": "No category",
     "stationNoMatches": "Nothing matches your search",
     "stationNoPrinter": "Default printer",
     "stationNoPrinterConfigured": "No printer configured",

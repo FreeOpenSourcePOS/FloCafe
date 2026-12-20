@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "например: бар, кондитерская",
     "stationNameRequired": "Укажите название станции.",
     "stationNoChef": "Повар не назначен",
+    "stationNoCategory": "Без категории",
     "stationNoMatches": "Ничего не найдено",
     "stationNoPrinter": "Принтер по умолчанию",
     "stationNoPrinterConfigured": "Принтер не настроен",

@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "เช่น บาร์ เคาน์เตอร์ของหวาน",
     "stationNameRequired": "ต้องระบุชื่อสถานี",
     "stationNoChef": "ยังไม่ได้กำหนดพ่อครัว",
+    "stationNoCategory": "ไม่มีหมวดหมู่",
     "stationNoMatches": "ไม่พบสิ่งที่ตรงกับการค้นหา",
     "stationNoPrinter": "เครื่องพิมพ์เริ่มต้น",
     "stationNoPrinterConfigured": "ไม่ได้ตั้งค่าเครื่องพิมพ์",

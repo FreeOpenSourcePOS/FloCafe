@@ -2685,6 +2685,7 @@
     "stationNamePlaceholder": "z. B. Bar, Küche, Dessert",
     "stationNameRequired": "Stationsname ist erforderlich",
     "stationNoChef": "Kein Koch zugewiesen",
+    "stationNoCategory": "Ohne Kategorie",
     "stationNoMatches": "Keine Treffer für Ihre Suche",
     "stationNoPrinter": "Standarddrucker",
     "stationNoPrinterConfigured": "Kein Drucker konfiguriert",

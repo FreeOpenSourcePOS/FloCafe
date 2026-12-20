@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "على سبيل المثال: البار، ركن الحلويات",
     "stationNameRequired": "اسم المحطة مطلوب",
     "stationNoChef": "لم يتم تعيين طاهٍ",
+    "stationNoCategory": "بدون فئة",
     "stationNoMatches": "لا توجد نتائج مطابقة لبحثك",
     "stationNoPrinter": "الطابعة الافتراضية",
     "stationNoPrinterConfigured": "لم يتم تكوين أي طابعة",

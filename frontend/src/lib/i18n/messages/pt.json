@@ -2684,6 +2684,7 @@
     "stationNamePlaceholder": "ex.: Bar, Balcão de Sobremesas",
     "stationNameRequired": "O nome da estação é obrigatório",
     "stationNoChef": "Nenhum chef atribuído",
+    "stationNoCategory": "Sem categoria",
     "stationNoMatches": "Nada corresponde à sua pesquisa",
     "stationNoPrinter": "Impressora padrão",
     "stationNoPrinterConfigured": "Nenhuma impressora configurada",

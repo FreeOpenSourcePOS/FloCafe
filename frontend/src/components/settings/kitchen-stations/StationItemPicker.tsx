@@ -24,6 +24,7 @@ interface StationItemPickerProps {
   otherStations: RoutedStation[];
 }
 
+const NO_CATEGORY = '';
 const isOn = (flag: number | boolean | undefined) => flag === undefined || Boolean(flag);
 
 export function StationItemPicker({
@@ -55,14 +56,15 @@ export function StationItemPicker({
   );
   const itemsByCategory = useMemo(() => {
     const map = new Map<string, MenuProduct[]>();
+    const known = new Set(categories.map((c) => c.id));
     for (const product of products) {
-      if (!product.category_id || (!isOn(product.is_active) && !productIds.includes(product.id))) {
-        continue;
-      }
-      map.set(product.category_id, [...(map.get(product.category_id) ?? []), product]);
+      if (!isOn(product.is_active) && !productIds.includes(product.id)) continue;
+      const key =
+        product.category_id && known.has(product.category_id) ? product.category_id : NO_CATEGORY;
+      map.set(key, [...(map.get(key) ?? []), product]);
     }
     return map;
-  }, [products, productIds]);
+  }, [categories, products, productIds]);
 
   const needle = query.trim().toLowerCase();
   const matches = (name: string) => !needle || name.toLowerCase().includes(needle);
@@ -85,6 +87,8 @@ export function StationItemPicker({
     })
     .filter((row) => row.show);
 
+  const looseItems = (itemsByCategory.get(NO_CATEGORY) ?? []).filter((p) => matches(p.name));
+
   const toggleOpen = (id: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -93,8 +97,8 @@ export function StationItemPicker({
       return next;
     });
 
-  const renderItems = (category: MenuCategory, items: MenuProduct[], inherited: boolean) => (
-    <ul className="ms-9 space-y-0.5 pb-1">
+  const renderItems = (items: MenuProduct[], inherited: boolean, indent = 'ms-16') => (
+    <ul className={cn(indent, 'space-y-0.5 pb-1')}>
       {items.map((product) => {
         const elsewhere = stationsFor('products', product.id);
         const checked = inherited || productIds.includes(product.id);
@@ -186,7 +190,7 @@ export function StationItemPicker({
             ) : null}
           </label>
         </div>
-        {expanded ? renderItems(category, items, ticked) : null}
+        {expanded ? renderItems(items, ticked) : null}
       </li>
     );
   };
@@ -202,7 +206,7 @@ export function StationItemPicker({
         className="min-h-11"
       />
       <ul className="max-h-72 overflow-y-auto rounded-lg border border-border p-1">
-        {rows.length === 0 ? (
+        {rows.length === 0 && looseItems.length === 0 ? (
           <li className="p-3 text-sm text-muted-foreground">{t('stationNoMatches')}</li>
         ) : (
           rows.map((row) => {
@@ -217,6 +221,14 @@ export function StationItemPicker({
             );
           })
         )}
+        {looseItems.length > 0 ? (
+          <li>
+            <p className="px-2 pt-2 text-sm font-medium text-muted-foreground">
+              {t('stationNoCategory')}
+            </p>
+            {renderItems(looseItems, false, 'ms-2')}
+          </li>
+        ) : null}
       </ul>
       <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
         {t('stationPickedCount', { categories: categoryIds.length, items: productIds.length })}

@@ -2695,6 +2695,7 @@
     "stationNamePlaceholder": "Örn. Sıcak Mutfak, Bar, Izgara",
     "stationNameRequired": "İstasyon adı zorunludur",
     "stationNoChef": "Şef atanmadı",
+    "stationNoCategory": "Kategorisiz",
     "stationNoMatches": "Aramanızla eşleşen bir şey yok",
     "stationNoPrinter": "Yazıcı Yok (Yalnızca KDS)",
     "stationNoPrinterConfigured": "Yazıcı yapılandırılmamış",

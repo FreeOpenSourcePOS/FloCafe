@@ -70,9 +70,9 @@ export default function WaitingCarList({
                 </span>
               )}
             </div>
-            {(car.call_out_name || car.vehicle) && (
+            {(car.call_out_name || car.vehicle || car.plate) && (
               <p className="text-sm text-foreground" dir="auto">
-                {[car.call_out_name, car.vehicle].filter(Boolean).join(' · ')}
+                {[car.call_out_name, car.vehicle, car.plate].filter(Boolean).join(' · ')}
               </p>
             )}
             <p

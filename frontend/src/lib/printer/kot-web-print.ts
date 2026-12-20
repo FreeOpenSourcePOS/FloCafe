@@ -205,6 +205,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
       .find((val): val is string => typeof val === 'string' && val.trim().length > 0)
       ?.trim() ?? '',
     tr('pos.dtLane'),
+    tr('pos.dtPlate'),
   );
 
   const items = (order.items ?? [])

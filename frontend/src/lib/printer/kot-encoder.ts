@@ -263,6 +263,7 @@ export function buildKotBytes(
       .find((val): val is string => typeof val === 'string' && val.trim().length > 0)
       ?.trim() ?? '',
     label('pos.dtLane'),
+    label('pos.dtPlate'),
   );
   if (orderNotes) {
     const noteLabel = thermalSafeHeaderText(
@@ -272,10 +273,11 @@ export function buildKotBytes(
       arabicShaping,
       opts.capabilities,
     );
-    const wrapped = wrapPrinterText(
-      normalizeThermalText(`${noteLabel}: ${orderNotes}`, thermalCapabilities),
-      Math.max(1, cols - 6),
-    );
+    const wrapped = `${noteLabel}: ${orderNotes}`
+      .split('\n')
+      .flatMap((segment) =>
+        wrapPrinterText(normalizeThermalText(segment, thermalCapabilities), Math.max(1, cols - 6)),
+      );
     enc.newline();
     enc.bold(true).height(2);
     wrapped.forEach((line, index) => {

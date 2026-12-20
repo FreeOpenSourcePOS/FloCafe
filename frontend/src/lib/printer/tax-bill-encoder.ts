@@ -389,9 +389,11 @@ export function buildTaxBillBytes(
       language,
     ).newline();
   }
-  const dtRows = driveThroughPrintLines(order, labelFor('pos.dtLane')).flatMap((line) =>
-    wrapPrinterText(line, cols),
-  );
+  const dtRows = driveThroughPrintLines(
+    order,
+    labelFor('pos.dtLane'),
+    labelFor('pos.dtPlate'),
+  ).flatMap((line) => wrapPrinterText(line, cols));
   for (const line of dtRows) {
     safePrinterText(enc, line, warnings, false, arabicShaping, undefined, cols, language).newline();
   }

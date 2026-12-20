@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { pushEscapeLayer } from '@/components/ui/overlay';
 import {
   CreditCard,
   Search,
@@ -425,6 +426,18 @@ export function PaymentQueueDrawer({
     };
     void onPayOrder(orderToPay as unknown as Order);
   };
+
+  // Stays off the stack while a modal above it is open so that modal gets the first Escape.
+  const escapeRef = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    escapeRef.current = () => {
+      handleClose();
+      setTimeout(() => {
+        document.querySelector<HTMLElement>('[data-testid="pos-payment-queue-btn"]')?.focus();
+      }, 0);
+    };
+  });
+  useEffect(() => (open && !suspended ? pushEscapeLayer(escapeRef) : undefined), [open, suspended]);
 
   if (!open) return null;
 

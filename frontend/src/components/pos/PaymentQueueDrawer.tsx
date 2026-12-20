@@ -1,6 +1,5 @@
 'use client';
 
-import { Overlay } from '@/components/ui/overlay';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   CreditCard,
@@ -645,8 +644,7 @@ export function PaymentQueueDrawer({
   };
 
   return (
-    <Overlay
-      onEscape={handleClose}
+    <div
       data-testid="payment-queue-drawer"
       className="fixed inset-x-0 bottom-0 top-[var(--flo-sidebar-block-start,0px)] z-50 flex justify-end bg-black/50"
       onClick={(e) => {
@@ -858,6 +856,6 @@ export function PaymentQueueDrawer({
           )}
         </div>
       </div>
-    </Overlay>
+    </div>
   );
 }

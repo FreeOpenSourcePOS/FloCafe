@@ -111,6 +111,7 @@ export const PRINT_CONCEPT_IDS = [
   'pos.orderTypeDineIn',
   'pos.orderTypeDriveThrough',
   'pos.dtLane',
+  'pos.dtPlate',
   'pos.orderTypeDelivery',
   'pos.orderTypeOnline',
   'pos.orderTypeTakeaway',

@@ -426,7 +426,10 @@ function kotHeaderLines(
     );
     const noteText = `${noteLabel}: ${header.orderNotes.text.text}`;
     const wrapped: string[] = [];
-    pushWrapped(wrapped, noteText, Math.max(1, cols - 6), options.language, options.capabilities);
+    // Each note line (lane and car, plate) starts on its own row.
+    for (const segment of noteText.split('\n')) {
+      pushWrapped(wrapped, segment, Math.max(1, cols - 6), options.language, options.capabilities);
+    }
     lines.push('');
     sourceLines?.push('');
     sourceControlLines?.push(lines.at(-1) ?? '');

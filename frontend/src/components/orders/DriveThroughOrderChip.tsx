@@ -11,11 +11,12 @@ interface Snapshot {
   vehicle_colour: string | null;
   vehicle_make: string | null;
   vehicle_model: string | null;
+  print_plate?: string | null;
   arrived_at: string | null;
   handed_off_at: string | null;
 }
 
-/** Lane, name and car chip plus the "car at window" and "handed off" buttons. Never shows the plate. */
+/** Lane, name, car and plate chip (plate only while the owner shows plates) plus the lane buttons. */
 export default function DriveThroughOrderChip({
   order,
   showActions = true,
@@ -60,7 +61,12 @@ export default function DriveThroughOrderChip({
   const car = [snap.vehicle_colour, snap.vehicle_make, snap.vehicle_model]
     .filter(Boolean)
     .join(' ');
-  const summary = [snap.lane ? `${t('dtLane')} ${snap.lane}` : '', snap.call_out_name, car]
+  const summary = [
+    snap.lane ? `${t('dtLane')} ${snap.lane}` : '',
+    snap.call_out_name,
+    car,
+    snap.print_plate,
+  ]
     .filter(Boolean)
     .join(' · ');
   const closed = order.status === 'cancelled' || order.status === 'completed';

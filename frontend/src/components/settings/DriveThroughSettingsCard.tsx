@@ -25,7 +25,7 @@ const FLAGS = [
   ['print_plate', 'dtPrintPlate'],
 ] as const;
 
-/** Owner switches for drive-through orders; the plate is only asked for or printed when enabled. */
+/** Owner switches for drive-through orders; showing the plate everywhere implies asking for it. */
 export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
   const t = useTranslations('settings');
   const tCommon = useTranslations('common');
@@ -50,7 +50,13 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
   ) => {
     const previous = config;
     setSaving(true);
-    setConfig({ ...config, [key]: value });
+    // Mirrors the server coupling until its response arrives.
+    setConfig({
+      ...config,
+      [key]: value,
+      ...(key === 'print_plate' && value ? { show_plate: true } : {}),
+      ...(key === 'show_plate' ? { print_plate: Boolean(value) } : {}),
+    });
     try {
       const { data } = await api.put('/drive-through/config', { [key]: value });
       setConfig(data.config);
@@ -80,7 +86,10 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
       <h3 className="text-sm font-semibold text-foreground mb-3">{t('dtSettingsTitle')}</h3>
       <div className="space-y-2">
         {FLAGS.map(([key, label]) => (
-          <label key={key} className="flex items-center gap-2 text-sm min-h-11">
+          <label
+            key={key}
+            className={`flex items-center gap-2 text-sm min-h-11 ${key === 'print_plate' ? 'ms-6' : ''}`}
+          >
             <input
               type="checkbox"
               checked={config[key]}

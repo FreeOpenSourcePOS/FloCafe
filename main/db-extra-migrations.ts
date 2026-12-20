@@ -644,6 +644,10 @@ export function cashVarianceFlags(db: Database.Database): void {
   }
   if (!existing.has('system_closed')) {
     db.exec('ALTER TABLE cash_closures ADD COLUMN system_closed INTEGER NOT NULL DEFAULT 0');
+    // One-time mark for pre-existing stale auto-closes; later closes are marked by the writer only.
+    db.prepare(
+      `UPDATE cash_closures SET system_closed = 1 WHERE scope = 'session' AND notes = ?`,
+    ).run('System auto-close: stale session, flagged for manager review');
   }
   db.exec(`
     CREATE TABLE IF NOT EXISTS cash_closure_reviews (

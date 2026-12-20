@@ -84,7 +84,7 @@ function main() {
   const old = db.prepare('SELECT * FROM cash_closures').get();
   assertEqualOrThrow(old.variance_cents, -5000, 'existing closure keeps its figures');
   assertEqualOrThrow(old.variance_flag, null, 'no backfilled flag');
-  assertEqualOrThrow(old.system_closed, 0, 'legacy rows are not backfilled with the marker');
+  assertEqualOrThrow(old.system_closed, 1, 'legacy stale auto-close is marked once, at upgrade');
 
   original.find((m: any) => m.version === 163).up();
   assertEqualOrThrow(

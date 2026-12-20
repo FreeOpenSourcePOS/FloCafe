@@ -44,7 +44,7 @@ function resolveStaff(req: Request, res: Response): string | null {
 // GET /summary — one staff member's collected sales for a business-date range or one shift.
 router.get('/summary', (req: Request, res: Response) => {
   try {
-    const staffId = resolveStaff(req, res);
+    let staffId = resolveStaff(req, res);
     if (!staffId) return;
     const db = getDatabase();
     const ctx = resolveLiveReportContext(db, readAllSettings(db));
@@ -86,6 +86,7 @@ router.get('/summary', (req: Request, res: Response) => {
         return res.status(404).json({ error: 'Shift not found', code: 'session_unavailable' });
       const scope = resolveStaffReportScope(actorId(req), session.opened_by);
       if (!scope.ok) return res.status(scope.status).json({ error: scope.error, code: scope.code });
+      if (!req.query.staff_id) staffId = session.opened_by;
       window = {
         startUtc: session.opened_at,
         endUtc: session.closed_at || now(),
@@ -138,7 +139,7 @@ router.get('/summary', (req: Request, res: Response) => {
       voids: audit.voids,
       cancellations: audit.cancellations,
     });
-  } catch (error: any) {
+  } catch (error) {
     res.locals.postHogError = error;
     console.error('[API] my-reports summary error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -187,7 +188,7 @@ router.get('/shifts', (req: Request, res: Response) => {
         system_closed: Boolean(r.system_closed),
       })),
     });
-  } catch (error: any) {
+  } catch (error) {
     res.locals.postHogError = error;
     console.error('[API] my-reports shifts error:', error);
     res.status(500).json({ error: 'Internal server error' });

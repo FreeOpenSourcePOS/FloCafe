@@ -1433,8 +1433,8 @@ Router: `main/routes/my-reports.ts`. Full path: `/api/my-reports`. Requires `rep
 Router: `main/routes/cash-variances.ts`. Full path: `/api/cash-variances`. A closure is flagged `over` or
 `short` when the owner has set `cash_variance_tolerance_cents` (empty means flagging is off; `0` flags
 any difference) and `|variance|` exceeds it. The flag and the tolerance in force are stored on the closure
-at close and never recomputed. Stale-shift auto-closes carry `system_closed = 1` (legacy rows are
-recognised by their exact note) and are never flagged. Review state lives in `cash_closure_reviews`; the
+at close and never recomputed. Stale-shift auto-closes carry `system_closed = 1` (migration 163 marks
+existing ones once; notes are never used to classify) and are never flagged. Review state lives in `cash_closure_reviews`; the
 closure row stays immutable.
 
 | Method | Path                 | Permission                                    | Notes                                                                                                                                                                                                    |

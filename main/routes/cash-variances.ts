@@ -43,8 +43,10 @@ router.put('/settings', review, (req: Request, res: Response) => {
   }
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    if ('tolerance_cents' in body) saveVarianceTolerance(body.tolerance_cents);
-    if (body.shift_notice !== undefined) saveShiftNoticeConfig(body.shift_notice);
+    getDatabase().transaction(() => {
+      if ('tolerance_cents' in body) saveVarianceTolerance(body.tolerance_cents);
+      if (body.shift_notice !== undefined) saveShiftNoticeConfig(body.shift_notice);
+    })();
     res.json({ tolerance_cents: readVarianceTolerance(), shift_notice: getShiftNoticeConfig() });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid settings' });

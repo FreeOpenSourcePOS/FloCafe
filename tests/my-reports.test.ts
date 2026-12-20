@@ -172,6 +172,7 @@ async function main() {
     const { myReportsRoutes } = require('../main/routes/my-reports');
     const app = express();
     app.use(express.json());
+    app.use(require('express-rate-limit').default({ windowMs: 60_000, limit: 100_000 }));
     app.use((req: any, res: any, next: any) => {
       const h = req.headers.authorization;
       if (!h?.startsWith('Bearer '))
@@ -328,6 +329,23 @@ async function main() {
       200,
       'manager can open any shift',
     );
+    const mgrShift = await get(`/api/my-reports/summary?session_id=${c2Shift}`, mgr);
+    assertEqualOrThrow(mgrShift.status, 200, 'manager summarises another shift');
+    assertEqualOrThrow(
+      mgrShift.body.staff.id,
+      'u-c2',
+      "the shift summary reports the opener's row",
+    );
+    const overrideSql = `INSERT INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at)
+      VALUES ('u-mgr', ?, ?, 'u-mgr', datetime('now'))`;
+    db.prepare(overrideSql).run('reports.view', 'deny');
+    db.prepare(overrideSql).run('reports.own.view', 'allow');
+    assertEqualOrThrow(
+      (await get(`/api/reports/x-report?session_id=${c2Shift}`, mgr)).status,
+      403,
+      'a manager whose reports.view was revoked cannot open another shift',
+    );
+    db.prepare("DELETE FROM user_permission_overrides WHERE user_id = 'u-mgr'").run();
 
     // ── Not widened ────────────────────────────────────────────────────────
     for (const url of [

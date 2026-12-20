@@ -66,6 +66,7 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
       setClosedResult(null);
       setSubmitError(null);
       setCountedInput('');
+      setCloseNote('');
       setSelectedSessionId(null);
       setClosePreview(null);
       setHasPrinted(false);

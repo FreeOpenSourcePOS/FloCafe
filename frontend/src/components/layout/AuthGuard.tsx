@@ -28,6 +28,8 @@ export const LANDING_PAGE_CANDIDATES = [
   ['audit.view', '/audit'],
   ['support.use', '/support'],
   ['printers.manage', '/print-test'],
+  ['reports.view', '/staff-comparison'],
+  ['cash.variance.review', '/variance-review'],
 ] as const;
 
 export function getLandingPage(tenant?: Tenant | null): string {

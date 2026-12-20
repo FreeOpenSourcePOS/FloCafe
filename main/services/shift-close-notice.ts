@@ -66,6 +66,7 @@ export async function dispatchShiftCloseNotice(
     featureOn?: () => boolean | Promise<boolean>;
   } = {},
 ): Promise<ShiftNoticeResult> {
+  let claimedId: number | null = null;
   try {
     const config = getShiftNoticeConfig();
     if (!config.enabled) return { sent: false, reason: 'rule_disabled' };
@@ -99,6 +100,7 @@ export async function dispatchShiftCloseNotice(
       .run(phone.e164, body, now(), RULE_USER, closureId);
     if (claim.changes === 0) return { sent: false, reason: 'duplicate_closure' };
     const messageId = Number(claim.lastInsertRowid);
+    claimedId = messageId;
     const send =
       deps.send ??
       ((req) =>
@@ -119,6 +121,18 @@ export async function dispatchShiftCloseNotice(
     }
     return { sent: true, messageId };
   } catch {
+    if (claimedId !== null) {
+      try {
+        getDatabase()
+          .prepare(
+            `UPDATE whatsapp_messages SET status = 'failed', failed_at = ?, error = COALESCE(error, 'Send failed')
+             WHERE id = ? AND status = 'queued'`,
+          )
+          .run(now(), claimedId);
+      } catch {
+        // best effort; the notice must never break the close
+      }
+    }
     return { sent: false, reason: 'send_failed' };
   }
 }

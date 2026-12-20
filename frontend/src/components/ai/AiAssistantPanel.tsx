@@ -123,7 +123,8 @@ export default function AiAssistantPanel() {
   const openerRef = useRef<HTMLElement | null>(null);
   const openPanel = useCallback(() => {
     const active = document.activeElement;
-    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    openerRef.current =
+      active && active !== document.body && 'focus' in active ? (active as HTMLElement) : null;
     setOpen(true);
   }, []);
   // One close path: every route out resets list, Image Studio and topic state.

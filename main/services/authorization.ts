@@ -202,11 +202,7 @@ export function requireAnyPermission(...permissionIds: PermissionId[]): RequestH
   };
 }
 
-/**
- * Guards shift report routes opened to `reports.own.view`: without `reports.view` the caller must
- * name a shift (`session_id`), which `resolveRequestedCashSession` then limits to their own.
- * Never falls through to store-wide day totals.
- */
+/** Without `reports.view` a caller must name their own `session_id`; never store-wide totals. */
 const requireShiftForOwnScope: RequestHandler = (req, res, next) => {
   const userId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
   if (hasPermission(userId, 'reports.view')) return next();

@@ -563,7 +563,7 @@ test.describe('Copilot panel', () => {
         },
       }),
     );
-    const reopened = await showPanel(page);
+    const reopened = await openPanel(page);
     await expect(reopened.getByTestId('ai-rich').getByText('Net sales')).toBeVisible();
     await reopened.getByRole('button', { name: 'Open reports' }).click();
     await expect(page).toHaveURL(/\/dashboard/);

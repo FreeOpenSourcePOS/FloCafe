@@ -1,10 +1,7 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import { dayBoundsInTimezone } from '../db';
 
-/**
- * Staff-wise sales for a business-date range. Money is credited to whoever collected the payment;
- * "orders taken" is credited to the order creator. All sums are integer minor units.
- */
+/** Staff sales: money to the payment collector, orders taken to the order creator, minor units. */
 
 export type CollectorSource = 'recorded' | 'shift_opener' | 'order_creator' | 'unknown';
 

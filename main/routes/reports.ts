@@ -1505,7 +1505,9 @@ router.post(
       const db = getDatabase();
       const session = resolveRequestedCashSession(db, req, res);
       if (session === 'responded') return;
-      const date = reportDate(req.query.date, reportToday());
+      const date = session
+        ? sessionBusinessDate(db, session)
+        : reportDate(req.query.date, reportToday());
       const signal = getHttpRequestSignal(req);
       const out = await printXReport(db, { session, date, bounds: reportDayBounds(date), signal });
       res.status(out.status).json(out.body);

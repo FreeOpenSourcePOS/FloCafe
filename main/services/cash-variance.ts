@@ -4,23 +4,19 @@ import { parsePhoneE164 } from '../lib/phone';
 export const TOLERANCE_KEY = 'cash_variance_tolerance_cents';
 export const SHIFT_NOTICE_KEY = 'shift_close_notice_config';
 
-/** The note written by the stale-shift auto-close; the only way to recognise rows from before the marker. */
+/** The note written by the stale-shift auto-close; the migration uses it once to mark older rows. */
 export const STALE_AUTO_CLOSE_NOTE = 'System auto-close: stale session, flagged for manager review';
 
 export type VarianceFlag = 'over' | 'short';
 
-/** True for stale-shift auto-closes: the explicit marker, or the legacy note on older rows. */
-export function isSystemClosedClosure(row: {
-  system_closed?: number | null;
-  notes?: string | null;
-}): boolean {
-  return Number(row.system_closed) === 1 || row.notes === STALE_AUTO_CLOSE_NOTE;
+/** True for stale-shift auto-closes, by the explicit marker only (notes are user-editable). */
+export function isSystemClosedClosure(row: { system_closed?: number | null }): boolean {
+  return Number(row.system_closed) === 1;
 }
 
 /** SQL twin of {@link isSystemClosedClosure} for a `cash_closures` alias. */
 export function systemClosedSql(alias = 'c'): string {
-  const note = STALE_AUTO_CLOSE_NOTE.replace(/'/g, "''");
-  return `(COALESCE(${alias}.system_closed, 0) = 1 OR COALESCE(${alias}.notes, '') = '${note}')`;
+  return `COALESCE(${alias}.system_closed, 0) = 1`;
 }
 
 /** The tolerance in force, or null while the owner has not set one (flagging is off). */

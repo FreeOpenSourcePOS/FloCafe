@@ -99,6 +99,7 @@ async function main() {
     const { staffReportRoutes } = require('../main/routes/staff-reports');
     const app = express();
     app.use(express.json());
+    app.use(require('express-rate-limit').default({ windowMs: 60_000, limit: 100_000 }));
     app.use((req: any, res: any, next: any) => {
       const h = req.headers.authorization;
       if (!h?.startsWith('Bearer '))
@@ -167,6 +168,20 @@ async function main() {
     );
     const saved = await api('put', '/api/cash-variances/settings', owner, { tolerance_cents: 500 });
     assertEqualOrThrow(saved.body.tolerance_cents, 500, 'owner sets the tolerance');
+    const rejected = await api('put', '/api/cash-variances/settings', owner, {
+      tolerance_cents: 900,
+      shift_notice: { enabled: true, recipientPhone: 'not-a-phone' },
+    });
+    assertEqualOrThrow(rejected.status, 400, 'an invalid notice config is rejected');
+    assertEqualOrThrow(
+      (await api('get', '/api/cash-variances/policy', c1)).body.tolerance_cents,
+      500,
+      'a rejected request leaves the tolerance untouched',
+    );
+    assertOrThrow(
+      require('../main/lib/audit-redaction').isPrivateSettingsKey('shift_close_notice_config'),
+      'the owner phone setting is not readable through the generic settings routes',
+    );
     assertEqualOrThrow(
       (await api('get', '/api/cash-variances/policy', c1)).body.tolerance_cents,
       500,
@@ -228,7 +243,7 @@ async function main() {
     assertEqualOrThrow(staleRow.variance_cents, -500000, 'its large shortfall is still recorded');
     await closeShift(c1, afterStale, 0);
 
-    // Legacy auto-close recognised by the exact note only.
+    // A manual close that types the auto-close sentence is not a system close.
     const legacyId = Number(
       db
         .prepare(
@@ -241,9 +256,11 @@ async function main() {
         .run(variance.STALE_AUTO_CLOSE_NOTE).lastInsertRowid,
     );
     assertOrThrow(
-      variance.isSystemClosedClosure({ system_closed: 0, notes: variance.STALE_AUTO_CLOSE_NOTE }) &&
-        !variance.isSystemClosedClosure({ system_closed: 0, notes: 'System auto-close' }),
-      'only the exact legacy note counts',
+      !variance.isSystemClosedClosure({
+        system_closed: 0,
+        notes: variance.STALE_AUTO_CLOSE_NOTE,
+      }) && variance.isSystemClosedClosure({ system_closed: 1 }),
+      'only the system marker counts, never the note text',
     );
 
     // ── Variance list and review ─────────────────────────────────────────
@@ -273,16 +290,15 @@ async function main() {
     assertEqualOrThrow(byId.get(over.closure)?.kind, 'flagged', 'flagged closure listed');
     assertEqualOrThrow(byId.get(short.closure)?.staff_id, 'u-c2', 'attributed to the shift opener');
     assertEqualOrThrow(byId.get(staleRow.id)?.kind, 'system_closed', 'stale close is its own kind');
-    assertEqualOrThrow(
-      byId.get(legacyId)?.kind,
-      'system_closed',
-      'legacy auto-close listed as system closed',
+    assertOrThrow(
+      byId.get(legacyId)?.kind !== 'system_closed',
+      'a typed auto-close sentence does not make a close system-closed',
     );
     assertOrThrow(
       !byId.has(equal.closure) && !byId.has(closed1.body.closure_id),
       'unflagged closures are not listed',
     );
-    assertEqualOrThrow(list.body.unreviewed_count, 4, 'four items await review');
+    assertEqualOrThrow(list.body.unreviewed_count, 3, 'three items await review');
     const filtered = await api('get', '/api/cash-variances?staff_id=u-c2&reviewed=false', mgr);
     assertEqualOrThrow(
       filtered.body.items
@@ -325,7 +341,7 @@ async function main() {
     );
     assertEqualOrThrow(
       (await api('get', '/api/cash-variances/count', mgr)).body.unreviewed,
-      3,
+      2,
       'badge count drops',
     );
     assertEqualOrThrow(
@@ -525,6 +541,22 @@ async function main() {
       'claimed once per closure',
     );
     assertEqualOrThrow(sent.length, 1, 'one message only');
+    const boom = await notice.dispatchShiftCloseNotice(short.closure, {
+      ...live,
+      send: async () => {
+        throw new Error('socket closed');
+      },
+    });
+    assertEqualOrThrow(boom.reason, 'send_failed', 'a throwing sender reports send_failed');
+    assertEqualOrThrow(
+      db
+        .prepare(
+          "SELECT status FROM whatsapp_messages WHERE cash_closure_id = ? AND created_by_user_id = 'rule:shift_close_notice'",
+        )
+        .get(short.closure).status,
+      'failed',
+      'the claimed row is marked failed, not left queued',
+    );
     assertOrThrow(
       sent[0].body.includes('Cara Cashier') &&
         sent[0].body.includes('OVER') &&

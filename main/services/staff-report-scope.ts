@@ -1,10 +1,6 @@
 import { hasPermission } from './authorization';
 
-/**
- * Own-versus-all scope for staff reports. `reports.view` holders see everyone and may pick a
- * staff member; holders of only `reports.own.view` see their own collections. This is a context
- * policy enforced in route code (ADR 0005), not a second configurable permission.
- */
+/** `reports.view` sees all staff; `reports.own.view` alone is limited to the caller (route-enforced). */
 export type StaffReportScope =
   | { ok: true; mode: 'all'; staffId: string | null }
   | { ok: true; mode: 'self'; staffId: string }

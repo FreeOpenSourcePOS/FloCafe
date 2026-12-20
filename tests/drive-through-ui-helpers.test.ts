@@ -26,25 +26,25 @@ const {
 } = require('../frontend/src/lib/drive-through');
 
 const order = { drive_through: { lane: '2', vehicle: 'Blue Swift', plate: null } };
-const lines = driveThroughPrintLines(order, 'Lane', 'Car number plate').join('|');
+const lines = driveThroughPrintLines(order, 'Lane', 'Car number').join('|');
 assertOrThrow(lines.includes('Lane 2') && lines.includes('Blue Swift'), 'lane and car lines');
 assertEqualOrThrow(
-  driveThroughPrintLines({}, 'Lane', 'Car number plate').length,
+  driveThroughPrintLines({}, 'Lane', 'Car number').length,
   0,
   'nothing without a snapshot',
 );
-const notes = driveThroughKotNotes(order, 'No onion', 'Lane', 'Car number plate');
+const notes = driveThroughKotNotes(order, 'No onion', 'Lane', 'Car number');
 assertOrThrow(notes.startsWith('No onion\n') && notes.includes('Lane 2'), 'notes keep and append');
 assertEqualOrThrow(
-  driveThroughKotNotes({}, 'No onion', 'Lane', 'Car number plate'),
+  driveThroughKotNotes({}, 'No onion', 'Lane', 'Car number'),
   'No onion',
   'other orders',
 );
 
 const plated = { drive_through: { lane: '2', vehicle: 'Blue Swift', plate: 'MH12AB1234' } };
 assertEqualOrThrow(
-  JSON.stringify(driveThroughPrintLines(plated, 'Lane', 'Car number plate')),
-  JSON.stringify(['Lane 2 - Blue Swift', 'Car number plate: MH12AB1234']),
+  JSON.stringify(driveThroughPrintLines(plated, 'Lane', 'Car number')),
+  JSON.stringify(['Lane 2 - Blue Swift', 'Car number: MH12AB1234']),
   'plate on its own labelled line',
 );
 assertEqualOrThrow(
@@ -59,13 +59,11 @@ assertEqualOrThrow(
   'plate-only order prints',
 );
 assertOrThrow(
-  driveThroughKotNotes(plated, '', 'Lane', 'Car number plate').endsWith(
-    '\nCar number plate: MH12AB1234',
-  ),
+  driveThroughKotNotes(plated, '', 'Lane', 'Car number').endsWith('\nCar number: MH12AB1234'),
   'kitchen ticket notes carry the plate line',
 );
 assertOrThrow(
-  !driveThroughKotNotes(order, '', 'Lane', 'Car number plate').includes('Car number plate'),
+  !driveThroughKotNotes(order, '', 'Lane', 'Car number').includes('Car number'),
   'no plate line when the plate is absent',
 );
 

@@ -110,7 +110,7 @@ async function main() {
       JSON.stringify({ enabled: true, show_plate: true, print_plate: printPlate }),
     );
     const order = { id, type: 'drive_through', order_number: 'ORD-1', created_at: ts, items: [] };
-    const merged = { ...order, ...driveThroughTicketFields(db, order, 'Lane', 'Car number plate') };
+    const merged = { ...order, ...driveThroughTicketFields(db, order, 'Lane', 'Car number') };
     const out = renderKotViaDocument(
       merged,
       [{ product_name: 'Coffee', quantity: 1, status: 'pending' }],
@@ -130,10 +130,10 @@ async function main() {
   assertOrThrow(withoutPlate.includes('Blue'), 'car printed');
   assertOrThrow(withoutPlate.includes('Sam'), 'call-out name printed');
   assertOrThrow(!withoutPlate.includes('XY 99'), 'plate hidden by default');
-  assertOrThrow(!withoutPlate.includes('Car number plate'), 'no plate label when off');
+  assertOrThrow(!withoutPlate.includes('Car number'), 'no plate label when off');
   const withPlate = kotText(true).replace(/\{[A-Z_/]+\}/g, '');
   assertOrThrow(
-    withPlate.split('\n').some((l: string) => l.trim() === 'Car number plate: XY 99'),
+    withPlate.split('\n').some((l: string) => l.trim() === 'Car number: XY 99'),
     'plate on its own labelled line',
   );
   assertOrThrow(!withPlate.split('\n').some((l: string) => /Lane 1.*XY 99/.test(l)), 'not inline');
@@ -289,9 +289,7 @@ async function main() {
   assertEqualOrThrow((await snapshot()).body.driveThrough.print_plate, 'ZZ 11', 'print plate');
   assertOrThrow(billLines().includes('ZZ 11'), 'bill prints the plate when enabled');
   assertOrThrow(
-    receiptExtraLines(db, { id: cid, type: 'drive_through' }, 'en').includes(
-      'Car number plate: ZZ 11',
-    ),
+    receiptExtraLines(db, { id: cid, type: 'drive_through' }, 'en').includes('Car number: ZZ 11'),
     'bill plate is its own labelled line',
   );
 
@@ -337,13 +335,13 @@ async function main() {
     items: [],
   };
   assertOrThrow(
-    driveThroughTicketFields(db, onlyOrder, 'Lane', 'Car number plate').special_instructions ===
-      'Car number plate: ONLY 1',
+    driveThroughTicketFields(db, onlyOrder, 'Lane', 'Car number').special_instructions ===
+      'Car number: ONLY 1',
     'plate-only ticket line',
   );
   assertOrThrow(
     receiptExtraLines(db, { id: oid, type: 'drive_through' }, 'en').join('|') ===
-      'Car number plate: ONLY 1',
+      'Car number: ONLY 1',
     'plate-only bill line',
   );
   assertEqualOrThrow(
@@ -354,7 +352,7 @@ async function main() {
   );
   await dtConfig({ print_plate: false, show_plate: true });
   assertEqualOrThrow(
-    Object.keys(driveThroughTicketFields(db, onlyOrder, 'Lane', 'Car number plate')).length,
+    Object.keys(driveThroughTicketFields(db, onlyOrder, 'Lane', 'Car number')).length,
     0,
     'plate-only ticket empty when off',
   );

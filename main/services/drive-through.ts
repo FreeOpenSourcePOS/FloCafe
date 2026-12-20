@@ -376,7 +376,7 @@ function laneAndCarLine(row: Record<string, string | null>, laneLabel: string): 
   return [row.lane ? `${laneLabel} ${row.lane}` : '', carOf(row)].filter(Boolean).join(' - ');
 }
 
-/** "Car number plate: MH12AB1234", empty unless the owner shows plates. */
+/** "Car number: MH12AB1234", empty unless the owner shows plates. */
 function plateLine(db: Db, row: Record<string, string | null>, plateLabel: string): string {
   return plateVisible(db) && row.vehicle_plate ? `${plateLabel}: ${row.vehicle_plate}` : '';
 }

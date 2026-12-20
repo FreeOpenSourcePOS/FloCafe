@@ -229,8 +229,8 @@ async function main() {
     'snapshot plate when shown',
   );
   assertEqualOrThrow(
-    dt.driveThroughBillLines(db, orderId, 'Lane', 'Car number plate').at(-1),
-    'Car number plate: AB12 CDE',
+    dt.driveThroughBillLines(db, orderId, 'Lane', 'Car number').at(-1),
+    'Car number: AB12 CDE',
     'bill plate line',
   );
   dt.saveDriveThroughConfig(db, { show_plate: false });
@@ -244,7 +244,7 @@ async function main() {
     'snapshot plate null when off',
   );
   assertOrThrow(
-    !dt.driveThroughBillLines(db, orderId, 'Lane', 'Car number plate').join().includes('AB12'),
+    !dt.driveThroughBillLines(db, orderId, 'Lane', 'Car number').join().includes('AB12'),
     'bill hides the plate when off',
   );
   check('plate follows the print_plate switch');

@@ -49,6 +49,10 @@ async function openPanel(page: Page) {
   await page.waitForURL(/\/(pos|orders|dashboard|settings)/, { timeout: 20000 });
   await page.evaluate(() => localStorage.setItem('flo-tour-offered', '1'));
   await page.goto(`${BASE}/orders`);
+  return showPanel(page);
+}
+
+async function showPanel(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'AI assistant' });
   await expect(async () => {
     if (!(await dialog.isVisible())) {
@@ -405,7 +409,7 @@ test.describe('Copilot panel', () => {
     expect((await close.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await close.click();
     await expect(dialog).toBeHidden();
-    const reopened = await openPanel(page);
+    const reopened = await showPanel(page);
     await expect(reopened.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -414,16 +418,15 @@ test.describe('Copilot panel', () => {
     await dialog.getByTestId('ai-images-toggle').click();
     await page.keyboard.press('Control+Shift+A');
     await expect(dialog).toBeHidden();
-    const reopened = await openPanel(page);
+    const reopened = await showPanel(page);
     await expect(reopened.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('panel starts below the desktop title bar offset', async ({ page }) => {
+    const dialog = await openPanel(page);
     await page.evaluate(() => {
-      document.documentElement.dataset.floDesktopTitlebar = 'true';
       document.documentElement.style.setProperty('--flo-sidebar-block-start', '40px');
     });
-    const dialog = await openPanel(page);
     expect((await dialog.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
   });
 
@@ -560,7 +563,7 @@ test.describe('Copilot panel', () => {
         },
       }),
     );
-    const reopened = await openPanel(page);
+    const reopened = await showPanel(page);
     await expect(reopened.getByTestId('ai-rich').getByText('Net sales')).toBeVisible();
     await reopened.getByRole('button', { name: 'Open reports' }).click();
     await expect(page).toHaveURL(/\/dashboard/);

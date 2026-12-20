@@ -204,11 +204,21 @@ async function main() {
     .set(auth)
     .send({ enabled: true, show_plate: true });
   assertEqualOrThrow(cfg1.body.config.enabled, true, 'enabled');
+  assertEqualOrThrow(cfg1.body.config.print_plate, true, 'asking for the plate also shows it');
+  const optOut = await request(app)
+    .put('/api/drive-through/config')
+    .set(auth)
+    .send({ print_plate: false });
   assertEqualOrThrow(
-    cfg1.body.config.print_plate,
-    false,
-    'plate printing stays off unless enabled',
+    `${optOut.body.config.show_plate}/${optOut.body.config.print_plate}`,
+    'true/false',
+    'showing the plate can be turned off on its own',
   );
+  const unrelated = await request(app)
+    .put('/api/drive-through/config')
+    .set(auth)
+    .send({ show_plate: true, alert_minutes: 5 });
+  assertEqualOrThrow(unrelated.body.config.print_plate, false, 'a later save keeps the opt-out');
   const cfgBad = await request(app)
     .put('/api/drive-through/config')
     .set(auth)

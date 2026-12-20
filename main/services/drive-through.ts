@@ -327,7 +327,8 @@ export function getDriveThroughConfig(db: Db): DriveThroughConfig {
 /** Accepts the three switches, the required-field list and the alert minutes; anything else is a 400. */
 export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfig {
   const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  const next = { ...getDriveThroughConfig(db) };
+  const current = getDriveThroughConfig(db);
+  const next = { ...current };
   for (const key of FLAG_KEYS) {
     if (key in input) {
       if (typeof input[key] !== 'boolean')
@@ -335,9 +336,11 @@ export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfi
       next[key] = input[key] as boolean;
     }
   }
-  // print_plate needs show_plate: turning it on asks for the plate, turning ask off hides it.
+  // A plate that is asked for is shown unless the owner opts out, and showing it needs asking for it.
   if (input.print_plate === true) next.show_plate = true;
   else if (input.show_plate === false) next.print_plate = false;
+  else if (next.show_plate && !current.show_plate && input.print_plate === undefined)
+    next.print_plate = true;
   if ('required_fields' in input) {
     const list = input.required_fields;
     if (!Array.isArray(list) || list.some((f) => !REQUIRABLE_FIELDS.includes(f)))

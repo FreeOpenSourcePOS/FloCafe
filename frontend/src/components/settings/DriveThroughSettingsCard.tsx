@@ -55,7 +55,7 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
       ...config,
       [key]: value,
       ...(key === 'print_plate' && value ? { show_plate: true } : {}),
-      ...(key === 'show_plate' && !value ? { print_plate: false } : {}),
+      ...(key === 'show_plate' ? { print_plate: Boolean(value) } : {}),
     });
     try {
       const { data } = await api.put('/drive-through/config', { [key]: value });

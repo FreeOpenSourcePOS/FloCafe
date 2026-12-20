@@ -370,6 +370,16 @@ export class LegacyAppendAttemptConflictError extends Error {
   }
 }
 
+/** A different append is blocked because an earlier attempt's outcome is unresolved. */
+export class AppendAttemptPendingError extends Error {
+  readonly attempt: AppendAttempt;
+  constructor(attempt: AppendAttempt) {
+    super('A previous append attempt is still pending');
+    this.name = 'AppendAttemptPendingError';
+    this.attempt = attempt;
+  }
+}
+
 function isCompletionRecord(
   value: Partial<AppendAttemptCompletion> & { completed?: unknown },
 ): boolean {
@@ -775,7 +785,7 @@ export function getOrCreateAppendAttempt(
   }
 
   if (prior) {
-    throw new Error('A previous append attempt is still pending');
+    throw new AppendAttemptPendingError(prior.attempt);
   }
 
   const idempotencyKey = options.createKey();

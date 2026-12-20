@@ -25,6 +25,7 @@ import {
 } from './warnings';
 import { printLabelResolver } from './print-document';
 import { isKotItemPending } from '@print/document';
+import { resolveKotTicketTime } from '@print/kot-time';
 import { layoutStyledUnit } from '@print/layout';
 import { formatItemHeading } from './item-heading';
 import { driveThroughKotNotes } from '@/lib/drive-through';
@@ -238,13 +239,14 @@ export function buildKotBytes(
   }
 
   enc.bold(false);
+  const ticketTime = resolveKotTicketTime(order, order.items);
   const time = formatTime(
-    order.created_at,
+    ticketTime,
     locale,
     opts.timezone ? { timeZone: opts.timezone } : undefined,
   );
   const fallbackTime = formatTime(
-    order.created_at,
+    ticketTime,
     'en-US',
     opts.timezone ? { timeZone: opts.timezone } : undefined,
   );

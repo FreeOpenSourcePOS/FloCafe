@@ -44,6 +44,7 @@ import { detectPrintLanguageDirection } from '../printers/document-classic';
 import type { DeliverySlipPaymentBill } from '../../shared/print';
 import { PRINTER_TEXT_SIZES, normalizePrinterTextSize } from '../../shared/print/text-size';
 import { isKitchenItem, isTerminalItemStatus } from '../../shared/order-item-status';
+import { selectKotSourceItems } from '../printers/kot-source-items';
 import {
   BILL_LANGUAGE_POLICY_KEY,
   KOT_LANGUAGE_POLICY_KEY,
@@ -1438,18 +1439,7 @@ router.post(
       }
 
       const orderItems: any[] = order ? getEffectiveOrderItems(db, orderId) : [];
-      const storedItemsById = new Map<string, Record<string, unknown>>(
-        orderItems
-          .filter((row) => row?.id !== undefined && row?.id !== null)
-          .map((row) => [String(row.id), row]),
-      );
-      const kotSourceItems = (Array.isArray(items) ? items : orderItems).filter((item: any) => {
-        const stored =
-          item?.id !== undefined && item?.id !== null
-            ? storedItemsById.get(String(item.id))
-            : undefined;
-        return isKitchenItem(stored ?? item) && isKotItemPending(item?.status);
-      });
+      const kotSourceItems = selectKotSourceItems(items, orderItems);
       if (order && kotSourceItems.length === 0) {
         return res.json({ success: true, skipped: true, warnings: [] });
       }

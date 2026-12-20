@@ -1,4 +1,5 @@
 /** Frontend bridge between raw Bill/Order rows and shared PrintDocument model. */
+import { resolveKotTicketTime } from '@print/kot-time';
 import {
   buildBillDocument,
   buildKotDocument,
@@ -389,7 +390,7 @@ export function buildFrontendKotDocument(
       : {}),
     order: {
       orderNumber: String(order.order_number ?? ''),
-      createdAt: String(order.created_at ?? ''),
+      createdAt: resolveKotTicketTime(order, items),
       tableName: firstText(order.table?.name, orderShape.table_name, orderShape.tableName),
       orderType: String(order.type ?? '').trim(),
       customerName: firstText(

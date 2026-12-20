@@ -20,6 +20,7 @@ import { paintRasterRequest } from '../../shared/print/raster-canvas';
 
 const DEFAULT_RENDER_TIMEOUT_MS = 15_000;
 const MAX_RENDER_TIMEOUT_MS = 2_147_483_647;
+export const RASTER_READY_TIMEOUT_DETAIL = 'Raster surface readiness timed out';
 
 /** Self-contained page with no navigation, network access, or Node integration. */
 export function rasterRendererHtml(): string {
@@ -181,7 +182,7 @@ export class ChromiumRasterRenderer {
     this.surface.webContents.on('will-redirect', this.onBlockedNavigation);
     this.surface.webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
     this.readyTimer = setTimeout(
-      () => this.settleReady('Raster surface readiness timed out'),
+      () => this.failSurface(RASTER_READY_TIMEOUT_DETAIL),
       this.timeoutMs,
     );
     void this.surface.webContents.loadURL(
@@ -389,6 +390,33 @@ export function destroySharedRasterRenderer(): void {
     sharedRasterRenderer = null;
     renderer.destroy();
   }
+}
+
+/**
+ * Per-print renderer that replaces a renderer retired by a readiness timeout at most once.
+ * Nothing is dispatched to the printer before rendering ends, so the retry cannot double print.
+ */
+export function createPrintRasterRenderer(
+  obtain: () => Pick<ChromiumRasterRenderer, 'render'> = getSharedRasterRenderer,
+): Pick<ChromiumRasterRenderer, 'render'> {
+  let renderer: Pick<ChromiumRasterRenderer, 'render'> | undefined;
+  let retried = false;
+  const acquire = async (): Promise<Pick<ChromiumRasterRenderer, 'render'>> => {
+    await whenRasterRendererReady();
+    return obtain();
+  };
+  return {
+    render: async (request) => {
+      renderer ??= await acquire();
+      const used = renderer;
+      const result = await used.render(request);
+      if (result.ok || retried || result.code !== 'render-failed') return result;
+      if (result.detail !== RASTER_READY_TIMEOUT_DETAIL) return result;
+      retried = true;
+      if (renderer === used) renderer = await acquire();
+      return await renderer.render(request);
+    },
+  };
 }
 
 /** Attach the semantic financial boundary only after a successful full render. */

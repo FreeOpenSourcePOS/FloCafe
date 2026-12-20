@@ -88,6 +88,14 @@ import { resolveScannedProduct } from '@/lib/scale-barcode';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
 import { fractionalQuantityStep, roundToQuantityPrecision } from '@/lib/utils';
 import {
+  appendFailureEntry,
+  claimAppendKitchenTicket,
+  clearRefusedAppendAttempt,
+  loadResentKitchenOrder,
+  resolvePendingAppend,
+} from '@/lib/append-recovery';
+import {
+  AppendAttemptPendingError,
   buildAppendItemsFingerprint,
   clearAppendAttempt,
   createSafeAppendAttemptStorage,
@@ -1552,6 +1560,75 @@ export default function POSPage() {
     }
   };
 
+  const releaseAppendRef = (attempt: AppendAttempt) => {
+    if (addItemsAttemptRef.current?.idempotencyKey === attempt.idempotencyKey) {
+      addItemsAttemptRef.current = null;
+    }
+  };
+
+  const dropRefusedAppend = (attempt: AppendAttempt | null, error: unknown) => {
+    if (attempt && clearRefusedAppendAttempt(getAppendAttemptStorage(), attempt, error)) {
+      releaseAppendRef(attempt);
+    }
+  };
+
+  const sendAppendAttempt = (a: AppendAttempt, origin: SupportErrorContextSnapshot) =>
+    api.post(
+      `/orders/${a.orderId}/items`,
+      { items: a.items, special_instructions: a.specialInstructions },
+      {
+        headers: {
+          ...liveAuthHeadersFor(origin),
+          'Idempotency-Key': a.idempotencyKey,
+          ...operationHeaders(a.operationId),
+        },
+      },
+    );
+
+  const reportAppendState = (
+    kind: Parameters<typeof appendFailureEntry>[0],
+    attempt: AppendAttempt,
+    originContext: SupportErrorContextSnapshot,
+  ) => reportOrderFailure({ ...appendFailureEntry(kind, attempt, t), originContext });
+
+  const finishResentAppend = async (
+    attempt: AppendAttempt,
+    cleared: boolean,
+    origin: SupportErrorContextSnapshot,
+    data?: { order?: Order; added_items?: Order['items'] },
+  ) => {
+    releaseAppendRef(attempt);
+    if (!checkSessionCurrent(origin)) return;
+    toast.success(t('itemsAddedToOrder', { number: attempt.orderNumber || attempt.orderId }));
+    if (!cleared) reportAppendState('cleanup', attempt, origin);
+    const kitchen = await loadResentKitchenOrder(data, () => api.get(`/orders/${attempt.orderId}`));
+    if (kitchen && claimAppendKitchenTicket(attempt)) await printKotIfEnabled(kitchen, origin);
+    void refreshTables();
+  };
+
+  // Resend a stuck earlier append once (same key, server replays); the current cart stays untouched.
+  const resolvePendingAppendAttempt = async (
+    pending: AppendAttempt,
+    origin: SupportErrorContextSnapshot,
+  ) => {
+    const attempt = pending.operationId
+      ? pending
+      : { ...pending, operationId: createOperationReference() || undefined };
+    const result = await resolvePendingAppend(getAppendAttemptStorage(), attempt, (a) =>
+      sendAppendAttempt(a, origin),
+    );
+    if (result.kind === 'applied') {
+      await finishResentAppend(attempt, result.cleared, origin, result.data);
+      return;
+    }
+    const refused = result.kind === 'refused';
+    if (refused) releaseAppendRef(attempt);
+    if (!checkSessionCurrent(origin)) return;
+    if (refused && result.cleared)
+      toast.error(`${t('operationNotSaved')} ${t('operationNotSavedNextStep')}`);
+    else reportAppendState(refused ? 'refused' : 'pending', attempt, origin);
+  };
+
   const refreshTablesIfTableTaken = (error: unknown) => {
     const data = (error as { response?: { data?: { display_code?: unknown; code?: unknown } } })
       ?.response?.data;
@@ -1747,62 +1824,23 @@ export default function POSPage() {
     }
     appendRecoveryStartedUsersRef.current.add(activeUserId);
     addItemsAttemptRef.current = pendingAttempt;
-    api
-      .post(
-        `/orders/${pendingAttempt.orderId}/items`,
-        {
-          items: pendingAttempt.items,
-          special_instructions: pendingAttempt.specialInstructions,
-        },
-        {
-          headers: {
-            'Idempotency-Key': pendingAttempt.idempotencyKey,
-            ...operationHeaders(operationId),
-          },
-        },
-      )
-      .then(() => {
-        const storage = getAppendAttemptStorage();
-        const cleared = clearAppendAttempt(storage, pendingAttempt!);
+    resolvePendingAppend(getAppendAttemptStorage(), pendingAttempt, (a) =>
+      sendAppendAttempt(a, originContext),
+    ).then((result) => {
+      if (result.kind === 'applied') {
         if (addItemsAttemptRef.current?.idempotencyKey !== pendingAttempt!.idempotencyKey) return;
-        addItemsAttemptRef.current = null;
-        // Do not clear cart or checkout state that may have been started while
-        // recovery was in flight. A reload starts empty; any current UI is newer.
-        toast.success(
-          t('itemsAddedToOrder', {
-            number: pendingAttempt!.orderNumber || pendingAttempt!.orderId,
-          }),
-        );
-        if (!cleared) {
-          reportOrderFailure({
-            code: 'order.append.retry_state.cleanup_failed',
-            title: t('itemsAddedToOrder', {
-              number: pendingAttempt!.orderNumber || pendingAttempt!.orderId,
-            }),
-            message: t('appendCompleteCleanupFailed'),
-            nextStep: t('appendCompleteCheckOrders'),
-            detail: 'Items were added to the order but local retry state could not be cleared',
-            status: null,
-            operation: 'order.append',
-            stage: 'cleanup',
-            outcome: 'applied',
-            reasonCode: 'order.append.retry_state.cleanup_failed',
-            correlationId: pendingAttempt!.operationId,
-            originContext,
-          });
-        }
-        refreshTables();
-      })
-      .catch((error) => {
-        reportOrderRequestFailure(
-          error,
-          t('addItemsFailed'),
-          'order.append',
-          'recovery',
-          pendingAttempt!.operationId || null,
-          originContext,
-        );
-      });
+        // Any current cart or checkout UI is newer than this recovery; leave it alone.
+        return finishResentAppend(pendingAttempt!, result.cleared, originContext);
+      }
+      if (result.kind === 'refused') {
+        releaseAppendRef(pendingAttempt!);
+        if (!result.cleared) return reportAppendState('refused', pendingAttempt!, originContext);
+      }
+      const reference = pendingAttempt!.operationId || null;
+      const title = t('addItemsFailed');
+      const { error } = result;
+      reportOrderRequestFailure(error, title, 'order.append', 'recovery', reference, originContext);
+    });
     // Runs once per user session to recover persisted append state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeUserId]);
@@ -2382,6 +2420,7 @@ export default function POSPage() {
     let failureOperation = pendingOrder ? 'order.append' : 'order.create';
     let failureStage = 'submission';
     let failureCorrelationId: string | null = null;
+    let sentAppendAttempt: AppendAttempt | null = null;
     let attemptedScheduledFor: string | undefined;
     try {
       let orderForKot: Order;
@@ -2428,17 +2467,8 @@ export default function POSPage() {
           addItemsAttemptRef.current = itemAttempt;
         }
         failureStage = 'append_items';
-        const { data } = await api.post(
-          `/orders/${pendingOrder.id}/items`,
-          { items: newItems, special_instructions: specialInstructions },
-          {
-            headers: {
-              ...liveAuthHeadersFor(originContext),
-              'Idempotency-Key': itemAttempt.idempotencyKey,
-              ...operationHeaders(itemAttempt.operationId),
-            },
-          },
-        );
+        sentAppendAttempt = itemAttempt;
+        const { data } = await sendAppendAttempt(itemAttempt, originContext);
         if (!isSessionCurrent()) {
           // Item append succeeded on server while session changed. Stop before mutating state.
           if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
@@ -2462,20 +2492,7 @@ export default function POSPage() {
               phase: 'retry_cleanup',
               correlationId: itemAttempt.operationId,
             });
-          reportOrderFailure({
-            code: 'order.append.retry_state.cleanup_failed',
-            title: t('itemsAddedToOrder', { number: pendingOrder.order_number }),
-            message: t('appendCompleteCleanupFailed'),
-            nextStep: t('appendCompleteCheckOrders'),
-            detail: 'Items were added to the order but local retry state could not be cleared',
-            status: null,
-            operation: 'order.append',
-            stage: 'cleanup',
-            outcome: 'applied',
-            reasonCode: 'order.append.retry_state.cleanup_failed',
-            correlationId: itemAttempt.operationId,
-            originContext,
-          });
+          reportAppendState('cleanup', itemAttempt, originContext);
         }
         addItemsAttemptRef.current = null;
         setPendingOrder(null);
@@ -2731,10 +2748,14 @@ export default function POSPage() {
       void refreshScheduledOrders();
 
       if (!isSessionCurrent()) return;
-      await printKotIfEnabled(orderForKot, originContext);
+      if (!sentAppendAttempt || claimAppendKitchenTicket(sentAppendAttempt))
+        await printKotIfEnabled(orderForKot, originContext);
     } catch (error) {
+      dropRefusedAppend(sentAppendAttempt, error);
       if (!isSessionCurrent()) return;
-      if (error instanceof OrderAttemptStorageError)
+      if (error instanceof AppendAttemptPendingError)
+        await resolvePendingAppendAttempt(error.attempt, originContext);
+      else if (error instanceof OrderAttemptStorageError)
         reportOrderStorageFailure(
           t('placeOrderFailed'),
           failureOperation === 'order.append' ? 'order.append' : 'order.create',
@@ -3968,6 +3989,7 @@ export default function POSPage() {
     const isSessionCurrent = () => checkSessionCurrent(originContext);
 
     const operationId = createOperationReference();
+    let sentAttempt: AppendAttempt | null = null;
     try {
       const cartFingerprint = buildCurrentCartFingerprint();
       const items = cart.items.map(cartItemToOrderItem);
@@ -3984,23 +4006,11 @@ export default function POSPage() {
         orderNumber: order.order_number,
         operationId: operationId || undefined,
       });
+      sentAttempt = itemAttempt;
       if (originUserId === activeUserId) {
         addItemsAttemptRef.current = itemAttempt;
       }
-      const { data } = await api.post(
-        `/orders/${order.id}/items`,
-        {
-          items,
-          special_instructions: specialInstructions,
-        },
-        {
-          headers: {
-            ...liveAuthHeadersFor(originContext),
-            'Idempotency-Key': itemAttempt.idempotencyKey,
-            ...operationHeaders(itemAttempt.operationId),
-          },
-        },
-      );
+      const { data } = await sendAppendAttempt(itemAttempt, originContext);
       if (!isSessionCurrent()) {
         // Items append succeeded on server while session changed. Stop before mutating state.
         if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
@@ -4017,20 +4027,7 @@ export default function POSPage() {
           phase: 'retry_cleanup',
           correlationId: itemAttempt.operationId,
         });
-        reportOrderFailure({
-          code: 'order.append.retry_state.cleanup_failed',
-          title: t('itemsAddedToOrder', { number: order.order_number }),
-          message: t('appendCompleteCleanupFailed'),
-          nextStep: t('appendCompleteCheckOrders'),
-          detail: 'Items were added to the order but local retry state could not be cleared',
-          status: null,
-          operation: 'order.append',
-          stage: 'cleanup',
-          outcome: 'applied',
-          reasonCode: 'order.append.retry_state.cleanup_failed',
-          correlationId: itemAttempt.operationId,
-          originContext,
-        });
+        reportAppendState('cleanup', itemAttempt, originContext);
       }
       addItemsAttemptRef.current = null;
       toast.success(t('itemsAddedToOrder', { number: order.order_number }));
@@ -4040,10 +4037,10 @@ export default function POSPage() {
         Array.isArray(data.added_items) && data.added_items.length > 0
           ? data.added_items
           : (updatedOrder.items || []).filter((item) => !existingItemIds.has(Number(item.id)));
-      await printKotIfEnabled(
-        appendedItems.length > 0 ? { ...updatedOrder, items: appendedItems } : updatedOrder,
-        originContext,
-      );
+      const kitchen = appendedItems.length
+        ? { ...updatedOrder, items: appendedItems }
+        : updatedOrder;
+      if (claimAppendKitchenTicket(itemAttempt)) await printKotIfEnabled(kitchen, originContext);
       if (!isSessionCurrent()) {
         if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
           useCartStore.getState().clearCart();
@@ -4054,8 +4051,11 @@ export default function POSPage() {
       setCheckoutTable(null);
       refreshTables();
     } catch (error) {
+      dropRefusedAppend(sentAttempt, error);
       if (!isSessionCurrent()) return;
-      if (error instanceof OrderAttemptStorageError)
+      if (error instanceof AppendAttemptPendingError)
+        await resolvePendingAppendAttempt(error.attempt, originContext);
+      else if (error instanceof OrderAttemptStorageError)
         reportOrderStorageFailure(t('addItemsFailed'), 'order.append', operationId, originContext);
       else
         reportOrderRequestFailure(
@@ -4063,7 +4063,7 @@ export default function POSPage() {
           t('addItemsFailed'),
           'order.append',
           'append_items',
-          operationId,
+          sentAttempt?.operationId ?? operationId,
           originContext,
         );
     } finally {

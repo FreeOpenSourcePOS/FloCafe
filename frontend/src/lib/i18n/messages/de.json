@@ -4394,6 +4394,7 @@
       "category_archived": "Stellen Sie zuerst die Kategorie wieder her",
       "parent_archived": "Stellen Sie zuerst die übergeordnete Kategorie wieder her",
       "group_archived": "Stellen Sie zuerst die Extragruppe wieder her",
+      "rest_station_active": "Eine andere Station verwendet bereits „Alles andere“",
       "product_archived": "Stellen Sie zuerst das Produkt wieder her",
       "name_in_use": "Eine andere Kategorie verwendet diesen Namen bereits",
       "barcode_in_use": "Ein anderer Artikel verwendet jetzt diesen Barcode",

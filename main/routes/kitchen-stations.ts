@@ -3,12 +3,21 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase, now } from '../db';
 import { requirePermission } from '../services/authorization';
 import { recordAudit } from '../services/audit-log';
-import type { StationRoutingRow } from '../services/station-routing-mode';
+import {
+  effectiveStationRoutingMode,
+  type StationRoutingRow,
+} from '../services/station-routing-mode';
 import { routeItemsToStations } from '../services/station-routing';
 import { isKitchenItem } from '../../shared/order-item-status';
-import { resolveStationRoutingInput } from '../services/station-routing-input';
+import {
+  otherRestStationName,
+  resolveStationRoutingInput,
+} from '../services/station-routing-input';
 
 const router = Router();
+
+const restTakenError = (name: string) =>
+  `Only one active station can print everything else, and "${name}" already does.`;
 
 router.get('/', requirePermission('kitchen.stations.manage'), (req: Request, res: Response) => {
   try {
@@ -171,6 +180,9 @@ router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, re
     const routing = resolveStationRoutingInput(db, req.body);
     if ('error' in routing) return res.status(400).json({ error: routing.error });
     const routingValues = routing.values!;
+    const restTakenBy =
+      routingValues.routing_mode === 'rest' ? otherRestStationName(db, null) : null;
+    if (restTakenBy) return res.status(409).json({ error: restTakenError(restTakenBy) });
     if (printer_id !== undefined && printer_id !== null) {
       if (typeof printer_id !== 'string' || printer_id.trim().length === 0) {
         return res.status(400).json({ error: 'printer_id must be a valid printer ID or null' });
@@ -232,7 +244,7 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
     const db = getDatabase();
 
     const station = db.prepare('SELECT * FROM kitchen_stations WHERE id = ?').get(req.params.id) as
-      | StationRoutingRow
+      | (StationRoutingRow & { is_active: number })
       | undefined;
     if (!station) {
       return res.status(404).json({ error: 'Kitchen station not found' });
@@ -307,6 +319,17 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
         return res.status(400).json({ error: 'is_active must be a boolean or 0/1' });
       }
       normalizedIsActive = candidate;
+    }
+
+    // Stores that already have two keep working; only a change into a second one is refused.
+    const isRest = (row: StationRoutingRow, active: number) =>
+      active === 1 && effectiveStationRoutingMode(row) === 'rest';
+    if (
+      isRest(routingValues ?? station, normalizedIsActive ?? station.is_active) &&
+      !isRest(station, station.is_active)
+    ) {
+      const restTakenBy = otherRestStationName(db, String(req.params.id));
+      if (restTakenBy) return res.status(409).json({ error: restTakenError(restTakenBy) });
     }
 
     const fields: Record<string, unknown> = {

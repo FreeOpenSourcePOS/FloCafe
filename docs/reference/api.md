@@ -318,6 +318,8 @@ Routing fields on `POST` and `PUT`:
 - `category_ids` and `product_ids` are arrays of ids; newly added ids must exist (categories active
   and not deleted, products not archived), while ids already stored may stay after the category or
   item is archived. Both are cleared for `all` and `rest`.
+- Only one active station can be `rest`. A `POST`, including one without routing fields, or a `PUT`
+  that would make a second one is `409`. Stations that already share the mode can still be edited.
 - `selected` with neither a category nor a product is `400`.
 - A payload with `category_ids` but no `routing_mode` derives it: any category is `selected`, an
   empty list is `rest`. A payload without routing fields leaves the station's routing unchanged.
@@ -1803,7 +1805,8 @@ this user` rather than silently showing an empty board. `getKdsStationCategoryId
 `getKdsStationRoutingScope` resolve each assigned station by its routing mode. An `all` station, and
 one with neither a saved mode nor categories, is unrestricted. A saved `rest` station leaves out,
 for orders on tables with no `kitchen_station_id`, whatever an active `selected` station picked by
-item, category or parent category. A `selected` station is limited to its `category_ids` (expanded with
+item, category or parent category. Items whose picking station has no usable printer also show at
+the `rest` or `selected` station that prints them instead (`backupProductIdsByStation`). A `selected` station is limited to its `category_ids` (expanded with
 non-deleted child subcategories except child subcategories explicitly picked by another active
 `selected` station) plus its `product_ids`, so a station with only single items has an empty
 category list and still shows nothing else. The scope holds categories and products for orders on

@@ -10,6 +10,8 @@ import type Database from 'better-sqlite3';
 type PrinterRow = Record<string, unknown> & { id: string; name: string };
 type RoutedItem = { product_id?: string | number | null };
 export type KotGroup<T extends RoutedItem = RoutedItem> = {
+  /** null for the default group. */
+  stationId: string | null;
   stationName: string;
   printer: PrinterRow | null;
   items: T[];
@@ -81,7 +83,9 @@ export function routeItemsToStations<T extends RoutedItem>(
   const usable = stations.filter((s) => s.printer);
   const unusableAll = stations.filter((s) => !s.printer && s.mode === 'all');
   if (usable.length === 0 && unusableAll.length === 0) {
-    return [{ stationName: DEFAULT_STATION_NAME, printer: null, items: orderItems }];
+    return [
+      { stationId: null, stationName: DEFAULT_STATION_NAME, printer: null, items: orderItems },
+    ];
   }
 
   const allStations = usable.filter((s) => s.mode === 'all');
@@ -91,31 +95,33 @@ export function routeItemsToStations<T extends RoutedItem>(
 
   const groups = new Map<string, KotGroup<T>>();
   const added = new Map<string, Set<T>>();
-  const add = (key: string, stationName: string, printer: PrinterRow | null, item: T) => {
+  const add = (
+    key: string,
+    stationId: string | null,
+    stationName: string,
+    printer: PrinterRow | null,
+    item: T,
+  ) => {
     if (!groups.has(key)) {
-      groups.set(key, { stationName, printer, items: [] });
+      groups.set(key, { stationId, stationName, printer, items: [] });
       added.set(key, new Set());
     }
     if (added.get(key)!.has(item)) return;
     added.get(key)!.add(item);
     groups.get(key)!.items.push(item);
   };
-  const addToStation = (s: RoutingStation, item: T) => add(s.id, s.name, s.printer, item);
+  const addToStation = (s: RoutingStation, item: T) => add(s.id, s.id, s.name, s.printer, item);
   const addToFallback = (item: T) =>
-    restStation ? addToStation(restStation, item) : add('', DEFAULT_STATION_NAME, null, item);
+    restStation ? addToStation(restStation, item) : add('', null, DEFAULT_STATION_NAME, null, item);
 
   type ProductRow = { category_id: string | null; parent_id: string | null } | null;
   const productCache = new Map<string, ProductRow>();
+  const findProduct = db.prepare(
+    'SELECT p.category_id, c.parent_id FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?',
+  );
   const lookupProduct = (productId: string): ProductRow => {
     if (!productCache.has(productId)) {
-      productCache.set(
-        productId,
-        (db
-          .prepare(
-            'SELECT p.category_id, c.parent_id FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?',
-          )
-          .get(productId) as ProductRow | undefined) ?? null,
-      );
+      productCache.set(productId, (findProduct.get(productId) as ProductRow | undefined) ?? null);
     }
     return productCache.get(productId) ?? null;
   };
@@ -132,7 +138,7 @@ export function routeItemsToStations<T extends RoutedItem>(
       hasDestination = true;
     }
     for (const s of unusableAll) {
-      add(`all:${s.id}`, s.name, null, item);
+      add(`all:${s.id}`, s.id, s.name, null, item);
       hasDestination = true;
     }
 
@@ -161,4 +167,53 @@ export function routeItemsToStations<T extends RoutedItem>(
   result.push(...ordered.filter(([key]) => key.startsWith('all:')));
   result.push(...ordered.filter(([key]) => key === ''));
   return result.map(([, group]) => group);
+}
+
+/**
+ * Menu items picked by a station that cannot print, keyed by the requested station that prints
+ * them instead. "Every item" stations are left out because they already take everything.
+ */
+export function backupProductIdsByStation(
+  db: Database.Database,
+  stationIds: string[],
+): Record<string, string[]> {
+  const stations = loadStations(db);
+  const unable = stations.filter((s) => s.mode === 'selected' && !s.printer);
+  const backups = new Set(
+    stations
+      .filter((s) => s.mode !== 'all' && s.printer && stationIds.includes(s.id))
+      .map((s) => s.id),
+  );
+  if (unable.length === 0 || backups.size === 0) return {};
+  const categories = JSON.stringify(unable.flatMap((s) => [...s.categoryIds]));
+  const products = JSON.stringify(unable.flatMap((s) => [...s.productIds]));
+  const picked = db
+    .prepare(
+      `SELECT p.id AS product_id, p.category_id FROM products p LEFT JOIN categories c ON c.id = p.category_id
+       WHERE p.id IN (SELECT value FROM json_each(?))
+         OR p.category_id IN (SELECT value FROM json_each(?))
+         OR c.parent_id IN (SELECT value FROM json_each(?))`,
+    )
+    .all(products, categories, categories) as {
+    product_id: string;
+    category_id: string | null;
+  }[];
+  // Items nobody picked singly route like the rest of their category, so one stands for all.
+  const single = new Set(stations.flatMap((s) => [...s.productIds]));
+  const alike = new Map<string, string[]>();
+  for (const { product_id, category_id } of picked) {
+    const id = String(product_id);
+    const key = single.has(id) ? `product:${id}` : `category:${category_id}`;
+    const group = alike.get(key);
+    if (group) group.push(id);
+    else alike.set(key, [id]);
+  }
+  const samples = [...alike.values()].map((ids) => ({ product_id: ids[0], ids }));
+  const result: Record<string, string[]> = {};
+  for (const { stationId, items } of routeItemsToStations(db, samples)) {
+    if (stationId && backups.has(stationId)) {
+      result[stationId] = items.flatMap((item) => item.ids);
+    }
+  }
+  return result;
 }

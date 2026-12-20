@@ -4394,6 +4394,7 @@
       "category_archived": "먼저 카테고리를 복원하세요",
       "parent_archived": "먼저 상위 카테고리를 복원하세요",
       "group_archived": "먼저 추가 옵션 그룹을 복원하세요",
+      "rest_station_active": "다른 스테이션에서 이미 “그 외 전부”을(를) 사용 중입니다",
       "product_archived": "먼저 상품을 복원하세요",
       "name_in_use": "다른 카테고리가 이미 이 이름을 사용합니다",
       "barcode_in_use": "이 바코드는 다른 상품이 사용 중입니다",

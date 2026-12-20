@@ -4394,6 +4394,7 @@
       "category_archived": "Riktheni së pari kategorinë",
       "parent_archived": "Riktheni së pari kategorinë prind",
       "group_archived": "Riktheni së pari grupin e shtesave",
+      "rest_station_active": "Një stacion tjetër përdor tashmë “Gjithçka tjetër”",
       "product_archived": "Riktheni së pari produktin",
       "name_in_use": "Një kategori tjetër e përdor këtë emër",
       "barcode_in_use": "Një artikull tjetër përdor tani barkodin e tij",

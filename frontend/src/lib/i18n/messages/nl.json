@@ -4394,6 +4394,7 @@
       "category_archived": "Herstel eerst de categorie",
       "parent_archived": "Herstel eerst de bovenliggende categorie",
       "group_archived": "Herstel eerst de extragroep",
+      "rest_station_active": "Een ander station gebruikt al “Al het andere”",
       "product_archived": "Herstel eerst het product",
       "name_in_use": "Een andere categorie gebruikt deze naam al",
       "barcode_in_use": "Een ander artikel gebruikt nu deze streepjescode",

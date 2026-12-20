@@ -89,7 +89,9 @@ import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/pro
 import { fractionalQuantityStep, roundToQuantityPrecision } from '@/lib/utils';
 import {
   appendFailureEntry,
+  claimAppendKitchenTicket,
   clearRefusedAppendAttempt,
+  loadResentKitchenOrder,
   resolvePendingAppend,
 } from '@/lib/append-recovery';
 import {
@@ -1587,7 +1589,7 @@ export default function POSPage() {
     attempt: AppendAttempt,
     cleared: boolean,
     origin: SupportErrorContextSnapshot,
-    data?: { order?: Order; added_items?: Order['items']; idempotent_replay?: boolean },
+    data?: { order?: Order; added_items?: Order['items'] },
   ) => {
     releaseAppendRef(attempt);
     if (!checkSessionCurrent(origin)) return;
@@ -1595,9 +1597,8 @@ export default function POSPage() {
     if (!cleared) {
       reportOrderFailure({ ...appendFailureEntry('cleanup', attempt, t), originContext: origin });
     }
-    if (data?.order && data.added_items?.length && data.idempotent_replay !== true) {
-      await printKotIfEnabled({ ...data.order, items: data.added_items }, origin);
-    }
+    const kitchen = await loadResentKitchenOrder(data, () => api.get(`/orders/${attempt.orderId}`));
+    if (kitchen && claimAppendKitchenTicket(attempt)) await printKotIfEnabled(kitchen, origin);
     void refreshTables();
   };
 
@@ -1616,13 +1617,15 @@ export default function POSPage() {
       await finishResentAppend(attempt, result.cleared, origin, result.data);
       return;
     }
-    if (result.kind === 'refused') releaseAppendRef(attempt);
+    const refused = result.kind === 'refused';
+    if (refused) releaseAppendRef(attempt);
     if (!checkSessionCurrent(origin)) return;
-    if (result.kind === 'refused') {
+    if (refused && result.cleared)
       toast.error(`${t('operationNotSaved')} ${t('operationNotSavedNextStep')}`);
-      return;
+    else {
+      const entry = appendFailureEntry(refused ? 'refused' : 'pending', attempt, t);
+      reportOrderFailure({ ...entry, originContext: origin });
     }
-    reportOrderFailure({ ...appendFailureEntry('pending', attempt, t), originContext: origin });
   };
 
   const refreshTablesIfTableTaken = (error: unknown) => {
@@ -2489,10 +2492,7 @@ export default function POSPage() {
               phase: 'retry_cleanup',
               correlationId: itemAttempt.operationId,
             });
-          reportOrderFailure({
-            ...appendFailureEntry('cleanup', itemAttempt, t),
-            originContext,
-          });
+          reportOrderFailure({ ...appendFailureEntry('cleanup', itemAttempt, t), originContext });
         }
         addItemsAttemptRef.current = null;
         setPendingOrder(null);
@@ -2748,7 +2748,8 @@ export default function POSPage() {
       void refreshScheduledOrders();
 
       if (!isSessionCurrent()) return;
-      await printKotIfEnabled(orderForKot, originContext);
+      if (!sentAppendAttempt || claimAppendKitchenTicket(sentAppendAttempt))
+        await printKotIfEnabled(orderForKot, originContext);
     } catch (error) {
       dropRefusedAppend(sentAppendAttempt, error);
       if (!isSessionCurrent()) return;
@@ -4036,10 +4037,10 @@ export default function POSPage() {
         Array.isArray(data.added_items) && data.added_items.length > 0
           ? data.added_items
           : (updatedOrder.items || []).filter((item) => !existingItemIds.has(Number(item.id)));
-      await printKotIfEnabled(
-        appendedItems.length > 0 ? { ...updatedOrder, items: appendedItems } : updatedOrder,
-        originContext,
-      );
+      const kitchen = appendedItems.length
+        ? { ...updatedOrder, items: appendedItems }
+        : updatedOrder;
+      if (claimAppendKitchenTicket(itemAttempt)) await printKotIfEnabled(kitchen, originContext);
       if (!isSessionCurrent()) {
         if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
           useCartStore.getState().clearCart();

@@ -14,7 +14,7 @@ function parseInstant(value: unknown): number {
 
 /**
  * Time printed on a kitchen ticket: the earliest valid created_at among the items printing on it,
- * never before the order's release. Falls back to the order's created_at. Returns the original string.
+ * else the order's created_at, and never before the order's release. Returns the original string.
  */
 export function resolveKotTicketTime(
   order: { readonly created_at?: unknown; readonly released_at?: unknown } | null | undefined,
@@ -28,9 +28,8 @@ export function resolveKotTicketTime(
     if (Number.isNaN(ms)) continue;
     if (!earliest || ms < earliest.ms) earliest = { ms, raw: String(item.created_at) };
   }
-  if (!earliest) return orderCreatedAt;
+  const base = earliest ?? { ms: parseInstant(orderCreatedAt), raw: orderCreatedAt };
   const releasedMs = parseInstant(order?.released_at);
-  return !Number.isNaN(releasedMs) && releasedMs > earliest.ms
-    ? String(order?.released_at)
-    : earliest.raw;
+  // A missing or invalid base time never outranks a valid release.
+  return Number.isNaN(releasedMs) || releasedMs <= base.ms ? base.raw : String(order?.released_at);
 }

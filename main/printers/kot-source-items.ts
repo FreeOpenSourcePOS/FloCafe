@@ -10,7 +10,8 @@ interface KotSourceItem {
 
 /**
  * Items for a /print-kot request: the client's list (or every stored item), kept to pending kitchen
- * lines. A stored row is authoritative for kitchen routing and for created_at, which the ticket time uses.
+ * lines. A stored row is authoritative for kitchen routing. created_at, which the ticket time uses, only
+ * ever comes from a stored row: a line that matches none carries no time.
  */
 export function selectKotSourceItems<T extends KotSourceItem>(
   requested: unknown,
@@ -28,5 +29,5 @@ export function selectKotSourceItems<T extends KotSourceItem>(
       return { item, stored };
     })
     .filter(({ item, stored }) => isKitchenItem(stored ?? item) && isKotItemPending(item?.status))
-    .map(({ item, stored }) => (stored ? { ...item, created_at: stored.created_at } : item));
+    .map(({ item, stored }) => ({ ...item, created_at: stored?.created_at }));
 }

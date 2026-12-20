@@ -8,7 +8,9 @@ const {
 } = require('../frontend/src/lib/append-attempt');
 const {
   appendFailureEntry,
+  claimAppendKitchenTicket,
   clearRefusedAppendAttempt,
+  loadResentKitchenOrder,
   resolvePendingAppend,
 } = require('../frontend/src/lib/append-recovery');
 
@@ -173,6 +175,7 @@ async function main() {
       throw refusal(OP_A);
     });
     assert.equal(result.kind, 'refused');
+    assert.equal(result.cleared, true);
     assert.equal(readAppendAttempt(storage, { userId: 'u1' }), null);
   }
 
@@ -186,6 +189,89 @@ async function main() {
     assert.equal(result.kind, 'unknown');
     assert.ok(readAppendAttempt(storage, { userId: 'u1' }), 'unknown outcome keeps the attempt');
     assertBlocked(storage, 'u1', 'unknown outcome keeps blocking');
+  }
+
+  // A confirmed refusal stays a refusal when local cleanup fails.
+  {
+    class StuckStorage extends MemoryStorage {
+      stuck = false;
+      setItem(key: string, value: string) {
+        if (this.stuck) throw new Error('quota');
+        super.setItem(key, value);
+      }
+      removeItem(key: string) {
+        if (this.stuck) throw new Error('restricted');
+        super.removeItem(key);
+      }
+    }
+    const storage = new StuckStorage();
+    const attempt = startAppend(storage, 'u1', 'done-order', 1, OP_A);
+    storage.stuck = true;
+    const result = await resolvePendingAppend(storage, attempt, async () => {
+      throw refusal(OP_A);
+    });
+    assert.equal(result.kind, 'refused');
+    assert.equal(result.cleared, false);
+    const entry = appendFailureEntry('refused', attempt, (key: string) => key);
+    assert.equal(entry.outcome, 'not_applied');
+    assert.equal(entry.message, 'operationNotSaved');
+  }
+
+  // A resent append prints only the added items the kitchen still has to make.
+  {
+    const added = [
+      { id: 1, status: 'pending' },
+      { id: 2, status: 'pending' },
+    ];
+    const data = { order: { id: 7, status: 'pending' }, added_items: added };
+    const load = (order: unknown) =>
+      loadResentKitchenOrder(data, async () => ({ data: { order } }));
+    const ids = (order: { items: { id: number }[] } | null) => order?.items.map((i) => i.id);
+    const now = (one: string, two: string, status = 'pending') => ({
+      id: 7,
+      status,
+      items: [
+        { id: 1, status: one },
+        { id: 2, status: two },
+        { id: 3, status: 'pending' },
+      ],
+    });
+    assert.deepEqual(ids(await load(now('pending', 'pending'))), [1, 2]);
+    assert.deepEqual(ids(await load(now('served', 'pending'))), [2]);
+    assert.equal(await load(now('served', 'cancelled')), null);
+    assert.equal(await load(now('pending', 'pending', 'cancelled')), null);
+    const offline = await loadResentKitchenOrder(data, async () => {
+      throw networkError;
+    });
+    assert.deepEqual(ids(offline), [1, 2], 'a failed read still prints the batch');
+    assert.equal(
+      await loadResentKitchenOrder({ order: data.order }, async () => ({ data: {} })),
+      null,
+    );
+  }
+
+  // One kitchen ticket per append, across views sharing storage and after an Orders page print.
+  {
+    const local = new MemoryStorage();
+    const key = (idempotencyKey: string, userId = 'u1') => ({ userId, idempotencyKey });
+    const view =
+      (session = new MemoryStorage()) =>
+      () => [session, local];
+    assert.equal(claimAppendKitchenTicket(key('k1'), view()), true);
+    assert.equal(claimAppendKitchenTicket(key('k1'), view()), false);
+    assert.equal(claimAppendKitchenTicket(key('k2'), view()), true, 'another append still prints');
+    assert.equal(claimAppendKitchenTicket(key('k1', 'u2'), view()), true);
+    // Another window has its own memory, so only storage can tell it.
+    local.setItem('flo.orders.append-kot-printed.u1', JSON.stringify(['other-window']));
+    assert.equal(claimAppendKitchenTicket(key('other-window'), view()), false);
+    const session = new MemoryStorage();
+    session.setItem('flo.orders.append-kot-printed.u1', JSON.stringify(['orders-page']));
+    assert.equal(claimAppendKitchenTicket(key('orders-page'), view(session)), false);
+    const blocked = () => {
+      throw new Error('restricted');
+    };
+    assert.equal(claimAppendKitchenTicket(key('k3'), blocked), true);
+    assert.equal(claimAppendKitchenTicket(key('k3'), blocked), false);
   }
 
   // Pending reports use a distinct code and never the transport code.

@@ -172,6 +172,12 @@ async function main() {
   assert.equal(t(order({ released_at: null }), first), FIRST, 'null release (ordinary order)');
   assert.equal(t(order(), [item(1, 'served', LATER)]), FIRST, 'non-printing items are ignored');
   assert.equal(t(order(), []), FIRST);
+  assert.equal(
+    t(order({ released_at: RELEASED }), [item(1, 'pending')]),
+    RELEASED,
+    'release is a floor for the order-time fallback',
+  );
+  assert.equal(t(order({ released_at: 'nope' }), [item(1, 'pending')]), FIRST);
   assert.equal(t(order(), undefined), FIRST);
   assert.equal(t(undefined, undefined), '');
 
@@ -192,7 +198,7 @@ async function main() {
     sent.map((i) => [i.id, i.created_at]),
     [
       [2, LATER],
-      [99, RELEASED],
+      [99, undefined],
     ],
   );
   assert.equal(

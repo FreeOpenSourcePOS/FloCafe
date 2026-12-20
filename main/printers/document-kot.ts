@@ -31,6 +31,7 @@ import {
   buildKotDocument,
   isKotItemPending,
   layoutStyledUnit,
+  resolveKotTicketTime,
   type DirectionalText,
   type KotDocument,
   type KotDocumentBlock,
@@ -58,7 +59,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
       : {}),
     order: {
       orderNumber: safeLine(order?.order_number),
-      createdAt: String(order?.created_at ?? ''),
+      createdAt: resolveKotTicketTime(order, ticketItems),
       tableName: safeLine(order?.table?.name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),

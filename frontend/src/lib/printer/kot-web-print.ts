@@ -6,6 +6,7 @@ import { awaitPrintPolicyBootstrap } from '@/lib/print-policy-bootstrap';
 import { defaultPrintLanguagePolicy, resolveKotLanguage } from '@print/policy';
 import { directionalText, isKotItemPending, type DirectionalText } from '@print/document';
 import { containsRtlScript } from '@print/direction';
+import { resolveKotTicketTime } from '@print/kot-time';
 import { normalizePrinterTextSize, type PrinterTextSize } from '@print/text-size';
 import type { TextDirection } from '@print/types';
 import { usePosSettingsStore } from '@/store/pos-settings';
@@ -186,7 +187,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
 
   // Header facts annotated by the direction kernel.
   const orderNumber = directionalText(String(order.order_number ?? ''), base);
-  const createdAt = String(order.created_at ?? '');
+  const createdAt = resolveKotTicketTime(order, order.items);
   const stationName = String(opts.stationName ?? '');
 
   const orderType = resolveOrderType(order.type, tr);

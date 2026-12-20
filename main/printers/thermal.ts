@@ -2531,24 +2531,15 @@ async function rasterizeDocumentLines(
     });
     return { data: Buffer.alloc(0), warnings, rasterSelected: false, rasterFailed: true };
   };
-  let renderer: Pick<import('./raster-renderer').ChromiumRasterRenderer, 'render'> | undefined;
   let result = failureResult(new Error('Raster renderer was not initialized'));
   try {
     const {
+      applyTextSizeToRasterInput,
+      createPrintRasterRenderer,
       getSharedRasterRenderer,
       renderUnsupportedRasterLines,
-      whenRasterRendererReady,
-      applyTextSizeToRasterInput,
     } = await import('./raster-renderer');
-    const lazyRenderer: Pick<import('./raster-renderer').ChromiumRasterRenderer, 'render'> = {
-      render: async (request) => {
-        if (!renderer) {
-          await whenRasterRendererReady();
-          renderer = getSharedRasterRenderer();
-        }
-        return await renderer.render(request);
-      },
-    };
+    const lazyRenderer = createPrintRasterRenderer(() => getSharedRasterRenderer());
     const enlarged = applyTextSizeToRasterInput(
       lines,
       rasterGroups,

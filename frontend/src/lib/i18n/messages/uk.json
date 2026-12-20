@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Також: {stations}",
     "stationCheckDefaultPlace": "Принтер за замовчуванням ({printer})",
     "stationCheckFailed": "Не вдалося перевірити цю позицію",
+    "stationCheckReadyMade": "{item} — готовий товар, тому на кухні не друкується",
     "stationCheckResult": "{item} друкується: {places}",
     "stationCheckSearch": "Пошук позицій меню",
     "stationCheckTitle": "Перевірити позицію",

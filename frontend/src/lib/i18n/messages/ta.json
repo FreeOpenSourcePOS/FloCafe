@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations} நிலையத்திலும் உள்ளது",
     "stationCheckDefaultPlace": "இயல்புநிலை அச்சுப்பொறி ({printer})",
     "stationCheckFailed": "இந்தப் பொருளைச் சரிபார்க்க முடியவில்லை",
+    "stationCheckReadyMade": "{item} தயார் நிலையில் உள்ளதால் சமையலறையில் அச்சாகாது",
     "stationCheckResult": "{item} இங்கே அச்சாகும்: {places}",
     "stationCheckSearch": "மெனு பொருட்களைத் தேடுங்கள்",
     "stationCheckTitle": "ஒரு பொருளைச் சரிபாருங்கள்",

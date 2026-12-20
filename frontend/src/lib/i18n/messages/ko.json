@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations}에도 있음",
     "stationCheckDefaultPlace": "기본 프린터({printer})",
     "stationCheckFailed": "이 항목을 확인할 수 없습니다",
+    "stationCheckReadyMade": "{item}은(는) 완제품이므로 주방에서 인쇄되지 않습니다",
     "stationCheckResult": "{item}의 인쇄 위치: {places}",
     "stationCheckSearch": "메뉴 항목 검색",
     "stationCheckTitle": "항목 확인",

@@ -2661,6 +2661,7 @@
     "stationAlsoAt": "También en {stations}",
     "stationCheckDefaultPlace": "Impresora predeterminada ({printer})",
     "stationCheckFailed": "No se pudo comprobar este artículo",
+    "stationCheckReadyMade": "{item} ya viene preparado, así que no se imprime en la cocina",
     "stationCheckResult": "{item} se imprime en: {places}",
     "stationCheckSearch": "Buscar artículos del menú",
     "stationCheckTitle": "Comprobar un artículo",

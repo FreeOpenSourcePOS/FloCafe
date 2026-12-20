@@ -92,10 +92,12 @@ export function StationRouteCheck({
       ) : null}
       <p aria-live="polite" className="mt-2 text-sm text-foreground">
         {current
-          ? t('stationCheckResult', {
-              item: current.product.name,
-              places: current.places.join(', '),
-            })
+          ? current.places.length === 0
+            ? t('stationCheckReadyMade', { item: current.product.name })
+            : t('stationCheckResult', {
+                item: current.product.name,
+                places: current.places.join(', '),
+              })
           : failed
             ? t('stationCheckFailed')
             : null}

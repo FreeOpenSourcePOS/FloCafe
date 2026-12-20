@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations}లో కూడా",
     "stationCheckDefaultPlace": "డిఫాల్ట్ ప్రింటర్ ({printer})",
     "stationCheckFailed": "ఈ ఐటమ్ను తనిఖీ చేయలేకపోయాం",
+    "stationCheckReadyMade": "{item} ముందే సిద్ధంగా ఉంటుంది, కాబట్టి వంటగదిలో ప్రింట్ కాదు",
     "stationCheckResult": "{item} ఇక్కడ ప్రింట్ అవుతుంది: {places}",
     "stationCheckSearch": "మెనూ ఐటమ్లను వెతకండి",
     "stationCheckTitle": "ఐటమ్ను తనిఖీ చేయండి",

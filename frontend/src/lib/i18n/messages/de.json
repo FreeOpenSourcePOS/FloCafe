@@ -2661,6 +2661,7 @@
     "stationAlsoAt": "Auch bei {stations}",
     "stationCheckDefaultPlace": "Standarddrucker ({printer})",
     "stationCheckFailed": "Dieser Artikel konnte nicht geprüft werden",
+    "stationCheckReadyMade": "{item} ist ein Fertigartikel und wird nicht in der Küche gedruckt",
     "stationCheckResult": "{item} wird gedruckt bei: {places}",
     "stationCheckSearch": "Menüartikel suchen",
     "stationCheckTitle": "Artikel prüfen",

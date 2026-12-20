@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations} वरही",
     "stationCheckDefaultPlace": "डीफॉल्ट प्रिंटर ({printer})",
     "stationCheckFailed": "हा आयटम तपासता आला नाही",
+    "stationCheckReadyMade": "{item} तयार आयटम आहे, म्हणून स्वयंपाकघरात प्रिंट होत नाही",
     "stationCheckResult": "{item} येथे प्रिंट होतो: {places}",
     "stationCheckSearch": "मेनू आयटम शोधा",
     "stationCheckTitle": "आयटम तपासा",

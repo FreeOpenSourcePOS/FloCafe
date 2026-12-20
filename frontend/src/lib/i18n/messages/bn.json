@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations}-এও আছে",
     "stationCheckDefaultPlace": "ডিফল্ট প্রিন্টার ({printer})",
     "stationCheckFailed": "এই আইটেমটি যাচাই করা যায়নি",
+    "stationCheckReadyMade": "{item} তৈরি আইটেম, তাই রান্নাঘরে প্রিন্ট হয় না",
     "stationCheckResult": "{item} প্রিন্ট হয়: {places}",
     "stationCheckSearch": "মেনু আইটেম খুঁজুন",
     "stationCheckTitle": "একটি আইটেম যাচাই করুন",

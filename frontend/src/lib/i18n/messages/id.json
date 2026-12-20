@@ -2671,6 +2671,7 @@
     "stationAlsoAt": "Juga di {stations}",
     "stationCheckDefaultPlace": "Printer default ({printer})",
     "stationCheckFailed": "Item ini tidak dapat diperiksa",
+    "stationCheckReadyMade": "{item} adalah item siap saji, jadi tidak dicetak di dapur",
     "stationCheckResult": "{item} dicetak di: {places}",
     "stationCheckSearch": "Cari item menu",
     "stationCheckTitle": "Periksa item",

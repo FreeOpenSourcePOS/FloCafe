@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Также: {stations}",
     "stationCheckDefaultPlace": "Принтер по умолчанию ({printer})",
     "stationCheckFailed": "Не удалось проверить эту позицию",
+    "stationCheckReadyMade": "{item} — готовый товар, поэтому на кухне не печатается",
     "stationCheckResult": "{item} печатается: {places}",
     "stationCheckSearch": "Поиск позиций меню",
     "stationCheckTitle": "Проверить позицию",

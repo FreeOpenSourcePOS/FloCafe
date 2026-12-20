@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations} ਉੱਤੇ ਵੀ",
     "stationCheckDefaultPlace": "ਮੂਲ ਪ੍ਰਿੰਟਰ ({printer})",
     "stationCheckFailed": "ਇਸ ਆਈਟਮ ਦੀ ਜਾਂਚ ਨਹੀਂ ਹੋ ਸਕੀ",
+    "stationCheckReadyMade": "{item} ਪਹਿਲਾਂ ਤੋਂ ਤਿਆਰ ਹੈ, ਇਸ ਲਈ ਰਸੋਈ ਵਿੱਚ ਪ੍ਰਿੰਟ ਨਹੀਂ ਹੁੰਦਾ",
     "stationCheckResult": "{item} ਇੱਥੇ ਪ੍ਰਿੰਟ ਹੁੰਦਾ ਹੈ: {places}",
     "stationCheckSearch": "ਮੀਨੂ ਆਈਟਮਾਂ ਖੋਜੋ",
     "stationCheckTitle": "ਆਈਟਮ ਦੀ ਜਾਂਚ ਕਰੋ",

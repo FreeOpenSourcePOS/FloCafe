@@ -2671,6 +2671,7 @@
     "stationAlsoAt": "{stations} पर भी",
     "stationCheckDefaultPlace": "डिफ़ॉल्ट प्रिंटर ({printer})",
     "stationCheckFailed": "इस आइटम की जाँच नहीं हो सकी",
+    "stationCheckReadyMade": "{item} पहले से तैयार है, इसलिए रसोई में प्रिंट नहीं होता",
     "stationCheckResult": "{item} यहाँ प्रिंट होता है: {places}",
     "stationCheckSearch": "मेन्यू आइटम खोजें",
     "stationCheckTitle": "आइटम जाँचें",

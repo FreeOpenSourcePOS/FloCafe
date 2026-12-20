@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations} にもあります",
     "stationCheckDefaultPlace": "既定のプリンター（{printer}）",
     "stationCheckFailed": "この商品を確認できませんでした",
+    "stationCheckReadyMade": "{item} は調理不要のため、キッチンでは印刷されません",
     "stationCheckResult": "{item} の印刷先: {places}",
     "stationCheckSearch": "メニュー商品を検索",
     "stationCheckTitle": "商品を確認",

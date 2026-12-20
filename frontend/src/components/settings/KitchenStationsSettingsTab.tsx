@@ -136,7 +136,7 @@ export function KitchenStationsSettingsTab({
     if (!canManageKitchenStations) return;
     let cancelled = false;
     api
-      .get('/products')
+      .get('/kitchen-stations/menu-items')
       .then((res) => {
         if (!cancelled) setProducts(res.data.products || []);
       })

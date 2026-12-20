@@ -2671,6 +2671,7 @@
     "stationAlsoAt": "Gjithashtu te {stations}",
     "stationCheckDefaultPlace": "Printeri i parazgjedhur ({printer})",
     "stationCheckFailed": "Ky artikull nuk u kontrollua dot",
+    "stationCheckReadyMade": "{item} është i gatshëm, prandaj nuk shtypet në kuzhinë",
     "stationCheckResult": "{item} shtypet te: {places}",
     "stationCheckSearch": "Kërko artikuj të menusë",
     "stationCheckTitle": "Kontrollo një artikull",

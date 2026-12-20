@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "أيضاً في {stations}",
     "stationCheckDefaultPlace": "الطابعة الافتراضية ({printer})",
     "stationCheckFailed": "تعذّر فحص هذا الصنف",
+    "stationCheckReadyMade": "{item} صنف جاهز، لذلك لا يُطبع في المطبخ",
     "stationCheckResult": "يُطبع {item} في: {places}",
     "stationCheckSearch": "ابحث في أصناف القائمة",
     "stationCheckTitle": "افحص صنفاً",

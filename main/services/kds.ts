@@ -15,7 +15,7 @@ import {
   isKdsStationItemAllowed,
   kdsScopeArgs,
   kdsTablelessOrderRoute,
-  kdsCountRoutes,
+  kdsItemRoutes,
   now,
   parseItemJson,
   attachEffectiveAddons,
@@ -901,7 +901,7 @@ export function buildActiveOrdersSnapshot(
   const countParams: any[] = [voidedCutoff];
 
   if (stationIds.length > 0) {
-    const { routes: stationRoutes, params: routeParams } = kdsCountRoutes(stationScope, stationIds);
+    const { routes: stationRoutes, params: routeParams } = kdsItemRoutes(stationScope, stationIds);
     countParams.push(...routeParams);
     countsQuery += ` AND (${stationRoutes.length > 0 ? stationRoutes.join(' OR ') : '0'})`;
   }

@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Anche su {stations}",
     "stationCheckDefaultPlace": "Stampante predefinita ({printer})",
     "stationCheckFailed": "Impossibile controllare questo articolo",
+    "stationCheckReadyMade": "{item} è già pronto, quindi non si stampa in cucina",
     "stationCheckResult": "{item} si stampa su: {places}",
     "stationCheckSearch": "Cerca articoli del menu",
     "stationCheckTitle": "Controlla un articolo",

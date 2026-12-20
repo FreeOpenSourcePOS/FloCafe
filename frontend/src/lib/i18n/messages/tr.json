@@ -2671,6 +2671,7 @@
     "stationAlsoAt": "Ayrıca: {stations}",
     "stationCheckDefaultPlace": "Varsayılan yazıcı ({printer})",
     "stationCheckFailed": "Bu ürün kontrol edilemedi",
+    "stationCheckReadyMade": "{item} hazır bir ürün, bu yüzden mutfakta yazdırılmaz",
     "stationCheckResult": "{item} şurada yazdırılır: {places}",
     "stationCheckSearch": "Menü ürünlerinde ara",
     "stationCheckTitle": "Bir ürünü kontrol et",

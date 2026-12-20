@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Haka kuma a {stations}",
     "stationCheckDefaultPlace": "Na'urar buga ta asali ({printer})",
     "stationCheckFailed": "Ba a iya duba wannan abu ba",
+    "stationCheckReadyMade": "{item} a shirye yake, don haka ba a buga shi a kicin",
     "stationCheckResult": "Ana buga {item} a: {places}",
     "stationCheckSearch": "Nemi abubuwan menu",
     "stationCheckTitle": "Duba wani abu",

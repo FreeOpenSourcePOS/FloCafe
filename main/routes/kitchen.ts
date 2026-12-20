@@ -9,7 +9,7 @@ import {
   hasUserKdsStationAssignments,
   isKdsStationItemAllowed,
   kdsScopeArgs,
-  kdsItemRouteSql,
+  kdsTablelessItemSql,
   parseItemJson,
   attachEffectiveAddons,
   isVoidedItemKdsVisible,
@@ -64,16 +64,11 @@ router.get('/orders', (req: Request, res: Response) => {
       allowedProductIds = new Set(productRows.map((product) => String(product.id)));
     }
 
-    const routed = kdsItemRouteSql(
-      'routed_p',
-      'routed_oi',
-      stationRoutingCategoryIds,
-      stationScope.tablelessProductIds,
-    );
+    const routed = kdsTablelessItemSql('routed_p', 'routed_oi', stationScope);
     const stationFilter =
       stationIds.length > 0
         ? ` AND (EXISTS (SELECT 1 FROM tables assigned_table WHERE assigned_table.id = o.table_id AND assigned_table.kitchen_station_id IN (${stationIds.map(() => '?').join(',')}))
-          ${routed ? `OR EXISTS (SELECT 1 FROM order_items routed_oi JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND t.kitchen_station_id IS NULL AND ${routed.sql})` : ''}
+          ${routed ? `OR EXISTS (SELECT 1 FROM order_items routed_oi LEFT JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND t.kitchen_station_id IS NULL AND ${routed.sql})` : ''}
           ${stationScope.hasUnrestrictedStation ? 'OR t.kitchen_station_id IS NULL' : ''})`
         : '';
     const orders = db

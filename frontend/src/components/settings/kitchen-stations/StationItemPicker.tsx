@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import {
   buildCategoryTree,
   stationPicks,
+  type CategoryNode,
   type MenuCategory,
   type MenuProduct,
   type RoutedStation,
@@ -22,6 +23,13 @@ interface StationItemPickerProps {
   onToggleProduct: (id: string) => void;
   /** Every other active station, used for the "Also at" and "Goes to" notes. */
   otherStations: RoutedStation[];
+}
+
+interface PickerRow {
+  category: MenuCategory;
+  items: MenuProduct[];
+  named: MenuProduct[];
+  kids: PickerRow[];
 }
 
 const NO_CATEGORY = '';
@@ -50,10 +58,6 @@ export function StationItemPicker({
       .map((pick) => pick.station.name)
       .join(', ');
 
-  const visibleCategories = useMemo(
-    () => categories.filter((c) => isOn(c.is_active) || categoryIds.includes(c.id)),
-    [categories, categoryIds],
-  );
   const itemsByCategory = useMemo(() => {
     const map = new Map<string, MenuProduct[]>();
     const known = new Set(categories.map((c) => c.id));
@@ -66,26 +70,27 @@ export function StationItemPicker({
     return map;
   }, [categories, products, productIds]);
 
+  // An inactive category stays listed while it still holds items that can be picked.
+  const visibleCategories = useMemo(
+    () =>
+      categories.filter(
+        (c) => isOn(c.is_active) || categoryIds.includes(c.id) || itemsByCategory.has(c.id),
+      ),
+    [categories, categoryIds, itemsByCategory],
+  );
+
   const needle = query.trim().toLowerCase();
   const matches = (name: string) => !needle || name.toLowerCase().includes(needle);
   const tree = useMemo(() => buildCategoryTree(visibleCategories), [visibleCategories]);
-  const rows = tree
-    .map(({ category, children }) => {
-      const rowsFor = (c: MenuCategory) => {
-        const categoryMatch = matches(c.name);
-        const all = itemsByCategory.get(c.id) ?? [];
-        const named = all.filter((p) => matches(p.name));
-        return { category: c, items: categoryMatch ? all : named, named, categoryMatch };
-      };
-      const self = rowsFor(category);
-      const kids = children.map(rowsFor).filter((k) => k.categoryMatch || k.named.length > 0);
-      return {
-        ...self,
-        kids,
-        show: self.categoryMatch || self.named.length > 0 || kids.length > 0,
-      };
-    })
-    .filter((row) => row.show);
+  const toRow = ({ category, children }: CategoryNode): PickerRow | null => {
+    const categoryMatch = matches(category.name);
+    const all = itemsByCategory.get(category.id) ?? [];
+    const named = all.filter((p) => matches(p.name));
+    const kids = children.map(toRow).filter((kid) => kid !== null);
+    if (!categoryMatch && named.length === 0 && kids.length === 0) return null;
+    return { category, items: categoryMatch ? all : named, named, kids };
+  };
+  const rows = tree.map(toRow).filter((row) => row !== null);
 
   const looseItems = (itemsByCategory.get(NO_CATEGORY) ?? []).filter((p) => matches(p.name));
 
@@ -132,17 +137,14 @@ export function StationItemPicker({
     </ul>
   );
 
-  const renderCategory = (
-    row: { category: MenuCategory; items: MenuProduct[]; named: MenuProduct[] },
-    parentTicked: boolean,
-    nested: boolean,
-  ) => {
-    const { category, items, named } = row;
+  const renderCategory = (row: PickerRow, parentTicked: boolean, nested: boolean) => {
+    const { category, items, named, kids } = row;
     const own = categoryIds.includes(category.id);
     const elsewhere = stationsFor('categories', category.id);
     // A subcategory another station picks by name does not follow its parent here.
     const parentCovers = parentTicked && !elsewhere;
     const ticked = own || parentCovers;
+    const locked = parentCovers || (!own && !isOn(category.is_active));
     const expanded = open.has(category.id) || (needle !== '' && named.length > 0);
     const itemsCount = itemsByCategory.get(category.id)?.length ?? 0;
     let note: string | null = null;
@@ -167,13 +169,13 @@ export function StationItemPicker({
           <label
             className={cn(
               'flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2',
-              parentCovers ? 'cursor-default' : 'cursor-pointer hover:bg-muted',
+              locked ? 'cursor-default' : 'cursor-pointer hover:bg-muted',
             )}
           >
             <input
               type="checkbox"
               checked={ticked}
-              disabled={parentCovers}
+              disabled={locked}
               onChange={() => onToggleCategory(category.id)}
               className="size-4 rounded border-gray-300 text-brand focus:ring-brand dark:border-border"
             />
@@ -191,6 +193,7 @@ export function StationItemPicker({
           </label>
         </div>
         {expanded ? renderItems(items, ticked) : null}
+        {kids.length > 0 ? <ul>{kids.map((kid) => renderCategory(kid, own, true))}</ul> : null}
       </li>
     );
   };
@@ -209,17 +212,7 @@ export function StationItemPicker({
         {rows.length === 0 && looseItems.length === 0 ? (
           <li className="p-3 text-sm text-muted-foreground">{t('stationNoMatches')}</li>
         ) : (
-          rows.map((row) => {
-            const ticked = categoryIds.includes(row.category.id);
-            return (
-              <li key={row.category.id}>
-                <ul>
-                  {renderCategory(row, false, false)}
-                  {row.kids.map((kid) => renderCategory(kid, ticked, true))}
-                </ul>
-              </li>
-            );
-          })
+          rows.map((row) => renderCategory(row, false, false))
         )}
         {looseItems.length > 0 ? (
           <li>

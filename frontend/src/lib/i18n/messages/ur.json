@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "{stations} پر بھی",
     "stationCheckDefaultPlace": "ڈیفالٹ پرنٹر ({printer})",
     "stationCheckFailed": "اس آئٹم کی جانچ نہیں ہو سکی",
+    "stationCheckReadyMade": "{item} پہلے سے تیار ہے، اس لیے باورچی خانے میں پرنٹ نہیں ہوتا",
     "stationCheckResult": "{item} یہاں پرنٹ ہوتا ہے: {places}",
     "stationCheckSearch": "مینو آئٹم تلاش کریں",
     "stationCheckTitle": "آئٹم جانچیں",

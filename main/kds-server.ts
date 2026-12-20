@@ -1039,9 +1039,6 @@ export function startKdsServer(): Promise<void> {
         const stationRoutingCategoryIds = stationScope?.tablelessCategoryIds;
         if (!stationCategoryIds || !stationScope || !stationRoutingCategoryIds)
           return res.status(403).json({ error: 'Could not load station permissions' });
-        const hasUnrestrictedStation = liveStationIds.some(
-          (stationId) => stationScope.categoryIdsByStation[String(stationId)] === null,
-        );
         const categoryIds = getKdsVisibleCategoryIds(
           db,
           stationScope,

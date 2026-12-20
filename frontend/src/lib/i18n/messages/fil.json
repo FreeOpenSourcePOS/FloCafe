@@ -2671,6 +2671,7 @@
     "stationAlsoAt": "Nasa {stations} din",
     "stationCheckDefaultPlace": "Default na printer ({printer})",
     "stationCheckFailed": "Hindi nasuri ang item na ito",
+    "stationCheckReadyMade": "Handa na ang {item}, kaya hindi ito ipi-print sa kusina",
     "stationCheckResult": "Ipi-print ang {item} sa: {places}",
     "stationCheckSearch": "Maghanap ng mga item sa menu",
     "stationCheckTitle": "Suriin ang isang item",

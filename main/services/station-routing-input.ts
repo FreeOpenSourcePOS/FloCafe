@@ -32,11 +32,8 @@ function allExist(db: Database.Database, sql: string, ids: string[]): boolean {
   return rows.length === ids.length;
 }
 
-/**
- * Validates the routing fields of a station payload and returns the values to store, or null
- * when the payload leaves routing untouched. Ids already stored are not re-checked, so a station
- * keeps working after a picked category or item is archived.
- */
+// Null values mean routing is untouched. Stored ids are not re-checked, so a station keeps
+// working after a picked category or item is archived.
 export function resolveStationRoutingInput(
   db: Database.Database,
   body: Record<string, unknown>,

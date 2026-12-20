@@ -5,6 +5,7 @@ import { requirePermission } from '../services/authorization';
 import { recordAudit } from '../services/audit-log';
 import type { StationRoutingRow } from '../services/station-routing-mode';
 import { routeItemsToStations } from '../services/station-routing';
+import { isKitchenItem } from '../../shared/order-item-status';
 import { resolveStationRoutingInput } from '../services/station-routing-input';
 
 const router = Router();
@@ -23,6 +24,26 @@ router.get('/', requirePermission('kitchen.stations.manage'), (req: Request, res
   }
 });
 
+// The picker's item list, so managing stations does not also need catalog.view.
+router.get(
+  '/menu-items',
+  requirePermission('kitchen.stations.manage'),
+  (_req: Request, res: Response) => {
+    try {
+      const products = getDatabase()
+        .prepare(
+          'SELECT id, name, category_id, is_active FROM products WHERE deleted_at IS NULL ORDER BY sort_order, name',
+        )
+        .all();
+      res.json({ products });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
 router.get(
   '/route-preview',
   requirePermission('kitchen.stations.manage'),
@@ -31,9 +52,11 @@ router.get(
       const productId = typeof req.query.product_id === 'string' ? req.query.product_id.trim() : '';
       if (!productId) return res.status(400).json({ error: 'product_id is required' });
       const db = getDatabase();
-      if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(productId)) {
-        return res.status(404).json({ error: 'Menu item not found' });
-      }
+      const product = db
+        .prepare('SELECT requires_kitchen FROM products WHERE id = ?')
+        .get(productId) as { requires_kitchen: number | null } | undefined;
+      if (!product) return res.status(404).json({ error: 'Menu item not found' });
+      if (!isKitchenItem(product)) return res.json([]);
       const groups = routeItemsToStations(db, [{ product_id: productId }]);
       res.json(
         groups.map((group) => ({

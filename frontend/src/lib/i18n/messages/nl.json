@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Ook bij {stations}",
     "stationCheckDefaultPlace": "Standaardprinter ({printer})",
     "stationCheckFailed": "Dit artikel kon niet worden gecontroleerd",
+    "stationCheckReadyMade": "{item} is kant-en-klaar en wordt niet in de keuken afgedrukt",
     "stationCheckResult": "{item} wordt afgedrukt bij: {places}",
     "stationCheckSearch": "Zoek menu-artikelen",
     "stationCheckTitle": "Een artikel controleren",

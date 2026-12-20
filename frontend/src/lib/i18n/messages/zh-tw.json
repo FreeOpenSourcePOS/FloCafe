@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "也在 {stations}",
     "stationCheckDefaultPlace": "預設印表機（{printer}）",
     "stationCheckFailed": "無法檢查此品項",
+    "stationCheckReadyMade": "{item} 是現成品項，因此不會在廚房列印",
     "stationCheckResult": "{item} 的列印位置：{places}",
     "stationCheckSearch": "搜尋菜單品項",
     "stationCheckTitle": "檢查品項",

@@ -35,6 +35,7 @@ const {
   assertEqualOrThrow,
 } = require('./helpers/test-setup');
 const { kdsRoutes } = require('../main/routes/kds');
+const { buildActiveOrdersSnapshot } = require('../main/services/kds');
 const { orderItemRoutes } = require('../main/routes/order-items');
 const { getJWTSecret } = require('../main/routes/auth');
 
@@ -144,9 +145,16 @@ async function main() {
   );
   assertEqualOrThrow(
     getKdsStationRoutingScope(db, ['s-rest'], [])!.hasUnrestrictedStation,
-    true,
-    'an everything-else station stays open',
+    false,
+    'a saved everything-else station is not open to picked items',
   );
+  db.prepare("UPDATE kitchen_stations SET routing_mode = NULL WHERE id = 's-rest'").run();
+  assertEqualOrThrow(
+    getKdsStationRoutingScope(db, ['s-rest'], [])!.hasUnrestrictedStation,
+    true,
+    'a station without a saved mode still shows everything',
+  );
+  db.prepare("UPDATE kitchen_stations SET routing_mode = 'rest' WHERE id = 's-rest'").run();
   const narrowed = getKdsStationRoutingScope(db, ['s-items'], ['cat-a'])!;
   assertEqualOrThrow(
     narrowed.tablelessProductIds.length,
@@ -191,8 +199,8 @@ async function main() {
     );
     assertEqualOrThrow(
       (await ordersFor('chef-rest')).join(),
-      'pa,pb1,pb2',
-      'everything-else station stays open',
+      'pb2',
+      'everything-else station leaves out what other stations picked',
     );
     assertEqualOrThrow(
       (await ordersFor('chef-narrow')).join(),
@@ -201,6 +209,7 @@ async function main() {
     );
 
     const token = await login('chef-items');
+    const restToken = await login('chef-rest');
     const patch = (pid: string, tok = token) =>
       request(base)
         .patch(`/api/kds/items/${itemIds[pid]}/status`)
@@ -215,6 +224,11 @@ async function main() {
       (await patch('pa')).status,
       403,
       'status change on another category is refused',
+    );
+    assertEqualOrThrow(
+      (await patch('pb1', restToken)).status,
+      403,
+      'everything-else station cannot change a picked item',
     );
     assertEqualOrThrow(
       db.prepare('SELECT status FROM order_items WHERE id = ?').get(itemIds.pb2).status,
@@ -281,6 +295,20 @@ async function main() {
       'every-item station shows everything',
     );
     assertEqualOrThrow(
+      (await ordersFor('chef-rest')).join(),
+      'pb2',
+      'everything-else station matches its ticket',
+    );
+    const restSnapshot = (cats: string[]) =>
+      JSON.parse(buildActiveOrdersSnapshot(cats, ['s-rest'], true));
+    assertEqualOrThrow(seen(restSnapshot([]).orders).join(), 'pb2', 'live snapshot matches');
+    assertEqualOrThrow(restSnapshot([]).counts.pending, 1, 'live counts match');
+    assertEqualOrThrow(
+      seen(restSnapshot(['cat-a']).orders).join(),
+      '',
+      'a category limit applies on top of everything else',
+    );
+    assertEqualOrThrow(
       (await ordersFor('chef-narrow')).join(),
       '',
       'per-user category limits still narrow',
@@ -299,6 +327,15 @@ async function main() {
       JSON.stringify(display.body).includes('Burger'),
       true,
       'station display shows the picked item',
+    );
+
+    const restDisplay = JSON.stringify(
+      (await request(baseUrl).get('/api/kds/display?station_id=s-rest').set(auth('chef-rest')))
+        .body,
+    );
+    assertOrThrow(
+      restDisplay.includes('Fries') && !restDisplay.includes('Burger'),
+      'everything-else display leaves out picked items',
     );
 
     const kdsPatch = (pid: string) =>

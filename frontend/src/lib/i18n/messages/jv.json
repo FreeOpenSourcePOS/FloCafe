@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Uga ing {stations}",
     "stationCheckDefaultPlace": "Printer bawaan ({printer})",
     "stationCheckFailed": "Item iki ora bisa dipriksa",
+    "stationCheckReadyMade": "{item} wis siap, mula ora dicithak ing pawon",
     "stationCheckResult": "{item} dicithak ing: {places}",
     "stationCheckSearch": "Goleki item menu",
     "stationCheckTitle": "Priksa item",

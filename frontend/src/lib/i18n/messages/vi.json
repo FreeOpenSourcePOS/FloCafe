@@ -2671,6 +2671,7 @@
     "stationAlsoAt": "Cũng ở {stations}",
     "stationCheckDefaultPlace": "Máy in mặc định ({printer})",
     "stationCheckFailed": "Không thể kiểm tra món này",
+    "stationCheckReadyMade": "{item} là món có sẵn nên không được in ở bếp",
     "stationCheckResult": "{item} được in tại: {places}",
     "stationCheckSearch": "Tìm món trong thực đơn",
     "stationCheckTitle": "Kiểm tra một món",

@@ -50,10 +50,10 @@ export function stationPicks(station: RoutedStation) {
 
 export interface CategoryNode {
   category: MenuCategory;
-  children: MenuCategory[];
+  children: CategoryNode[];
 }
 
-/** Top-level categories with their subcategories; orphans of a missing parent become top level. */
+/** Categories nested at every level; orphans of a missing parent become top level. */
 export function buildCategoryTree(categories: MenuCategory[]): CategoryNode[] {
   const ids = new Set(categories.map((c) => c.id));
   const childrenOf = new Map<string, MenuCategory[]>();
@@ -65,7 +65,11 @@ export function buildCategoryTree(categories: MenuCategory[]): CategoryNode[] {
       roots.push(category);
     }
   }
-  return roots.map((category) => ({ category, children: childrenOf.get(category.id) ?? [] }));
+  const toNode = (category: MenuCategory): CategoryNode => ({
+    category,
+    children: (childrenOf.get(category.id) ?? []).map(toNode),
+  });
+  return roots.map(toNode);
 }
 
 export function isUsablePrinter(

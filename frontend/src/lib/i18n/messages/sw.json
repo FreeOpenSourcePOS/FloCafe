@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Pia katika {stations}",
     "stationCheckDefaultPlace": "Printa chaguomsingi ({printer})",
     "stationCheckFailed": "Haikuweza kukagua bidhaa hii",
+    "stationCheckReadyMade": "{item} iko tayari, kwa hivyo haichapishwi jikoni",
     "stationCheckResult": "{item} huchapishwa katika: {places}",
     "stationCheckSearch": "Tafuta bidhaa za menyu",
     "stationCheckTitle": "Kagua bidhaa",

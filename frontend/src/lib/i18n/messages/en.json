@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "Also at {stations}",
     "stationCheckDefaultPlace": "Default printer ({printer})",
     "stationCheckFailed": "Could not check this item",
+    "stationCheckReadyMade": "{item} is ready-made, so it does not print in the kitchen",
     "stationCheckResult": "{item} prints at: {places}",
     "stationCheckSearch": "Search menu items",
     "stationCheckTitle": "Check an item",

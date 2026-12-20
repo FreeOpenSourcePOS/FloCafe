@@ -1,11 +1,5 @@
-/**
- * Kitchen print routing: one category or menu item can print at several stations (#1443).
- * Covers the two-kitchen case, overlap, exact-vs-parent precedence, all/rest/default
- * combinations, missing printers, shared printers, partial failure, equivalence with the
- * pre-overlap router, the station API and the route preview.
- *
- * Usage: node tests/run-electron-node-test.cjs tests/kot-station-routing.test.ts
- */
+// One category or menu item printing at several kitchen stations: overlap, precedence,
+// fallbacks and partial printer failure.
 const Module = require('module');
 const originalLoad = Module._load;
 const fs = require('fs');
@@ -34,6 +28,9 @@ const {
   closeDatabase,
   now,
 } = require('./helpers/test-setup');
+const {
+  buildCategoryTree,
+} = require('../frontend/src/components/settings/kitchen-stations/routing');
 const { kitchenStationRoutes } = require('../main/routes/kitchen-stations');
 const { printerRoutes, routeItemsToStations } = require('../main/routes/printers');
 const stationRouting = require('../main/services/station-routing');
@@ -459,6 +456,18 @@ async function checkApi() {
       JSON.stringify(routed),
       'preview equals real routing',
     );
+    db.prepare("UPDATE products SET requires_kitchen = 0 WHERE id = 'cake'").run();
+    assertEqualOrThrow(
+      JSON.stringify((await call('GET', '/route-preview?product_id=cake')).data),
+      '[]',
+      'a ready-made item prints nowhere',
+    );
+    db.prepare("UPDATE products SET requires_kitchen = 1 WHERE id = 'cake'").run();
+    const menu = await call('GET', '/menu-items');
+    assertOrThrow(
+      menu.status === 200 && menu.data.products.some((p: any) => p.id === 'cake'),
+      'the picker item list needs only station management',
+    );
     assertEqualOrThrow(
       (await call('GET', '/route-preview')).status,
       400,
@@ -472,6 +481,19 @@ async function checkApi() {
   } finally {
     server.close();
   }
+}
+
+function checkPickerTree() {
+  const tree = buildCategoryTree([
+    { id: 'food', name: 'Food' },
+    { id: 'mains', name: 'Mains', parent_id: 'food' },
+    { id: 'curries', name: 'Curries', parent_id: 'mains' },
+  ]);
+  assertEqualOrThrow(
+    tree[0].children[0].children[0]?.category.id,
+    'curries',
+    'the picker keeps third-level categories',
+  );
 }
 
 async function checkPartialFailure() {
@@ -587,6 +609,7 @@ async function main() {
     checkRouting();
     checkLegacyEquivalence();
     await checkApi();
+    checkPickerTree();
     await checkPartialFailure();
     console.log('\nAll kot-station-routing checks passed');
   } finally {

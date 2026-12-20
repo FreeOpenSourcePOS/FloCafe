@@ -3,6 +3,7 @@ import {
   effectiveStationRoutingMode,
   parseStationCategoryIds,
   parseStationProductIds,
+  type StationRoutingRow,
 } from './station-routing-mode';
 
 export function expandCategoryIdsWithSubcategories(
@@ -92,6 +93,14 @@ export function getKdsStationCategoryIds(
   }
 }
 
+/** What an "everything else" station leaves to the stations that picked it. */
+export type KdsRestScope = {
+  pickedCategoryIds: string[];
+  pickedProductIds: string[];
+  /** The chef's own category limit, or null when there is none. */
+  withinCategoryIds: string[] | null;
+};
+
 export type KdsStationRoutingScope = {
   tablelessCategoryIds: string[];
   /** null = the station is not limited by category; [] = nothing by category. */
@@ -99,7 +108,9 @@ export type KdsStationRoutingScope = {
   tablelessProductIds: string[];
   /** Single menu items a station picked; only meaningful when its category list is a list. */
   productIdsByStation: Record<string, string[]>;
+  /** A station that shows every order without a station table. */
   hasUnrestrictedStation: boolean;
+  rest: KdsRestScope | null;
 };
 
 const EMPTY_SCOPE: KdsStationRoutingScope = {
@@ -108,7 +119,44 @@ const EMPTY_SCOPE: KdsStationRoutingScope = {
   tablelessProductIds: [],
   productIdsByStation: {},
   hasUnrestrictedStation: false,
+  rest: null,
 };
+
+function loadRestScope(
+  dbInstance: Database.Database,
+  withinCategoryIds: string[] | null,
+): KdsRestScope {
+  const rows = dbInstance
+    .prepare(
+      'SELECT routing_mode, category_ids, product_ids FROM kitchen_stations WHERE is_active = 1',
+    )
+    .all() as StationRoutingRow[];
+  const categories: string[] = [];
+  const products = new Set<string>();
+  for (const row of rows) {
+    if (effectiveStationRoutingMode(row) !== 'selected') continue;
+    const picked = parseStationCategoryIds(row);
+    if (!picked) continue;
+    categories.push(...picked);
+    parseStationProductIds(row).forEach((id) => products.add(id));
+  }
+  return {
+    pickedCategoryIds: expandCategoryIdsWithSubcategories(dbInstance, categories),
+    pickedProductIds: [...products],
+    withinCategoryIds,
+  };
+}
+
+function isRestItem(
+  rest: KdsRestScope,
+  categoryId: string | null | undefined,
+  productId: string | null,
+): boolean {
+  const category = categoryId ? String(categoryId) : null;
+  if (category && rest.pickedCategoryIds.includes(category)) return false;
+  if (productId && rest.pickedProductIds.includes(productId)) return false;
+  return !rest.withinCategoryIds || (!!category && rest.withinCategoryIds.includes(category));
+}
 
 function productsInCategories(
   dbInstance: Database.Database,
@@ -158,6 +206,7 @@ export function getKdsStationRoutingScope(
     const tableless = new Set<string>();
     const tablelessProducts = new Set<string>();
     let hasUnrestrictedStation = false;
+    let rest: KdsRestScope | null = null;
     for (const stationId of stationIds) {
       const row = rows.find((candidate) => String(candidate.id) === String(stationId));
       const selected = !!row && effectiveStationRoutingMode(row) === 'selected';
@@ -189,8 +238,10 @@ export function getKdsStationRoutingScope(
       }
       byStation[String(stationId)] = allowed;
       productsByStation[String(stationId)] = stationProducts;
-      if (allowed === null) hasUnrestrictedStation = true;
-      if (allowed !== null) allowed.forEach((id) => tableless.add(id));
+      // Only a saved "everything else" leaves picked items out; a derived one keeps showing all.
+      if (row?.routing_mode === 'rest') rest = loadRestScope(dbInstance, allowed);
+      else if (allowed === null) hasUnrestrictedStation = true;
+      else allowed.forEach((id) => tableless.add(id));
       stationProducts.forEach((id) => tablelessProducts.add(id));
     }
     return {
@@ -199,6 +250,7 @@ export function getKdsStationRoutingScope(
       tablelessProductIds: [...tablelessProducts],
       productIdsByStation: productsByStation,
       hasUnrestrictedStation,
+      rest,
     };
   } catch {
     return null;
@@ -219,6 +271,7 @@ export type KdsItemProductScope = {
   itemProductId: string | null | undefined;
   stationProductIds: string[];
   orderStationProductIds: string[] | undefined;
+  rest: KdsRestScope | null;
 };
 
 /** Product facts for isKdsStationItemAllowed, taken from the same scope as the category lists. */
@@ -233,6 +286,7 @@ export function kdsItemProductScope(
     orderStationProductIds: orderStationId
       ? scope.productIdsByStation[String(orderStationId)]
       : undefined,
+    rest: scope.rest,
   };
 }
 
@@ -259,7 +313,8 @@ export function isKdsStationItemAllowed(
   return (
     hasUnrestrictedStation ||
     (!!itemCategoryId && stationCategoryIds.includes(String(itemCategoryId))) ||
-    (!!productId && !!productScope?.stationProductIds.includes(productId))
+    (!!productId && !!productScope?.stationProductIds.includes(productId)) ||
+    (!!productScope?.rest && isRestItem(productScope.rest, itemCategoryId, productId))
   );
 }
 
@@ -281,6 +336,38 @@ export function kdsItemRouteSql(
     params.push(...productIds);
   }
   return parts.length > 0 ? { sql: `(${parts.join(' OR ')})`, params } : null;
+}
+
+/** Matches the items of orders without a station table that the scope routes by pick or as the rest. */
+export function kdsTablelessItemSql(
+  productAlias: string,
+  itemAlias: string,
+  scope: KdsStationRoutingScope,
+): { sql: string; params: string[] } | null {
+  const picked = kdsItemRouteSql(
+    productAlias,
+    itemAlias,
+    scope.tablelessCategoryIds,
+    scope.tablelessProductIds,
+  );
+  if (!scope.rest) return picked;
+  const { pickedCategoryIds, pickedProductIds, withinCategoryIds } = scope.rest;
+  const parts: string[] = [];
+  const params: string[] = [];
+  const claimed = kdsItemRouteSql(productAlias, itemAlias, pickedCategoryIds, pickedProductIds);
+  if (claimed) {
+    parts.push(`NOT COALESCE(${claimed.sql}, 0)`);
+    params.push(...claimed.params);
+  }
+  if (withinCategoryIds) {
+    parts.push(`${productAlias}.category_id IN (${withinCategoryIds.map(() => '?').join(',')})`);
+    params.push(...withinCategoryIds);
+  }
+  const rest = parts.length > 0 ? `(${parts.join(' AND ')})` : '1';
+  return {
+    sql: picked ? `(${picked.sql} OR ${rest})` : rest,
+    params: [...(picked?.params ?? []), ...params],
+  };
 }
 
 export function categoryIdsOfProducts(
@@ -318,8 +405,13 @@ export function getKdsStationScopeKey(
       category_ids: string | null;
       product_ids: string | null;
     }[];
+    const rest = rows.some((row) => row.routing_mode === 'rest')
+      ? loadRestScope(dbInstance, null)
+      : null;
     return [
       ...categories,
+      ...(rest?.pickedCategoryIds ?? []).map((id) => `not-category:${id}`),
+      ...(rest?.pickedProductIds ?? []).map((id) => `not-product:${id}`),
       ...rows.map((row) => `mode:${row.id}:${effectiveStationRoutingMode(row)}`),
       ...rows.flatMap((row) => parseStationProductIds(row).map((id) => `product:${row.id}:${id}`)),
     ];
@@ -346,15 +438,10 @@ export function kdsTablelessOrderRoute(scope: KdsStationRoutingScope): {
   sql: string;
   params: string[];
 } {
-  const routed = kdsItemRouteSql(
-    'routed_p',
-    'routed_oi',
-    scope.tablelessCategoryIds,
-    scope.tablelessProductIds,
-  );
+  const routed = kdsTablelessItemSql('routed_p', 'routed_oi', scope);
   if (!routed) return { sql: '', params: [] };
   return {
-    sql: ` OR EXISTS (SELECT 1 FROM order_items routed_oi JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND routed_oi.requires_kitchen = 1 AND t.kitchen_station_id IS NULL AND ${routed.sql})`,
+    sql: ` OR EXISTS (SELECT 1 FROM order_items routed_oi LEFT JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND routed_oi.requires_kitchen = 1 AND t.kitchen_station_id IS NULL AND ${routed.sql})`,
     params: routed.params,
   };
 }
@@ -370,6 +457,7 @@ export function getKdsVisibleCategoryIds(
   if (unrestricted) return null;
   const stationCategories = [
     ...scope.tablelessCategoryIds,
+    ...(scope.rest?.withinCategoryIds ?? []),
     ...(stationIds.length > 0 ? categoryIdsOfProducts(dbInstance, scope.tablelessProductIds) : []),
   ].filter((id) => userCategoryIds.length === 0 || userCategoryIds.includes(id));
   const ids = stationIds.length === 0 ? userCategoryIds : [...new Set(stationCategories)];
@@ -378,8 +466,8 @@ export function getKdsVisibleCategoryIds(
     : null;
 }
 
-/** Item-count routes per station for the KDS counts query (OR-ed together by the caller). */
-export function kdsCountRoutes(
+/** Item conditions per station for the KDS counts and station display (OR-ed by the caller). */
+export function kdsItemRoutes(
   scope: KdsStationRoutingScope,
   stationIds: string[],
 ): { routes: string[]; params: string[] } {
@@ -403,12 +491,7 @@ export function kdsCountRoutes(
       params.push(stationId, ...route.params);
     }
   }
-  const tableless = kdsItemRouteSql(
-    'p',
-    'oi',
-    scope.tablelessCategoryIds,
-    scope.tablelessProductIds,
-  );
+  const tableless = kdsTablelessItemSql('p', 'oi', scope);
   if (tableless) {
     routes.push(`(t.kitchen_station_id IS NULL AND ${tableless.sql})`);
     params.push(...tableless.params);

@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "也在 {stations}",
     "stationCheckDefaultPlace": "默认打印机（{printer}）",
     "stationCheckFailed": "无法检查此商品",
+    "stationCheckReadyMade": "{item} 是现成商品，因此不会在厨房打印",
     "stationCheckResult": "{item} 的打印位置：{places}",
     "stationCheckSearch": "搜索菜单商品",
     "stationCheckTitle": "检查商品",

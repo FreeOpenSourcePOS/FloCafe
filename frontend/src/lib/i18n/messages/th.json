@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "อยู่ที่ {stations} ด้วย",
     "stationCheckDefaultPlace": "เครื่องพิมพ์เริ่มต้น ({printer})",
     "stationCheckFailed": "ไม่สามารถตรวจสอบรายการนี้ได้",
+    "stationCheckReadyMade": "{item} เป็นสินค้าพร้อมขาย จึงไม่พิมพ์ในครัว",
     "stationCheckResult": "{item} พิมพ์ที่: {places}",
     "stationCheckSearch": "ค้นหารายการในเมนู",
     "stationCheckTitle": "ตรวจสอบรายการ",

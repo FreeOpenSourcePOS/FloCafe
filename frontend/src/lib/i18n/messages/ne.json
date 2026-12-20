@@ -2669,6 +2669,7 @@
     "stationAlsoAt": "{stations} मा पनि",
     "stationCheckDefaultPlace": "पूर्वनिर्धारित प्रिन्टर ({printer})",
     "stationCheckFailed": "यो आइटम जाँच्न सकिएन",
+    "stationCheckReadyMade": "{item} तयारी आइटम हो, त्यसैले भान्सामा प्रिन्ट हुँदैन",
     "stationCheckResult": "{item} यहाँ प्रिन्ट हुन्छ: {places}",
     "stationCheckSearch": "मेनु आइटम खोज्नुहोस्",
     "stationCheckTitle": "आइटम जाँच्नुहोस्",

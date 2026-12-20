@@ -13,7 +13,7 @@ import {
   hasUserKdsStationAssignments,
   isKdsStationItemAllowed,
   kdsScopeArgs,
-  kdsItemRouteSql,
+  kdsItemRoutes,
   kdsTablelessOrderRoute,
   now,
   attachEffectiveAddons,
@@ -416,9 +416,6 @@ router.get('/display', requireKdsEnabled, (req: Request, res: Response) => {
     // A station limited to single items has no categories but must still be limited.
     const itemScope = getKdsStationRoutingScope(db, [stationId], userCategoryIds);
     if (!itemScope) return res.status(403).json({ error: 'Could not load station permissions' });
-    const stationItemCategoryIds: string[] | null =
-      itemScope.categoryIdsByStation[stationId] ?? null;
-    const stationItemProductIds = itemScope.productIdsByStation[stationId] ?? [];
     const restrictedPayload = isRestrictedKdsPayload(req, userCategoryIds, userStationIds);
 
     // Keep recently voided items visible until grace period expires; exclude void_adjustment lines.
@@ -433,6 +430,7 @@ router.get('/display', requireKdsEnabled, (req: Request, res: Response) => {
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
       LEFT JOIN tables t ON o.table_id = t.id
+      LEFT JOIN products p ON p.id = oi.product_id
       WHERE oi.status NOT IN ('completed', 'cancelled', 'served', 'void_adjustment', 'refunded')
         AND oi.requires_kitchen = 1
         AND (oi.status != 'voided' OR oi.voided_at IS NULL OR oi.voided_at > ?)
@@ -440,25 +438,9 @@ router.get('/display', requireKdsEnabled, (req: Request, res: Response) => {
         AND o.release_status = 'released'
     `;
 
-    const params: any[] = [voidedCutoff];
-    const itemRoute =
-      stationItemCategoryIds === null
-        ? null
-        : kdsItemRouteSql('routed_p', 'oi', stationItemCategoryIds, stationItemProductIds);
-    const categoryRoute =
-      stationItemCategoryIds === null
-        ? ' OR t.kitchen_station_id IS NULL'
-        : itemRoute
-          ? ` OR EXISTS (SELECT 1 FROM products routed_p WHERE t.kitchen_station_id IS NULL AND routed_p.id = oi.product_id AND ${itemRoute.sql})`
-          : '';
-    itemsQuery += ` AND (t.kitchen_station_id = ?${categoryRoute})`;
-    params.push(stationId, ...(itemRoute?.params ?? []));
-
-    if (stationItemCategoryIds !== null) {
-      const limit = kdsItemRouteSql('p', 'oi', stationItemCategoryIds, stationItemProductIds);
-      itemsQuery += ` AND EXISTS (SELECT 1 FROM products p WHERE p.id = oi.product_id AND ${limit ? limit.sql : '0'})`;
-      params.push(...(limit?.params ?? []));
-    }
+    const { routes, params: routeParams } = kdsItemRoutes(itemScope, [stationId]);
+    const params: any[] = [voidedCutoff, ...routeParams];
+    itemsQuery += ` AND (${routes.length > 0 ? routes.join(' OR ') : '0'})`;
 
     itemsQuery += ' ORDER BY oi.created_at ASC';
 

@@ -2660,6 +2660,7 @@
     "stationAlsoAt": "در {stations} هم هست",
     "stationCheckDefaultPlace": "چاپگر پیشفرض ({printer})",
     "stationCheckFailed": "بررسی این آیتم ممکن نشد",
+    "stationCheckReadyMade": "{item} آماده است، بنابراین در آشپزخانه چاپ نمی شود",
     "stationCheckResult": "{item} در اینجا چاپ می شود: {places}",
     "stationCheckSearch": "جستجوی آیتمهای منو",
     "stationCheckTitle": "بررسی یک آیتم",

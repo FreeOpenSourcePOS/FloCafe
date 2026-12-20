@@ -123,6 +123,8 @@ export function buildBillPrintData(
   isReprint: boolean,
 ): PrintData {
   const items = billLineItems(order?.items, business?.merge_identical_items);
+  // Tax is resolved from unmerged lines so merging never alters per-rate components.
+  const taxItems = billLineItems(order?.items, false);
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
   const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
@@ -175,7 +177,7 @@ export function buildBillPrintData(
       deliveryCharge: Number(bill?.delivery_charge) || 0,
       packagingCharge: Number(bill?.packaging_charge) || 0,
       chargesBreakdown: bill?.charges_breakdown ?? null,
-      taxComponents: resolveTaxComponents({ ...bill, items }).map((component) => ({
+      taxComponents: resolveTaxComponents({ ...bill, items: taxItems }).map((component) => ({
         ...component,
         title: safeLine(component.title),
       })),

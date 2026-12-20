@@ -1599,4 +1599,58 @@ console.log('\n▶ Large bold Order Number banner on customer receipts');
   ok('raster divider lines are drawn as full-width dashes');
 }
 
+// ---------------------------------------------------------------------------
+// Bill line consolidation on receipts (display only)
+// ---------------------------------------------------------------------------
+
+{
+  const line = (name: string, qty: number, price: number) => ({
+    product_id: 1,
+    product_name: name,
+    quantity: qty,
+    unit_price: price,
+    total: qty * price,
+    status: 'pending',
+  });
+  const order = {
+    order_number: 'ORD-MERGE',
+    created_at: '2025-01-01T12:00:00.000Z',
+    items: [line('Coffee', 1, 50), line('Coffee', 1, 50)],
+  };
+  const bill = { bill_number: 'INV-MERGE', subtotal: 100, tax_amount: 0, total: 100 };
+  const merged = buildBillPrintData(order, bill, { merge_identical_items: true }, false);
+  assert.equal(merged.order.items.length, 1, 'classic print data merges identical lines');
+  assert.equal(merged.order.items[0]?.quantity, 2);
+  assert.equal(merged.order.items[0]?.total, 100);
+  const separate = buildBillPrintData(order, bill, { merge_identical_items: false }, false);
+  assert.equal(separate.order.items.length, 2, 'merge disabled keeps separate lines');
+  ok('buildBillPrintData respects merge_identical_items for receipt lines');
+
+  const taxed = (id: number, name: string, rate: number, tax: number) => ({
+    product_id: id,
+    product_name: name,
+    quantity: 1,
+    unit_price: 100,
+    total: 100,
+    tax_amount: tax,
+    tax_breakdown: [{ title: `VAT ${rate}%`, rate, amount: tax }],
+    status: 'pending',
+  });
+  const mixedOrder = {
+    order_number: 'ORD-MIXED',
+    created_at: '2025-01-01T12:00:00.000Z',
+    items: [taxed(1, 'Coffee', 5, 5), taxed(1, 'Coffee', 5, 5), taxed(2, 'Cake', 12, 12)],
+  };
+  const mixedBill = { bill_number: 'INV-MIXED', subtotal: 300, tax_amount: 22, total: 322 };
+  const mixed = buildBillPrintData(mixedOrder, mixedBill, { merge_identical_items: true }, false);
+  assert.equal(mixed.order.items.length, 2, 'identical Coffee lines merge for display');
+  const amountAtRate = (rate: number) =>
+    mixed.bill.taxComponents
+      .filter((component) => Number(component.rate) === rate)
+      .reduce((sum, component) => sum + Number(component.amount), 0);
+  assert.equal(amountAtRate(5), 10, 'merged Coffee lines keep the full 5% tax');
+  assert.equal(amountAtRate(12), 12, '12% tax stays on the Cake line');
+  ok('tax components are resolved from unmerged lines when lines are merged');
+}
+
 console.log(`\nPrintDocument unit tests: ${passed} checks passed.`);

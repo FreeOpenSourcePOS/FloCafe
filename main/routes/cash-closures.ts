@@ -46,6 +46,7 @@ import * as whatsapp from '../services/whatsapp';
 import { nextZNumber } from '../db';
 import { getTenantCurrency } from '../services/refund';
 import { computeCashReportExtras, parseStoredJsonArray } from '../services/cash-report-extras';
+import { closureVarianceFields } from '../services/cash-variance';
 import { openSessionsBlockingDayClose } from '../services/cash-day-close-guards';
 import {
   getOpenSession,
@@ -1525,6 +1526,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
       // expectedCashFromAggregates); variance = counted − expected
       const expectedCashCents = expectedCashFromAggregates(aggregates);
       const varianceCents = countedCashCents - expectedCashCents;
+      const dayVariance = closureVarianceFields(varianceCents, false);
 
       let zNumber: number;
       try {
@@ -1544,7 +1546,8 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
             bill_count, refund_count,
             payment_methods_json, staff_sales_json, tax_components_json,
             pay_in_cents, pay_out_cents, safe_drop_cents, cash_movements_json,
-            z_number, closed_by, notes, created_at, extras_json
+            z_number, closed_by, notes, created_at, extras_json,
+            variance_flag, variance_tolerance_cents, system_closed
           ) VALUES (
             'day', ?, ?, ?,
             ?, ?, ?, ?,
@@ -1552,7 +1555,8 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
             ?, ?,
             ?, ?, ?,
             ?, ?, ?, ?,
-            ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?,
+            ?, ?, ?
           )
         `,
         ).run(
@@ -1580,6 +1584,9 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
           notes,
           createdAt,
           JSON.stringify(extras),
+          dayVariance.flag,
+          dayVariance.tolerance,
+          dayVariance.systemClosed,
         );
       } catch (err: any) {
         // Race: another writer slipped through between the SELECT and this

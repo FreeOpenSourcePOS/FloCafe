@@ -8,6 +8,8 @@ import {
   getUserKdsStationIds,
   hasUserKdsStationAssignments,
   isKdsStationItemAllowed,
+  kdsScopeArgs,
+  kdsTablelessItemSql,
   parseItemJson,
   attachEffectiveAddons,
   isVoidedItemKdsVisible,
@@ -62,10 +64,11 @@ router.get('/orders', (req: Request, res: Response) => {
       allowedProductIds = new Set(productRows.map((product) => String(product.id)));
     }
 
+    const routed = kdsTablelessItemSql('routed_p', 'routed_oi', stationScope);
     const stationFilter =
       stationIds.length > 0
         ? ` AND (EXISTS (SELECT 1 FROM tables assigned_table WHERE assigned_table.id = o.table_id AND assigned_table.kitchen_station_id IN (${stationIds.map(() => '?').join(',')}))
-          ${stationRoutingCategoryIds.length > 0 ? `OR EXISTS (SELECT 1 FROM order_items routed_oi JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND t.kitchen_station_id IS NULL AND routed_p.category_id IN (${stationRoutingCategoryIds.map(() => '?').join(',')}))` : ''}
+          ${routed ? `OR EXISTS (SELECT 1 FROM order_items routed_oi LEFT JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND t.kitchen_station_id IS NULL AND ${routed.sql})` : ''}
           ${stationScope.hasUnrestrictedStation ? 'OR t.kitchen_station_id IS NULL' : ''})`
         : '';
     const orders = db
@@ -75,7 +78,7 @@ router.get('/orders', (req: Request, res: Response) => {
       WHERE o.id IN (${ACTIVE_RELEASED_KDS_ORDER_IDS_SQL})${stationFilter}
       ORDER BY o.created_at ASC
     `)
-      .all(...stationIds, ...stationRoutingCategoryIds) as any[];
+      .all(...stationIds, ...(routed?.params ?? [])) as any[];
 
     if (orders.length === 0) {
       return res.json({ orders: [], counts: {} });
@@ -125,12 +128,11 @@ router.get('/orders', (req: Request, res: Response) => {
           stationRoutingCategoryIds,
           ordersById.get(i.order_id)?.kitchen_station_id,
           i.category_id,
-          ordersById.get(i.order_id)?.kitchen_station_id
-            ? stationScope.categoryIdsByStation[
-                String(ordersById.get(i.order_id)?.kitchen_station_id)
-              ]
-            : undefined,
-          stationScope.hasUnrestrictedStation,
+          ...kdsScopeArgs(
+            stationScope,
+            i.product_id,
+            ordersById.get(i.order_id)?.kitchen_station_id,
+          ),
         ),
     );
     const itemsWithAddons = attachEffectiveAddons(db, allVisibleItems.map(parseItemJson));
@@ -151,10 +153,7 @@ router.get('/orders', (req: Request, res: Response) => {
                 stationRoutingCategoryIds,
                 order.kitchen_station_id,
                 i.category_id,
-                order.kitchen_station_id
-                  ? stationScope.categoryIdsByStation[String(order.kitchen_station_id)]
-                  : undefined,
-                stationScope.hasUnrestrictedStation,
+                ...kdsScopeArgs(stationScope, i.product_id, order.kitchen_station_id),
               ),
           )
           .map((i) => projectKdsItem(addonsByItemId.get(i.id) || i, restrictedKdsPayload));

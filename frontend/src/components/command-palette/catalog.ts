@@ -129,6 +129,31 @@ const PAGE_DEFINITIONS: readonly PageDefinition[] = [
     isVisible: (ctx) => tenantCan(ctx.tenant, 'dashboard.view'),
   },
   {
+    id: 'page-my-reports',
+    href: '/my-reports',
+    navKey: 'myReports',
+    icon: 'dashboard',
+    keywords: ['my reports', 'my sales', 'my shift', 'x report', 'z report', 'collected'],
+    isVisible: (ctx) =>
+      tenantCan(ctx.tenant, 'reports.own.view') || tenantCan(ctx.tenant, 'reports.view'),
+  },
+  {
+    id: 'page-staff-comparison',
+    href: '/staff-comparison',
+    navKey: 'staffComparison',
+    icon: 'dashboard',
+    keywords: ['staff', 'comparison', 'cashier', 'sales by staff', 'who sold'],
+    isVisible: (ctx) => tenantCan(ctx.tenant, 'reports.view'),
+  },
+  {
+    id: 'page-variance-review',
+    href: '/variance-review',
+    navKey: 'varianceReview',
+    icon: 'dashboard',
+    keywords: ['variance', 'cash over short', 'drawer', 'count', 'review', 'flagged'],
+    isVisible: (ctx) => tenantCan(ctx.tenant, 'cash.variance.review'),
+  },
+  {
     id: 'page-channel-orders',
     href: '/channel-orders',
     navKey: 'channelOrders',

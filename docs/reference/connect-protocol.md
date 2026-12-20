@@ -89,10 +89,18 @@ settings page keeps the button disabled until then.
 
 A phone requests a report through the server, and the POS answers with an encrypted payload. The
 views are `LIVE_REPORT_VIEWS` in [`main/services/live-reports.ts`](../../main/services/live-reports.ts):
-`dashboard`, `hourly`, `sales`, `items` and `payments`. The query keys are `QUERY_KEYS`, serialised
+`dashboard`, `hourly`, `sales`, `items`, `payments` and `staff`. The query keys are `QUERY_KEYS`, serialised
 by `canonicalQuery()` so both sides authenticate the same bytes. Data comes from the same builders
 FloAdmin live reports use (see the [daily sales export](daily-sales-export.md)). The reply
 carries `meta.generated_at`, which the phone displays.
+
+The `staff` view takes the range selectors of `sales` (`range` or `from`/`to`) and returns one row per
+staff member: collected, refunded, net, bill count, orders taken, average ticket and a payment-method
+split. Money is credited to the staff member who collected the payment, read from `collected_by` on
+the bill's payment line. A line without it falls back to the opener of its cash shift, then to the
+order's creator, and the row then carries `estimated: true`. Refunds go to `refunds.created_by`,
+and orders taken to `orders.user_id`. Amounts are decimal currency units like the other views.
+A POS that predates the view answers `bad_request`.
 
 The reply body is AES-256-GCM ciphertext under `K_dev`. An unknown view fails with `bad_request`. A
 phone whose key the POS no longer holds gets `not_found` ("pair it again") and no data.

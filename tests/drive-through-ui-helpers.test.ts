@@ -26,12 +26,46 @@ const {
 } = require('../frontend/src/lib/drive-through');
 
 const order = { drive_through: { lane: '2', vehicle: 'Blue Swift', plate: null } };
-const lines = driveThroughPrintLines(order, 'Lane').join('|');
+const lines = driveThroughPrintLines(order, 'Lane', 'Car number').join('|');
 assertOrThrow(lines.includes('Lane 2') && lines.includes('Blue Swift'), 'lane and car lines');
-assertEqualOrThrow(driveThroughPrintLines({}, 'Lane').length, 0, 'nothing without a snapshot');
-const notes = driveThroughKotNotes(order, 'No onion', 'Lane');
+assertEqualOrThrow(
+  driveThroughPrintLines({}, 'Lane', 'Car number').length,
+  0,
+  'nothing without a snapshot',
+);
+const notes = driveThroughKotNotes(order, 'No onion', 'Lane', 'Car number');
 assertOrThrow(notes.startsWith('No onion\n') && notes.includes('Lane 2'), 'notes keep and append');
-assertEqualOrThrow(driveThroughKotNotes({}, 'No onion', 'Lane'), 'No onion', 'other orders');
+assertEqualOrThrow(
+  driveThroughKotNotes({}, 'No onion', 'Lane', 'Car number'),
+  'No onion',
+  'other orders',
+);
+
+const plated = { drive_through: { lane: '2', vehicle: 'Blue Swift', plate: 'MH12AB1234' } };
+assertEqualOrThrow(
+  JSON.stringify(driveThroughPrintLines(plated, 'Lane', 'Car number')),
+  JSON.stringify(['Lane 2 - Blue Swift', 'Car number: MH12AB1234']),
+  'plate on its own labelled line',
+);
+assertEqualOrThrow(
+  JSON.stringify(
+    driveThroughPrintLines(
+      { drive_through: { lane: null, vehicle: null, plate: 'X 1' } },
+      'Lane',
+      'Plate',
+    ),
+  ),
+  JSON.stringify(['Plate: X 1']),
+  'plate-only order prints',
+);
+assertOrThrow(
+  driveThroughKotNotes(plated, '', 'Lane', 'Car number').endsWith('\nCar number: MH12AB1234'),
+  'kitchen ticket notes carry the plate line',
+);
+assertOrThrow(
+  !driveThroughKotNotes(order, '', 'Lane', 'Car number').includes('Car number'),
+  'no plate line when the plate is absent',
+);
 
 assertEqualOrThrow(waitingMinutes({ waiting_seconds: 299 }), 4, 'whole minutes');
 assertOrThrow(!isWaitingTooLong({ waiting_seconds: 299 }, 5), 'below the threshold');

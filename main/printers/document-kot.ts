@@ -31,6 +31,7 @@ import {
   buildKotDocument,
   isKotItemPending,
   layoutStyledUnit,
+  resolveKotTicketTime,
   type DirectionalText,
   type KotDocument,
   type KotDocumentBlock,
@@ -58,7 +59,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
       : {}),
     order: {
       orderNumber: safeLine(order?.order_number),
-      createdAt: String(order?.created_at ?? ''),
+      createdAt: resolveKotTicketTime(order, ticketItems),
       tableName: safeLine(order?.table?.name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
@@ -426,7 +427,10 @@ function kotHeaderLines(
     );
     const noteText = `${noteLabel}: ${header.orderNotes.text.text}`;
     const wrapped: string[] = [];
-    pushWrapped(wrapped, noteText, Math.max(1, cols - 6), options.language, options.capabilities);
+    // Each note line (lane and car, plate) starts on its own row.
+    for (const segment of noteText.split('\n')) {
+      pushWrapped(wrapped, segment, Math.max(1, cols - 6), options.language, options.capabilities);
+    }
     lines.push('');
     sourceLines?.push('');
     sourceControlLines?.push(lines.at(-1) ?? '');

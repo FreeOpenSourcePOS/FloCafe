@@ -200,6 +200,7 @@ export function useCashClose() {
   const [refXToken, setRefXToken] = useState(xToken);
   const [openingFloatInput, setOpeningFloatInput] = useState('');
   const [countedInput, setCountedInput] = useState('');
+  const [closeNote, setCloseNote] = useState('');
   const [submittingClose, setSubmittingClose] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // F4: local override of `xReport.alreadyClosed` for the case where the
@@ -340,6 +341,7 @@ export function useCashClose() {
     setSelectedSessionId(null);
     setOpeningFloatInput('');
     setCountedInput('');
+    setCloseNote('');
     setSubmitError(null);
     setClosedZ(null);
     setHasPrintedFresh(false);
@@ -360,6 +362,7 @@ export function useCashClose() {
     setXError(null);
     setXReport(null);
     setCountedInput('');
+    setCloseNote('');
     setSubmitError(null);
     setClosedZ(null);
     setHasPrintedFresh(false);
@@ -581,6 +584,7 @@ export function useCashClose() {
         business_date: businessDate,
         opening_float_cents: openingFloatCents,
         counted_cash_cents: countedCashCents,
+        ...(closeNote.trim() ? { notes: closeNote.trim() } : {}),
       });
       setClosedZ(res.data.zReport);
       setHydratedZ(false);
@@ -665,6 +669,8 @@ export function useCashClose() {
     setOpeningFloatInput,
     countedInput,
     setCountedInput,
+    closeNote,
+    setCloseNote,
     submittingClose,
     submitError,
     alreadyClosedOverride,

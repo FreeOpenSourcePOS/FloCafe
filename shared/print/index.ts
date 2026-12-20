@@ -12,6 +12,7 @@ export * from './policy';
 export * from './direction';
 export * from './bilingual';
 export * from './document';
+export * from './kot-time';
 export * from './merchant-template';
 export * from './width';
 export * from './raster';

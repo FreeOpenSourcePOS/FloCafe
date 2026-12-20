@@ -1223,7 +1223,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     extraKeys: [
       'addStation',
       'stationName',
-      'stationCategories',
+      'stationWhatPrints',
       'stationPrinter',
       'stationChef',
       'stationFormHint',

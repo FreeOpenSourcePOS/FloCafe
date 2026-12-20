@@ -353,6 +353,7 @@ function createTestDom() {
     removeEventListener(type: string, listener: Listener) {
       docListeners.get(type)?.delete(listener);
     },
+    _listeners: docListeners,
     createElement(tag: string) {
       const el = makeNode(1, tag);
       el.ownerDocument = doc;
@@ -469,6 +470,8 @@ function pressKey(node: any, key: string, extra: Record<string, unknown> = {}) {
   if (reactPropsKey && typeof node[reactPropsKey]?.onKeyDown === 'function') {
     node[reactPropsKey].onKeyDown(synthetic);
   }
+  // The shared Escape layer stack listens on document, ahead of window listeners.
+  for (const fn of [...(node.ownerDocument?._listeners?.get('keydown') ?? [])]) fn(synthetic);
   // Propagate to window keydown listeners (mirroring browser Escape handling).
   const win = node.ownerDocument?.defaultView;
   if (win) {

@@ -155,6 +155,13 @@ owner-configurable feature area is added or a formerly-fixed check gets its own 
 middleware and must follow `requireAuth`. It answers 401 when there is no authenticated user and
 403 when the resolved effective permission set does not include `id`.
 
+**Own-versus-all report scope.** `reports.own.view` is a normal permission; "own versus all" is a
+context policy in [`staff-report-scope.ts`](../../main/services/staff-report-scope.ts), like the
+own-shift rule. A caller with `reports.view` has `all` scope and may pass `staff_id`; a caller with
+only `reports.own.view` has `self` scope and gets `403 staff_report_forbidden` for any other staff
+id. The shift X-report routes accept either permission, and without `reports.view` they require a
+`session_id` that `resolveRequestedCashSession` limits to a shift the caller opened.
+
 **Inline gates on the app object.** Seven endpoints are registered directly on `app` rather than on
 a router, in [`main/routes/index.ts`](../../main/routes/index.ts). A static search for
 `router.<verb>` does not find them.

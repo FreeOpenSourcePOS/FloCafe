@@ -3,86 +3,21 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase, now } from '../db';
 import { requirePermission } from '../services/authorization';
 import { recordAudit } from '../services/audit-log';
+import {
+  effectiveStationRoutingMode,
+  type StationRoutingRow,
+} from '../services/station-routing-mode';
+import { routeItemsToStations } from '../services/station-routing';
+import { isKitchenItem } from '../../shared/order-item-status';
+import {
+  otherRestStationName,
+  resolveStationRoutingInput,
+} from '../services/station-routing-input';
 
 const router = Router();
 
-type StationCategoryRow = { id: string; name: string; category_ids: string | null };
-
-function normalizeCategoryIds(value: unknown): string[] | null {
-  if (
-    !Array.isArray(value) ||
-    value.some((id) => typeof id !== 'string' || id.trim().length === 0)
-  ) {
-    return null;
-  }
-  return [...new Set(value.map((id) => id.trim()))];
-}
-
-function categoryIdsExist(db: ReturnType<typeof getDatabase>, categoryIds: string[]) {
-  if (categoryIds.length === 0) return true;
-  const placeholders = categoryIds.map(() => '?').join(',');
-  const rows = db
-    .prepare(
-      `SELECT id FROM categories WHERE deleted_at IS NULL AND is_active = 1 AND id IN (${placeholders})`,
-    )
-    .all(...categoryIds);
-  return rows.length === categoryIds.length;
-}
-
-function parseStoredCategoryIds(value: unknown): string[] {
-  if (typeof value !== 'string') return [];
-  try {
-    return normalizeCategoryIds(JSON.parse(value)) || [];
-  } catch {
-    return [];
-  }
-}
-
-function removeCategoriesFromOtherStations(
-  db: ReturnType<typeof getDatabase>,
-  categoryIds: string[],
-  excludedStationId: string,
-) {
-  if (categoryIds.length === 0) return [];
-
-  const stations = db
-    .prepare(`
-    SELECT id, name, category_ids
-    FROM kitchen_stations
-    WHERE is_active = 1 AND id != ?
-  `)
-    .all(excludedStationId) as StationCategoryRow[];
-
-  const claimedIds = new Set(categoryIds);
-  const movedFrom: { station_id: string; station_name: string; category_ids: string[] }[] = [];
-  const update = db.prepare(
-    'UPDATE kitchen_stations SET category_ids = ?, updated_at = ? WHERE id = ?',
-  );
-  for (const station of stations) {
-    let assignedIds: unknown = [];
-    try {
-      assignedIds = station.category_ids ? JSON.parse(station.category_ids) : [];
-    } catch {
-      assignedIds = [];
-    }
-    if (!Array.isArray(assignedIds)) continue;
-    const normalizedAssignedIds = assignedIds.map(String);
-    const movedCategoryIds = normalizedAssignedIds.filter((categoryId) =>
-      claimedIds.has(categoryId),
-    );
-    if (movedCategoryIds.length === 0) continue;
-    const remainingCategoryIds = normalizedAssignedIds.filter(
-      (categoryId) => !claimedIds.has(categoryId),
-    );
-    update.run(JSON.stringify(remainingCategoryIds), now(), station.id);
-    movedFrom.push({
-      station_id: station.id,
-      station_name: station.name,
-      category_ids: movedCategoryIds,
-    });
-  }
-  return movedFrom;
-}
+const restTakenError = (name: string) =>
+  `Only one active station can print everything else, and "${name}" already does.`;
 
 router.get('/', requirePermission('kitchen.stations.manage'), (req: Request, res: Response) => {
   try {
@@ -97,6 +32,55 @@ router.get('/', requirePermission('kitchen.stations.manage'), (req: Request, res
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// The picker's item list, so managing stations does not also need catalog.view.
+router.get(
+  '/menu-items',
+  requirePermission('kitchen.stations.manage'),
+  (_req: Request, res: Response) => {
+    try {
+      const products = getDatabase()
+        .prepare(
+          'SELECT id, name, category_id, is_active FROM products WHERE deleted_at IS NULL ORDER BY sort_order, name',
+        )
+        .all();
+      res.json({ products });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.get(
+  '/route-preview',
+  requirePermission('kitchen.stations.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const productId = typeof req.query.product_id === 'string' ? req.query.product_id.trim() : '';
+      if (!productId) return res.status(400).json({ error: 'product_id is required' });
+      const db = getDatabase();
+      const product = db
+        .prepare('SELECT requires_kitchen FROM products WHERE id = ?')
+        .get(productId) as { requires_kitchen: number | null } | undefined;
+      if (!product) return res.status(404).json({ error: 'Menu item not found' });
+      if (!isKitchenItem(product)) return res.json([]);
+      const groups = routeItemsToStations(db, [{ product_id: productId }]);
+      res.json(
+        groups.map((group) => ({
+          station_name: group.stationName,
+          printer_name: group.printer?.name ?? null,
+          is_default: !group.printer,
+        })),
+      );
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
 
 router.get('/:id', requirePermission('kitchen.stations.manage'), (req: Request, res: Response) => {
   try {
@@ -163,16 +147,8 @@ function normalizeOptionalActiveFlag(value: unknown): 0 | 1 | null {
 
 router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, res: Response) => {
   try {
-    const {
-      name,
-      description,
-      category_ids,
-      printer_id,
-      printer_ip,
-      printer_port,
-      printer_name,
-      sort_order,
-    } = req.body;
+    const { name, description, printer_id, printer_ip, printer_port, printer_name, sort_order } =
+      req.body;
 
     const normalizedName = normalizeStationName(name);
     if (!normalizedName) {
@@ -201,16 +177,12 @@ router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, re
 
     const db = getDatabase();
 
-    const normalizedCategoryIds =
-      category_ids === undefined ? [] : normalizeCategoryIds(category_ids);
-    if (normalizedCategoryIds === null) {
-      return res.status(400).json({ error: 'category_ids must be an array of valid category IDs' });
-    }
-    if (!categoryIdsExist(db, normalizedCategoryIds)) {
-      return res
-        .status(400)
-        .json({ error: 'One or more category_ids do not match an existing category' });
-    }
+    const routing = resolveStationRoutingInput(db, req.body);
+    if ('error' in routing) return res.status(400).json({ error: routing.error });
+    const routingValues = routing.values!;
+    const restTakenBy =
+      routingValues.routing_mode === 'rest' ? otherRestStationName(db, null) : null;
+    if (restTakenBy) return res.status(409).json({ error: restTakenError(restTakenBy) });
     if (printer_id !== undefined && printer_id !== null) {
       if (typeof printer_id !== 'string' || printer_id.trim().length === 0) {
         return res.status(400).json({ error: 'printer_id must be a valid printer ID or null' });
@@ -221,16 +193,17 @@ router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, re
     }
 
     const id = randomUUID();
-    const createStation = db.transaction(() => {
-      const reassignedFrom = removeCategoriesFromOtherStations(db, normalizedCategoryIds, id);
+    db.transaction(() => {
       db.prepare(`
-        INSERT INTO kitchen_stations (id, name, description, category_ids, printer_id, printer_ip, printer_port, printer_name, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO kitchen_stations (id, name, description, category_ids, routing_mode, product_ids, printer_id, printer_ip, printer_port, printer_name, sort_order, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         normalizedName,
         normalizedDescription,
-        normalizedCategoryIds.length > 0 ? JSON.stringify(normalizedCategoryIds) : null,
+        routingValues.category_ids,
+        routingValues.routing_mode,
+        routingValues.product_ids,
         printer_id ?? null,
         normalizedPrinterIp,
         normalizedPrinterPort,
@@ -243,14 +216,12 @@ router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, re
         action: 'kitchen_station.created',
         entityId: id,
         entityName: normalizedName,
-        details: { category_ids: normalizedCategoryIds, printer_id: printer_id ?? null },
+        details: { ...routingValues, printer_id: printer_id ?? null },
       });
-      return reassignedFrom;
-    });
-    const reassignedFrom = createStation();
+    })();
 
     const station = db.prepare('SELECT * FROM kitchen_stations WHERE id = ?').get(id);
-    res.status(201).json({ kitchenStation: station, reassignedFrom });
+    res.status(201).json({ kitchenStation: station });
   } catch (error: any) {
     res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
@@ -263,7 +234,6 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
     const {
       name,
       description,
-      category_ids,
       printer_id,
       printer_ip,
       printer_port,
@@ -274,27 +244,15 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
     const db = getDatabase();
 
     const station = db.prepare('SELECT * FROM kitchen_stations WHERE id = ?').get(req.params.id) as
-      | { category_ids: string | null }
+      | (StationRoutingRow & { is_active: number })
       | undefined;
     if (!station) {
       return res.status(404).json({ error: 'Kitchen station not found' });
     }
 
-    const normalizedCategoryIds =
-      category_ids === undefined ? undefined : normalizeCategoryIds(category_ids);
-    if (normalizedCategoryIds === null) {
-      return res.status(400).json({ error: 'category_ids must be an array of valid category IDs' });
-    }
-    if (normalizedCategoryIds !== undefined) {
-      const previouslyAssignedIds = new Set(parseStoredCategoryIds(station.category_ids));
-      const newlyAssignedIds = normalizedCategoryIds.filter((id) => !previouslyAssignedIds.has(id));
-      // Retain historical assignments, but require newly routed categories to be active.
-      if (!categoryIdsExist(db, newlyAssignedIds)) {
-        return res
-          .status(400)
-          .json({ error: 'One or more category_ids do not match an existing category' });
-      }
-    }
+    const routing = resolveStationRoutingInput(db, req.body, station);
+    if ('error' in routing) return res.status(400).json({ error: routing.error });
+    const routingValues = routing.values;
     if (printer_id !== undefined && printer_id !== null) {
       if (typeof printer_id !== 'string' || printer_id.trim().length === 0) {
         return res.status(400).json({ error: 'printer_id must be a valid printer ID or null' });
@@ -363,11 +321,23 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
       normalizedIsActive = candidate;
     }
 
+    // Stores that already have two keep working; only a change into a second one is refused.
+    const isRest = (row: StationRoutingRow, active: number) =>
+      active === 1 && effectiveStationRoutingMode(row) === 'rest';
+    if (
+      isRest(routingValues ?? station, normalizedIsActive ?? station.is_active) &&
+      !isRest(station, station.is_active)
+    ) {
+      const restTakenBy = otherRestStationName(db, String(req.params.id));
+      if (restTakenBy) return res.status(409).json({ error: restTakenError(restTakenBy) });
+    }
+
     const fields: Record<string, unknown> = {
       name: normalizedName,
       description: normalizedDescription,
-      category_ids:
-        normalizedCategoryIds !== undefined ? JSON.stringify(normalizedCategoryIds) : undefined,
+      category_ids: routingValues ? routingValues.category_ids : undefined,
+      routing_mode: routingValues?.routing_mode,
+      product_ids: routingValues ? routingValues.product_ids : undefined,
       printer_id,
       printer_ip: normalizedPrinterIp,
       printer_port: normalizedPrinterPort,
@@ -387,10 +357,7 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
     sets.push('updated_at = ?');
     params.push(now(), req.params.id);
 
-    const updateStation = db.transaction(() => {
-      const reassignedFrom = normalizedCategoryIds
-        ? removeCategoriesFromOtherStations(db, normalizedCategoryIds, String(req.params.id))
-        : [];
+    db.transaction(() => {
       db.prepare(`UPDATE kitchen_stations SET ${sets.join(', ')} WHERE id = ?`).run(...params);
       const saved = db
         .prepare('SELECT * FROM kitchen_stations WHERE id = ?')
@@ -404,12 +371,10 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
         before: station as unknown as Record<string, unknown>,
         after: saved,
       });
-      return reassignedFrom;
-    });
-    const reassignedFrom = updateStation();
+    })();
 
     const updated = db.prepare('SELECT * FROM kitchen_stations WHERE id = ?').get(req.params.id);
-    res.json({ kitchenStation: updated, reassignedFrom });
+    res.json({ kitchenStation: updated });
   } catch (error: any) {
     res.locals.postHogError = error;
     console.error('[API] Internal error:', error);

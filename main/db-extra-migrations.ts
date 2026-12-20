@@ -631,3 +631,61 @@ export function migration150To162(getDb: () => Database.Database): Entry[] {
     },
   ];
 }
+
+/** Migration 163: cash variance flags and reviews. Closure rows keep their shape; review state is separate. */
+export function cashVarianceFlags(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(cash_closures)').all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!existing.has('variance_flag'))
+    db.exec('ALTER TABLE cash_closures ADD COLUMN variance_flag TEXT');
+  if (!existing.has('variance_tolerance_cents')) {
+    db.exec('ALTER TABLE cash_closures ADD COLUMN variance_tolerance_cents INTEGER');
+  }
+  if (!existing.has('system_closed')) {
+    db.exec('ALTER TABLE cash_closures ADD COLUMN system_closed INTEGER NOT NULL DEFAULT 0');
+    // One-time mark for pre-existing stale auto-closes; later closes are marked by the writer only.
+    db.prepare(
+      `UPDATE cash_closures SET system_closed = 1 WHERE scope = 'session' AND notes = ?`,
+    ).run('System auto-close: stale session, flagged for manager review');
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cash_closure_reviews (
+      closure_id INTEGER PRIMARY KEY REFERENCES cash_closures(id) ON DELETE CASCADE,
+      reviewed_by TEXT NOT NULL,
+      reviewed_at TEXT NOT NULL,
+      note TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_whatsapp_shift_close_notice_closure
+      ON whatsapp_messages(cash_closure_id)
+      WHERE cash_closure_id IS NOT NULL AND created_by_user_id = 'rule:shift_close_notice';
+    INSERT OR IGNORE INTO settings (key, value) VALUES ('cash_variance_tolerance_cents', '');
+  `);
+}
+
+export function migration150To163(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To162(getDb),
+    { version: 163, name: 'add_cash_variance_flags', up: () => cashVarianceFlags(getDb()) },
+  ];
+}
+
+/** Migration 164: station routing mode and per-item picks. Existing stations keep deriving their mode. */
+export function kitchenStationRouting(db: Database.Database): void {
+  const existing = new Set(
+    (db.prepare('PRAGMA table_info(kitchen_stations)').all() as { name: string }[]).map(
+      (c) => c.name,
+    ),
+  );
+  if (!existing.has('routing_mode'))
+    db.exec('ALTER TABLE kitchen_stations ADD COLUMN routing_mode TEXT');
+  if (!existing.has('product_ids'))
+    db.exec('ALTER TABLE kitchen_stations ADD COLUMN product_ids TEXT');
+}
+
+export function migration150To164(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To163(getDb),
+    { version: 164, name: 'add_kitchen_station_routing', up: () => kitchenStationRouting(getDb()) },
+  ];
+}

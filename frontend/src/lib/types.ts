@@ -278,6 +278,7 @@ export interface OrderItem {
   special_instructions: string | null;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled' | 'voided' | 'void_adjustment';
   superseded?: boolean;
+  created_at?: string;
   edit_version?: number;
   price_overridden?: number | boolean;
   requires_kitchen?: number | boolean;

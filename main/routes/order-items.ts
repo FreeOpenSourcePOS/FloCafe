@@ -10,6 +10,7 @@ import {
   getUserKdsStationIds,
   hasUserKdsStationAssignments,
   isKdsStationItemAllowed,
+  kdsScopeArgs,
   now,
   parseItemJson,
   attachEffectiveAddons,
@@ -66,6 +67,7 @@ interface OrderItemRow {
   id: number | string;
   order_id: number | string;
   status: string;
+  product_id?: string | number | null;
   category_id?: string | null;
   requires_kitchen?: number | null;
 }
@@ -303,10 +305,7 @@ router.patch(
               stationRoutingCategoryIds,
               orderStationId,
               item.category_id,
-              orderStationId
-                ? stationScope.categoryIdsByStation[String(orderStationId)]
-                : undefined,
-              stationScope.hasUnrestrictedStation,
+              ...kdsScopeArgs(stationScope, item.product_id, orderStationId),
             )
           ) {
             throw Object.assign(new Error('STATION_FORBIDDEN'), {
@@ -375,10 +374,7 @@ router.patch(
                 stationRoutingCategoryIds,
                 orderStationId,
                 row.category_id,
-                orderStationId
-                  ? stationScope.categoryIdsByStation[String(orderStationId)]
-                  : undefined,
-                stationScope.hasUnrestrictedStation,
+                ...kdsScopeArgs(stationScope, row.product_id, orderStationId),
               ),
           );
         const items = attachEffectiveAddons(db, visibleItems.map(parseItemJson)).map((row) =>

@@ -1,4 +1,5 @@
 /** Frontend bridge between raw Bill/Order rows and shared PrintDocument model. */
+import { resolveKotTicketTime } from '@print/kot-time';
 import {
   buildBillDocument,
   buildKotDocument,
@@ -322,7 +323,11 @@ export function buildFrontendBillDocument(
     ...(opts.trimDecimals !== undefined ? { trimDecimals: opts.trimDecimals } : {}),
   });
   const laneLabel = printLabelResolver('pos.dtLane', languages[0]);
-  const partnerLines = driveThroughPrintLines(bill.order, laneLabel);
+  const partnerLines = driveThroughPrintLines(
+    bill.order,
+    laneLabel,
+    printLabelResolver('pos.dtPlate', languages[0]),
+  );
   return buildBillDocument(
     { ...printData, order: { ...printData.order, partnerLines } },
     printContext,
@@ -385,7 +390,7 @@ export function buildFrontendKotDocument(
       : {}),
     order: {
       orderNumber: String(order.order_number ?? ''),
-      createdAt: String(order.created_at ?? ''),
+      createdAt: resolveKotTicketTime(order, items),
       tableName: firstText(order.table?.name, orderShape.table_name, orderShape.tableName),
       orderType: String(order.type ?? '').trim(),
       customerName: firstText(
@@ -402,6 +407,7 @@ export function buildFrontendKotDocument(
           orderShape.notes,
         ).trim(),
         printLabelResolver('pos.dtLane', opts.language),
+        printLabelResolver('pos.dtPlate', opts.language),
       ),
     },
     items: items

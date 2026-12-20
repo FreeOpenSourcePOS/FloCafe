@@ -513,6 +513,7 @@ function installCheckoutComponentMocks(
       return {
         Overlay: ({ onEscape: _onEscape, ...props }: Record<string, unknown>) =>
           harness.jsxRuntime.jsx('div', props),
+        pushEscapeLayer: () => () => {},
       };
     }
     if (request === 'react/jsx-runtime') return harness.jsxRuntime;

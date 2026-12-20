@@ -49,6 +49,10 @@ async function openPanel(page: Page) {
   await page.waitForURL(/\/(pos|orders|dashboard|settings)/, { timeout: 20000 });
   await page.evaluate(() => localStorage.setItem('flo-tour-offered', '1'));
   await page.goto(`${BASE}/orders`);
+  return showPanel(page);
+}
+
+async function showPanel(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'AI assistant' });
   await expect(async () => {
     if (!(await dialog.isVisible())) {
@@ -395,6 +399,35 @@ test.describe('Copilot panel', () => {
     expect(await dialog.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
+  });
+
+  test('close button closes the panel and reopening is clean', async ({ page }) => {
+    const dialog = await openPanel(page);
+    await dialog.getByTestId('ai-images-toggle').click();
+    await expect(dialog.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'true');
+    const close = dialog.getByRole('button', { name: 'Close assistant' });
+    expect((await close.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(dialog).toBeHidden();
+    const reopened = await showPanel(page);
+    await expect(reopened.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('shortcut toggle resets state like the close button', async ({ page }) => {
+    const dialog = await openPanel(page);
+    await dialog.getByTestId('ai-images-toggle').click();
+    await page.keyboard.press('Control+Shift+A');
+    await expect(dialog).toBeHidden();
+    const reopened = await showPanel(page);
+    await expect(reopened.getByTestId('ai-images-toggle')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('panel starts below the desktop title bar offset', async ({ page }) => {
+    const dialog = await openPanel(page);
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--flo-sidebar-block-start', '40px');
+    });
+    expect((await dialog.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
   });
 
   const richSpec = {

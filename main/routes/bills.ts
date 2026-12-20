@@ -40,6 +40,7 @@ import {
   isCashTender,
   isPerStaffShiftsEnabled,
   NO_CASH_SESSION_ID,
+  paymentAttribution,
   requireOpenSessionForCashTender,
 } from '../services/shift-session-gate';
 import { reconcileRiderCash } from '../services/partners/rider-cash';
@@ -3516,7 +3517,6 @@ function applyPaymentBatch(
     prepared.map((line) => line.payment),
     idempotencyUserId,
   );
-  const activeSessionId = getOpenSession(db, idempotencyUserId)?.id ?? NO_CASH_SESSION_ID;
   const currency = getTenantCurrency();
   const minorFactor = getCurrencyMinorUnitFactor(currency);
   const totalAppliedCents = prepared.reduce((sum, line) => sum + line.amountCents, 0);
@@ -3527,7 +3527,7 @@ function applyPaymentBatch(
   const paymentStatus = newBalanceCents === 0 ? 'paid' : 'partial';
   const newPayments = prepared.map((line) => ({
     ...line.payment,
-    cash_session_id: activeSessionId,
+    ...paymentAttribution(db, idempotencyUserId),
     amount: line.amountCents / minorFactor,
     requested_amount: (line.tenderedCents || line.amountCents) / minorFactor,
     amount_omitted: Boolean(line.amountOmitted),

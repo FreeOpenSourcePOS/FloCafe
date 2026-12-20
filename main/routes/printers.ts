@@ -44,6 +44,7 @@ import { detectPrintLanguageDirection } from '../printers/document-classic';
 import type { DeliverySlipPaymentBill } from '../../shared/print';
 import { PRINTER_TEXT_SIZES, normalizePrinterTextSize } from '../../shared/print/text-size';
 import { isKitchenItem, isTerminalItemStatus } from '../../shared/order-item-status';
+import { selectKotSourceItems } from '../printers/kot-source-items';
 import {
   BILL_LANGUAGE_POLICY_KEY,
   KOT_LANGUAGE_POLICY_KEY,
@@ -80,6 +81,7 @@ import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { emitDomainEvent } from '../services/domain-events';
 import { isDemoMode } from '../demo/runtime';
+import { routeItemsToStations } from '../services/station-routing';
 
 const router = Router();
 const PRINT_DOCUMENT_ROUTES: Readonly<Record<string, string>> = {
@@ -1403,83 +1405,7 @@ router.post(
   }),
 );
 
-// Routes items to kitchen stations by category, falling back to default kitchen.
-export function routeItemsToStations(
-  db: any,
-  orderItems: any[],
-): { stationName: string; printer: any; items: any[] }[] {
-  const rawStations = db
-    .prepare(`SELECT * FROM kitchen_stations WHERE is_active = 1 AND printer_id IS NOT NULL`)
-    .all() as any[];
-
-  const stations = rawStations
-    .map((s) => {
-      let categoryIds: string[] = [];
-      let validCategories = true;
-      if (s.category_ids != null && String(s.category_ids).trim() !== '') {
-        try {
-          const parsed = JSON.parse(s.category_ids);
-          if (Array.isArray(parsed)) {
-            categoryIds = parsed.filter((id) => id != null && String(id).trim() !== '').map(String);
-          } else {
-            validCategories = false;
-          }
-        } catch {
-          validCategories = false;
-        }
-      }
-      const printer = db
-        .prepare(
-          `SELECT * FROM printers
-         WHERE id = ? AND connection_type != 'webusb'`,
-        )
-        .get(s.printer_id);
-      return { ...s, categoryIds, validCategories, printer };
-    })
-    .filter((s) => s.validCategories && s.printer);
-
-  if (stations.length === 0) {
-    return [{ stationName: 'Kitchen', printer: null, items: orderItems }];
-  }
-
-  const restrictedStations = stations.filter((s) => s.categoryIds.length > 0);
-  const unrestrictedStation = stations.find((s) => s.categoryIds.length === 0);
-
-  const groups = new Map<string, { stationName: string; printer: any; items: any[] }>();
-  const unrouted: any[] = [];
-
-  for (const item of orderItems) {
-    const product: any = item.product_id
-      ? db
-          .prepare(
-            'SELECT p.category_id, c.parent_id FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?',
-          )
-          .get(item.product_id)
-      : null;
-    const categoryId = product?.category_id != null ? String(product.category_id) : null;
-    const parentId = product?.parent_id != null ? String(product.parent_id) : null;
-    const matched =
-      (categoryId
-        ? restrictedStations.find((s) => s.categoryIds.includes(categoryId))
-        : undefined) ??
-      (parentId ? restrictedStations.find((s) => s.categoryIds.includes(parentId)) : undefined) ??
-      unrestrictedStation;
-    if (matched) {
-      if (!groups.has(matched.id)) {
-        groups.set(matched.id, { stationName: matched.name, printer: matched.printer, items: [] });
-      }
-      groups.get(matched.id)!.items.push(item);
-    } else {
-      unrouted.push(item);
-    }
-  }
-
-  const result = Array.from(groups.values());
-  if (unrouted.length > 0) {
-    result.push({ stationName: 'Kitchen', printer: null, items: unrouted });
-  }
-  return result;
-}
+export { routeItemsToStations };
 
 // POST /api/printers/print-kot — print KOT via backend (desktop app).
 // Uses `sales` so the waiter terminal's "server" role can print its own orders.
@@ -1513,18 +1439,7 @@ router.post(
       }
 
       const orderItems: any[] = order ? getEffectiveOrderItems(db, orderId) : [];
-      const storedItemsById = new Map<string, Record<string, unknown>>(
-        orderItems
-          .filter((row) => row?.id !== undefined && row?.id !== null)
-          .map((row) => [String(row.id), row]),
-      );
-      const kotSourceItems = (Array.isArray(items) ? items : orderItems).filter((item: any) => {
-        const stored =
-          item?.id !== undefined && item?.id !== null
-            ? storedItemsById.get(String(item.id))
-            : undefined;
-        return isKitchenItem(stored ?? item) && isKotItemPending(item?.status);
-      });
+      const kotSourceItems = selectKotSourceItems(items, orderItems);
       if (order && kotSourceItems.length === 0) {
         return res.json({ success: true, skipped: true, warnings: [] });
       }
@@ -1572,6 +1487,7 @@ router.post(
       const warnings: NonNullable<Awaited<ReturnType<typeof printKOTDetailed>>['warnings']> = [];
       let failure: Awaited<ReturnType<typeof printKOTDetailed>> | null = null;
       let failedPrinter: any = printer;
+      const failedStations: string[] = [];
 
       if (stationName) {
         const station = stationName || 'Kitchen';
@@ -1588,6 +1504,7 @@ router.post(
           );
           success = result.ok;
           failure = result.ok ? null : result;
+          if (!result.ok) failedStations.push(station);
           warnings.push(...(result.warnings || []));
         }
       } else {
@@ -1605,6 +1522,7 @@ router.post(
           );
           success = success && result.ok;
           warnings.push(...(result.warnings || []));
+          if (!result.ok) failedStations.push(group.stationName);
           if (!result.ok && !failure) {
             failure = result;
             failedPrinter = group.printer || printer;
@@ -1621,9 +1539,14 @@ router.post(
           failedPrinter?.connection_type === 'webusb'
             ? failedPrinter.connection_type
             : 'unknown';
+        const baseError = failure?.detail || 'KOT print failed. Check printer connection.';
         res.status(502).json({
-          error: failure?.detail || 'KOT print failed. Check printer connection.',
+          error:
+            failedStations.length > 0
+              ? `${baseError} (Not printed at: ${failedStations.join(', ')})`
+              : baseError,
           detail: failure?.detail,
+          failed_stations: failedStations,
           failure_class: failure?.failureClass,
           connection_type: connectionType,
           code: failure?.code,

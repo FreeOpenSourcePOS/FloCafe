@@ -11,11 +11,11 @@ FloCafe prints receipts and kitchen order tickets from the desktop app. Configur
 
 ## Connection types
 
-| Type | Use it for | What you need |
-| --- | --- | --- |
-| Network | Receipt or kitchen printers on the local network | Printer IP address and port; most ESC/POS printers use port `9100` |
-| USB / OS Queue | Direct USB printers and OS-managed print queues | A configured OS print queue (Windows Spooler, or CUPS via **System Settings > Printers & Scanners** on macOS including Mac App Store builds) |
-| WebUSB | A browser-connected printer | A compatible browser and a user-selected device; the browser sends the print bytes |
+| Type           | Use it for                                       | What you need                                                                                                                                |
+| -------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network        | Receipt or kitchen printers on the local network | Printer IP address and port; most ESC/POS printers use port `9100`                                                                           |
+| USB / OS Queue | Direct USB printers and OS-managed print queues  | A configured OS print queue (Windows Spooler, or CUPS via **System Settings > Printers & Scanners** on macOS including Mac App Store builds) |
+| WebUSB         | A browser-connected printer                      | A compatible browser and a user-selected device; the browser sends the print bytes                                                           |
 
 Set the printer profile and printable columns to match the hardware (see
 [printer profiles and paper width](#printer-profiles-and-paper-width)). The first configured printer
@@ -142,27 +142,67 @@ Language-specific script and print constraints are in the
 
 ## Kitchen printing
 
-FloCafe can print kitchen order tickets to the default printer or route items to configured kitchen
+FloCafe can print kitchen order tickets to the default printer or send items to configured kitchen
 stations. Configure stations under **Settings > Operations > Kitchen Stations**, whether or not KDS
-is enabled. Each category can belong to only one active station, and the station editor separates
-categories selected for the current station, categories still available, and categories assigned
-elsewhere, with an **All categories (including new ones)** toggle (`category_ids: []`) when no
-specific categories are selected. Selecting a category from another station moves it to the current
-station when saved. Each station maps its categories to any configured FloCafe printer, and `routeItemsToStations` in
-`main/routes/printers.ts` resolves each item's station in precedence order: first an active station
-explicitly assigned to the item's category/subcategory, second an active station assigned to the
-item's parent category, and third the first active unrestricted station (`category_ids: []`) with a
-configured non-WebUSB printer.
+is enabled. In the station editor, **What prints here?** offers three choices:
 
-When KDS is enabled, a station can be assigned to multiple active chef accounts for shift coverage,
-and leaving a station's category selection empty makes that station unrestricted on KDS; see
+- **Every item** (`routing_mode: all`) prints the full order at the station, even when another
+  station prints it too.
+- **Only what I pick** (`selected`) prints the categories and single menu items chosen in the
+  picker. The same category or item can be picked at several stations, and saving one station never
+  changes another. A ticked category includes its items, including new ones.
+- **Everything else** (`rest`) prints anything no **Only what I pick** station picked. Only one
+  active station can use it: adding, changing or restoring a station into a second one is refused.
+  Stores that already have two keep both, and only the first with a printer receives tickets.
+
+A station without a saved mode derives it from its categories: none means **Everything else**,
+any means **Only what I pick**. The picker shows a muted "Also at" note for rows another station
+picks, and **Check an item** under the station list shows where one menu item prints, using the same
+router as printing (`GET /api/kitchen-stations/route-preview`).
+
+`routeItemsToStations` in `main/services/station-routing.ts` resolves each item to the union of
+these destinations, one ticket per station and never the same item twice at one station:
+
+1. Every **Every item** station.
+2. Every **Only what I pick** station that lists the item's product.
+3. Every **Only what I pick** station that lists the item's exact category; only when there is
+   none, every one that lists its parent category (a subcategory picked on its own beats its
+   parent).
+4. When no **Only what I pick** station matched in step 2 or 3, the first **Everything else**
+   station with a usable printer.
+5. When there is still no destination, the default group (`Kitchen`, printed on the default
+   printer).
+
+A station needs a printer that is not WebUSB. A matched **Only what I pick** station without one
+sends its copy to the **Everything else** station, or the default group when there is none; an
+**Every item** station without one sends its copy to the default group under its own name. Items
+with `requires_kitchen = 0` are never printed. Two stations on one physical printer print one ticket
+each with their own names.
+
+| Setup                  | Station settings                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| Two kitchens           | Kitchen 1: **Every item**. Kitchen 2: **Only what I pick** with its categories and single items. |
+| Bar plus kitchen       | Bar: **Only what I pick** with drinks. Kitchen: **Everything else**.                             |
+| Expo or pass printer   | Expo: **Every item**, next to the stations that cook.                                            |
+| One item to two places | Pick the item (or its category) at both stations.                                                |
+
+`POST /api/printers/print-kot` keeps printing at the other stations when one fails. A `502` lists
+every failed station in `failed_stations` and names them in `error`.
+
+When KDS is enabled, a station can be assigned to multiple active chef accounts for shift coverage.
+**Every item** shows every item on KDS, **Only what I pick** shows its categories and single items,
+and **Everything else** leaves out items that an active **Only what I pick** station picked. When
+that station has no usable printer, its items also show at the station that prints them instead. An order on a table assigned to a
+station shows only there, wherever it prints. A station without a saved mode or categories shows every item, and
+a table assigned to an **Everything else** station shows its whole order there. An item at two stations is one order item, so its status
+is shared between them. See
 [KDS category and station scoping](reference/api.md#kds-category-and-station-scoping). A Chef
 account can be linked to one or more stations from the Staff form, and a chef created without a
 station remains unrestricted by station.
 
-Items that do not match an explicit category station, an inherited parent category station, or an
-unrestricted station with a printer use the read-only **DEFAULT > Printer Name** route shown with
-the station list, and print on the default kitchen printer.
+Items that no station receives use the read-only **DEFAULT > Printer Name** route shown with the
+station list and print on the default kitchen printer. The row says when nothing prints there
+because an **Every item** or **Everything else** station covers it.
 
 KOT printing can be disabled for the business. When it is disabled, neither automatic nor manual KOT
 print requests are sent.

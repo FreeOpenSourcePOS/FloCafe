@@ -5,6 +5,7 @@ import {
   parseStationProductIds,
   type StationRoutingRow,
 } from './station-routing-mode';
+import { backupProductIdsByStation } from './station-routing';
 
 export function expandCategoryIdsWithSubcategories(
   dbInstance: Database.Database,
@@ -74,8 +75,12 @@ export function getKdsStationCategoryIds(
       category_ids: string | null;
     }[];
     const categories = new Set<string>();
+    const backups = backupProductIdsByStation(dbInstance, stationIds);
     for (const row of rows) {
       if (effectiveStationRoutingMode(row) !== 'selected') continue;
+      categoryIdsOfProducts(dbInstance, backups[String(row.id)] ?? []).forEach((id) =>
+        categories.add(id),
+      );
       const rawIds = parseStationCategoryIds(row);
       if (!rawIds) continue;
       const excludedChildren = getOtherActiveStationExplicitCategories(dbInstance, String(row.id));
@@ -97,6 +102,8 @@ export function getKdsStationCategoryIds(
 export type KdsRestScope = {
   pickedCategoryIds: string[];
   pickedProductIds: string[];
+  /** Picked items that print here because the station that picked them cannot print. */
+  backupProductIds: string[];
   /** The chef's own category limit, or null when there is none. */
   withinCategoryIds: string[] | null;
 };
@@ -125,6 +132,7 @@ const EMPTY_SCOPE: KdsStationRoutingScope = {
 function loadRestScope(
   dbInstance: Database.Database,
   withinCategoryIds: string[] | null,
+  backupProductIds: string[],
 ): KdsRestScope {
   const rows = dbInstance
     .prepare(
@@ -143,6 +151,7 @@ function loadRestScope(
   return {
     pickedCategoryIds: expandCategoryIdsWithSubcategories(dbInstance, categories),
     pickedProductIds: [...products],
+    backupProductIds,
     withinCategoryIds,
   };
 }
@@ -153,8 +162,9 @@ function isRestItem(
   productId: string | null,
 ): boolean {
   const category = categoryId ? String(categoryId) : null;
-  if (category && rest.pickedCategoryIds.includes(category)) return false;
-  if (productId && rest.pickedProductIds.includes(productId)) return false;
+  const backup = !!productId && rest.backupProductIds.includes(productId);
+  if (!backup && category && rest.pickedCategoryIds.includes(category)) return false;
+  if (!backup && productId && rest.pickedProductIds.includes(productId)) return false;
   return !rest.withinCategoryIds || (!!category && rest.withinCategoryIds.includes(category));
 }
 
@@ -207,6 +217,8 @@ export function getKdsStationRoutingScope(
     const tablelessProducts = new Set<string>();
     let hasUnrestrictedStation = false;
     let rest: KdsRestScope | null = null;
+    const backups = backupProductIdsByStation(dbInstance, stationIds);
+    const restBackups: string[] = [];
     for (const stationId of stationIds) {
       const row = rows.find((candidate) => String(candidate.id) === String(stationId));
       const selected = !!row && effectiveStationRoutingMode(row) === 'selected';
@@ -220,7 +232,9 @@ export function getKdsStationRoutingScope(
           parsed,
           getOtherActiveStationExplicitCategories(dbInstance, String(stationId)),
         );
-        stationProducts = parseStationProductIds(row);
+        stationProducts = [
+          ...new Set([...parseStationProductIds(row), ...(backups[String(stationId)] ?? [])]),
+        ];
       }
       let allowed: string[] | null;
       if (selected) {
@@ -239,8 +253,10 @@ export function getKdsStationRoutingScope(
       byStation[String(stationId)] = allowed;
       productsByStation[String(stationId)] = stationProducts;
       // Only a saved "everything else" leaves picked items out; a derived one keeps showing all.
-      if (row?.routing_mode === 'rest') rest = loadRestScope(dbInstance, allowed);
-      else if (allowed === null) hasUnrestrictedStation = true;
+      if (row?.routing_mode === 'rest') {
+        restBackups.push(...(backups[String(stationId)] ?? []));
+        rest = loadRestScope(dbInstance, allowed, restBackups);
+      } else if (allowed === null) hasUnrestrictedStation = true;
       else allowed.forEach((id) => tableless.add(id));
       stationProducts.forEach((id) => tablelessProducts.add(id));
     }
@@ -351,13 +367,15 @@ export function kdsTablelessItemSql(
     scope.tablelessProductIds,
   );
   if (!scope.rest) return picked;
-  const { pickedCategoryIds, pickedProductIds, withinCategoryIds } = scope.rest;
+  const { pickedCategoryIds, pickedProductIds, backupProductIds, withinCategoryIds } = scope.rest;
   const parts: string[] = [];
   const params: string[] = [];
   const claimed = kdsItemRouteSql(productAlias, itemAlias, pickedCategoryIds, pickedProductIds);
   if (claimed) {
-    parts.push(`NOT COALESCE(${claimed.sql}, 0)`);
-    params.push(...claimed.params);
+    const backup = kdsItemRouteSql(productAlias, itemAlias, [], backupProductIds);
+    const unclaimed = `NOT COALESCE(${claimed.sql}, 0)`;
+    parts.push(backup ? `(${unclaimed} OR ${backup.sql})` : unclaimed);
+    params.push(...claimed.params, ...(backup?.params ?? []));
   }
   if (withinCategoryIds) {
     parts.push(`${productAlias}.category_id IN (${withinCategoryIds.map(() => '?').join(',')})`);
@@ -406,10 +424,12 @@ export function getKdsStationScopeKey(
       product_ids: string | null;
     }[];
     const rest = rows.some((row) => row.routing_mode === 'rest')
-      ? loadRestScope(dbInstance, null)
+      ? loadRestScope(dbInstance, null, [])
       : null;
+    const backups = Object.entries(backupProductIdsByStation(dbInstance, stationIds));
     return [
       ...categories,
+      ...backups.flatMap(([id, products]) => products.map((p) => `backup:${id}:${p}`)),
       ...(rest?.pickedCategoryIds ?? []).map((id) => `not-category:${id}`),
       ...(rest?.pickedProductIds ?? []).map((id) => `not-product:${id}`),
       ...rows.map((row) => `mode:${row.id}:${effectiveStationRoutingMode(row)}`),

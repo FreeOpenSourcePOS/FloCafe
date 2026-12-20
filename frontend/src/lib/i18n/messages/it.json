@@ -4394,6 +4394,7 @@
       "category_archived": "Ripristina prima la sua categoria",
       "parent_archived": "Ripristina prima la categoria superiore",
       "group_archived": "Ripristina prima il gruppo di aggiunte",
+      "rest_station_active": "Un’altra postazione usa già “Tutto il resto”",
       "product_archived": "Ripristina prima il prodotto",
       "name_in_use": "Un’altra categoria usa già questo nome",
       "barcode_in_use": "Un altro articolo ora usa il suo codice a barre",

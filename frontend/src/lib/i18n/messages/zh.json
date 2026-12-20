@@ -4394,6 +4394,7 @@
       "category_archived": "请先恢复其分类",
       "parent_archived": "请先恢复其上级分类",
       "group_archived": "请先恢复其加料组",
+      "rest_station_active": "另一个工作站已使用“其余全部”",
       "product_archived": "请先恢复其商品",
       "name_in_use": "已有其他分类使用该名称",
       "barcode_in_use": "其条码已被其他商品使用",

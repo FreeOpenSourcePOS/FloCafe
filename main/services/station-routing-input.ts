@@ -26,6 +26,17 @@ function normalizeIdList(value: unknown): string[] | null {
   return [...new Set(value.map((id) => id.trim()))];
 }
 
+/** Name of another active station already using "everything else", or null. */
+export function otherRestStationName(
+  db: Database.Database,
+  stationId: string | null,
+): string | null {
+  const rows = db
+    .prepare('SELECT * FROM kitchen_stations WHERE is_active = 1 AND id IS NOT ?')
+    .all(stationId) as (StationRoutingRow & { name: string })[];
+  return rows.find((row) => effectiveStationRoutingMode(row) === 'rest')?.name ?? null;
+}
+
 function allExist(db: Database.Database, sql: string, ids: string[]): boolean {
   if (ids.length === 0) return true;
   const rows = db.prepare(`${sql} IN (${ids.map(() => '?').join(',')})`).all(...ids);

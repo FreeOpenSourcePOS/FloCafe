@@ -60,6 +60,7 @@ export function buildSettingsPermissions(
     canViewTaxConfiguration: tenantCan(tenant, 'tax-packs.view-test'),
     canManageQrMenu: canManageCatalog || canManageGoogleDrive,
     canManageMobileAccess: tenantCan(tenant, 'mobile-access.manage'),
+    canManageCloud: tenantCan(tenant, 'cloud.manage'),
     canManageDatabase: tenantCan(tenant, 'database.manage'),
     canImportCustomers: tenantCan(tenant, 'customers.create'),
     canManageIntegrations: tenantCan(tenant, 'integrations.manage'),

@@ -492,6 +492,7 @@ async function main() {
     ['POST', '/api/connect/pairing', {}],
     ['POST', '/api/connect/pairing/decision', { attempt_id: 'x', approve: true }],
     ['GET', '/api/connect/devices'],
+    ['PUT', '/api/connect/devices/0123456789abcdef/name', { name: 'x' }],
     ['DELETE', '/api/connect/devices'],
     ['DELETE', '/api/connect/devices/0123456789abcdef'],
   ] as const) {
@@ -1044,8 +1045,41 @@ async function main() {
   ];
   result = await staff('GET', '/api/connect/devices', owner.token);
   assertEqualOrThrow(result.body.devices.length, 2, 'the device list comes from the server');
+  assertEqualOrThrow(result.body.devices[0].label, null, 'a phone has no local name at first');
+
+  const rename = (id: string, name: unknown) =>
+    staff('PUT', `/api/connect/devices/${id}/name`, owner.token, { name });
+  const sentBeforeRename = server.seen.length;
+  result = await rename(qrDevice, '  Owner’s iPhone ');
+  assertEqualOrThrow(result.status, 200, 'the owner names a phone');
+  assertEqualOrThrow(result.body.devices[0].label, 'Owner’s iPhone', 'the name is trimmed');
+  assertEqualOrThrow(result.body.devices[0].name, 'Phone', 'the phone’s own name is kept');
+  assertEqualOrThrow(result.body.devices[1].label, null, 'other phones are not renamed');
+  assertEqualOrThrow(server.seen.length, sentBeforeRename, 'the server is not told the name');
+  for (const bad of [undefined, 7, 'x'.repeat(41), 'a\nb']) {
+    assertEqualOrThrow((await rename(qrDevice, bad)).status, 400, 'an invalid name is refused');
+  }
+  assertEqualOrThrow(
+    (await rename('ffffffffffffffff', 'Ghost')).status,
+    404,
+    'an unpaired phone cannot be named',
+  );
+  await rename(device3, 'Manager');
+  result = await rename(qrDevice, '');
+  assertEqualOrThrow(result.body.devices[0].label, null, 'an empty name clears it');
+  assertEqualOrThrow(
+    one(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'connect.device_renamed'`).n,
+    3,
+    'each rename is audited',
+  );
+
   result = await staff('DELETE', `/api/connect/devices/${device3}`, owner.token);
   assertEqualOrThrow(result.body.revoked, 1, 'a device is revoked');
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'connect_device_names'`).value,
+    '',
+    'and its local name is forgotten',
+  );
   assertEqualOrThrow(
     server.last('device.revoke')!.payload.device_id,
     device3,

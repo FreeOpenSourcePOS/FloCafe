@@ -9,6 +9,7 @@ import {
   decideConnectPairing,
   listConnectDevices,
   openConnectPairing,
+  renameConnectDevice,
   revokeConnectDevice,
   setConnectEnabledFlag,
   setConnectServer,
@@ -111,6 +112,14 @@ router.get(
   '/devices',
   ...pairing,
   handle(async () => ({ devices: await listConnectDevices() })),
+);
+
+router.put(
+  '/devices/:deviceId/name',
+  ...pairing,
+  handle(async (req) => ({
+    devices: await renameConnectDevice(req.params.deviceId, req.body?.name),
+  })),
 );
 
 router.delete(

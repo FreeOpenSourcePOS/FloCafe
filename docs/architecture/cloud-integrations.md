@@ -703,7 +703,8 @@ uses and a reason the containing filesystem matters:
 
 Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
 
-**Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
+**Enabled by** `cloud_sync_enabled`, the switch in Settings → Privacy → Cloud Services. It ships
+**on**: a fresh install writes it as `'1'`. Other
 flags in the same group are `cloud_reports_enabled` and `cloud_command_polling_enabled` (legacy
 `cloud_orders_enabled` rows on upgraded installs are ignored; marketplace integrations run through
 the [Ordering Gateway](../reference/gateway-protocol.md) instead of `/api/pos/events`).
@@ -748,7 +749,8 @@ settings API are in the [FloConnect protocol](../reference/connect-protocol.md);
 The POS dials out to a relay server and holds one WebSocket, so nothing listens for the phone. A
 phone is paired with a QR scan or a typed code, and the owner approves a typed code after comparing
 a six-digit number. Reports are encrypted with a per-phone key that only the POS and that phone
-hold, so the server relays them without reading them.
+hold, so the server relays them without reading them. The owner can name each paired phone; the name
+stays on this POS.
 
 **Offline and degraded states.** Without internet the connector retries with a growing delay and
 the settings page shows `disconnected` and the next attempt time. Offline mode and demo mode do not

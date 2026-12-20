@@ -22,6 +22,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
+const { WebSocket } = require('ws');
+const { startKdsServer, stopKdsServer, getKdsPort } = require('../main/kds-server');
 const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { getJWTSecret } = require('../main/routes/auth');
 const { orderRoutes } = require('../main/routes/orders');
@@ -357,6 +359,36 @@ async function main() {
     'plate-only ticket empty when off',
   );
   await dtConfig({ show_plate: true, print_plate: true });
+
+  // An open kitchen screen gains and loses the plate as soon as the owner changes the setting.
+  await startKdsServer();
+  const ws = new WebSocket(`ws://127.0.0.1:${getKdsPort()}/kds`);
+  try {
+    const seen: string[] = [];
+    ws.on('message', (raw: any) => seen.push(String(raw)));
+    const nextSnapshot = async (label: string) => {
+      for (let i = 0; i < 100; i++) {
+        const found = seen.find((m) => m.includes('"call_out_name"'));
+        if (found) {
+          seen.length = 0;
+          return found;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      throw new Error(`no KDS snapshot: ${label}`);
+    };
+    await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject));
+    ws.send(JSON.stringify({ type: 'auth', token }));
+    assertOrThrow((await nextSnapshot('connect')).includes('ZZ 11'), 'KDS shows the plate');
+    await dtConfig({ print_plate: false });
+    assertOrThrow(!(await nextSnapshot('off')).includes('ZZ 11'), 'KDS drops the plate at once');
+    await dtConfig({ print_plate: true });
+    assertOrThrow((await nextSnapshot('on')).includes('ZZ 11'), 'KDS regains the plate at once');
+    check('open kitchen screen follows the plate setting');
+  } finally {
+    ws.terminate();
+    await stopKdsServer();
+  }
 
   await request(app).post(`/api/drive-through/orders/${cid}/handed-off`).set(auth);
   const after = await request(app).get('/api/drive-through/queue').set(auth);

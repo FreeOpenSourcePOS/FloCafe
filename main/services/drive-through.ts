@@ -244,7 +244,7 @@ function kdsDriveThrough(order: { id: number; type?: string }) {
     call_out_name: row.call_out_name,
     vehicle:
       [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ') || null,
-    plate: plateVisible(getDatabase()) ? row.vehicle_plate : null,
+    plate: row.vehicle_plate && plateVisible(getDatabase()) ? row.vehicle_plate : null,
     arrived_at: row.arrived_at,
   };
 }

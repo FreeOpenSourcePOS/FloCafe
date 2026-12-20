@@ -1265,7 +1265,8 @@ export async function printKOT(
         ? order.show_large_order_number
         : getSettingValue('bill_show_large_order_number') !== 'false';
     const lane = printLabel(normalizePrintLanguage(language ?? biz?.language), 'pos.dtLane');
-    const dtOrder = { ...order, ...driveThroughTicketFields(db, order, lane) };
+    const plate = printLabel(normalizePrintLanguage(language ?? biz?.language), 'pos.dtPlate');
+    const dtOrder = { ...order, ...driveThroughTicketFields(db, order, lane, plate) };
     const kotOrder = {
       ...dtOrder,
       ...partnerTicketFields(db, dtOrder, language ?? biz?.language),

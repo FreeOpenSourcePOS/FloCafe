@@ -13,5 +13,6 @@ export function receiptExtraLines(
   const partner = partnerReceiptLines(db, order, language);
   if (order.type !== 'drive_through' || typeof order.id !== 'number') return partner;
   const lane = printLabel(normalizePrintLanguage(language), 'pos.dtLane');
-  return [...partner, ...driveThroughBillLines(db, order.id, lane)];
+  const plate = printLabel(normalizePrintLanguage(language), 'pos.dtPlate');
+  return [...partner, ...driveThroughBillLines(db, order.id, lane, plate)];
 }

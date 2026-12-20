@@ -234,7 +234,7 @@ export function lookupVehicles(db: Db, query: string) {
     .all(q, like, like, like);
 }
 
-/** Kitchen-safe view: lane, call-out name and car description. The plate is never sent to the KDS. */
+/** Kitchen view: lane, call-out name, car and, only when the owner shows plates, the plate. */
 function kdsDriveThrough(order: { id: number; type?: string }) {
   if (order.type !== 'drive_through') return null;
   const row = getOrderDriveThrough(getDatabase(), order.id) as Record<string, string | null> | null;
@@ -244,6 +244,7 @@ function kdsDriveThrough(order: { id: number; type?: string }) {
     call_out_name: row.call_out_name,
     vehicle:
       [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ') || null,
+    plate: row.vehicle_plate && plateVisible(getDatabase()) ? row.vehicle_plate : null,
     arrived_at: row.arrived_at,
   };
 }
@@ -310,7 +311,8 @@ export function getDriveThroughConfig(db: Db): DriveThroughConfig {
     const parsed = row ? JSON.parse(row.value) : {};
     return {
       enabled: parsed.enabled === true,
-      show_plate: parsed.show_plate === true,
+      // Showing the plate everywhere implies asking for it at the lane.
+      show_plate: parsed.show_plate === true || parsed.print_plate === true,
       print_plate: parsed.print_plate === true,
       required_fields: REQUIRABLE_FIELDS.filter((f) => parsed.required_fields?.includes(f)),
       alert_minutes: isAlertMinutes(parsed.alert_minutes)
@@ -325,7 +327,8 @@ export function getDriveThroughConfig(db: Db): DriveThroughConfig {
 /** Accepts the three switches, the required-field list and the alert minutes; anything else is a 400. */
 export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfig {
   const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  const next = { ...getDriveThroughConfig(db) };
+  const current = getDriveThroughConfig(db);
+  const next = { ...current };
   for (const key of FLAG_KEYS) {
     if (key in input) {
       if (typeof input[key] !== 'boolean')
@@ -333,6 +336,11 @@ export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfi
       next[key] = input[key] as boolean;
     }
   }
+  // A plate that is asked for is shown unless the owner opts out, and showing it needs asking for it.
+  if (input.print_plate === true) next.show_plate = true;
+  else if (input.show_plate === false) next.print_plate = false;
+  else if (next.show_plate && !current.show_plate && input.print_plate === undefined)
+    next.print_plate = true;
   if ('required_fields' in input) {
     const list = input.required_fields;
     if (!Array.isArray(list) || list.some((f) => !REQUIRABLE_FIELDS.includes(f)))
@@ -355,29 +363,37 @@ export function saveDriveThroughConfig(db: Db, body: unknown): DriveThroughConfi
   return next;
 }
 
+function plateVisible(db: Db): boolean {
+  return getDriveThroughConfig(db).print_plate;
+}
+
 function carOf(row: Record<string, string | null>): string {
   return [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ');
 }
 
-/** "Lane 2 - Blue Toyota", with the plate only when the owner enabled printing it. */
-function laneAndCarLine(db: Db, row: Record<string, string | null>, laneLabel: string): string {
-  return [
-    row.lane ? `${laneLabel} ${row.lane}` : '',
-    carOf(row),
-    getDriveThroughConfig(db).print_plate ? (row.vehicle_plate ?? '') : '',
-  ]
-    .filter(Boolean)
-    .join(' - ');
+/** "Lane 2 - Blue Toyota". */
+function laneAndCarLine(row: Record<string, string | null>, laneLabel: string): string {
+  return [row.lane ? `${laneLabel} ${row.lane}` : '', carOf(row)].filter(Boolean).join(' - ');
 }
 
-/** The lane and car line for a printed bill. */
-export function driveThroughBillLines(db: Db, orderId: number, laneLabel: string): string[] {
+/** "Car number: MH12AB1234", empty unless the owner shows plates. */
+function plateLine(db: Db, row: Record<string, string | null>, plateLabel: string): string {
+  return plateVisible(db) && row.vehicle_plate ? `${plateLabel}: ${row.vehicle_plate}` : '';
+}
+
+/** The lane and car line, then the labelled plate line, for a printed bill. */
+export function driveThroughBillLines(
+  db: Db,
+  orderId: number,
+  laneLabel: string,
+  plateLabel: string,
+): string[] {
   const row = getOrderDriveThrough(db, orderId) as Record<string, string | null> | null;
-  const line = row ? laneAndCarLine(db, row, laneLabel) : '';
-  return line ? [line] : [];
+  if (!row) return [];
+  return [laneAndCarLine(row, laneLabel), plateLine(db, row, plateLabel)].filter(Boolean);
 }
 
-/** Snapshot for the lane screen and order chips: the plate is replaced by what may be printed. */
+/** Snapshot for the lane screen and order chips: the plate is replaced by what may be shown. */
 export function driveThroughSnapshot(db: Db, row: Record<string, unknown>) {
   const { vehicle_plate, ...safe } = row;
   return { ...safe, print_plate: getDriveThroughConfig(db).print_plate ? vehicle_plate : null };
@@ -388,7 +404,7 @@ export function driveThroughQueue(db: Db) {
   const rows = db
     .prepare(
       `SELECT o.id AS order_id, o.order_number, o.status, d.lane, d.call_out_name,
-              d.vehicle_colour, d.vehicle_make, d.vehicle_model, d.arrived_at,
+              d.vehicle_colour, d.vehicle_make, d.vehicle_model, d.vehicle_plate, d.arrived_at,
               CAST(MAX(0, (julianday('now') - julianday(COALESCE(d.arrived_at, o.created_at))) * 86400) AS INTEGER)
                 AS waiting_seconds
        FROM order_drive_through d JOIN orders o ON o.id = d.order_id
@@ -397,18 +413,20 @@ export function driveThroughQueue(db: Db) {
        ORDER BY o.created_at, o.id`,
     )
     .all() as (Record<string, string | null> & { order_id: number; waiting_seconds: number })[];
+  const config = getDriveThroughConfig(db);
   return {
-    alert_minutes: getDriveThroughConfig(db).alert_minutes,
-    cars: rows.map(({ vehicle_colour, vehicle_make, vehicle_model, ...car }) => ({
+    alert_minutes: config.alert_minutes,
+    cars: rows.map(({ vehicle_colour, vehicle_make, vehicle_model, vehicle_plate, ...car }) => ({
       ...car,
       vehicle: carOf({ vehicle_colour, vehicle_make, vehicle_model }) || null,
+      plate: config.print_plate ? vehicle_plate : null,
     })),
   };
 }
 
 /**
  * Extra ticket fields for a drive-through order: the call-out name stands in for a missing customer,
- * and one line (lane, car, plate only when the owner enabled printing it) joins the order note.
+ * and the lane and car line plus a labelled plate line (when the owner shows plates) join the order note.
  */
 export function driveThroughTicketFields(
   db: Db,
@@ -420,14 +438,15 @@ export function driveThroughTicketFields(
     customer_name?: string | null;
   },
   laneLabel: string,
+  plateLabel: string,
 ): Record<string, string> {
   if (order?.type !== 'drive_through' || typeof order.id !== 'number') return {};
   const row = getOrderDriveThrough(db, order.id) as Record<string, string | null> | null;
   if (!row) return {};
-  const line = laneAndCarLine(db, row, laneLabel);
+  const lines = [laneAndCarLine(row, laneLabel), plateLine(db, row, plateLabel)].filter(Boolean);
   const fields: Record<string, string> = {};
-  if (line) {
-    fields.special_instructions = [order.special_instructions?.trim(), line]
+  if (lines.length) {
+    fields.special_instructions = [order.special_instructions?.trim(), ...lines]
       .filter(Boolean)
       .join('\n');
   }

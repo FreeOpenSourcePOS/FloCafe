@@ -53,7 +53,7 @@ export function orderTypeFields(cart: { orderType: string; driveThrough?: DriveT
   return { type: cart.orderType, drive_through: Object.fromEntries(entries) };
 }
 
-/** What a ticket or bill may show; `plate` is only set when the owner enabled printing it. */
+/** What a ticket or bill may show; `plate` is only set when the owner shows plates. */
 export interface DriveThroughPrint {
   lane: string | null;
   vehicle: string | null;
@@ -63,22 +63,34 @@ export interface DriveThroughPrint {
 export function driveThroughPrintLines(
   order: { drive_through?: DriveThroughPrint | null } | null | undefined,
   laneLabel: string,
+  plateLabel: string,
 ): string[] {
   const info = order?.drive_through;
   if (!info) return [];
-  const line = [info.lane ? `${laneLabel} ${info.lane}` : '', info.vehicle, info.plate]
+  const line = [info.lane ? `${laneLabel} ${info.lane}` : '', info.vehicle]
     .filter(Boolean)
     .join(' - '); // ASCII: thermal profiles drop rows they cannot encode
-  return line ? [line] : [];
+  return [line, info.plate ? `${plateLabel}: ${info.plate}` : ''].filter(Boolean);
 }
 
-/** Kitchen tickets carry the lane and car line with the order note. */
+/** Same lines, resolving both labels through one print-label lookup. */
+export function driveThroughLabelledLines(
+  order: { drive_through?: DriveThroughPrint | null } | null | undefined,
+  label: (key: string) => string,
+): string[] {
+  return driveThroughPrintLines(order, label('pos.dtLane'), label('pos.dtPlate'));
+}
+
+/** Kitchen tickets carry the lane and car line and the labelled plate line with the order note. */
 export function driveThroughKotNotes(
   order: { drive_through?: DriveThroughPrint | null },
   notes: string,
   laneLabel: string,
+  plateLabel: string,
 ): string {
-  return [notes, ...driveThroughPrintLines(order, laneLabel)].filter(Boolean).join('\n');
+  return [notes, ...driveThroughPrintLines(order, laneLabel, plateLabel)]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export interface WaitingCar {
@@ -88,6 +100,7 @@ export interface WaitingCar {
   lane: string | null;
   call_out_name: string | null;
   vehicle: string | null;
+  plate: string | null;
   arrived_at: string | null;
   waiting_seconds: number;
 }

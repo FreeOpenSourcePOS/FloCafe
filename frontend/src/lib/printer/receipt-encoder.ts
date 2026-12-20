@@ -31,7 +31,7 @@ import {
 import { receiptChargeLines } from '@/lib/charges';
 import { formatDate } from './format-date';
 import { printExtraLines } from './extra-lines';
-import { driveThroughPrintLines } from '@/lib/drive-through';
+import { driveThroughLabelledLines } from '@/lib/drive-through';
 import { formatTaxComponentLabel, resolveTaxComponents } from './tax-components';
 import { parseDbTimestamp } from '@/lib/utils';
 import {
@@ -1696,7 +1696,7 @@ export function buildDetailedReceiptBytes(
       cols,
     ).newline();
   }
-  const dtLines = driveThroughPrintLines(order, printLabelResolver('pos.dtLane', primaryLang));
+  const dtLines = driveThroughLabelledLines(order, (key) => printLabelResolver(key, primaryLang));
   printExtraLines(enc, dtLines, safePrinterText, warnings, arabicShaping, cols);
   if (showCustomerPhone && order?.customer?.phone) {
     safePrinterText(

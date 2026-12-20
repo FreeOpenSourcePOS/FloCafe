@@ -443,6 +443,8 @@ function checkScreensMatchTickets() {
   db.prepare('UPDATE kitchen_stations SET printer_id = NULL').run();
   assertEqualOrThrow(screenItems('a'), 'cola', 'screens without any printer keep their split');
 
+  seedProduct(db, 'latte', 'coffee', 'Latte', 250);
+  seedProduct(db, 'mocha', 'coffee', 'Mocha', 250);
   // Small deterministic generator, so a failing setup can be replayed.
   let seed = 7;
   const pick = (n: number) => {

@@ -192,7 +192,8 @@ every failed station in `failed_stations` and names them in `error`.
 When KDS is enabled, a station can be assigned to multiple active chef accounts for shift coverage.
 **Every item** shows every item on KDS, **Only what I pick** shows its categories and single items,
 and **Everything else** leaves out items that an active **Only what I pick** station picked. When
-that station has no usable printer, its items also show at the station that prints them instead. A station without a saved mode or categories shows every item, and
+that station has no usable printer, its items also show at the station that prints them instead. An order on a table assigned to a
+station shows only there, wherever it prints. A station without a saved mode or categories shows every item, and
 a table assigned to an **Everything else** station shows its whole order there. An item at two stations is one order item, so its status
 is shared between them. See
 [KDS category and station scoping](reference/api.md#kds-category-and-station-scoping). A Chef

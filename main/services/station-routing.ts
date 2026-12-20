@@ -189,16 +189,30 @@ export function backupProductIdsByStation(
   const products = JSON.stringify(unable.flatMap((s) => [...s.productIds]));
   const picked = db
     .prepare(
-      `SELECT p.id AS product_id FROM products p LEFT JOIN categories c ON c.id = p.category_id
+      `SELECT p.id AS product_id, p.category_id FROM products p LEFT JOIN categories c ON c.id = p.category_id
        WHERE p.id IN (SELECT value FROM json_each(?))
          OR p.category_id IN (SELECT value FROM json_each(?))
          OR c.parent_id IN (SELECT value FROM json_each(?))`,
     )
-    .all(products, categories, categories) as { product_id: string }[];
+    .all(products, categories, categories) as {
+    product_id: string;
+    category_id: string | null;
+  }[];
+  // Items nobody picked singly route like the rest of their category, so one stands for all.
+  const single = new Set(stations.flatMap((s) => [...s.productIds]));
+  const alike = new Map<string, string[]>();
+  for (const { product_id, category_id } of picked) {
+    const id = String(product_id);
+    const key = single.has(id) ? `product:${id}` : `category:${category_id}`;
+    const group = alike.get(key);
+    if (group) group.push(id);
+    else alike.set(key, [id]);
+  }
+  const samples = [...alike.values()].map((ids) => ({ product_id: ids[0], ids }));
   const result: Record<string, string[]> = {};
-  for (const { stationId, items } of routeItemsToStations(db, picked)) {
+  for (const { stationId, items } of routeItemsToStations(db, samples)) {
     if (stationId && backups.has(stationId)) {
-      result[stationId] = items.map((item) => String(item.product_id));
+      result[stationId] = items.flatMap((item) => item.ids);
     }
   }
   return result;

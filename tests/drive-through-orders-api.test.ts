@@ -110,7 +110,7 @@ async function main() {
       JSON.stringify({ enabled: true, show_plate: true, print_plate: printPlate }),
     );
     const order = { id, type: 'drive_through', order_number: 'ORD-1', created_at: ts, items: [] };
-    const merged = { ...order, ...driveThroughTicketFields(db, order, 'Lane') };
+    const merged = { ...order, ...driveThroughTicketFields(db, order, 'Lane', 'Car number plate') };
     const out = renderKotViaDocument(
       merged,
       [{ product_name: 'Coffee', quantity: 1, status: 'pending' }],
@@ -130,7 +130,19 @@ async function main() {
   assertOrThrow(withoutPlate.includes('Blue'), 'car printed');
   assertOrThrow(withoutPlate.includes('Sam'), 'call-out name printed');
   assertOrThrow(!withoutPlate.includes('XY 99'), 'plate hidden by default');
-  assertOrThrow(kotText(true).includes('XY 99'), 'plate printed when the owner enables it');
+  assertOrThrow(!withoutPlate.includes('Car number plate'), 'no plate label when off');
+  const withPlate = kotText(true).replace(/\{[A-Z_/]+\}/g, '');
+  assertOrThrow(
+    withPlate.split('\n').some((l: string) => l.trim() === 'Car number plate: XY 99'),
+    'plate on its own labelled line',
+  );
+  assertOrThrow(!withPlate.split('\n').some((l: string) => /Lane 1.*XY 99/.test(l)), 'not inline');
+  const kdsOn = dtKds({ id, type: 'drive_through' }).drive_through;
+  assertEqualOrThrow(kdsOn.plate, 'XY 99', 'kds plate when on');
+  kotText(false);
+  const kdsOff = dtKds({ id, type: 'drive_through' }).drive_through;
+  assertEqualOrThrow(kdsOff.plate, null, 'kds plate null when off');
+  assertOrThrow(!JSON.stringify(kdsOff).includes('XY 99'), 'kds payload has no plate when off');
   check('kitchen ticket lines');
 
   const bare = await create({ type: 'drive_through', items });
@@ -245,11 +257,17 @@ async function main() {
   db.prepare(
     "UPDATE order_drive_through SET arrived_at = '2000-01-01 00:00:00' WHERE order_id = ?",
   ).run(cid);
+  await dtConfig({ show_plate: true, print_plate: true });
   const queue = await request(app).get('/api/drive-through/queue').set(auth);
   assertEqualOrThrow(queue.body.alert_minutes, 1, 'alert threshold');
   const car = queue.body.cars.find((c: any) => c.order_id === cid);
   assertOrThrow(!!car && car.lane === '2' && car.waiting_seconds > 60, 'waiting car listed');
-  assertOrThrow(!JSON.stringify(queue.body).includes('ZZ 11'), 'queue never carries the plate');
+  assertEqualOrThrow(car.plate, 'ZZ 11', 'queue carries the plate while it is shown');
+  await dtConfig({ show_plate: true, print_plate: false });
+  const hidden = await request(app).get('/api/drive-through/queue').set(auth);
+  assertOrThrow(!JSON.stringify(hidden.body).includes('ZZ 11'), 'queue hides the plate when off');
+  assertEqualOrThrow(hidden.body.cars[0].plate, null, 'queue plate is null when off');
+  await dtConfig({ show_plate: true, print_plate: true });
 
   const snapshot = () => request(app).get(`/api/drive-through/orders/${cid}`).set(auth);
   await dtConfig({ print_plate: false });
@@ -260,6 +278,77 @@ async function main() {
   await dtConfig({ show_plate: true, print_plate: true });
   assertEqualOrThrow((await snapshot()).body.driveThrough.print_plate, 'ZZ 11', 'print plate');
   assertOrThrow(billLines().includes('ZZ 11'), 'bill prints the plate when enabled');
+  assertOrThrow(
+    receiptExtraLines(db, { id: cid, type: 'drive_through' }, 'en').includes(
+      'Car number plate: ZZ 11',
+    ),
+    'bill plate is its own labelled line',
+  );
+
+  // Config coupling: print implies ask, ask off implies print off, contradictions resolve on.
+  const flags = async (patch: object) => {
+    const res = await dtConfig(patch);
+    return `${res.body.config.show_plate}/${res.body.config.print_plate}`;
+  };
+  await dtConfig({ show_plate: false, print_plate: false });
+  assertEqualOrThrow(await flags({ print_plate: true }), 'true/true', 'print turns ask on');
+  assertEqualOrThrow(await flags({ show_plate: false }), 'false/false', 'ask off turns print off');
+  assertEqualOrThrow(
+    await flags({ show_plate: false, print_plate: true }),
+    'true/true',
+    'contradictory pair resolves to both on',
+  );
+  const stored = JSON.parse(
+    (db.prepare("SELECT value FROM settings WHERE key = 'drive_through_config'").get() as any)
+      .value,
+  );
+  assertOrThrow(stored.show_plate === true && stored.print_plate === true, 'stored is normalised');
+  setting('drive_through_config', JSON.stringify({ enabled: true, print_plate: true }));
+  assertEqualOrThrow(
+    (await request(app).get('/api/drive-through/config').set(auth)).body.config.show_plate,
+    true,
+    'a legacy config (print on, ask off) now asks',
+  );
+
+  // A plate-only order prints, shows and queues the plate.
+  await dtConfig({ required_fields: [] });
+  const only = await create({
+    type: 'drive_through',
+    items,
+    drive_through: { vehicle_plate: 'ONLY 1' },
+  });
+  assertEqualOrThrow(only.status, 201, 'plate-only order');
+  const oid = Number(only.body.order?.id ?? only.body.id);
+  const onlyOrder = {
+    id: oid,
+    type: 'drive_through',
+    order_number: 'O',
+    created_at: ts,
+    items: [],
+  };
+  assertOrThrow(
+    driveThroughTicketFields(db, onlyOrder, 'Lane', 'Car number plate').special_instructions ===
+      'Car number plate: ONLY 1',
+    'plate-only ticket line',
+  );
+  assertOrThrow(
+    receiptExtraLines(db, { id: oid, type: 'drive_through' }, 'en').join('|') ===
+      'Car number plate: ONLY 1',
+    'plate-only bill line',
+  );
+  assertEqualOrThrow(
+    (await request(app).get(`/api/drive-through/orders/${oid}`).set(auth)).body.driveThrough
+      .print_plate,
+    'ONLY 1',
+    'plate-only snapshot',
+  );
+  await dtConfig({ print_plate: false, show_plate: true });
+  assertEqualOrThrow(
+    Object.keys(driveThroughTicketFields(db, onlyOrder, 'Lane', 'Car number plate')).length,
+    0,
+    'plate-only ticket empty when off',
+  );
+  await dtConfig({ show_plate: true, print_plate: true });
 
   await request(app).post(`/api/drive-through/orders/${cid}/handed-off`).set(auth);
   const after = await request(app).get('/api/drive-through/queue').set(auth);

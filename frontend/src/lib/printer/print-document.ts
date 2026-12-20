@@ -322,7 +322,11 @@ export function buildFrontendBillDocument(
     ...(opts.trimDecimals !== undefined ? { trimDecimals: opts.trimDecimals } : {}),
   });
   const laneLabel = printLabelResolver('pos.dtLane', languages[0]);
-  const partnerLines = driveThroughPrintLines(bill.order, laneLabel);
+  const partnerLines = driveThroughPrintLines(
+    bill.order,
+    laneLabel,
+    printLabelResolver('pos.dtPlate', languages[0]),
+  );
   return buildBillDocument(
     { ...printData, order: { ...printData.order, partnerLines } },
     printContext,
@@ -402,6 +406,7 @@ export function buildFrontendKotDocument(
           orderShape.notes,
         ).trim(),
         printLabelResolver('pos.dtLane', opts.language),
+        printLabelResolver('pos.dtPlate', opts.language),
       ),
     },
     items: items

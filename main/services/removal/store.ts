@@ -5,6 +5,8 @@ import { now } from '../../db';
 import { isOwnerRole } from '../../routes/counters';
 import { countUsage } from '../../routes/payment-methods';
 import { notifyChannelSettingsChanged } from '../channel-orders';
+import { otherRestStationName } from '../station-routing-input';
+import { effectiveStationRoutingMode, type StationRoutingRow } from '../station-routing-mode';
 import { revokeTableCode } from '../table-qr';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 import { discardHeldCarts } from './held-carts';
@@ -111,7 +113,7 @@ registerRemovalAdapter('table', {
 
 // ── Kitchen stations ────────────────────────────────────────────────────────
 
-type StationRow = { id: string; name: string; is_active: number };
+type StationRow = StationRoutingRow & { id: string; name: string; is_active: number };
 
 function stationRow(db: Database.Database, id: string): StationRow | undefined {
   return db.prepare('SELECT * FROM kitchen_stations WHERE id = ?').get(id) as
@@ -141,6 +143,15 @@ registerRemovalAdapter('kitchen_station', {
           countRows(db, 'SELECT COUNT(*) AS n FROM tables WHERE kitchen_station_id = ?', id),
           ['archive', 'delete'],
           ['unassign_tables'],
+        ),
+        blocker(
+          'rest_station_active',
+          archived &&
+            effectiveStationRoutingMode(station) === 'rest' &&
+            otherRestStationName(db, id)
+            ? 1
+            : 0,
+          ['restore'],
         ),
       ],
       actions: [archived ? 'restore' : 'archive', 'delete'],

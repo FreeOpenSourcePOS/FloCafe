@@ -4394,6 +4394,7 @@
       "category_archived": "Önce kategorisini geri yükleyin",
       "parent_archived": "Önce üst kategorisini geri yükleyin",
       "group_archived": "Önce ek seçenek grubunu geri yükleyin",
+      "rest_station_active": "Başka bir istasyon zaten “Geri kalan her şey” kullanıyor",
       "product_archived": "Önce ürününü geri yükleyin",
       "name_in_use": "Bu adı başka bir kategori kullanıyor",
       "barcode_in_use": "Barkodunu artık başka bir ürün kullanıyor",

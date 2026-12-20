@@ -4394,6 +4394,7 @@
       "category_archived": "Pulihkan kategorinya dulu",
       "parent_archived": "Pulihkan kategori induknya dulu",
       "group_archived": "Pulihkan grup tambahannya dulu",
+      "rest_station_active": "Stasiun lain sudah memakai “Semua yang lain”",
       "product_archived": "Pulihkan produknya dulu",
       "name_in_use": "Kategori lain sudah memakai nama ini",
       "barcode_in_use": "Item lain kini memakai kode batangnya",

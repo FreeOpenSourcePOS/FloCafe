@@ -34,6 +34,13 @@ const {
 const { kitchenStationRoutes } = require('../main/routes/kitchen-stations');
 const { printerRoutes, routeItemsToStations } = require('../main/routes/printers');
 const stationRouting = require('../main/services/station-routing');
+const {
+  getKdsStationRoutingScope,
+  getKdsStationCategoryIds,
+  isKdsStationItemAllowed,
+  kdsScopeArgs,
+  kdsTablelessItemSql,
+} = require('../main/services/kds-station-scope');
 
 type Group = { stationName: string; printer: any; items: any[] };
 
@@ -382,6 +389,103 @@ function checkLegacyEquivalence() {
   );
 }
 
+/** What a station's kitchen screen shows, by the item rule and by the order query. */
+function screenItems(stationId: string, userCategories: string[] = []): string {
+  const scope = getKdsStationRoutingScope(db, [stationId], userCategories);
+  const products = db.prepare('SELECT id, category_id FROM products ORDER BY id').all();
+  const byRule = products
+    .filter((p: any) =>
+      isKdsStationItemAllowed(
+        [stationId],
+        scope.tablelessCategoryIds,
+        null,
+        p.category_id,
+        ...kdsScopeArgs(scope, p.id, null),
+      ),
+    )
+    .map((p: any) => p.id)
+    .join();
+  const route = kdsTablelessItemSql('p', 'oi', scope);
+  const bySql = route
+    ? db
+        .prepare(
+          `SELECT oi.product_id AS id FROM (SELECT id AS product_id FROM products) oi
+           JOIN products p ON p.id = oi.product_id WHERE ${route.sql} ORDER BY id`,
+        )
+        .all(...route.params)
+        .map((p: any) => p.id)
+        .join()
+    : '';
+  if (!scope.hasUnrestrictedStation) {
+    assertEqualOrThrow(bySql, byRule, `${stationId}: order query and item rule agree`);
+  }
+  return byRule;
+}
+
+function checkScreensMatchTickets() {
+  console.log('\n─── Kitchen screens show what prints at the station ───');
+  clearStations();
+  addStation('a', 'A', { printer: 'p1', mode: 'selected', cats: ['drinks'] });
+  addStation('b', 'B', { printer: null, mode: 'selected', cats: ['coffee'] });
+  assertEqualOrThrow(screenItems('a'), 'cola,cold-coffee', 'the backup shows the printed item');
+  assertEqualOrThrow(screenItems('b'), 'cold-coffee', 'the station that picked it shows it too');
+  assertEqualOrThrow(
+    screenItems('a', ['coffee']),
+    'cold-coffee',
+    'a chef limited to that category sees it at the backup',
+  );
+  assertOrThrow(
+    getKdsStationCategoryIds(db, ['a']).includes('coffee'),
+    'that chef may open the backup station',
+  );
+  db.prepare("UPDATE kitchen_stations SET printer_id = 'p2' WHERE id = 'b'").run();
+  assertEqualOrThrow(screenItems('a'), 'cola', 'it leaves once the station can print again');
+  db.prepare('UPDATE kitchen_stations SET printer_id = NULL').run();
+  assertEqualOrThrow(screenItems('a'), 'cola', 'screens without any printer keep their split');
+
+  // Small deterministic generator, so a failing setup can be replayed.
+  let seed = 7;
+  const pick = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * n);
+  };
+  const some = (ids: string[]) => ids.filter(() => pick(3) === 0);
+  const all = db.prepare('SELECT id AS product_id FROM products').all();
+  let backups = 0;
+  for (let round = 0; round < 400; round += 1) {
+    clearStations();
+    const ids = ['s0', 's1', 's2', 's3'];
+    for (const [index, id] of ids.entries()) {
+      const cats = some(['drinks', 'coffee', 'food', 'dessert']);
+      const prods = some(['cold-coffee', 'cola', 'burger', 'cake']);
+      const selected = cats.length + prods.length > 0;
+      const mode = index === 0 && pick(2) === 0 ? 'rest' : selected ? 'selected' : 'all';
+      addStation(id, id, {
+        printer: ['p1', 'p2', null, 'pweb'][pick(4)],
+        mode,
+        cats: mode === 'selected' ? cats : undefined,
+        prods: mode === 'selected' ? prods : undefined,
+      });
+    }
+    backups += Object.keys(stationRouting.backupProductIdsByStation(db, ids)).length;
+    const groups = routeItemsToStations(db, all);
+    const rows = db.prepare('SELECT * FROM kitchen_stations').all();
+    for (const row of rows) {
+      if (!['p1', 'p2'].includes(row.printer_id)) continue;
+      const printed = (groups.find((g: any) => g.stationId === row.id)?.items ?? [])
+        .map((i: any) => i.product_id)
+        .sort()
+        .join();
+      assertEqualOrThrow(
+        screenItems(row.id),
+        printed,
+        `round ${round}: ${row.id} screen matches its ticket ${JSON.stringify(rows)}`,
+      );
+    }
+  }
+  assertOrThrow(backups > 50, 'the random setups exercised backup printing');
+}
+
 async function checkApi() {
   console.log('\n─── API: routing fields, independence and preview ───');
   clearStations();
@@ -436,6 +540,23 @@ async function checkApi() {
       'rest',
       'an emptied list derives rest',
     );
+    const rest = res.data.kitchenStation;
+    res = await call('POST', '', { name: 'R2', routing_mode: 'rest' });
+    assertEqualOrThrow(res.status, 409, 'a second everything-else station is refused');
+    assertOrThrow(res.data.error.includes('Legacy'), 'the message names the first one');
+    assertEqualOrThrow((await call('POST', '', { name: 'R2' })).status, 409, 'also by default');
+    res = await call('PUT', `/${k2.id}`, { routing_mode: 'rest' });
+    assertEqualOrThrow(res.status, 409, 'switching a station to it is refused');
+    res = await call('PUT', `/${rest.id}`, { name: 'Legacy', routing_mode: 'rest' });
+    assertEqualOrThrow(res.status, 200, 'the station already using it can be saved');
+    addStation('r-old', 'Old duplicate', { mode: 'rest' });
+    res = await call('PUT', '/r-old', { name: 'Still here', routing_mode: 'rest' });
+    assertEqualOrThrow(res.status, 200, 'a duplicate from before can still be edited');
+    res = await call('PUT', '/r-old', { is_active: false });
+    assertEqualOrThrow(res.status, 200, 'and turned off');
+    res = await call('PUT', '/r-old', { is_active: true });
+    assertEqualOrThrow(res.status, 409, 'but not turned back on next to another one');
+    db.prepare("DELETE FROM kitchen_stations WHERE id = 'r-old'").run();
 
     db.prepare("UPDATE products SET deleted_at = datetime('now') WHERE id = 'burger'").run();
     res = await call('PUT', `/${k2.id}`, { name: 'K2 renamed', product_ids: ['burger'] });
@@ -608,6 +729,7 @@ async function main() {
   try {
     checkRouting();
     checkLegacyEquivalence();
+    checkScreensMatchTickets();
     await checkApi();
     checkPickerTree();
     await checkPartialFailure();

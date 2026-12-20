@@ -4394,6 +4394,7 @@
       "category_archived": "Restore its category first",
       "parent_archived": "Restore its parent category first",
       "group_archived": "Restore its add-on group first",
+      "rest_station_active": "Another station already uses “Everything else”",
       "product_archived": "Restore its product first",
       "name_in_use": "Another category already uses this name",
       "barcode_in_use": "Another item now uses its barcode",

@@ -152,7 +152,8 @@ is enabled. In the station editor, **What prints here?** offers three choices:
   picker. The same category or item can be picked at several stations, and saving one station never
   changes another. A ticked category includes its items, including new ones.
 - **Everything else** (`rest`) prints anything no **Only what I pick** station picked. Only one
-  active station can use it.
+  active station can use it: adding, changing or restoring a station into a second one is refused.
+  Stores that already have two keep both, and only the first with a printer receives tickets.
 
 A station without a saved mode derives it from its categories: none means **Everything else**,
 any means **Only what I pick**. The picker shows a muted "Also at" note for rows another station
@@ -190,8 +191,8 @@ every failed station in `failed_stations` and names them in `error`.
 
 When KDS is enabled, a station can be assigned to multiple active chef accounts for shift coverage.
 **Every item** shows every item on KDS, **Only what I pick** shows its categories and single items,
-and **Everything else** leaves out items that an active **Only what I pick** station picked, even
-when that station has no printer. A station without a saved mode or categories shows every item, and
+and **Everything else** leaves out items that an active **Only what I pick** station picked. When
+that station has no usable printer, its items also show at the station that prints them instead. A station without a saved mode or categories shows every item, and
 a table assigned to an **Everything else** station shows its whole order there. An item at two stations is one order item, so its status
 is shared between them. See
 [KDS category and station scoping](reference/api.md#kds-category-and-station-scoping). A Chef

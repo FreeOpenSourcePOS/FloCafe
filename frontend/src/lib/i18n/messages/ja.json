@@ -4394,6 +4394,7 @@
       "category_archived": "先にカテゴリーを復元してください",
       "parent_archived": "先に親カテゴリーを復元してください",
       "group_archived": "先にトッピンググループを復元してください",
+      "rest_station_active": "別のステーションがすでに「それ以外すべて」を使用しています",
       "product_archived": "先に商品を復元してください",
       "name_in_use": "同じ名前のカテゴリーがすでにあります",
       "barcode_in_use": "このバーコードは別の商品で使われています",

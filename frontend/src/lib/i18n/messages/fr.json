@@ -4394,6 +4394,7 @@
       "category_archived": "Restaurez d’abord sa catégorie",
       "parent_archived": "Restaurez d’abord sa catégorie parente",
       "group_archived": "Restaurez d’abord son groupe de suppléments",
+      "rest_station_active": "Un autre poste utilise déjà « Tout le reste »",
       "product_archived": "Restaurez d’abord son produit",
       "name_in_use": "Une autre catégorie utilise déjà ce nom",
       "barcode_in_use": "Un autre article utilise désormais son code-barres",

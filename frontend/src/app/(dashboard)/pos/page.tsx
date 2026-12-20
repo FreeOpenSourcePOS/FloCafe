@@ -1585,6 +1585,12 @@ export default function POSPage() {
       },
     );
 
+  const reportAppendState = (
+    kind: Parameters<typeof appendFailureEntry>[0],
+    attempt: AppendAttempt,
+    originContext: SupportErrorContextSnapshot,
+  ) => reportOrderFailure({ ...appendFailureEntry(kind, attempt, t), originContext });
+
   const finishResentAppend = async (
     attempt: AppendAttempt,
     cleared: boolean,
@@ -1594,9 +1600,7 @@ export default function POSPage() {
     releaseAppendRef(attempt);
     if (!checkSessionCurrent(origin)) return;
     toast.success(t('itemsAddedToOrder', { number: attempt.orderNumber || attempt.orderId }));
-    if (!cleared) {
-      reportOrderFailure({ ...appendFailureEntry('cleanup', attempt, t), originContext: origin });
-    }
+    if (!cleared) reportAppendState('cleanup', attempt, origin);
     const kitchen = await loadResentKitchenOrder(data, () => api.get(`/orders/${attempt.orderId}`));
     if (kitchen && claimAppendKitchenTicket(attempt)) await printKotIfEnabled(kitchen, origin);
     void refreshTables();
@@ -1622,10 +1626,7 @@ export default function POSPage() {
     if (!checkSessionCurrent(origin)) return;
     if (refused && result.cleared)
       toast.error(`${t('operationNotSaved')} ${t('operationNotSavedNextStep')}`);
-    else {
-      const entry = appendFailureEntry(refused ? 'refused' : 'pending', attempt, t);
-      reportOrderFailure({ ...entry, originContext: origin });
-    }
+    else reportAppendState(refused ? 'refused' : 'pending', attempt, origin);
   };
 
   const refreshTablesIfTableTaken = (error: unknown) => {
@@ -1831,15 +1832,14 @@ export default function POSPage() {
         // Any current cart or checkout UI is newer than this recovery; leave it alone.
         return finishResentAppend(pendingAttempt!, result.cleared, originContext);
       }
-      if (result.kind === 'refused') releaseAppendRef(pendingAttempt!);
-      reportOrderRequestFailure(
-        result.error,
-        t('addItemsFailed'),
-        'order.append',
-        'recovery',
-        pendingAttempt!.operationId || null,
-        originContext,
-      );
+      if (result.kind === 'refused') {
+        releaseAppendRef(pendingAttempt!);
+        if (!result.cleared) return reportAppendState('refused', pendingAttempt!, originContext);
+      }
+      const reference = pendingAttempt!.operationId || null;
+      const title = t('addItemsFailed');
+      const { error } = result;
+      reportOrderRequestFailure(error, title, 'order.append', 'recovery', reference, originContext);
     });
     // Runs once per user session to recover persisted append state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2492,7 +2492,7 @@ export default function POSPage() {
               phase: 'retry_cleanup',
               correlationId: itemAttempt.operationId,
             });
-          reportOrderFailure({ ...appendFailureEntry('cleanup', itemAttempt, t), originContext });
+          reportAppendState('cleanup', itemAttempt, originContext);
         }
         addItemsAttemptRef.current = null;
         setPendingOrder(null);
@@ -4027,7 +4027,7 @@ export default function POSPage() {
           phase: 'retry_cleanup',
           correlationId: itemAttempt.operationId,
         });
-        reportOrderFailure({ ...appendFailureEntry('cleanup', itemAttempt, t), originContext });
+        reportAppendState('cleanup', itemAttempt, originContext);
       }
       addItemsAttemptRef.current = null;
       toast.success(t('itemsAddedToOrder', { number: order.order_number }));

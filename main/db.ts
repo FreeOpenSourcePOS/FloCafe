@@ -38,6 +38,22 @@ import { isDemoMode } from './demo/runtime';
 import { getContextIntegration } from './services/change-context';
 import { createAuditLogSchema } from './services/audit-schema';
 import * as extra from './db-extra-migrations';
+export {
+  expandCategoryIdsWithSubcategories,
+  getKdsStationCategoryIds,
+  getKdsStationRoutingScope,
+  getKdsStationRoutingCategoryIds,
+  isKdsStationItemAllowed,
+  kdsItemProductScope,
+  kdsItemRouteSql,
+  kdsScopeArgs,
+  kdsTablelessOrderRoute,
+  kdsCountRoutes,
+  getKdsVisibleCategoryIds,
+  categoryIdsOfProducts,
+  getKdsStationScopeKey,
+} from './services/kds-station-scope';
+export type { KdsStationRoutingScope, KdsItemProductScope } from './services/kds-station-scope';
 
 const USER_ROLE_SQL_CHECK = `CHECK (role IN (${ROLE_KEYS.map((role) => `'${role}'`).join(', ')}))`;
 
@@ -5666,11 +5682,15 @@ export type UserStationSecurityState = {
   station_id: string;
   is_active: number;
   category_ids: string | null;
+  routing_mode: string | null;
+  product_ids: string | null;
 };
 export type KitchenStationSecurityState = {
   id: string;
   is_active: number;
   category_ids: string | null;
+  routing_mode: string | null;
+  product_ids: string | null;
 };
 
 export function captureKitchenStationSecurityState(
@@ -5678,7 +5698,9 @@ export function captureKitchenStationSecurityState(
 ): KitchenStationSecurityState[] {
   try {
     return dbInstance
-      .prepare('SELECT id, is_active, category_ids FROM kitchen_stations')
+      .prepare(
+        'SELECT id, is_active, category_ids, routing_mode, product_ids FROM kitchen_stations',
+      )
       .all() as KitchenStationSecurityState[];
   } catch {
     return [];
@@ -5990,7 +6012,7 @@ export function captureUserStationSecurityState(
   try {
     return dbInstance
       .prepare(`
-      SELECT su.user_id, su.station_id, ks.is_active, ks.category_ids
+      SELECT su.user_id, su.station_id, ks.is_active, ks.category_ids, ks.routing_mode, ks.product_ids
       FROM station_users su
       JOIN kitchen_stations ks ON ks.id = su.station_id
     `)
@@ -6017,24 +6039,38 @@ export function mergeUserStationSecurityState(
     );
   }
   const restoreStationSecurity = dbInstance.prepare(
-    'UPDATE kitchen_stations SET is_active = ?, category_ids = ?, updated_at = ? WHERE id = ?',
+    'UPDATE kitchen_stations SET is_active = ?, category_ids = ?, routing_mode = ?, product_ids = ?, updated_at = ? WHERE id = ?',
   );
   for (const station of preservedStations) {
-    restoreStationSecurity.run(station.is_active, station.category_ids, now(), station.id);
+    restoreStationSecurity.run(
+      station.is_active,
+      station.category_ids,
+      station.routing_mode ?? null,
+      station.product_ids ?? null,
+      now(),
+      station.id,
+    );
   }
   const stationState = dbInstance.prepare(
-    'SELECT is_active, category_ids FROM kitchen_stations WHERE id = ?',
+    'SELECT is_active, category_ids, routing_mode, product_ids FROM kitchen_stations WHERE id = ?',
   );
   const invalidStations = rows
     .filter((row) => preservedIds.has(row.user_id))
     .filter((row) => {
       const restored = stationState.get(row.station_id) as
-        | { is_active: number; category_ids: string | null }
+        | {
+            is_active: number;
+            category_ids: string | null;
+            routing_mode: string | null;
+            product_ids: string | null;
+          }
         | undefined;
       return (
         !restored ||
         restored.is_active !== row.is_active ||
-        restored.category_ids !== row.category_ids
+        restored.category_ids !== row.category_ids ||
+        restored.routing_mode !== (row.routing_mode ?? null) ||
+        restored.product_ids !== (row.product_ids ?? null)
       );
     })
     .map((row) => `${row.user_id}:${row.station_id}`);
@@ -6088,196 +6124,6 @@ export function getUserKdsStationIds(
   } catch {
     return null;
   }
-}
-
-export function expandCategoryIdsWithSubcategories(
-  dbInstance: Database.Database,
-  categoryIds: string[],
-  excludedChildCategoryIds?: Set<string>,
-): string[] {
-  const normalized = [
-    ...new Set(categoryIds.filter((id) => id != null && String(id).trim() !== '').map(String)),
-  ];
-  if (normalized.length === 0) return [];
-  try {
-    const placeholders = normalized.map(() => '?').join(',');
-    const childRows = dbInstance
-      .prepare(
-        `SELECT id FROM categories WHERE deleted_at IS NULL AND parent_id IN (${placeholders})`,
-      )
-      .all(...normalized) as { id: string }[];
-    const expanded = new Set<string>(normalized);
-    for (const row of childRows) {
-      if (row.id != null) {
-        const childId = String(row.id);
-        if (!excludedChildCategoryIds?.has(childId)) {
-          expanded.add(childId);
-        }
-      }
-    }
-    return [...expanded];
-  } catch {
-    return normalized;
-  }
-}
-
-function getOtherActiveStationExplicitCategories(
-  dbInstance: Database.Database,
-  stationId: string,
-): Set<string> {
-  const claimed = new Set<string>();
-  try {
-    const rows = dbInstance
-      .prepare('SELECT category_ids FROM kitchen_stations WHERE is_active = 1 AND id != ?')
-      .all(stationId) as { category_ids: string | null }[];
-    for (const row of rows) {
-      if (!row.category_ids) continue;
-      try {
-        const parsed = JSON.parse(row.category_ids);
-        if (Array.isArray(parsed)) {
-          for (const categoryId of parsed) {
-            if (categoryId != null && String(categoryId).trim() !== '') {
-              claimed.add(String(categoryId));
-            }
-          }
-        }
-      } catch {}
-    }
-  } catch {}
-  return claimed;
-}
-
-export function getKdsStationCategoryIds(
-  dbInstance: Database.Database,
-  stationIds: string[],
-): string[] | null {
-  if (stationIds.length === 0) return [];
-  try {
-    const placeholders = stationIds.map(() => '?').join(',');
-    const rows = dbInstance
-      .prepare(
-        `SELECT id, category_ids FROM kitchen_stations WHERE is_active = 1 AND id IN (${placeholders})`,
-      )
-      .all(...stationIds) as { id: string; category_ids: string | null }[];
-    const categories = new Set<string>();
-    for (const row of rows) {
-      if (!row.category_ids) continue;
-      try {
-        const parsed = JSON.parse(row.category_ids);
-        if (Array.isArray(parsed)) {
-          const rawIds = parsed.filter((id) => id != null).map(String);
-          const excludedChildren = getOtherActiveStationExplicitCategories(
-            dbInstance,
-            String(row.id),
-          );
-          for (const categoryId of expandCategoryIdsWithSubcategories(
-            dbInstance,
-            rawIds,
-            excludedChildren,
-          )) {
-            categories.add(categoryId);
-          }
-        }
-      } catch {}
-    }
-    return [...categories];
-  } catch {
-    return null;
-  }
-}
-
-export type KdsStationRoutingScope = {
-  tablelessCategoryIds: string[];
-  categoryIdsByStation: Record<string, string[] | null>;
-  hasUnrestrictedStation: boolean;
-};
-
-export function getKdsStationRoutingScope(
-  dbInstance: Database.Database,
-  stationIds: string[],
-  userCategoryIds: string[],
-): KdsStationRoutingScope | null {
-  const expandedUserCategoryIds = expandCategoryIdsWithSubcategories(dbInstance, userCategoryIds);
-  if (stationIds.length === 0)
-    return { tablelessCategoryIds: [], categoryIdsByStation: {}, hasUnrestrictedStation: false };
-  try {
-    const placeholders = stationIds.map(() => '?').join(',');
-    const rows = dbInstance
-      .prepare(`
-      SELECT id, category_ids FROM kitchen_stations
-      WHERE is_active = 1 AND id IN (${placeholders})
-    `)
-      .all(...stationIds) as { id: string; category_ids: string | null }[];
-    const byStation: Record<string, string[] | null> = {};
-    const tableless = new Set<string>();
-    let hasUnrestrictedStation = false;
-    for (const stationId of stationIds) {
-      const row = rows.find((candidate) => String(candidate.id) === String(stationId));
-      let stationCategories: string[] = [];
-      if (row?.category_ids) {
-        try {
-          const parsed = JSON.parse(row.category_ids);
-          if (!Array.isArray(parsed)) return null;
-          stationCategories = expandCategoryIdsWithSubcategories(
-            dbInstance,
-            parsed.filter((id) => id != null).map(String),
-            getOtherActiveStationExplicitCategories(dbInstance, String(stationId)),
-          );
-        } catch {
-          return null;
-        }
-      }
-      const allowed =
-        stationCategories.length > 0
-          ? stationCategories.filter(
-              (id) => expandedUserCategoryIds.length === 0 || expandedUserCategoryIds.includes(id),
-            )
-          : expandedUserCategoryIds.length > 0
-            ? [...expandedUserCategoryIds]
-            : null;
-      byStation[String(stationId)] = allowed;
-      if (allowed === null) hasUnrestrictedStation = true;
-      if (allowed !== null) allowed.forEach((id) => tableless.add(id));
-    }
-    return {
-      tablelessCategoryIds: [...tableless],
-      categoryIdsByStation: byStation,
-      hasUnrestrictedStation,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function getKdsStationRoutingCategoryIds(
-  dbInstance: Database.Database,
-  stationIds: string[],
-  userCategoryIds: string[],
-): string[] | null {
-  return (
-    getKdsStationRoutingScope(dbInstance, stationIds, userCategoryIds)?.tablelessCategoryIds ?? null
-  );
-}
-
-export function isKdsStationItemAllowed(
-  stationIds: string[],
-  stationCategoryIds: string[],
-  orderStationId: string | null | undefined,
-  itemCategoryId: string | null | undefined,
-  orderStationCategoryIds?: string[] | null,
-  hasUnrestrictedStation = false,
-): boolean {
-  if (stationIds.length === 0) return true;
-  if (orderStationId) {
-    if (!stationIds.includes(String(orderStationId))) return false;
-    if (orderStationCategoryIds === undefined) return true;
-    if (orderStationCategoryIds === null) return true;
-    return !!itemCategoryId && orderStationCategoryIds.includes(String(itemCategoryId));
-  }
-  return (
-    hasUnrestrictedStation ||
-    (!!itemCategoryId && stationCategoryIds.includes(String(itemCategoryId)))
-  );
 }
 
 export function hasUserKdsStationAssignments(
@@ -10815,7 +10661,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
   ...extra.migrations141To147(() => db),
   ...extra.migration148(() => db),
   ...extra.migration149(() => db),
-  ...extra.migration150To163(() => db),
+  ...extra.migration150To164(() => db),
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

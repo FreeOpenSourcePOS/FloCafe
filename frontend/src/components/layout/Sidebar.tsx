@@ -443,22 +443,24 @@ export default function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              data-testid="sidebar-theme-toggle"
-              onClick={cycleThemeMode}
-              tooltip={`${tSettings('themeTitle')}: ${themeModeLabel}`}
-              className="h-auto min-h-8 py-1.5 whitespace-normal"
-            >
-              <ThemeModeIcon className="size-4 shrink-0" />
-              <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 leading-tight group-data-[collapsible=icon]:hidden">
-                <span className="min-w-0 break-words">{tSettings('themeTitle')}</span>
-                <span className="ms-auto min-w-0 break-words text-end text-xs text-muted-foreground">
-                  {themeModeLabel}
-                </span>
-              </div>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {tenantCan(currentTenant, 'settings.manage') && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                data-testid="sidebar-theme-toggle"
+                onClick={cycleThemeMode}
+                tooltip={`${tSettings('themeTitle')}: ${themeModeLabel}`}
+                className="h-auto min-h-8 py-1.5 whitespace-normal"
+              >
+                <ThemeModeIcon className="size-4 shrink-0" />
+                <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 leading-tight group-data-[collapsible=icon]:hidden">
+                  <span className="min-w-0 break-words">{tSettings('themeTitle')}</span>
+                  <span className="ms-auto min-w-0 break-words text-end text-xs text-muted-foreground">
+                    {themeModeLabel}
+                  </span>
+                </div>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

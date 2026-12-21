@@ -8,6 +8,7 @@ const {
 } = require('../frontend/src/lib/append-attempt');
 const {
   appendFailureEntry,
+  appendRefusalReason,
   claimAppendKitchenTicket,
   clearRefusedAppendAttempt,
   loadResentKitchenOrder,
@@ -285,6 +286,16 @@ async function main() {
     assert.equal(entry.outcome, 'unknown');
     assert.equal(entry.operation, 'order.append');
     assert.equal(entry.message, 'appendOutcomeUnknown');
+  }
+
+  // The cashier-facing reason comes only from a trusted not-applied refusal.
+  {
+    const attempt = startAppend(new MemoryStorage(), 'u1', 'order-r', 1, OP_A);
+    assert.equal(appendRefusalReason(refusal(OP_A), attempt), REFUSAL_MESSAGE);
+    assert.equal(appendRefusalReason(untrusted409, attempt), null);
+    assert.equal(appendRefusalReason(networkError, attempt), null);
+    assert.equal(appendRefusalReason(refusal(OP_B), attempt), null);
+    assert.equal(appendRefusalReason(undefined, attempt), null);
   }
 
   console.log('append recovery tests passed');

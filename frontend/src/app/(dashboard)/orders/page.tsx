@@ -59,6 +59,7 @@ import {
   type AppendAttempt,
   type AppendAttemptStorage,
 } from '@/lib/append-attempt';
+import { appendRefusalReason } from '@/lib/append-recovery';
 import { preferChildScopedBill } from '@/lib/printer/tax-components';
 import { fetchLoadedOrderPages } from '@/lib/orders-search';
 import { tenantCan } from '@/lib/permissions';
@@ -1023,7 +1024,9 @@ export default function OrdersPage() {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), pendingAttempt!);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
-          toast.error(`${tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`);
+          toast.error(
+            `${appendRefusalReason(error, pendingAttempt!) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
+          );
         } else {
           setAppendOutcomeUnknown(true);
           toast.error(
@@ -2062,7 +2065,9 @@ export default function OrdersPage() {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), attempt);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
-          toast.error(`${tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`);
+          toast.error(
+            `${appendRefusalReason(error, attempt) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
+          );
         } else {
           setAppendOutcomeUnknown(true);
           toast.error(

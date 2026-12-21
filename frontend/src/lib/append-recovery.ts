@@ -17,6 +17,15 @@ export function isDefinitiveAppendRefusal(error: unknown, attempt: AppendAttempt
   return failure.trusted && failure.outcome === 'not_applied';
 }
 
+/** The sanitized server reason for a trusted, definitive refusal; null when none is trusted. */
+export function appendRefusalReason(error: unknown, attempt: AppendAttempt): string | null {
+  const failure = classifyOrderRequestFailure(error, {
+    operation: 'order.append',
+    correlationId: attempt.operationId || '',
+  });
+  return failure.trusted && failure.outcome === 'not_applied' ? failure.serverError : null;
+}
+
 /** Drops the user's stored attempt after a definitive refusal; keeps it for every other outcome. */
 export function clearRefusedAppendAttempt(
   storage: AppendAttemptStorage,

@@ -3198,9 +3198,7 @@ router.post(
         : null;
 
       const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
-      if (!order) {
-        return res.status(404).json({ error: 'Order not found' });
-      }
+      if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
 
       // Return stored idempotent replay if already processed.
       if (idempotencyKey && requestHash) {
@@ -3491,8 +3489,6 @@ router.post(
       console.error('[API] Internal error:', error);
       const statusCode = error.statusCode || 500;
       const message = error.statusCode ? error.message : 'Internal server error';
-      if (statusCode === 404 && !operationCommitted)
-        return res.status(statusCode).json({ error: message });
       const point = operationCommitted
         ? 'fc.backend.order.append.completion'
         : statusCode >= 500

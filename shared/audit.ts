@@ -326,6 +326,11 @@ export const AUDIT_ACTIONS = {
   'ai_mcp.disabled': action('security', 'notable'),
   'ai_mcp.rotated': action('security', 'critical'),
   'ai_mcp.tool_called': action('integrations', 'info'),
+  'ai_mcp_token.created': action('security', 'critical'),
+  'ai_mcp_token.updated': action('security', 'critical'),
+  'ai_mcp_token.revoked': action('security', 'critical'),
+  'ai_mcp_request.created': action('integrations', 'notable'),
+  'ai_mcp_request.reviewed': action('security', 'critical'),
 
   // System
   'database.repaired': action('system', 'notable'),

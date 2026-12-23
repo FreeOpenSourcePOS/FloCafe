@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
-import { Copy, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Copy, ShieldCheck } from 'lucide-react';
+import type { McpTokenSummary } from '@shared/ai-mcp';
+import type { PermissionId } from '@shared/permissions';
 import api from '@/lib/api';
 import { copyTextToClipboard } from '@/lib/error-boundary';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
 import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/hooks/use-confirm';
+import { useFormatDate } from '@/hooks/useFormatDate';
+import { useAgentRequestStore } from '@/store/agent-requests';
+import { AiMcpTokenForm } from './AiMcpTokenForm';
 import {
   SettingsControlRow,
   SettingsSectionCard,
@@ -18,17 +24,16 @@ import {
 
 type AiMcpStatusPayload = {
   enabled: boolean;
-  configured: boolean;
-  tokenHint: string | null;
-  tokenCreatedAt: string | null;
   tenantId: string | null;
-  boundRole: string | null;
-  allowedPermissions: string[];
-  availableTools: string[];
+  tokens: McpTokenSummary[];
+  lookupPermissions: PermissionId[];
   endpointPath: string;
   endpointUrl: string | null;
   bindError: string | null;
 };
+
+const CONNECT_COMMAND = (url: string): string =>
+  `claude mcp add --transport http flocafe ${url} --header "Authorization: Bearer $FLOCAFE_MCP_TOKEN"`;
 
 function apiErrorMessage(error: unknown): string | undefined {
   if (!error || typeof error !== 'object' || !('response' in error)) return undefined;
@@ -36,33 +41,15 @@ function apiErrorMessage(error: unknown): string | undefined {
   return typeof response?.data?.error === 'string' ? response.data.error : undefined;
 }
 
-function buildClientConfigSnippet(status: AiMcpStatusPayload, token: string | null): string | null {
-  if (!status.enabled || !status.endpointUrl) return null;
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${token || 'YOUR_FLOCAFE_MCP_TOKEN'}`,
-  };
-  if (status.tenantId) {
-    headers['X-FloCafe-Tenant-Id'] = status.tenantId;
-  }
-  return JSON.stringify(
-    {
-      mcpServers: {
-        flocafe: {
-          url: status.endpointUrl,
-          headers,
-        },
-      },
-    },
-    null,
-    2,
-  );
-}
-
 export function AiMcpSettingsCard({ isActive }: { isActive: boolean }) {
   const canManageAi = useAuthStore((s) => tenantCan(s.currentTenant, 'ai.manage'));
   const t = useTranslations('ai');
   const tCommon = useTranslations('common');
   const tSettings = useTranslations('settings');
+  const tIntegrations = useTranslations('integrations');
+  const { formatDate } = useFormatDate();
+  const { confirm, ConfirmDialog } = useConfirm();
+  const refreshRequests = useAgentRequestStore((s) => s.refresh);
 
   const [status, setStatus] = useState<AiMcpStatusPayload | null>(null);
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
@@ -120,6 +107,7 @@ export function AiMcpSettingsCard({ isActive }: { isActive: boolean }) {
       const { token, ...nextStatus } = data as AiMcpStatusPayload & { token?: string };
       setStatus(nextStatus);
       setRevealedToken(activeRef.current && typeof token === 'string' && token ? token : null);
+      void refreshRequests();
       toast.success(tSettings('allSaved'));
     } catch (error: unknown) {
       toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
@@ -128,25 +116,31 @@ export function AiMcpSettingsCard({ isActive }: { isActive: boolean }) {
     }
   };
 
-  const rotateToken = async () => {
-    if (controlsDisabled) return;
+  const saveTokens = async (request: () => Promise<{ data: unknown }>): Promise<boolean> => {
+    if (controlsDisabled) return false;
     setBusy(true);
     try {
-      const { data } = await api.post('/ai/mcp/rotate', {});
+      const { data } = await request();
       const { token, ...nextStatus } = data as AiMcpStatusPayload & { token?: string };
       setStatus(nextStatus);
-      setRevealedToken(activeRef.current && typeof token === 'string' && token ? token : null);
-      toast.success(tSettings('allSaved'));
+      if (activeRef.current && token) setRevealedToken(token);
+      return true;
     } catch (error: unknown) {
       toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const configSnippet = status ? buildClientConfigSnippet(status, visibleToken) : null;
-  const rotateDisabled = controlsDisabled || !status?.enabled || !status?.configured;
-  const copyConfigDisabled = controlsDisabled || !configSnippet;
+  const revoke = async (token: McpTokenSummary) => {
+    const accepted = await confirm(t('mcpRevokeConfirm', { name: token.label }), {
+      destructive: true,
+    });
+    if (accepted) await saveTokens(() => api.delete(`/ai/mcp/tokens/${token.id}`));
+  };
+
+  const connectCommand = status?.endpointUrl ? CONNECT_COMMAND(status.endpointUrl) : null;
 
   return (
     <SettingsSectionCard
@@ -221,37 +215,6 @@ export function AiMcpSettingsCard({ isActive }: { isActive: boolean }) {
                 </Ltr>
               </div>
             )}
-
-            {status.tokenHint && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-foreground">{t('mcpTokenHintLabel')}</span>
-                <Ltr
-                  as="code"
-                  className="rounded bg-background px-2 py-0.5 font-mono text-muted-foreground"
-                >
-                  {status.tokenHint}…
-                </Ltr>
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <p className="font-medium text-foreground">
-                {t('mcpToolsLabel', { count: status.availableTools.length })}
-              </p>
-              {status.availableTools.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {status.availableTools.map((toolName) => (
-                    <Ltr
-                      key={toolName}
-                      as="code"
-                      className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
-                    >
-                      {toolName}
-                    </Ltr>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
 
           {visibleToken && (
@@ -289,47 +252,84 @@ export function AiMcpSettingsCard({ isActive }: { isActive: boolean }) {
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="ai-mcp-rotate-btn"
-              disabled={rotateDisabled}
-              onClick={() => void rotateToken()}
-            >
-              <RefreshCw className="me-1.5 h-3.5 w-3.5" />
-              {t('mcpRotateToken')}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="ai-mcp-copy-config-btn"
-              disabled={copyConfigDisabled}
-              onClick={() => {
-                if (configSnippet) void copyText(configSnippet);
-              }}
-            >
-              <Copy className="me-1.5 h-3.5 w-3.5" />
-              {t('mcpCopyConfig')}
-            </Button>
-          </div>
-
-          {configSnippet && (
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-foreground">{t('mcpClientConfigLabel')}</p>
+          {connectCommand && (
+            <div className="space-y-1.5 text-sm">
+              <p className="font-medium text-foreground">{t('mcpConnect')}</p>
+              <p className="text-xs text-muted-foreground">{t('mcpConnectHint')}</p>
               <Ltr
                 as="pre"
-                data-testid="ai-mcp-client-config"
-                className="overflow-x-auto rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground"
+                data-testid="ai-mcp-connect-command"
+                className="rounded-lg border border-border bg-background p-3 font-mono text-xs break-words whitespace-pre-wrap text-foreground"
               >
-                {configSnippet}
+                {connectCommand}
               </Ltr>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void copyText(connectCommand)}
+              >
+                <Copy className="me-1.5 h-3.5 w-3.5" />
+                {tIntegrations('copy')}
+              </Button>
             </div>
+          )}
+
+          {status.enabled && (
+            <>
+              {status.tokens.length > 0 && (
+                <ul className="divide-y divide-border border-t border-border text-sm">
+                  {status.tokens.map((token) => (
+                    <li
+                      key={token.id}
+                      data-testid="ai-mcp-token"
+                      className="flex flex-wrap items-start justify-between gap-2 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium">
+                          {token.label}{' '}
+                          <Ltr className="font-mono text-xs text-muted-foreground">
+                            {token.hint}…
+                          </Ltr>
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {[
+                            token.active ? null : tCommon('inactive'),
+                            token.user_name,
+                            token.last_used_at
+                              ? tIntegrations('lastUsed', { date: formatDate(token.last_used_at) })
+                              : tIntegrations('neverUsed'),
+                            token.expires_at
+                              ? t('mcpExpiresOn', { date: formatDate(token.expires_at) })
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        disabled={busy}
+                        onClick={() => void revoke(token)}
+                      >
+                        {tIntegrations('revoke')}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <AiMcpTokenForm
+                lookupPermissions={status.lookupPermissions}
+                busy={busy}
+                onCreate={(draft) => saveTokens(() => api.post('/ai/mcp/tokens', draft))}
+              />
+            </>
           )}
         </>
       )}
+      {ConfirmDialog}
     </SettingsSectionCard>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Bot,
   LayoutDashboard,
   ShoppingCart,
   ClipboardList,
@@ -39,6 +40,7 @@ import { FULL_TOUR_ID } from '@/lib/tour/tours';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
+import { useAgentRequestStore } from '@/store/agent-requests';
 import { useChannelOrderStore } from '@/store/channel-orders';
 import {
   CLOUD_ACCOUNT_STATUS_CHANGED_EVENT,
@@ -117,6 +119,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     labelKey: 'varianceReview',
     icon: Scale,
     permission: 'cash.variance.review',
+    businessTypes: null,
+  },
+  {
+    href: '/agent-requests',
+    labelKey: 'agentRequests',
+    icon: Bot,
+    permission: 'ai.use',
     businessTypes: null,
   },
   {
@@ -251,6 +260,21 @@ export default function AppSidebar() {
         : tSettings('themeSystem');
   const ThemeModeIcon = themeModeIcon;
 
+  const agentsEnabled = useAgentRequestStore((s) => s.enabled);
+  const agentRequests = useAgentRequestStore(
+    (s) => s.requests?.filter((request) => request.status === 'pending').length ?? 0,
+  );
+  const refreshAgentRequests = useAgentRequestStore((s) => s.refresh);
+  const canUseAgents = tenantCan(currentTenant, 'ai.use');
+  useEffect(() => {
+    if (!canUseAgents) return;
+    void refreshAgentRequests();
+    // Stores without agents ask once; the settings card asks again when it is switched on.
+    if (!agentsEnabled) return;
+    const timer = window.setInterval(() => void refreshAgentRequests(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [agentsEnabled, canUseAgents, currentTenant?.id, refreshAgentRequests, user?.id]);
+
   const channelSummary = useChannelOrderStore((s) => s.summary);
   const [unreviewedVariances, setUnreviewedVariances] = useState(0);
   const canReviewVariance = tenantCan(currentTenant, 'cash.variance.review');
@@ -292,6 +316,7 @@ export default function AppSidebar() {
     if (item.href === '/settings?tab=kds' && !kdsEnabled) return false;
     // WhatsApp integration not enabled on this tenant → hide the nav entry.
     if (item.href === '/whatsapp' && !whatsappEnabled) return false;
+    if (item.href === '/agent-requests' && !agentsEnabled) return false;
     const permitted =
       item.href === '/staff'
         ? tenantCan(currentTenant, 'staff.view') || tenantCan(currentTenant, 'authorization.manage')
@@ -414,6 +439,14 @@ export default function AppSidebar() {
                               className="ms-auto min-w-5 rounded-full bg-red-500 px-1.5 text-center text-xs font-semibold text-white"
                             >
                               {unreviewedVariances}
+                            </span>
+                          )}
+                          {item.href === '/agent-requests' && agentRequests > 0 && (
+                            <span
+                              data-testid="sidebar-agent-requests-count"
+                              className="ms-auto min-w-5 rounded-full bg-red-500 px-1.5 text-center text-xs font-semibold text-white"
+                            >
+                              {agentRequests}
                             </span>
                           )}
                           {item.href === '/channel-orders' &&

@@ -15,22 +15,24 @@ import {
   AI_MCP_BODY_LIMIT,
   AI_MCP_TENANT_HEADER,
   JSON_RPC_ERRORS,
-  authenticateAiMcpBearerToken,
-  configureAiMcp,
-  getAiMcpStatus,
   getPersistedAiMcpPort,
   handleAiMcpJsonRpc,
-  isAiMcpEnabled,
   isStrictLoopbackAddress,
   isValidLoopbackHostHeader,
   isValidLoopbackOriginHeader,
   jsonRpcError,
   resetAiMcpToolCallBudgetForTests,
+} from './services/ai-mcp-server';
+import { recordStandaloneAudit } from './services/audit-log';
+import {
+  authenticateAiMcpBearerToken,
+  configureAiMcp,
+  getAiMcpStatus,
+  isAiMcpEnabled,
   validateAiMcpConfigInput,
   type AiMcpStatus,
   type VerifiedAiMcpAuth,
-} from './services/ai-mcp-server';
-import { recordStandaloneAudit } from './services/audit-log';
+} from './services/mcp/tokens';
 
 const AI_MCP_BIND_HOST = '127.0.0.1';
 export const DEFAULT_AI_MCP_PORT = 3004;
@@ -42,6 +44,7 @@ const DEFAULT_MCP_CALL_LIMIT = 60;
 
 type RateLimitedRequest = Request & {
   mcpAuth?: VerifiedAiMcpAuth;
+  databaseAdmissionReservation?: DatabaseAdmissionReservation;
   rateLimit?: {
     limit?: number;
     used?: number;
@@ -117,7 +120,7 @@ const mcpCallLimiter = expressRateLimit({
         outcome: 'rate_limited',
         source: 'ai',
         actor: auth
-          ? { type: 'api_key', id: auth.tokenId, name: 'Local MCP', role: auth.role }
+          ? { type: 'api_key', id: auth.tokenId, name: auth.label, role: auth.role }
           : { type: 'system', id: null, name: 'Local MCP' },
         details: {
           ...(auth ? { tenant_id: auth.tenantId, token_id: auth.tokenId } : {}),
@@ -286,9 +289,9 @@ function createAiMcpApp(): express.Express {
     requireAiMcpEnabled,
     authenticateMcp,
     mcpCallLimiter,
-    (req, res) => {
-      const auth = (req as RateLimitedRequest).mcpAuth!;
-      const response = handleAiMcpJsonRpc(req.body, auth);
+    async (req, res) => {
+      const { mcpAuth, databaseAdmissionReservation } = req as RateLimitedRequest;
+      const response = await handleAiMcpJsonRpc(req.body, mcpAuth!, databaseAdmissionReservation);
       if (response.body === null) {
         res.status(response.statusCode).end();
         return;
@@ -433,7 +436,7 @@ async function stopAiMcpServerInternal(): Promise<void> {
 
 export function applyAiMcpConfig(
   actorId: string,
-  input: { enabled: unknown; permissions?: unknown },
+  input: { enabled: unknown },
   existingReservation?: DatabaseAdmissionReservation,
 ): Promise<{ status: AiMcpStatus; token: string | null }> {
   const reservation =
@@ -446,12 +449,12 @@ export function applyAiMcpConfig(
 
   return enqueueLifecycle(async () => {
     try {
-      const enable = validateAiMcpConfigInput(actorId, input);
+      const enable = validateAiMcpConfigInput(actorId, input.enabled);
       if (enable) {
         const wasRunning = isAiMcpServerRunning();
         const boundPort = await startAiMcpServerInternal();
         try {
-          const { token } = configureAiMcp(actorId, { ...input, port: boundPort });
+          const { token } = configureAiMcp(actorId, { enabled: true, port: boundPort });
           return { status: getAiMcpStatus(), token };
         } catch (commitErr) {
           if (!wasRunning) {
@@ -461,7 +464,7 @@ export function applyAiMcpConfig(
         }
       }
 
-      configureAiMcp(actorId, input);
+      configureAiMcp(actorId, { enabled: false });
       await stopAiMcpServerInternal();
       return { status: getAiMcpStatus(), token: null };
     } finally {

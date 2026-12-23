@@ -8,6 +8,11 @@ import {
   type AiConfirmationStatus,
   type AiConfirmedToolId,
 } from '../../../../shared/ai-confirmations';
+import type {
+  MCP_OPERATION_TOOL,
+  McpApprovalPreview,
+  McpApprovalResult,
+} from '../../../../shared/ai-mcp';
 import { getDatabase, now } from '../../../db';
 
 export type ConfirmationRow = {
@@ -16,7 +21,7 @@ export type ConfirmationRow = {
   conversation_id: string | null;
   message_id: string | null;
   run_id: string | null;
-  tool_id: AiConfirmedToolId;
+  tool_id: AiConfirmedToolId | typeof MCP_OPERATION_TOOL;
   args_json: string;
   args_hash: string;
   preview_json: string;
@@ -29,6 +34,8 @@ export type ConfirmationRow = {
   created_at: string;
   expires_at: string;
   decided_at: string | null;
+  /** Set when an outside agent asked, not the in-app assistant. */
+  mcp_token_id: string | null;
 };
 
 function canonical(value: unknown): unknown {
@@ -93,10 +100,11 @@ export function insertConfirmation(input: {
   userId: string;
   runId?: string | null;
   conversationId?: string | null;
-  toolId: AiConfirmedToolId;
+  toolId: ConfirmationRow['tool_id'];
   args: Record<string, unknown>;
-  preview: AiConfirmationPreview;
+  preview: AiConfirmationPreview | McpApprovalPreview;
   customerId?: string | null;
+  mcpTokenId?: string;
 }): ConfirmationRow {
   const id = randomUUID();
   const created = now();
@@ -104,8 +112,8 @@ export function insertConfirmation(input: {
   db()
     .prepare(
       `INSERT INTO ai_confirmations
-       (id,user_id,conversation_id,run_id,tool_id,args_json,args_hash,preview_json,state_hash,customer_id,status,created_at,expires_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,'pending',?,?)`,
+       (id,user_id,conversation_id,run_id,tool_id,args_json,args_hash,preview_json,state_hash,customer_id,mcp_token_id,status,created_at,expires_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`,
     )
     .run(
       id,
@@ -118,6 +126,7 @@ export function insertConfirmation(input: {
       JSON.stringify(input.preview),
       hashJson(input.preview),
       input.customerId ?? null,
+      input.mcpTokenId ?? null,
       created,
       expires,
     );
@@ -141,7 +150,7 @@ export function claimConfirmation(id: string, userId: string): boolean {
 export function finishConfirmation(
   id: string,
   outcome:
-    | { ok: true; result: AiConfirmationResult }
+    | { ok: true; result: AiConfirmationResult | McpApprovalResult }
     | { ok: false; code: string; message: string },
 ): void {
   try {
@@ -244,4 +253,25 @@ export function findRunDuplicate(
       `SELECT * FROM ai_confirmations WHERE run_id = ? AND tool_id = ? AND args_hash = ? AND status = 'pending'`,
     )
     .get(runId, toolId, argsHash) as ConfirmationRow | undefined;
+}
+
+/** Requests an outside agent left for this person, or those of one token; newest first. */
+export function listMcpRows(filter: { userId: string } | { tokenId: string }): ConfirmationRow[] {
+  const byUser = 'userId' in filter;
+  return db()
+    .prepare(
+      `SELECT * FROM ai_confirmations
+       WHERE mcp_token_id IS NOT NULL AND ${byUser ? 'user_id' : 'mcp_token_id'} = ?
+       ORDER BY status = 'pending' DESC, created_at DESC, rowid DESC LIMIT 50`,
+    )
+    .all(byUser ? filter.userId : filter.tokenId) as ConfirmationRow[];
+}
+
+export function cancelPendingForMcpToken(tokenId: string): void {
+  db()
+    .prepare(
+      `UPDATE ai_confirmations SET status = 'cancelled', decided_at = ?, error_code = 'token_revoked'
+       WHERE mcp_token_id = ? AND status = 'pending'`,
+    )
+    .run(now(), tokenId);
 }

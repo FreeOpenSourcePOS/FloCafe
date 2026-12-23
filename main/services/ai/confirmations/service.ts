@@ -2,6 +2,7 @@ import type {
   AiConfirmationPreview,
   AiConfirmationResult,
   AiConfirmationView,
+  AiConfirmedToolId,
 } from '../../../../shared/ai-confirmations';
 import type { PermissionId } from '../../../../shared/permissions';
 import { getDatabase } from '../../../db';
@@ -51,7 +52,7 @@ export function toConfirmationView(row: ConfirmationRow): AiConfirmationView {
     holdsAll(row.user_id, neededPermissions(tool, args));
   return {
     id: row.id,
-    toolId: row.tool_id,
+    toolId: row.tool_id as AiConfirmedToolId,
     status: row.status,
     conversationId: row.conversation_id,
     messageId: row.message_id,

@@ -219,7 +219,15 @@ that cached list by free, minimum context, image input, tool support and vendor,
 price or context. Its cost hint is an approximation for a short chat message, from the listed
 prices. A saved model missing from a non-empty list is flagged with a suggested replacement, and a
 model that does not support tools shows a warning. Typing a model id stays available as a fallback.
-Adding an OpenRouter, OpenAI or Gemini provider checks the key and loads models in the same step.
+Adding a provider loads its models in the same step; for OpenRouter, OpenAI, Gemini and Cloudflare a
+failure is shown, because it usually means a wrong key.
+
+A `cloudflare` provider (`main/services/ai/cloudflare.ts`) stores a Workers AI address built from the
+Account ID. Workers AI has no `/models`, so its list comes from the account's `ai/models/search`, page by
+page, keeping text generation models; `name` is the model id, and context window, tool support, vision
+and prices come from its properties. An `openai-compatible` provider saved with a Workers AI address gets
+the same list. Requests to Workers AI carry `max_tokens`, because many of its models otherwise stop at
+256: up to 8,192, less when the context window is nearly full, and 4,096 when the window is unknown.
 
 `POST /api/ai/providers/:id/test` (owner only) sends one fixed short message, with no store data
 and no tools, to the chosen provider and model. It needs that provider's consent and refuses in
@@ -228,7 +236,8 @@ Offline mode; demo mode answers from the mock provider.
 Once a provider is saved, `POST /api/ai/chat` uses the `chat` assignment and ignores the older
 single-provider settings, which then refuse edits to provider, address, model and key. Each provider
 needs its own owner consent, cleared when its type or address changes; an unassigned or unconsented
-provider sends nothing. OpenAI and Gemini are reached through their OpenAI-compatible endpoints.
+provider sends nothing. OpenAI, Gemini and Cloudflare are reached through their OpenAI-compatible
+endpoints.
 Opening **Settings > AI assistant** turns an existing single-provider setup into the first saved
 provider, keeping its consent choice and moving its key into the vault. Demo mode and installs with no
 saved provider use the single-provider settings. Transcription always does.
@@ -265,7 +274,7 @@ treated as reported.
 
 **Price book.** `ai_model_pricing` holds USD per million tokens (input, output, cached input) and a
 price per image, keyed by provider kind, model and `source`. No price is hardcoded. `catalogue` rows
-are filled from a provider's own model list when it publishes prices (OpenRouter), refreshed each
+are filled from a provider's own model list when it publishes prices (OpenRouter, Cloudflare), refreshed each
 time the list is refreshed. `manual` rows are entered by the owner and win over a catalogue row for
 the same model; each row carries `updated_at`. An estimate uses the answering model's price; cached
 tokens use the cached price when one is set. OpenAI and Gemini lists carry no prices, so their
@@ -723,6 +732,12 @@ and, for `openai-compatible` or `local`, `FLO_LIVE_AI_BASE_URL` from the untrack
 `.env.ai-live.local` file or the environment, and skips with a message when they are absent. It is
 not part of `npm test` or CI.
 
+### Live Cloudflare check
+
+`npm run live:ai-cloudflare` lists the account's Workers AI models and finishes a chat that uses a tool.
+It reads `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and optionally `FLO_LIVE_AI_CLOUDFLARE_MODEL`
+from the same file or the environment, skips when they are absent, and is not part of `npm test` or CI.
+
 ### Menu import drafts
 
 `menu.import.propose` turns a menu photo, PDF, spreadsheet or text the user attached into a draft of up
@@ -851,7 +866,12 @@ errors, so classification does not parse message text for them.
 | `model_unavailable`                                                                       | 404, or a 400 saying the model does not exist                                                                            | no        | Pick another model; a fallback is used first            |
 | `tool_calling_unsupported`                                                                | 400 or 422 about tools, after the no-tools retry                                                                         | no        | Choose a compatible model                               |
 | `rate_limited`                                                                            | 429; `details.retryAfterMs` carries `Retry-After`                                                                        | yes       | Try again, with the wait shown                          |
-| `timeout`, `provider_unreachable`                                                         | Timeout, refused or dropped connection, 5xx                                                                              | yes       | Try again; a fallback is used first                     |
+| `provider_unreachable`                                                                    | Refused or dropped connection, 5xx                                                                                       | yes       | Try again; a fallback is used first                     |
+| `no_first_response`                                                                       | A stream sent nothing within the first-byte limit                                                                        | yes       | Open the AI settings; a fallback is used first          |
+| `stalled`                                                                                 | A stream went quiet for longer than the silence limit                                                                    | yes       | Try again; a fallback is used first                     |
+| `timeout`                                                                                 | The whole call passed its limit                                                                                          | yes       | Try again; a fallback is used first                     |
+| `output_limit`                                                                            | No text or tool call, and the model stopped at its output limit                                                          | no        | Open the AI settings                                    |
+| `empty_reply`                                                                             | No text or tool call for any other reason                                                                                | yes       | Open the AI settings                                    |
 | `context_limit`                                                                           | 413, or a 400 about context length                                                                                       | no        | Start a new conversation, after one summarise-and-retry |
 | `content_blocked`                                                                         | 400 naming a content or safety policy                                                                                    | no        | Rephrase the request                                    |
 | `capability_unavailable`                                                                  | No usable model for the capability; `details` is `{ capability, reason }`                                                | no        | Open the AI settings                                    |
@@ -859,11 +879,18 @@ errors, so classification does not parse message text for them.
 | `consent_required`, `offline`                                                             | No owner consent, or Offline mode                                                                                        | no, yes   | Open the AI settings, or leave Offline mode             |
 | `forbidden`, `cancelled`, `invalid_request`, `internal`                                   | Role, Stop, validation, unexpected                                                                                       | no        | none                                                    |
 
+`main/services/ai/deadline.ts` holds every chat time limit. A stream has 120 seconds to send its first
+body byte, may then be silent for at most 90 seconds, and is capped at 15 minutes; any received byte,
+including reasoning, restarts the silence limit. A reply that is not streamed has 180 seconds, the
+connection test 90, and the summary of a long conversation 120. Flo Credits chat uses the stream limits.
+
 `chatWithResilience` (`main/services/ai/resilient-chat.ts`) wraps every provider call of the tool loop:
 
-1. A transient failure (429, 408, 500, 502, 503, 504, 529, a timeout, or a refused or dropped
+1. A transient failure (429, 408, 500, 502, 503, 504, 529, a missed deadline, or a refused or dropped
    connection, with no usage billed) is retried once on the same model after about 0.6 to 0.85 seconds.
-   A `Retry-After` of at most 5 seconds sets that pause; a longer one skips the retry.
+   A `Retry-After` of at most 5 seconds sets that pause; a longer one skips the retry. A missed deadline
+   (`no_first_response`, `stalled`, `timeout`) is not repeated on the same model and goes straight to the
+   fallbacks.
 2. If the retry fails, or the model is unavailable, each fallback of the assignment is tried once, in
    order. A fallback runs only when its provider has the owner's consent and the model is not stored as
    unsupported for the capability (for chat, also not as unsupported for tool calling). Credentials,

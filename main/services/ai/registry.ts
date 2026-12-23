@@ -27,6 +27,7 @@ import {
   FLO_CREDITS_PROVIDER_ID,
   FLO_CREDITS_PROVIDER_NAME,
 } from './credits/availability';
+import { cloudflareAccountId, cloudflareBaseUrl } from './cloudflare';
 import { getStoredAiModel } from './models';
 import { aiSecretSummary, removeAiSecret, saveAiSecret } from './vault';
 
@@ -42,6 +43,8 @@ export type AiProviderInput = {
   name?: unknown;
   kind?: unknown;
   baseUrl?: unknown;
+  /** Cloudflare only: the address is built from it. */
+  accountId?: unknown;
   organizationId?: unknown;
   projectId?: unknown;
   customModelId?: unknown;
@@ -73,9 +76,12 @@ function text(value: unknown, label: string, max: number): string {
   return value.trim();
 }
 
-function resolveBaseUrl(kind: AiRegistryProviderKind, value: unknown): string {
+function resolveBaseUrl(kind: AiRegistryProviderKind, value: unknown, accountId: unknown): string {
   if (kind === 'mock' || kind === 'flo-credits') return '';
   if (kind === 'openrouter') return OPENROUTER_BASE_URL;
+  if (kind === 'cloudflare') {
+    return cloudflareBaseUrl(accountId ?? cloudflareAccountId(String(value ?? '')));
+  }
   const raw = text(value ?? '', 'web address', 500) || DEFAULT_BASE_URLS[kind] || '';
   if (!raw) throw new AiError(400, 'Enter the provider web address');
   if (kind === 'local') validateLocalEndpointUrl(raw);
@@ -200,6 +206,7 @@ function merged(current: Row, input: AiProviderInput): Row {
   const baseUrl = resolveBaseUrl(
     kind,
     input.baseUrl ?? (kind === current.kind ? current.base_url : ''),
+    input.accountId,
   );
   const moved = kind !== current.kind || baseUrl !== current.base_url;
   if (input.consent !== undefined && typeof input.consent !== 'boolean') {
@@ -226,6 +233,9 @@ function merged(current: Row, input: AiProviderInput): Row {
 export function createAiProviderConfig(input: AiProviderInput): AiProviderSummary {
   if (input.kind === 'flo-credits') {
     throw new AiError(400, 'Flo Credits is built in and cannot be added or changed this way');
+  }
+  if (input.kind === 'cloudflare' && !(typeof input.apiKey === 'string' && input.apiKey.trim())) {
+    throw new AiError(400, 'Enter the Cloudflare API token');
   }
   const id = randomUUID();
   const blank: Row = {

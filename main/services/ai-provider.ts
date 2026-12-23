@@ -21,6 +21,9 @@ import {
 } from './ai-provider-errors';
 import { requestSse } from './ai-provider-stream';
 import { normalizeProviderUsage } from './ai/usage-payload';
+import { cloudflareAccountId, cloudflareMaxTokens } from './ai/cloudflare';
+import { startAiDeadline, type AiDeadline } from './ai/deadline';
+import { emptyReplyError } from './ai/empty-reply';
 import { FloCreditsProvider } from './ai/credits/provider';
 import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
@@ -212,6 +215,21 @@ export function providerMessages(
     }
     return message;
   });
+}
+
+/** Rough size of what a request sends, used to leave room for the reply. */
+function inputChars(input: {
+  messages: AiChatMessage[];
+  attachments?: AiProviderAttachment[];
+  tools?: AiToolDefinition[];
+}): number {
+  let size = JSON.stringify(input.messages).length;
+  if (input.tools) size += JSON.stringify(input.tools).length;
+  for (const item of input.attachments ?? []) {
+    // An image costs a fixed number of tokens, not the length of its encoded bytes.
+    size += item.mimeType.startsWith('image/') ? 6_000 : item.data.length;
+  }
+  return size;
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
@@ -530,6 +548,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
     private baseUrl: string,
     private apiKey: string,
     private extraHeaders: Record<string, string> = {},
+    /** The model's context window, when its catalogue entry says so. */
+    private contextLength: number | null = null,
   ) {}
   private endpoint(endpointPath: string): { url: URL; lookup: net.LookupFunction } {
     const local = this.kind === 'local';
@@ -574,24 +594,14 @@ export class OpenAiCompatibleProvider implements AiProvider {
       throw new AiError(400, 'An API key is required for OpenRouter');
     }
     const { url, lookup } = this.endpoint('chat/completions');
-    const timeoutMs =
-      typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs) && input.timeoutMs > 0
-        ? input.timeoutMs
-        : input.onDelta
-          ? 120_000
-          : 60_000;
     const offlineSignal = getOfflineModeAbortSignal();
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    const signals: AbortSignal[] = [offlineSignal, timeoutSignal];
-    if (input.signal) signals.push(input.signal);
-    const signal = AbortSignal.any(signals);
-    const resolveAbortError = (): AiError | null => {
+    const stopSignal = AbortSignal.any([offlineSignal, ...(input.signal ? [input.signal] : [])]);
+    const resolveAbortError = (deadline: AiDeadline): AiError | null => {
       if (offlineSignal.aborted) {
         return new AiError(400, 'AI network calls are unavailable in Offline mode');
       }
-      if (timeoutSignal.aborted) {
-        return new AiCodedError(504, 'timeout', 'The AI provider timed out', { retryable: true });
-      }
+      const late = deadline.error();
+      if (late) return late;
       if (input.signal?.aborted) {
         return new AiError(499, 'The AI request was cancelled');
       }
@@ -616,19 +626,35 @@ export class OpenAiCompatibleProvider implements AiProvider {
       payload.stream = true;
       if (this.kind !== 'openrouter') payload.stream_options = { include_usage: true };
     }
+    if (this.kind !== 'local' && cloudflareAccountId(this.baseUrl)) {
+      payload.max_tokens = cloudflareMaxTokens(this.contextLength, inputChars(input));
+    }
     const headers: Record<string, string> = {
       ...this.extraHeaders,
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     };
-    const send = (body: Record<string, unknown>) =>
-      input.onDelta
-        ? this.streamCompletion(url, body, headers, signal, lookup, resolveAbortError, input)
-        : requestJson(url, body, headers, signal, lookup, resolveAbortError);
+    const send = async (body: Record<string, unknown>) => {
+      const deadline = startAiDeadline({ stream: Boolean(input.onDelta), maxMs: input.timeoutMs });
+      const signal = AbortSignal.any([stopSignal, deadline.signal]);
+      const abortError = () => resolveAbortError(deadline);
+      try {
+        return await (input.onDelta
+          ? this.streamCompletion(url, body, headers, signal, lookup, abortError, input, deadline)
+          : requestJson(url, body, headers, signal, lookup, abortError));
+      } finally {
+        deadline.dispose();
+      }
+    };
     let json: Record<string, unknown>;
     try {
       json = await send(payload);
     } catch (err) {
-      if (hasTools && !hasToolHistory && !signal.aborted && looksLikeUnsupportedToolsError(err)) {
+      if (
+        hasTools &&
+        !hasToolHistory &&
+        !stopSignal.aborted &&
+        looksLikeUnsupportedToolsError(err)
+      ) {
         const fallbackPayload = { ...payload };
         delete fallbackPayload.tools;
         delete fallbackPayload.tool_choice;
@@ -662,9 +688,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
         normalizedUsage.costMicros > 0 ||
         normalizedUsage.inputTokens > 0 ||
         normalizedUsage.outputTokens > 0;
-      throw new AiError(
-        502,
-        'AI provider returned an empty response',
+      throw emptyReplyError(
+        finishReason,
         hasBillableUsage ? { model: resolvedModel, ...normalizedUsage } : undefined,
       );
     }
@@ -685,6 +710,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     lookup: net.LookupFunction,
     resolveAbortError: () => AiError | null,
     input: { model: string; onDelta?: (text: string) => void },
+    deadline: AiDeadline,
   ): Promise<Record<string, unknown>> {
     let content = '';
     let model = '';
@@ -740,7 +766,17 @@ export class OpenAiCompatibleProvider implements AiProvider {
       }
     };
     try {
-      await requestSse(url, body, headers, signal, lookup, resolveAbortError, onChunk);
+      await requestSse(
+        url,
+        body,
+        headers,
+        signal,
+        lookup,
+        resolveAbortError,
+        onChunk,
+        undefined,
+        deadline.touch,
+      );
     } catch (err) {
       if (err instanceof AiError && !err.usage && content) {
         // Bill what was already generated: a rough estimate when the provider never sent usage.
@@ -798,6 +834,7 @@ export function createAiProvider(settings: {
   baseUrl?: string;
   apiKey?: string;
   headers?: Record<string, string>;
+  contextLength?: number | null;
 }): AiProvider {
   if (isDemoMode() || settings.provider === 'mock') return new MockAiProvider();
   if (settings.provider === 'flo-credits') return new FloCreditsProvider();
@@ -808,5 +845,6 @@ export function createAiProvider(settings: {
     baseUrl,
     settings.apiKey || '',
     settings.headers,
+    settings.contextLength,
   );
 }

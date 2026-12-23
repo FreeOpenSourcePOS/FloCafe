@@ -834,3 +834,45 @@ export function migration150To168(getDb: () => Database.Database): Entry[] {
     { version: 168, name: 'add_coupons', up: () => coupons(getDb()) },
   ];
 }
+
+/** Migration 169: the supply ledger accepts daily use. SQLite cannot change a CHECK in place. */
+export function supplyConsumption(db: Database.Database): void {
+  const table = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'supply_movements'")
+    .get() as { sql: string } | undefined;
+  if (!table || table.sql.includes("'consumption'")) return;
+  const columns = (db.pragma('table_info(supply_movements)') as { name: string }[])
+    .map(({ name }) => name)
+    .join(', ');
+  db.exec(`
+    ALTER TABLE supply_movements RENAME TO supply_movements_v168;
+    CREATE TABLE supply_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      supply_id TEXT NOT NULL REFERENCES supplies(id),
+      quantity_delta REAL NOT NULL,
+      movement_type TEXT NOT NULL CHECK (movement_type IN ('receive', 'count', 'adjustment', 'waste', 'consumption', 'recipe_depletion', 'recipe_restore')),
+      unit TEXT NOT NULL CHECK (unit IN ('each', 'g', 'kg', 'ml', 'l')),
+      stock_after REAL NOT NULL,
+      reason TEXT,
+      actor_user_id TEXT NOT NULL REFERENCES users(id),
+      reference_type TEXT,
+      reference_id TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      unit_cost REAL DEFAULT NULL,
+      total_cost REAL DEFAULT NULL,
+      unit_cost_after REAL DEFAULT NULL
+    );
+    INSERT INTO supply_movements (${columns}) SELECT ${columns} FROM supply_movements_v168;
+    DROP TABLE supply_movements_v168;
+    CREATE INDEX idx_supply_movements_supply_created ON supply_movements(supply_id, created_at, id);
+    CREATE INDEX idx_supply_movements_reference ON supply_movements(reference_type, reference_id);
+    CREATE INDEX idx_supply_movements_created ON supply_movements(created_at, id);
+  `);
+}
+
+export function migration150To169(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To168(getDb),
+    { version: 169, name: 'add_supply_consumption', up: () => supplyConsumption(getDb()) },
+  ];
+}

@@ -647,7 +647,11 @@
     "csvUndoConfirm": "I-undo ang import na ito? Aalisin ang idinagdag nito at ibabalik ang mga pinalitang recipe.",
     "csvUndone": "Na-undo",
     "csvUndoFailed": "Hindi ma-undo ang import na ito.",
-    "csvNewerImport": "Binago ng mas bagong import ang parehong mga recipe. I-undo muna iyon."
+    "csvNewerImport": "Binago ng mas bagong import ang parehong mga recipe. I-undo muna iyon.",
+    "consumption": "Araw-araw na gamit",
+    "stockValue": "Halaga ng stock",
+    "usedInRecipes": "Ginagamit sa mga recipe",
+    "usedInNoRecipes": "Hindi ginagamit sa anumang recipe"
   },
   "kds": {
     "addonsLabel": "Mga Addon",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Naka-on ang dami",
     "addonQuantityOff": "Naka-off ang dami",
     "aiMenuDraftLoaded": "Na-load na ang draft ng menu ng assistant. I-review ito, saka kumpirmahin ang import.",
-    "aiMenuDraftGone": "Hindi na available ang draft ng menu na iyon. Hilingin ulit sa assistant."
+    "aiMenuDraftGone": "Hindi na available ang draft ng menu na iyon. Hilingin ulit sa assistant.",
+    "stockChange": "Baguhin ang stock",
+    "stockAdd": "Magdagdag",
+    "stockRemove": "Magbawas",
+    "stockSet": "Itakda sa",
+    "stockUpdated": "Na-update ang stock",
+    "stockTooLow": "{count} lang ang nasa stock"
   },
   "productAnalytics": {
     "title": "Tulungan kaming magpasya kung ano ang susunod naming gagawin",

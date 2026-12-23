@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Diesen Import rückgängig machen? Hinzugefügtes wird entfernt und ersetzte Rezepte werden wiederhergestellt.",
     "csvUndone": "Rückgängig gemacht",
     "csvUndoFailed": "Dieser Import kann nicht rückgängig gemacht werden.",
-    "csvNewerImport": "Ein neuerer Import hat dieselben Rezepte geändert. Machen Sie diesen zuerst rückgängig."
+    "csvNewerImport": "Ein neuerer Import hat dieselben Rezepte geändert. Machen Sie diesen zuerst rückgängig.",
+    "consumption": "Tagesverbrauch",
+    "stockValue": "Bestandswert",
+    "usedInRecipes": "In Rezepten verwendet",
+    "usedInNoRecipes": "In keinem Rezept verwendet"
   },
   "kds": {
     "addonsLabel": "Zusätze",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Menge an",
     "addonQuantityOff": "Menge aus",
     "aiMenuDraftLoaded": "Der Menüentwurf des Assistenten ist geladen. Prüfe ihn und bestätige dann den Import.",
-    "aiMenuDraftGone": "Dieser Menüentwurf ist nicht mehr verfügbar. Frag den Assistenten erneut."
+    "aiMenuDraftGone": "Dieser Menüentwurf ist nicht mehr verfügbar. Frag den Assistenten erneut.",
+    "stockChange": "Bestand ändern",
+    "stockAdd": "Hinzufügen",
+    "stockRemove": "Entnehmen",
+    "stockSet": "Setzen auf",
+    "stockUpdated": "Bestand aktualisiert",
+    "stockTooLow": "Nur {count} auf Lager"
   },
   "productAnalytics": {
     "title": "Hilf uns zu entscheiden, was wir als Nächstes bauen",

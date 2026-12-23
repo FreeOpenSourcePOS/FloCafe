@@ -1,5 +1,5 @@
 /**
- * Owner-only manual item price override: route, create/add-items paths, totals, audit and report.
+ * Manual item price override, owner-only until delegated: route, create/add-items paths, totals, audit and report.
  *
  * Usage: node tests/run-electron-node-test.cjs tests/item-price-override.test.ts
  */
@@ -399,6 +399,67 @@ async function main() {
       ).status,
       403,
       'a role without reports.view is refused',
+    );
+
+    console.log('\n--- An owner delegates and takes back price overrides ---');
+    const setOverrides = async (target: string, overrides: unknown[]) => {
+      const current = await api(baseUrl, `/api/authorization/${target}`, { headers: ownerAuth });
+      assertEqualOrThrow(current.status, 200, JSON.stringify(current.data).slice(0, 200));
+      const entry =
+        target === 'roles'
+          ? current.data.roles.find((role: any) => role.role === 'cashier')
+          : current.data;
+      return api(baseUrl, `/api/authorization/${target === 'roles' ? 'roles/cashier' : target}`, {
+        method: 'PUT',
+        body: { revision: entry.revision, overrides },
+        headers: ownerAuth,
+      });
+    };
+    const grant = { permission_id: 'orders.item.price_override', effect: 'allow' };
+    const withOverride = { price_override: { price: 250, reason: 'Regular guest' } };
+    assertEqualOrThrow((await createOrder(cashierAuth, withOverride)).status, 403, 'off at first');
+    assertEqualOrThrow((await setOverrides('roles', [grant])).status, 200, 'the role is granted');
+
+    const delegated = await createOrder(cashierAuth, withOverride);
+    assertEqualOrThrow(delegated.status, 201, 'a granted cashier overrides on create');
+    const delegatedId = delegated.data.order.id;
+    const delegatedItem = delegated.data.order.items[0].id;
+    assertEqualOrThrow(
+      itemRow(delegatedItem).price_overridden_by,
+      'cash-po',
+      'the cashier is recorded as the person who changed the price',
+    );
+    assertEqualOrThrow(
+      (await price(delegatedId, delegatedItem, { price: 200 }, cashierAuth)).status,
+      400,
+      'a granted cashier still needs a reason',
+    );
+    assertEqualOrThrow(
+      (await price(delegatedId, delegatedItem, { price: 0, reason: 'Comp' }, cashierAuth)).status,
+      200,
+      'a granted cashier can make a line free',
+    );
+    assertEqualOrThrow(
+      (await createOrder(managerAuth, withOverride)).status,
+      403,
+      'other roles stay refused',
+    );
+
+    assertEqualOrThrow((await setOverrides('roles', [])).status, 200, 'the grant is removed');
+    assertEqualOrThrow(
+      (await price(delegatedId, delegatedItem, { price: 5, reason: 'x' }, cashierAuth)).status,
+      403,
+      'removing the grant takes effect at once',
+    );
+    assertEqualOrThrow(
+      (await setOverrides('users/mgr-po', [grant])).status,
+      200,
+      'one person can be granted',
+    );
+    assertEqualOrThrow(
+      (await createOrder(managerAuth, withOverride)).status,
+      201,
+      'the granted person can override',
     );
   } finally {
     server.close();

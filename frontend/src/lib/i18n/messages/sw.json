@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Utendue uingizaji huu? Vilivyoongezwa vitaondolewa na mapishi yaliyobadilishwa yatarejeshwa.",
     "csvUndone": "Umetenduliwa",
     "csvUndoFailed": "Uingizaji huu hauwezi kutenduliwa.",
-    "csvNewerImport": "Uingizaji mpya zaidi ulibadilisha mapishi yale yale. Tendua huo kwanza."
+    "csvNewerImport": "Uingizaji mpya zaidi ulibadilisha mapishi yale yale. Tendua huo kwanza.",
+    "consumption": "Matumizi ya kila siku",
+    "stockValue": "Thamani ya akiba",
+    "usedInRecipes": "Hutumika katika mapishi",
+    "usedInNoRecipes": "Haitumiki katika mapishi yoyote"
   },
   "kds": {
     "addonsLabel": "Viongezeo",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Idadi imewashwa",
     "addonQuantityOff": "Idadi imezimwa",
     "aiMenuDraftLoaded": "Rasimu ya menyu ya msaidizi imepakiwa. Ikague, kisha thibitisha uingizaji.",
-    "aiMenuDraftGone": "Rasimu hiyo ya menyu haipatikani tena. Mwombe msaidizi tena."
+    "aiMenuDraftGone": "Rasimu hiyo ya menyu haipatikani tena. Mwombe msaidizi tena.",
+    "stockChange": "Badilisha akiba",
+    "stockAdd": "Ongeza",
+    "stockRemove": "Punguza",
+    "stockSet": "Weka kuwa",
+    "stockUpdated": "Akiba imesasishwa",
+    "stockTooLow": "Akiba iliyopo ni {count} tu"
   },
   "productAnalytics": {
     "title": "Tusaidie kuamua cha kujenga kinachofuata",

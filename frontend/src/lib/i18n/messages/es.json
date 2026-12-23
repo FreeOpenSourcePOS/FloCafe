@@ -647,7 +647,11 @@
     "csvUndoConfirm": "¿Deshacer esta importación? Se elimina lo que agregó y se restauran las recetas reemplazadas.",
     "csvUndone": "Deshecha",
     "csvUndoFailed": "Esta importación no se puede deshacer.",
-    "csvNewerImport": "Una importación más reciente cambió las mismas recetas. Deshaz primero esa."
+    "csvNewerImport": "Una importación más reciente cambió las mismas recetas. Deshaz primero esa.",
+    "consumption": "Consumo diario",
+    "stockValue": "Valor del stock",
+    "usedInRecipes": "Usado en recetas",
+    "usedInNoRecipes": "No se usa en ninguna receta"
   },
   "kds": {
     "addonsLabel": "Adicionales",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Cantidad activada",
     "addonQuantityOff": "Cantidad desactivada",
     "aiMenuDraftLoaded": "Se cargó el borrador de menú del asistente. Revísalo y luego confirma la importación.",
-    "aiMenuDraftGone": "Ese borrador de menú ya no está disponible. Pídeselo de nuevo al asistente."
+    "aiMenuDraftGone": "Ese borrador de menú ya no está disponible. Pídeselo de nuevo al asistente.",
+    "stockChange": "Cambiar stock",
+    "stockAdd": "Añadir",
+    "stockRemove": "Quitar",
+    "stockSet": "Fijar en",
+    "stockUpdated": "Stock actualizado",
+    "stockTooLow": "Solo hay {count} en stock"
   },
   "productAnalytics": {
     "title": "Ayúdanos a decidir qué construir después",

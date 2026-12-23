@@ -120,7 +120,7 @@ export const PERMISSION_DEFINITIONS = [
     id: 'orders.item.price_override',
     area: 'orders',
     defaultRoles: OWNER,
-    configurable: false,
+    configurable: true,
     risk: 'sensitive',
   },
   {

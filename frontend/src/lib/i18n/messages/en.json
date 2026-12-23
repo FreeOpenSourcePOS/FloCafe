@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Undo this import? What it added is removed and replaced recipes are restored.",
     "csvUndone": "Undone",
     "csvUndoFailed": "This import cannot be undone.",
-    "csvNewerImport": "A newer import changed the same recipes. Undo that one first."
+    "csvNewerImport": "A newer import changed the same recipes. Undo that one first.",
+    "consumption": "Daily use",
+    "stockValue": "Stock value",
+    "usedInRecipes": "Used in recipes",
+    "usedInNoRecipes": "Not used in any recipe"
   },
   "kds": {
     "addonsLabel": "Add-ons",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Quantity on",
     "addonQuantityOff": "Quantity off",
     "aiMenuDraftLoaded": "The assistant's menu draft is loaded. Review it, then confirm the import.",
-    "aiMenuDraftGone": "That menu draft is no longer available. Ask the assistant again."
+    "aiMenuDraftGone": "That menu draft is no longer available. Ask the assistant again.",
+    "stockChange": "Change stock",
+    "stockAdd": "Add",
+    "stockRemove": "Remove",
+    "stockSet": "Set to",
+    "stockUpdated": "Stock updated",
+    "stockTooLow": "Only {count} in stock"
   },
   "productAnalytics": {
     "title": "Help us decide what to build next",

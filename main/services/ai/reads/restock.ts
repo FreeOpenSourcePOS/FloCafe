@@ -93,7 +93,7 @@ export function restockSuggestions(ctx: ToolContext, args: ToolArgs) {
             `SELECT s.id, s.name, s.stock_quantity AS stock, s.low_stock_threshold AS threshold,
               s.unit_cost, s.base_unit AS unit,
               (SELECT -SUM(m.quantity_delta) FROM supply_movements m
-                WHERE m.supply_id = s.id AND m.movement_type IN ('recipe_depletion', 'recipe_restore', 'waste')
+                WHERE m.supply_id = s.id AND m.movement_type IN ('recipe_depletion', 'recipe_restore', 'waste', 'consumption')
                   AND m.created_at >= ? AND m.created_at < ?) AS used
              FROM supplies s WHERE s.deleted_at IS NULL AND s.is_active = 1`,
           )

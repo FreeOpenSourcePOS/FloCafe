@@ -65,6 +65,7 @@ import { useDeclareAiPageContext, productsPageContext } from '@/store/ai-page-co
 import { Overlay } from '@/components/ui/overlay';
 import { usePendingAction } from '@/hooks/usePendingAction';
 import BulkTaxModal from '@/components/products/BulkTaxModal';
+import { StockCell } from '@/components/products/StockCell';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 type ProductsKey = keyof AppConfig['Messages']['products'];
@@ -1500,17 +1501,11 @@ export default function ProductsPage() {
                         </td>
                       )}
                       <td className="p-4 text-center">
-                        {product.track_inventory ? (
-                          <span
-                            className={`text-sm font-medium ${product.stock_quantity <= (product.low_stock_threshold || 0) ? 'text-red-600' : 'text-foreground'}`}
-                          >
-                            {product.stock_quantity <= 0
-                              ? tPos('outOfStock')
-                              : product.stock_quantity}
-                          </span>
-                        ) : (
-                          <span className="text-gray-400 text-sm">—</span>
-                        )}
+                        <StockCell
+                          product={product}
+                          canAdjust={tenantCan(currentTenant, 'inventory.manage')}
+                          onChanged={fetchData}
+                        />
                       </td>
                       <td className="p-4 text-center">
                         <span

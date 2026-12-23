@@ -10,6 +10,8 @@
 import type { ThermalPrinterCapabilities } from './thermal-capabilities';
 
 export const DEFAULT_RASTER_MAX_BAND_HEIGHT = 200;
+/** Logo rows per command: about 2.3 KB on 80mm paper, so it fits a 4 KB printer buffer. */
+export const LOGO_MAX_BAND_HEIGHT = 32;
 const MAX_RASTER_WIDTH_DOTS = 8192;
 export const GS_V_0_MODE = 0;
 

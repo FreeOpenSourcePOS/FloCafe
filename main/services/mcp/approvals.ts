@@ -44,7 +44,8 @@ import {
 import { pageReply } from './paging';
 import { approverFields, needsPassword } from './rules';
 import { hideSecrets } from './secrets';
-import { isAiMcpEnabled, resolveMcpToken, type VerifiedAiMcpAuth } from './tokens';
+import { requesterEnabled, resolveRequester } from './requesters';
+import type { VerifiedAiMcpAuth } from './tokens';
 
 const MAX_PENDING = 20;
 const MAX_REASON = 300;
@@ -170,7 +171,7 @@ async function previewOf(
 const view = (row: ConfirmationRow): McpApprovalView => ({
   id: row.id,
   tokenId: row.mcp_token_id ?? '',
-  agent: resolveMcpToken(row.mcp_token_id ?? '')?.label ?? row.mcp_token_id ?? '',
+  agent: resolveRequester(row.mcp_token_id ?? '')?.label ?? row.mcp_token_id ?? '',
   status: row.status,
   createdAt: row.created_at,
   expiresAt: row.expires_at,
@@ -340,7 +341,7 @@ export async function approveRequest(
   if (preview.how === 'screen') {
     throw new ApprovalError(403, 'finish_on_screen', 'Finish this on its own screen');
   }
-  const auth = isAiMcpEnabled() ? resolveMcpToken(row.mcp_token_id!) : null;
+  const auth = requesterEnabled(row.mcp_token_id!) ? resolveRequester(row.mcp_token_id!) : null;
   if (!auth || auth.userId !== userId || auth.access !== 'write') {
     cancelPendingForMcpToken(row.mcp_token_id!);
     throw new ApprovalError(409, 'token_inactive', 'The agent no longer has access');

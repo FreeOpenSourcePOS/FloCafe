@@ -12,7 +12,8 @@ import { recordStandaloneAudit } from './audit-log';
 import { asMcpError } from './mcp/operations';
 import { pageReply } from './mcp/paging';
 import type { VerifiedAiMcpAuth } from './mcp/tokens';
-import { MCP_INSTRUCTIONS, checkArguments, toolFor, toolsFor, type McpTool } from './mcp/tools';
+import { MCP_INSTRUCTIONS, checkArguments, toolFor, toolsFor } from './mcp/tools';
+import type { McpTool } from './mcp/tool';
 
 export const AI_MCP_SERVER_NAME = 'flocafe-local-mcp';
 export const AI_MCP_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'] as const;

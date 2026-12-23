@@ -45,16 +45,21 @@ read | GET diagnostics/runtime-summary | support.use | Performance summary of th
 approve | PUT gateway/api-access | settings.manage | Let the gateway reach the integration API | enabled
 read | GET gateway/status | settings.view/settings.manage | State of the online ordering gateway |  | refresh
 write | POST integrations/deliveries/:id/replay | integrations.manage | Send a delivery again
+read | GET integrations/checks/:id | integrations.manage | State of a two-way connection check
 read | GET integrations/keys | integrations.manage | List integration API keys, without secrets
 approve | POST integrations/keys | integrations.manage | Create an integration API key; the person copies it in the app | label external_system scopes
 approve | DELETE integrations/keys/:id | integrations.manage | Revoke an API key
 approve | PATCH integrations/keys/:id | integrations.manage | Change the name or scopes of an API key | label scopes
+approve | DELETE integrations/mappings/:system | integrations.manage+catalog.manage | Remove a link between a FloCafe record and an outside id | entity_type external_id
+read | GET integrations/mappings/:system | integrations.manage+catalog.manage | Links between FloCafe records and the ids of an outside system
+write | PUT integrations/mappings/:system | integrations.manage+catalog.manage | Link a FloCafe record to the id an outside system uses | entity_type entity_id external_id
 read | GET integrations/settings | integrations.manage | Integration API switch and website write permissions
 approve | PUT integrations/settings | integrations.manage | Turn the integration API on or off, and choose what websites may change | api_enabled menu_write_groups
 read | GET integrations/webhooks | integrations.manage | List webhooks and their state
 approve | POST integrations/webhooks | integrations.manage | Add a webhook; the person copies its secret in the app | label url event_types api_key_id
 approve | DELETE integrations/webhooks/:id | integrations.manage | Delete a webhook
 approve | PATCH integrations/webhooks/:id | integrations.manage | Change or switch a webhook | enabled label url event_types api_key_id
+write | POST integrations/webhooks/:id/check | integrations.manage | Check a connection both ways with a signed event and a one-time code | api_key_id
 read | GET integrations/webhooks/:id/deliveries | integrations.manage | Recent deliveries of a webhook |  | before_id
 approve | POST integrations/webhooks/:id/secret | integrations.manage | Replace the signing secret of a webhook
 write | POST integrations/webhooks/:id/test | integrations.manage | Send a signed test event to a webhook

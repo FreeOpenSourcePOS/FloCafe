@@ -6,10 +6,16 @@ import * as path from 'node:path';
 const Module = require('module');
 const originalLoad = Module._load;
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-mcp-store-'));
+/** `isPackaged = false` lets a webhook reach a receiver on this computer. */
+export const electronApp = {
+  isPackaged: true,
+  getPath: () => testDir,
+  getVersion: () => 'test',
+};
 Module._load = function (name: string, parent: unknown, isMain: boolean) {
   if (name === 'electron') {
     return {
-      app: { isPackaged: true, getPath: () => testDir, getVersion: () => 'test' },
+      app: electronApp,
       safeStorage: {
         isEncryptionAvailable: () => true,
         encryptString: (value: string) => Buffer.from(value),
@@ -22,7 +28,9 @@ Module._load = function (name: string, parent: unknown, isMain: boolean) {
 process.env.NODE_ENV = 'test';
 process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
 delete process.env.JWT_SECRET;
-delete process.env.FLO_E2E_DB_PATH;
+// An unpackaged app opens flo.db in the working folder, so the path is always set here.
+process.env.FLO_E2E_DB_PATH = path.join(testDir, 'flo.db');
+delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
 
 const { initTestDb, seedOwnerUser, seedCategory, seedProduct } = require('./test-setup');
 const { getDatabase } = require('../../main/db');

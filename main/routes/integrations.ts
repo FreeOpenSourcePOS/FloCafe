@@ -2,7 +2,13 @@
 import { Router, type Request, type Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import type { DatabaseAdmissionReservation } from '../db';
+import { EXTERNAL_SYSTEM_PATTERN } from '../../shared/integrations';
+import {
+  readConnectionCheck,
+  startConnectionCheck,
+} from '../services/integrations/connection-check';
 import { IntegrationError } from '../services/integrations/errors';
+import { deleteMapping, listMappings, putMapping } from '../services/integrations/menu-sync';
 import {
   createApiKey,
   listApiKeys,
@@ -38,6 +44,14 @@ const manage = [manageRateLimit, requirePermission('integrations.manage')];
 
 function actorId(req: Request): string {
   return String((req as Request & { user?: { userId?: string } }).user?.userId || '');
+}
+
+function externalSystem(req: Request): string {
+  const system = String(req.params.system).toLowerCase();
+  if (!EXTERNAL_SYSTEM_PATTERN.test(system)) {
+    throw new IntegrationError(400, 'invalid_external_system', 'The system id is not valid');
+  }
+  return system;
 }
 
 function handle(work: (req: Request, res: Response) => unknown) {
@@ -144,6 +158,48 @@ router.post(
         .databaseAdmissionReservation,
     }),
   })),
+);
+
+router.post(
+  '/webhooks/:id/check',
+  ...manage,
+  handle(async (req) => ({
+    check: await startConnectionCheck(
+      String(req.params.id),
+      typeof req.body?.api_key_id === 'string' ? req.body.api_key_id : null,
+      {
+        admission: (
+          req as Request & { databaseAdmissionReservation?: DatabaseAdmissionReservation }
+        ).databaseAdmissionReservation,
+      },
+    ),
+  })),
+);
+
+router.get(
+  '/checks/:id',
+  ...manage,
+  handle((req) => ({ check: readConnectionCheck(String(req.params.id)) })),
+);
+
+const mapRecords = [...manage, requirePermission('catalog.manage')];
+
+router.get(
+  '/mappings/:system',
+  ...mapRecords,
+  handle((req) => listMappings(externalSystem(req))),
+);
+
+router.put(
+  '/mappings/:system',
+  ...mapRecords,
+  handle((req) => ({ mapping: putMapping(externalSystem(req), req.body) })),
+);
+
+router.delete(
+  '/mappings/:system',
+  ...mapRecords,
+  handle((req) => deleteMapping(externalSystem(req), req.body)),
 );
 
 router.get(

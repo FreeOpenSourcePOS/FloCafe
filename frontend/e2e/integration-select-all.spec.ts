@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
+import { SENSITIVE_SCOPES } from '../../shared/integrations';
 import { getE2eToken, loginWithPassword, setLanguage } from './helpers/test-auth';
 
-test('Select all grants every scope except recording payments, and Clear empties the list', async ({
+test('Select all grants every scope except sensitive ones, and Clear empties the list', async ({
   page,
   request,
 }) => {
@@ -31,13 +32,17 @@ test('Select all grants every scope except recording payments, and Clear empties
     await expect(clear).toBeDisabled();
 
     await all.click();
-    await expect(scopes.locator('input:checked')).toHaveCount(total - 1);
-    await expect(payments).not.toBeChecked();
+    await expect(scopes.locator('input:checked')).toHaveCount(total - SENSITIVE_SCOPES.length);
+    for (const scope of SENSITIVE_SCOPES) {
+      await expect(scopes.locator(`input[name="${scope}"]`)).not.toBeChecked();
+    }
     await expect(all).toBeDisabled();
     await scopes.screenshot({ path: test.info().outputPath('scopes.png') });
 
     // A sensitive scope ticked by hand survives Select all.
-    await payments.check();
+    for (const scope of SENSITIVE_SCOPES) {
+      await scopes.locator(`input[name="${scope}"]`).check();
+    }
     await scopes.locator('input[name="menu:read"]').uncheck();
     await all.click();
     await expect(scopes.locator('input:checked')).toHaveCount(total);
@@ -55,8 +60,8 @@ test('Select all grants every scope except recording payments, and Clear empties
     const response = await created;
     expect(response.ok()).toBe(true);
     const sent = response.request().postDataJSON().scopes as string[];
-    expect(sent).toHaveLength(total - 1);
-    expect(sent).not.toContain('payments:record');
+    expect(sent).toHaveLength(total - SENSITIVE_SCOPES.length);
+    expect(sent.filter((scope) => SENSITIVE_SCOPES.some((entry) => entry === scope))).toEqual([]);
     const list = await (await request.get(`${BASE}/api/integrations/keys`, { headers })).json();
     keyId = list.keys.find((key: { label: string }) => key.label === 'Select all key')?.id;
     expect(keyId).toBeTruthy();

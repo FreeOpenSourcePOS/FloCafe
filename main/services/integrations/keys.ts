@@ -15,6 +15,7 @@ import {
   type IntegrationScope,
 } from '../../../shared/integrations';
 import { getDatabase, now, withTxn } from '../../db';
+import { cancelPendingForMcpToken } from '../ai/confirmations/store';
 import { recordAudit } from '../audit-log';
 import { hasPermission } from '../authorization';
 import { IntegrationError } from './errors';
@@ -203,6 +204,7 @@ export function revokeApiKey(id: string): void {
     const db = getDatabase();
     db.prepare('UPDATE api_keys SET revoked_at = ? WHERE id = ?').run(now(), id);
     db.prepare('DELETE FROM integration_idempotency WHERE api_key_id = ?').run(id);
+    cancelPendingForMcpToken(`key:${id}`);
     recordAudit({ action: 'api_key.revoked', entityId: id, entityName: row.label });
   });
   lastUsedWrites.delete(id);
@@ -223,6 +225,7 @@ export function revokeApiKeysByCreator(
   for (const row of rows) {
     revoke.run(revokedAt, row.id);
     clearIdempotency.run(row.id);
+    cancelPendingForMcpToken(`key:${row.id}`);
     lastUsedWrites.delete(row.id);
     recordAudit({
       action: 'api_key.revoked',

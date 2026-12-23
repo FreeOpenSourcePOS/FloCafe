@@ -4,7 +4,7 @@ import { getDatabase } from '../../db';
 import { withFullMenu } from '../menu-access';
 import { IntegrationError } from './errors';
 
-type Method = 'post' | 'put' | 'patch';
+type Method = 'get' | 'post' | 'put' | 'patch';
 
 type RouterLayer = {
   route?: { path: string; stack: { method?: string; handle: RequestHandler }[] };
@@ -24,6 +24,7 @@ export type Invocation = {
   method: Method;
   path: string;
   params?: Record<string, string>;
+  query?: Record<string, string>;
   body: Record<string, unknown>;
   headers?: Record<string, string>;
   userId: string;
@@ -50,7 +51,7 @@ export function invokeRoute(
     originalUrl: input.path,
     baseUrl: '',
     params: input.params ?? {},
-    query: {},
+    query: input.query ?? {},
     body: input.body,
     headers,
     get,
@@ -118,7 +119,7 @@ export function invokeRouteSync(
     originalUrl: input.path,
     baseUrl: '',
     params: input.params ?? {},
-    query: {},
+    query: input.query ?? {},
     body: input.body,
     headers,
     get,

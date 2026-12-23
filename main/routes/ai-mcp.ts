@@ -1,3 +1,4 @@
+import { canReceiveRequests } from '../services/mcp/requesters';
 import { Router, type Request, type Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import { applyAiMcpConfig } from '../ai-mcp-http-server';
@@ -13,7 +14,6 @@ import {
 import {
   createMcpToken,
   getAiMcpStatus,
-  isAiMcpEnabled,
   revokeMcpToken,
   updateMcpToken,
   type McpTokenInput,
@@ -121,7 +121,7 @@ const decide = [requirePermission('ai.use'), managementLimiter] as const;
 
 router.get('/approvals', requirePermission('ai.use'), (req, res) => {
   try {
-    res.json({ enabled: isAiMcpEnabled(), approvals: listApprovals(staffUserId(req)) });
+    res.json({ enabled: canReceiveRequests(), approvals: listApprovals(staffUserId(req)) });
   } catch (err) {
     handleManagementError(res, err);
   }

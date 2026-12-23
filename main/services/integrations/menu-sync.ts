@@ -205,7 +205,7 @@ function mappingType(value: unknown): MappingEntityType {
   return value as MappingEntityType;
 }
 
-export function putMapping(context: WriteContext, body: unknown) {
+export function putMapping(system: string, body: unknown) {
   const input = objectInput(body, ['entity_type', 'entity_id', 'external_id']);
   const type = mappingType(input.entity_type);
   const entityId = textInput(input.entity_id, 'entity_id', 100);
@@ -214,8 +214,8 @@ export function putMapping(context: WriteContext, body: unknown) {
     throw new IntegrationError(404, 'entity_not_found', 'The POS record does not exist');
   }
   withTxn(() => {
-    saveMapping(context.key.externalSystem, type, entityId, externalId);
-    saveDurableReference(context.key.externalSystem, type, entityId, externalId);
+    saveMapping(system, type, entityId, externalId);
+    saveDurableReference(system, type, entityId, externalId);
     recordAudit({
       action: 'integration_mapping.updated',
       entityId,
@@ -225,7 +225,7 @@ export function putMapping(context: WriteContext, body: unknown) {
   return { entity_type: type, entity_id: entityId, external_id: externalId };
 }
 
-export function deleteMapping(context: WriteContext, body: unknown) {
+export function deleteMapping(system: string, body: unknown) {
   const input = objectInput(body, ['entity_type', 'external_id']);
   const type = mappingType(input.entity_type);
   const externalId = textInput(input.external_id, 'external_id', 100);
@@ -235,13 +235,13 @@ export function deleteMapping(context: WriteContext, body: unknown) {
         `DELETE FROM integration_mappings
          WHERE external_system = ? AND entity_type = ? AND external_id = ?`,
       )
-      .run(context.key.externalSystem, type, externalId).changes;
+      .run(system, type, externalId).changes;
     const durable = getDatabase()
       .prepare(
         `DELETE FROM integration_mappings
          WHERE external_system = ? AND entity_type = ? AND external_id = ?`,
       )
-      .run(context.key.externalSystem, `menu_${type}`, externalId).changes;
+      .run(system, `menu_${type}`, externalId).changes;
     const removed = changes + durable > 0;
     if (removed) {
       recordAudit({

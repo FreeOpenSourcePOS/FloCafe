@@ -12,7 +12,6 @@ import {
 import { isDemoMode } from '../demo/runtime';
 import { asyncHandler } from '../middleware/async-handler';
 import { hasPermission } from '../services/authorization';
-import type { IntegrationActor } from '../services/change-context';
 import { GATEWAY_RELAY_HEADER, verifyGatewayRelayKey } from '../services/gateway/api-forward';
 import { IntegrationError } from '../services/integrations/errors';
 import { readEvents } from '../services/integrations/events';
@@ -21,12 +20,7 @@ import {
   requireIdempotencyKey,
   runIdempotent,
 } from '../services/integrations/idempotency';
-import {
-  accountableUserId,
-  touchApiKey,
-  verifyApiKey,
-  type VerifiedKey,
-} from '../services/integrations/keys';
+import { accountableUserId, touchApiKey, verifyApiKey } from '../services/integrations/keys';
 import {
   deleteMapping,
   listMappings,
@@ -55,7 +49,7 @@ import {
   updateAddonStock,
   upsertRecipe,
 } from '../services/integrations/menu-inventory';
-import { buildOpenApi, type ApiRoute } from '../services/integrations/openapi';
+import { buildOpenApi } from '../services/integrations/openapi';
 import {
   createOrder,
   payOrder,
@@ -82,28 +76,24 @@ import {
   storeInfo,
 } from '../services/integrations/read';
 import { pushCustomApiDeliveryUpdate, pushCustomApiOrder } from '../services/partners/custom-api';
+import {
+  flag,
+  id,
+  list,
+  nullableText,
+  number,
+  text,
+  type ApiRequest,
+  type Route,
+} from '../services/integrations/route';
 import { isIntegrationApiEnabled } from '../services/integrations/settings';
+import { CONNECTION_ROUTES } from './integration-connection-api';
+import { STORE_ROUTES } from './integration-store-api';
 
 const REQUESTS_PER_MINUTE = 300;
 const WRITES_PER_MINUTE = 60;
 const FAILED_SIGN_INS_PER_MINUTE = 20;
 
-type ApiRequest = Request & {
-  apiKey?: VerifiedKey;
-  apiUserId?: string;
-  integration?: IntegrationActor;
-};
-
-type Reader = (req: ApiRequest, key: VerifiedKey, res: Response) => unknown;
-type Writer = (context: WriteContext, req: ApiRequest) => unknown | Promise<unknown>;
-
-type Route = ApiRoute &
-  ({ method: 'get'; read: Reader } | { write: Writer; created?: boolean; previewable?: boolean });
-
-const text = { type: 'string' };
-const number = { type: 'number' };
-const flag = { type: 'boolean' };
-const list = (items: object) => ({ type: 'array', items });
 const productFields = {
   updated_at: { type: 'string', format: 'date-time' },
   name: text,
@@ -121,7 +111,6 @@ const paymentSchema = {
 };
 const pageQuery = ['limit', 'cursor', 'updated_since'];
 
-const id = (req: Request, name = 'id') => String(req.params[name]);
 const reference = (req: Request) => id(req, 'external_reference');
 
 /** `?validate_only=true` runs the same checks and writes nothing. */
@@ -134,7 +123,6 @@ function validateOnly(req: Request): boolean {
   });
 }
 
-const nullableText = { type: 'string', nullable: true };
 const linkBody = {
   inventory_product_external_reference: nullableText,
   inventory_product_id: nullableText,
@@ -154,8 +142,8 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     method: 'get',
     path: '/store',
     scope: null,
-    summary: 'Store name, currency, time settings and the menu write contract version',
-    read: () => ({ ...storeInfo(), menu_write_version: 1 }),
+    summary: 'Store name, currency, time settings, menu write version and the scopes of this key',
+    read: (_req, key) => ({ ...storeInfo(), menu_write_version: 1, scopes: [...key.scopes] }),
   },
   {
     method: 'get',
@@ -451,7 +439,7 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     summary: 'Link a POS record to an external identifier',
     body: { entity_type: text, entity_id: text, external_id: text },
     required: ['entity_type', 'entity_id', 'external_id'],
-    write: (context, req) => putMapping(context, req.body),
+    write: (context, req) => putMapping(context.key.externalSystem, req.body),
   },
   {
     method: 'delete',
@@ -460,7 +448,7 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     summary: 'Remove a mapping',
     body: { entity_type: text, external_id: text },
     required: ['entity_type', 'external_id'],
-    write: (context, req) => deleteMapping(context, req.body),
+    write: (context, req) => deleteMapping(context.key.externalSystem, req.body),
   },
   {
     method: 'get',
@@ -671,6 +659,8 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     },
     write: (context, req) => updateAddonStock(context, reference(req), req.body, validateOnly(req)),
   },
+  ...STORE_ROUTES,
+  ...CONNECTION_ROUTES,
 ];
 
 const ROUTE_PATTERNS = INTEGRATION_ROUTES.map((route) => ({
@@ -776,7 +766,7 @@ function serve(route: Route) {
       });
     }
     if ('read' in route) {
-      const body = route.read(request, key, res);
+      const body = await route.read(request, key, res);
       if (!res.headersSent) res.json(body);
       return;
     }

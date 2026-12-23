@@ -87,6 +87,27 @@ function makeStaffAuthHeader(userId: string, role: string): { Authorization: str
   return { Authorization: `Bearer ${token}` };
 }
 
+/** Revokes every token, then makes one lookups token with the given permissions. */
+async function replaceToken(
+  app: express.Express,
+  auth: { Authorization: string },
+  permissions?: string[],
+): Promise<request.Response> {
+  const status = await request(app).get('/api/ai/mcp/status').set(auth);
+  for (const token of status.body.tokens) {
+    const revoked = await request(app).delete(`/api/ai/mcp/tokens/${token.id}`).set(auth);
+    assertEqualOrThrow(revoked.status, 200, 'token is revoked');
+  }
+  return request(app)
+    .post('/api/ai/mcp/tokens')
+    .set(auth)
+    .send({
+      label: 'Test agent',
+      access: 'lookups',
+      permissions: permissions ?? status.body.lookupPermissions,
+    });
+}
+
 function expectTcpRefused(port: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host: '127.0.0.1', port });
@@ -251,20 +272,20 @@ async function main() {
   assertEqualOrThrow(managerEnable.status, 403, 'manager without ai.manage cannot enable MCP');
 
   const managerRotate = await request(app)
-    .post('/api/ai/mcp/rotate')
+    .post('/api/ai/mcp/tokens')
     .set(managerActiveAuth)
-    .send({});
+    .send({ label: 'x', access: 'lookups', permissions: ['ai.use'] });
   assertEqualOrThrow(
     managerRotate.status,
     403,
-    'manager without ai.manage cannot rotate MCP token',
+    'manager without ai.manage cannot create an MCP token',
   );
 
   // Owner sees disabled status by default.
   const initialStatus = await request(app).get('/api/ai/mcp/status').set(owner.authHeader);
   assertEqualOrThrow(initialStatus.status, 200, 'owner reads initial MCP status');
   assertEqualOrThrow(initialStatus.body.enabled, false, 'MCP is disabled by default');
-  assertEqualOrThrow(initialStatus.body.configured, false, 'MCP token not configured initially');
+  assertEqualOrThrow(initialStatus.body.tokens.length, 0, 'no MCP token exists initially');
   assertEqualOrThrow(initialStatus.body.endpointPath, '/mcp', 'endpointPath is /mcp');
   assertEqualOrThrow(initialStatus.body.endpointUrl, null, 'endpointUrl is null while disabled');
   assertEqualOrThrow(initialStatus.body.token, undefined, 'status never returns raw token');
@@ -326,7 +347,7 @@ async function main() {
     .send({ enabled: true });
   assertEqualOrThrow(enableRes.status, 200, 'owner enables MCP');
   assertEqualOrThrow(enableRes.body.enabled, true, 'MCP enabled flag is true');
-  assertEqualOrThrow(enableRes.body.configured, true, 'MCP configured flag is true');
+  assertEqualOrThrow(enableRes.body.tokens.length, 1, 'the first switch-on makes one token');
   assertEqualOrThrow(enableRes.body.endpointPath, '/mcp', 'enabled endpointPath is /mcp');
   const firstToken: string = enableRes.body.token;
   const tenantId: string = enableRes.body.tenantId;
@@ -374,9 +395,11 @@ async function main() {
       `SQLite settings.${row.key} never stores raw token`,
     );
   }
-  const hashRow = settingsRows.find((r) => r.key === 'ai_mcp_token_hash');
+  const storedToken = db.prepare('SELECT * FROM ai_mcp_tokens').get() as Record<string, string>;
+  assertEqualOrThrow(storedToken.access, 'lookups', 'the first token can only use lookups');
   assertOrThrow(
-    Boolean(hashRow && /^[0-9a-f]{32}:[0-9a-f]{64}$/.test(hashRow.value)),
+    !JSON.stringify(storedToken).includes(firstToken) &&
+      /^[0-9a-f]{32}:[0-9a-f]{64}$/.test(storedToken.token_hash),
     'stored token hash uses random salt + SHA-256 hex digest',
   );
 
@@ -798,15 +821,12 @@ async function main() {
   const oversized = await request(mcpBaseUrl)
     .post('/mcp')
     .set('Authorization', `Bearer ${firstToken}`)
-    .send({ jsonrpc: '2.0', id: 8, method: 'ping', params: { pad: 'x'.repeat(70_000) } });
-  assertEqualOrThrow(oversized.status, 413, 'oversized payload (>64KB) rejected with 413');
+    .send({ jsonrpc: '2.0', id: 8, method: 'ping', params: { pad: 'x'.repeat(530_000) } });
+  assertEqualOrThrow(oversized.status, 413, 'oversized payload (>512KB) rejected with 413');
 
   // 9. Scoped RBAC enforcement: narrow token permissions & verify tools/list + tools/call deny immediately.
-  const scopedRotate = await request(app)
-    .post('/api/ai/mcp/rotate')
-    .set(owner.authHeader)
-    .send({ permissions: ['ai.use', 'reports.view'] });
-  assertEqualOrThrow(scopedRotate.status, 200, 'token rotation with narrowed permissions succeeds');
+  const scopedRotate = await replaceToken(app, owner.authHeader, ['ai.use', 'reports.view']);
+  assertEqualOrThrow(scopedRotate.status, 201, 'token rotation with narrowed permissions succeeds');
   const secondToken: string = scopedRotate.body.token;
   assertOrThrow(secondToken !== firstToken, 'rotated token differs from original token');
 
@@ -1084,15 +1104,16 @@ async function main() {
      VALUES (?, 'Owner', '2026-06-15 17:00:00', 5000, 'open')`,
   ).run(owner.userId);
 
-  const narrowSecondaryRotate = await request(app)
-    .post('/api/ai/mcp/rotate')
-    .set(owner.authHeader)
-    .send({
-      permissions: ['ai.use', 'audit.view', 'inventory.manage', 'reports.view', 'cash.day-close'],
-    });
+  const narrowSecondaryRotate = await replaceToken(app, owner.authHeader, [
+    'ai.use',
+    'audit.view',
+    'inventory.manage',
+    'reports.view',
+    'cash.day-close',
+  ]);
   assertEqualOrThrow(
     narrowSecondaryRotate.status,
-    200,
+    201,
     'narrowed token without secondary permissions succeeds',
   );
   const narrowSecondaryToken: string = narrowSecondaryRotate.body.token;
@@ -1170,24 +1191,19 @@ async function main() {
     'shifts_summary still returns day closures without cash.shifts.view',
   );
 
-  const fullSecondaryRotate = await request(app)
-    .post('/api/ai/mcp/rotate')
-    .set(owner.authHeader)
-    .send({
-      permissions: [
-        'ai.use',
-        'audit.view',
-        'audit.security.view',
-        'inventory.manage',
-        'supplies.manage',
-        'reports.view',
-        'cash.day-close',
-        'cash.shifts.view',
-      ],
-    });
+  const fullSecondaryRotate = await replaceToken(app, owner.authHeader, [
+    'ai.use',
+    'audit.view',
+    'audit.security.view',
+    'inventory.manage',
+    'supplies.manage',
+    'reports.view',
+    'cash.day-close',
+    'cash.shifts.view',
+  ]);
   assertEqualOrThrow(
     fullSecondaryRotate.status,
-    200,
+    201,
     'token rotation accepts optional secondary read permissions',
   );
   const fullSecondaryToken: string = fullSecondaryRotate.body.token;
@@ -1242,8 +1258,8 @@ async function main() {
   );
 
   // 10b. Live permission revocation and bound-user deactivation fail closed immediately.
-  const owner2Rotate = await request(app).post('/api/ai/mcp/rotate').set(owner2Auth).send({});
-  assertEqualOrThrow(owner2Rotate.status, 200, 'second owner with ai.manage can rotate MCP token');
+  const owner2Rotate = await replaceToken(app, owner2Auth);
+  assertEqualOrThrow(owner2Rotate.status, 201, 'second owner with ai.manage can rotate MCP token');
   const owner2Token: string = owner2Rotate.body.token;
 
   db.prepare(
@@ -1278,10 +1294,16 @@ async function main() {
     .set(owner.authHeader)
     .send({ enabled: true });
   assertEqualOrThrow(reboundOwnerRes.status, 200, 'owner re-enabling after owner-2 succeeds');
-  const reboundOwnerToken: string = reboundOwnerRes.body.token;
+  assertEqualOrThrow(
+    reboundOwnerRes.body.token,
+    undefined,
+    're-enabling never hands out a token while others exist',
+  );
+  const reboundToken = await replaceToken(app, owner.authHeader);
+  const reboundOwnerToken: string = reboundToken.body.token;
   assertOrThrow(
     typeof reboundOwnerToken === 'string' && reboundOwnerToken !== owner2Token,
-    're-enabling as a different principal rotates and returns a new token',
+    'a new token replaces the revoked one',
   );
   const oldOwner2TokenAfterRebind = await request(mcpBaseUrl)
     .post('/mcp')
@@ -1577,7 +1599,7 @@ async function main() {
   // 12. Audit log verification: all lifecycle & tool events recorded with ZERO token leakage.
   const auditRows = db
     .prepare(
-      "SELECT action, outcome, source, entity_id, details_json, search_text FROM audit_log WHERE action LIKE 'ai_mcp.%'",
+      "SELECT action, outcome, source, entity_id, details_json, search_text FROM audit_log WHERE action LIKE 'ai_mcp%'",
     )
     .all() as {
     action: string;
@@ -1589,7 +1611,8 @@ async function main() {
   }[];
   const actions = new Set(auditRows.map((r) => r.action));
   assertOrThrow(actions.has('ai_mcp.enabled'), 'audit log records ai_mcp.enabled');
-  assertOrThrow(actions.has('ai_mcp.rotated'), 'audit log records ai_mcp.rotated');
+  assertOrThrow(actions.has('ai_mcp_token.created'), 'audit log records ai_mcp_token.created');
+  assertOrThrow(actions.has('ai_mcp_token.revoked'), 'audit log records ai_mcp_token.revoked');
   assertOrThrow(actions.has('ai_mcp.disabled'), 'audit log records ai_mcp.disabled');
   assertOrThrow(actions.has('ai_mcp.tool_called'), 'audit log records ai_mcp.tool_called');
 
@@ -1646,6 +1669,11 @@ async function main() {
     0,
     'invalidateIntegrationCredentials removes all ai_mcp_* keys',
   );
+  assertEqualOrThrow(
+    db.prepare('SELECT COUNT(*) FROM ai_mcp_tokens').pluck().get(),
+    0,
+    'a restore ends every MCP token',
+  );
   const keptAfterInvalidate = db
     .prepare("SELECT value FROM settings WHERE key = 'aiXmcpYkeep'")
     .get() as { value: string } | undefined;
@@ -1662,6 +1690,11 @@ async function main() {
     .prepare("SELECT key FROM settings WHERE key LIKE 'ai\\_mcp\\_%' ESCAPE '\\'")
     .all() as { key: string }[];
   assertEqualOrThrow(remainingMcpSettings.length, 0, 'backup scrubbing removes all ai_mcp_* keys');
+  assertEqualOrThrow(
+    db.prepare('SELECT COUNT(*) FROM ai_mcp_tokens').pluck().get(),
+    0,
+    'backups carry no MCP token',
+  );
   const keptAfterScrub = db
     .prepare("SELECT value FROM settings WHERE key = 'aiXmcpYkeep'")
     .get() as { value: string } | undefined;

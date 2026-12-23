@@ -30,6 +30,7 @@ export const LANDING_PAGE_CANDIDATES = [
   ['printers.manage', '/print-test'],
   ['reports.view', '/staff-comparison'],
   ['cash.variance.review', '/variance-review'],
+  ['ai.use', '/agent-requests'],
 ] as const;
 
 export function getLandingPage(tenant?: Tenant | null): string {
@@ -103,6 +104,7 @@ export const PAGE_PERMISSIONS = [
   ['/audit', 'audit.view'],
   ['/staff-comparison', 'reports.view'],
   ['/variance-review', 'cash.variance.review'],
+  ['/agent-requests', 'ai.use'],
 ] as const;
 
 /** My Reports opens for own-scope holders and for anyone with store-wide report access. */

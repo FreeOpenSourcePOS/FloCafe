@@ -278,19 +278,21 @@ export function listStock(query: PageQuery) {
   };
 }
 
+export const tableModel = (table: Row) => ({
+  id: table.id,
+  number: table.number,
+  capacity: table.capacity,
+  floor: table.floor,
+  section: table.section,
+  status: table.status,
+  available: table.is_active === 1,
+  updated_at: isoTime(table.updated_at),
+});
+
 export function listTables(query: PageQuery) {
   const { rows, next_cursor } = page('tables', [], [], query);
   return {
-    data: rows.map((table) => ({
-      id: table.id,
-      number: table.number,
-      capacity: table.capacity,
-      floor: table.floor,
-      section: table.section,
-      status: table.status,
-      available: table.is_active === 1,
-      updated_at: isoTime(table.updated_at),
-    })),
+    data: rows.map(tableModel),
     next_cursor,
   };
 }
@@ -430,6 +432,12 @@ export function filterReplyForScopes(body: unknown, scopes: Scopes): unknown {
   const record = body as Record<string, unknown>;
   let next: Record<string, unknown> | null = null;
   const ensureCopy = () => (next ??= { ...record });
+
+  if (!scopes.has('customers:read') && Array.isArray(record.codes)) {
+    ensureCopy().codes = record.codes.map(
+      ({ phone: _phone, customer_name: _name, ...code }) => code,
+    );
+  }
 
   if (
     !scopes.has('customers:read') &&

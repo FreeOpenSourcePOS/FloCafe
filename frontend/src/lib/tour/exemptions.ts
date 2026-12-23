@@ -10,4 +10,5 @@ export const TOUR_EXEMPTIONS: readonly TourExemption[] = [
     route: '/variance-review',
     reason: 'Review list with a single action per row, no setup steps.',
   },
+  { route: '/agent-requests', reason: 'Opt-in decision list, no setup steps.' },
 ];

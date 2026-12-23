@@ -10661,7 +10661,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
   ...extra.migrations141To147(() => db),
   ...extra.migration148(() => db),
   ...extra.migration149(() => db),
-  ...extra.migration150To169(() => db),
+  ...extra.migration150To170(() => db),
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */
@@ -10931,7 +10931,7 @@ export function invalidateIntegrationCredentials(target: Database.Database): voi
       .run(AI_CREDENTIAL_ID_SETTING_KEY, now());
     target.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_mcp\\_%' ESCAPE '\\'").run();
   }
-  for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {
+  for (const table of extra.RESTORE_CLEARED_TABLES) {
     if (tables.has(table)) target.prepare(`DELETE FROM ${table}`).run();
   }
   if (tables.has('webhook_endpoints')) {

@@ -34,6 +34,12 @@ const SCOPE_LABELS = {
   'customers:read': 'scopeCustomersRead',
   'tables:read': 'scopeTablesRead',
   'events:read': 'scopeEventsRead',
+  'tables:write': 'scopeTablesWrite',
+  'coupons:read': 'scopeCouponsRead',
+  'coupons:write': 'scopeCouponsWrite',
+  'customers:write': 'scopeCustomersWrite',
+  'reports:read': 'scopeReportsRead',
+  'webhooks:manage': 'scopeWebhooksManage',
 } as const satisfies Record<IntegrationScope, string>;
 
 export function ApiKeysCard({

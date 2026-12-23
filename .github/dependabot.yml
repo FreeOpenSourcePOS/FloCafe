@@ -5,6 +5,7 @@ updates:
     directories:
       - "/"
       - "/frontend"
+      - "/mcp"
     schedule:
       interval: "weekly"
       day: "monday"

@@ -38,6 +38,8 @@ export type AuditRecord = {
   events?: DomainEventType[] | null;
   eventData?: Record<string, unknown>;
   db?: Database.Database;
+  /** Ties rows written outside one request together; the request's own id otherwise. */
+  correlationId?: string;
 };
 
 const PERSONAL_ENTITIES = new Set(['customer']);
@@ -129,7 +131,7 @@ function insertAuditRow(db: Database.Database, record: AuditRecord): number {
       context?.ip ?? null,
       record.amount ?? null,
       orderRef === null ? null : String(orderRef),
-      context?.correlationId ?? null,
+      record.correlationId ?? context?.correlationId ?? null,
       jsonOrNull(changes),
       jsonOrNull(details),
       searchText,

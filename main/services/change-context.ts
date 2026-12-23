@@ -59,13 +59,16 @@ export function changeContextMiddleware(surface: 'pos' | 'kds' | 'server_app') {
     if (path.startsWith('/api/integrations/v1')) source = 'api';
     else if (proxied !== null) source = 'server_app';
     else if (surface === 'pos' && path.startsWith('/api/kds')) source = 'kds';
+    const agent = (req as Request & { agentCall?: { correlationId: string } }).agentCall;
+    if (agent) source = 'ai';
     const operationId = req.get('x-operation-id');
     storage.run(
       {
         request: req,
         source,
         ip: normalizeAddress(proxied !== null ? proxied : req.socket.remoteAddress),
-        correlationId: isOperationReference(operationId) ? operationId : randomUUID(),
+        correlationId:
+          agent?.correlationId ?? (isOperationReference(operationId) ? operationId : randomUUID()),
       },
       () => {
         observeRefusal?.(req, res);

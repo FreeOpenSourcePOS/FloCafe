@@ -192,6 +192,8 @@ function auditView(row: EndpointRow) {
   };
 }
 
+export const getWebhook = (id: string): WebhookSummary => summary(endpoint(id));
+
 export function listWebhooks(): WebhookSummary[] {
   return (
     getDatabase()
@@ -337,13 +339,15 @@ export function listDeliveries(id: string, beforeId?: unknown): WebhookDelivery[
 }
 
 /** Queues the same event, with the same id, so a receiver can recognise it. */
-export function replayDelivery(deliveryId: number): void {
+export function replayDelivery(deliveryId: number, webhookId?: string): void {
   withTxn(() => {
     const db = getDatabase();
     const row = db.prepare('SELECT * FROM webhook_deliveries WHERE id = ?').get(deliveryId) as
       | DeliveryRow
       | undefined;
-    if (!row) throw new IntegrationError(404, 'delivery_not_found', 'Delivery not found');
+    if (!row || (webhookId !== undefined && row.endpoint_id !== webhookId)) {
+      throw new IntegrationError(404, 'delivery_not_found', 'Delivery not found');
+    }
     db.prepare(
       `UPDATE webhook_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ?,
          last_error = NULL, delivered_at = NULL WHERE id = ?`,
@@ -584,7 +588,7 @@ export async function deliverDueWebhooks(): Promise<void> {
 /** Sends a test event now and reports the outcome. */
 export async function sendTestEvent(
   id: string,
-  options?: { admission?: DatabaseAdmissionReservation },
+  options?: { admission?: DatabaseAdmissionReservation; data?: Record<string, string> },
 ): Promise<WebhookDelivery> {
   if (stopping.controller.signal.aborted) {
     throw new IntegrationError(503, 'shutting_down', 'Server is shutting down');
@@ -612,7 +616,7 @@ export async function sendTestEvent(
       version: 1,
       occurred_at: new Date().toISOString(),
       actor: { type: 'system', id: null },
-      data: {},
+      data: options?.data ?? {},
     });
     const db = getDatabase();
     // A far-off attempt time keeps the scheduler from sending it a second time.

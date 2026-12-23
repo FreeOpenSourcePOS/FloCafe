@@ -47,6 +47,8 @@ import { buildCspHeader } from './csp';
 import { resolveContainedPath } from './lib/path-containment';
 import { getAppVersion, setServerPort } from './server-state';
 import { recordReviewLaunch } from './services/review-prompt';
+import { claimAgentCall } from './services/mcp/agent-call';
+import { withPermissionCeiling } from './services/permission-ceiling';
 import { changeContextMiddleware, setRefusalObserver } from './services/change-context';
 import { observeApprovalRefusal } from './services/approval-audit';
 import { isDemoMode } from './demo/runtime';
@@ -127,6 +129,18 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
     /^\/api\/support-ticket\/pre-login\/[0-9a-f-]{36}\/status$/i.test(reqPath)
   ) {
     next();
+    return;
+  }
+
+  const agentCall = claimAgentCall(req);
+  if (agentCall !== undefined) {
+    const status = agentCall && getUserAuthStatus(agentCall.userId, { fresh: true });
+    if (!agentCall || !status?.isActive) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    Object.assign(req, { user: { userId: agentCall.userId, role: status.role }, agentCall });
+    withPermissionCeiling(agentCall.userId, agentCall.permissions, next);
     return;
   }
 

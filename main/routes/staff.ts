@@ -17,6 +17,7 @@ import { isValidEmail, signFreshSessionToken } from './auth';
 import { ROLE_ACCESS, ROLE_KEYS, OPERATIONAL_ROLES, hasRole } from '../../shared/role-permissions';
 import { recordAudit } from '../services/audit-log';
 import { revokeApiKeysByCreator } from '../services/integrations/keys';
+import { revokeMcpTokensOfUser } from '../services/mcp/tokens';
 
 const router = Router();
 
@@ -666,6 +667,7 @@ router.post('/:id/deactivate', requireStaffWrite, (req: Request, res: Response) 
       }
       if (updateResult.changes > 0) {
         revokeApiKeysByCreator(String(req.params.id), db);
+        revokeMcpTokensOfUser(String(req.params.id));
         recordAudit({
           action: 'staff.archived',
           entityId: String(req.params.id),

@@ -3,8 +3,21 @@ import expressRateLimit from 'express-rate-limit';
 import { applyAiMcpConfig } from '../ai-mcp-http-server';
 import type { DatabaseAdmissionReservation } from '../db';
 import { AiError } from '../services/ai-error';
-import { getAiMcpStatus, rotateAiMcpToken } from '../services/ai-mcp-server';
 import { requirePermission } from '../services/authorization';
+import {
+  ApprovalError,
+  approveRequest,
+  closeRequest,
+  listApprovals,
+} from '../services/mcp/approvals';
+import { canReceiveRequests } from '../services/mcp/requesters';
+import {
+  createMcpToken,
+  getAiMcpStatus,
+  revokeMcpToken,
+  updateMcpToken,
+  type McpTokenInput,
+} from '../services/mcp/tokens';
 
 type StaffRequest = Request & {
   user?: { userId?: string };
@@ -20,6 +33,10 @@ function staffUserId(req: Request): string {
 function handleManagementError(res: Response, err: unknown): void {
   if (err instanceof AiError) {
     res.status(err.statusCode).json({ error: err.message });
+    return;
+  }
+  if (err instanceof ApprovalError) {
+    res.status(err.statusCode).json({ error: err.message, code: err.code });
     return;
   }
   res.locals.postHogError = err;
@@ -52,10 +69,7 @@ router.put('/config', requirePermission('ai.manage'), managementLimiter, async (
     const body = req.body as Record<string, unknown>;
     const { status, token } = await applyAiMcpConfig(
       staffUserId(req),
-      {
-        enabled: body.enabled,
-        permissions: body.permissions,
-      },
+      { enabled: body.enabled },
       (req as StaffRequest).databaseAdmissionReservation,
     );
     res.json({ ...status, ...(token ? { token } : {}) });
@@ -64,19 +78,84 @@ router.put('/config', requirePermission('ai.manage'), managementLimiter, async (
   }
 });
 
-router.post('/rotate', requirePermission('ai.manage'), managementLimiter, (req, res) => {
+const manageTokens = [requirePermission('ai.manage'), managementLimiter] as const;
+
+function tokenInput(req: Request): McpTokenInput {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    throw new AiError(400, 'Invalid token details');
+  }
+  return req.body as McpTokenInput;
+}
+
+/** The secret is in this reply only. */
+router.post('/tokens', ...manageTokens, (req, res) => {
   try {
-    const body =
-      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-        ? (req.body as Record<string, unknown>)
-        : {};
-    const { status, token } = rotateAiMcpToken(staffUserId(req), {
-      permissions: body.permissions,
-    });
-    res.json({ ...status, token });
+    const { summary, token } = createMcpToken(staffUserId(req), tokenInput(req));
+    res.status(201).json({ created: summary, token, ...getAiMcpStatus() });
   } catch (err) {
     handleManagementError(res, err);
   }
 });
+
+router.patch('/tokens/:id', ...manageTokens, (req, res) => {
+  try {
+    updateMcpToken(staffUserId(req), String(req.params.id), tokenInput(req));
+    res.json(getAiMcpStatus());
+  } catch (err) {
+    handleManagementError(res, err);
+  }
+});
+
+router.delete('/tokens/:id', ...manageTokens, (req, res) => {
+  try {
+    revokeMcpToken(staffUserId(req), String(req.params.id));
+    res.json(getAiMcpStatus());
+  } catch (err) {
+    handleManagementError(res, err);
+  }
+});
+
+// ── Requests an agent left for the signed-in person ─────────────────────────
+
+const decide = [requirePermission('ai.use'), managementLimiter] as const;
+
+router.get('/approvals', requirePermission('ai.use'), (req, res) => {
+  try {
+    res.json({ enabled: canReceiveRequests(), approvals: listApprovals(staffUserId(req)) });
+  } catch (err) {
+    handleManagementError(res, err);
+  }
+});
+
+/** `reply` may hold a new key or secret: it is in this answer only. */
+router.post('/approvals/:id/approve', ...decide, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const { secret, fields } = (req.body ?? {}) as Record<string, unknown>;
+    res.json(
+      await approveRequest(
+        staffUserId(req),
+        String(req.params.id),
+        { secret, fields },
+        (req as StaffRequest).databaseAdmissionReservation,
+      ),
+    );
+  } catch (err) {
+    handleManagementError(res, err);
+  }
+});
+
+for (const [action, how] of [
+  ['decline', 'declined'],
+  ['finish', 'finished'],
+] as const) {
+  router.post(`/approvals/:id/${action}`, ...decide, (req, res) => {
+    try {
+      res.json({ approval: closeRequest(staffUserId(req), String(req.params.id), how) });
+    } catch (err) {
+      handleManagementError(res, err);
+    }
+  });
+}
 
 export const aiMcpRoutes = router;

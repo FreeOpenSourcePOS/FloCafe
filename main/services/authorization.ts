@@ -9,6 +9,7 @@ import {
   type PermissionId,
 } from '../../shared/permissions';
 import { isRole, type Role } from '../../shared/role-permissions';
+import { permissionCeilingFor } from './permission-ceiling';
 
 export type PermissionSource =
   | 'shipped_default'
@@ -137,6 +138,7 @@ export function resolveEffectivePermissions(userId: string): EffectivePermission
 
   const rolePermissions = resolveRolePermissions(user.role);
   const userOverrides = readUserPermissionOverrides(userId);
+  const ceiling = permissionCeilingFor(userId);
 
   const permissionIds = new Set<PermissionId>();
   const decisions = {} as Record<PermissionId, PermissionDecision>;
@@ -154,6 +156,9 @@ export function resolveEffectivePermissions(userId: string): EffectivePermission
     } else {
       decision = rolePermissions.decisions[permissionId];
     }
+    if (decision.allowed && ceiling && !ceiling.has(permissionId)) {
+      decision = { ...decision, allowed: false };
+    }
     decisions[permissionId] = decision;
     if (decision.allowed) permissionIds.add(permissionId);
   }
@@ -165,9 +170,18 @@ export function hasPermission(userId: string, permissionId: PermissionId): boole
   return resolveEffectivePermissions(userId)?.permissionIds.has(permissionId) === true;
 }
 
+export type PermissionGuard = {
+  all: readonly PermissionId[];
+  any: readonly PermissionId[];
+};
+
+/** Lets the agent catalog be checked against what each route really asks for. */
+const guarded = (guard: PermissionGuard, handler: RequestHandler): RequestHandler =>
+  Object.assign(handler, { permissionGuard: guard });
+
 /** Permission middleware for migration away from requireRole. */
 export function requirePermission(permissionId: PermissionId): RequestHandler {
-  return (req, res, next) => {
+  return guarded({ all: [permissionId], any: [] }, (req, res, next) => {
     const userId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
     if (!userId)
       return res
@@ -181,11 +195,11 @@ export function requirePermission(permissionId: PermissionId): RequestHandler {
       });
     }
     next();
-  };
+  });
 }
 
 export function requireAnyPermission(...permissionIds: PermissionId[]): RequestHandler {
-  return (req, res, next) => {
+  return guarded({ all: [], any: permissionIds }, (req, res, next) => {
     const userId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
     if (!userId)
       return res
@@ -199,7 +213,7 @@ export function requireAnyPermission(...permissionIds: PermissionId[]): RequestH
       return res.status(403).json({ error: 'Insufficient permissions', code: 'permission_denied' });
     }
     next();
-  };
+  });
 }
 
 /** Without `reports.view` a caller must name their own `session_id`; never store-wide totals. */

@@ -75,6 +75,7 @@ Recurring procedures with an outcome.
 | [adding-a-language.md](guides/adding-a-language.md)     | Adding a locale, from scaffolding to the verification commands.                           |
 | [adding-a-tax-pack.md](guides/adding-a-tax-pack.md)     | Authoring and shipping a country tax pack.                                                |
 | [code-search.md](guides/code-search.md)                 | Setting up optional local indexed code search for agents and contributors.                |
+| [connecting-an-agent.md](guides/connecting-an-agent.md) | Connecting Claude Code or another agent, and building a two-way integration. |
 | [hosting-the-gateway.md](guides/hosting-the-gateway.md) | Running the ordering gateway as a free hosted service, with a paid plan, or for yourself. |
 | [showcase-recording.md](guides/showcase-recording.md)   | Capturing and transcoding automated visual feature showcase assets.                       |
 | [testing-printers.md](guides/testing-printers.md)       | Validating a physical printer against the print pipeline.                                 |
@@ -103,6 +104,7 @@ was rejected, so a future reader does not re-open a settled question.
 | [0005-owner-configurable-permissions-with-fixed-context-policy.md](decisions/0005-owner-configurable-permissions-with-fixed-context-policy.md) | Permissions are owner-configurable; sensitive context-policy checks are not.                                                       |
 | [0006-ai-tool-execution.md](decisions/0006-ai-tool-execution.md)                                                                               | AI tools run through one registry and executor; financial and destructive actions are prepare-only.                                |
 | [0007-ai-provider-and-capability-model.md](decisions/0007-ai-provider-and-capability-model.md)                                                 | Saved providers, one assignment per capability, owner consent per provider, keys in a vault, typed errors and consented fallbacks. |
+| [0008-mcp-writes.md](decisions/0008-mcp-writes.md) | Outside agents may change the store through its own API; a person decides on anything sensitive. |
 
 ## Operator guides
 

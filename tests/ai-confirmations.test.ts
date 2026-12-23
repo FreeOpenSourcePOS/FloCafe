@@ -823,8 +823,11 @@ async function main(): Promise<void> {
   );
   const Database = require('better-sqlite3');
   const old = new Database(':memory:');
-  extra.aiConfirmations(old);
-  extra.aiConfirmations(old);
+  old.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
+  for (let run = 0; run < 2; run += 1) {
+    extra.aiConfirmations(old);
+    extra.mcpTokens(old);
+  }
   assertOrThrow(
     old.prepare('PRAGMA table_info(ai_confirmations)').all().length === cols.length,
     'migration is idempotent',

@@ -9,6 +9,7 @@ export type ApiRoute = {
   query?: readonly string[];
   body?: Record<string, object>;
   required?: readonly string[];
+  direct?: boolean;
 };
 
 const errorResponse = {
@@ -25,7 +26,7 @@ function operation(route: ApiRoute) {
       schema: { type: 'string' },
     })),
     ...(route.query ?? []).map((name) => ({ name, in: 'query', schema: { type: 'string' } })),
-    ...(route.method === 'get'
+    ...(route.method === 'get' || route.direct
       ? []
       : [{ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } }]),
   ];

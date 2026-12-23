@@ -1,6 +1,6 @@
 # 0006: AI tools run through one registry and executor, and financial actions are prepare-only
 
-Status: Accepted
+Status: Accepted; the limits on local MCP clients are replaced by [0008](0008-mcp-writes.md)
 Recorded: 2026-12-12
 
 ## Context

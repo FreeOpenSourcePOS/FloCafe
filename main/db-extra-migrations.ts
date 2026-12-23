@@ -261,6 +261,14 @@ export function migration149(getDb: () => Database.Database): Entry[] {
   ];
 }
 
+/** Credentials and queues of the previous installation, emptied by a restore. */
+export const RESTORE_CLEARED_TABLES = [
+  'api_keys',
+  'integration_idempotency',
+  'webhook_deliveries',
+  'ai_mcp_tokens',
+];
+
 /** AI tables wiped from backups and skipped by export and import, children first. */
 export const AI_ERASE_TABLES = [
   'ai_generated_assets',
@@ -275,6 +283,7 @@ export const AI_ERASE_TABLES = [
   'ai_tool_calls',
   'ai_confirmations',
   'ai_model_pricing',
+  'ai_mcp_tokens',
 ];
 
 /** Migration 150: saved AI providers, their discovered models and per-capability assignments. */
@@ -874,5 +883,65 @@ export function migration150To169(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To168(getDb),
     { version: 169, name: 'add_supply_consumption', up: () => supplyConsumption(getDb()) },
+  ];
+}
+
+const LEGACY_MCP_TOKEN_KEYS = [
+  'ai_mcp_token_hash',
+  'ai_mcp_token_id',
+  'ai_mcp_token_hint',
+  'ai_mcp_token_created_at',
+  'ai_mcp_bound_user_id',
+  'ai_mcp_bound_role',
+  'ai_mcp_allowed_permissions',
+];
+
+/** Migration 170: named MCP tokens, and confirmations that a token rather than a chat asked for. */
+export function mcpTokens(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ai_mcp_tokens (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      token_hash TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      access TEXT NOT NULL DEFAULT 'lookups' CHECK (access IN ('lookups', 'read', 'write')),
+      permissions_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT,
+      last_used_at TEXT
+    );
+  `);
+  const columns = (db.pragma('table_info(ai_confirmations)') as { name: string }[]).map(
+    ({ name }) => name,
+  );
+  if (columns.length > 0 && !columns.includes('mcp_token_id')) {
+    db.exec('ALTER TABLE ai_confirmations ADD COLUMN mcp_token_id TEXT');
+  }
+  const read = db.prepare('SELECT value FROM settings WHERE key = ?').pluck();
+  const value = (key: string) => String(read.get(key) ?? '').trim();
+  const id = value('ai_mcp_token_id');
+  const hash = value('ai_mcp_token_hash');
+  const userId = value('ai_mcp_bound_user_id');
+  if (/^[0-9a-f]{12}$/.test(id) && /^[0-9a-f]{32}:[0-9a-f]{64}$/.test(hash) && userId) {
+    db.prepare(
+      `INSERT OR IGNORE INTO ai_mcp_tokens
+         (id, label, token_hash, user_id, access, permissions_json, created_at)
+       VALUES (?, 'Local MCP', ?, ?, 'lookups', ?, COALESCE(NULLIF(?, ''), datetime('now')))`,
+    ).run(
+      id,
+      hash,
+      userId,
+      value('ai_mcp_allowed_permissions') || '[]',
+      value('ai_mcp_token_created_at'),
+    );
+  }
+  const remove = db.prepare('DELETE FROM settings WHERE key = ?');
+  for (const key of LEGACY_MCP_TOKEN_KEYS) remove.run(key);
+}
+
+export function migration150To170(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To169(getDb),
+    { version: 170, name: 'add_mcp_tokens', up: () => mcpTokens(getDb()) },
   ];
 }

@@ -20,11 +20,23 @@ export const INTEGRATION_SCOPES = [
   'customers:read',
   'tables:read',
   'events:read',
+  'tables:write',
+  'coupons:read',
+  'coupons:write',
+  'customers:write',
+  'reports:read',
+  'webhooks:manage',
 ] as const;
 export type IntegrationScope = (typeof INTEGRATION_SCOPES)[number];
 
-/** Never preselected: a key with it can record money as received. */
-export const SENSITIVE_SCOPES: readonly IntegrationScope[] = ['payments:record'];
+/** Never preselected: these record money, give discounts, or reach personal data or webhooks. */
+export const SENSITIVE_SCOPES: readonly IntegrationScope[] = [
+  'payments:record',
+  'coupons:write',
+  'customers:write',
+  'reports:read',
+  'webhooks:manage',
+];
 
 /**
  * The staff permission behind each scope. A key never does more than the person
@@ -41,6 +53,12 @@ export const SCOPE_PERMISSIONS: Readonly<Record<IntegrationScope, PermissionId |
   'customers:read': 'customers.view',
   'tables:read': 'tables.view',
   'events:read': null,
+  'tables:write': 'tables.manage',
+  'coupons:read': 'coupons.manage',
+  'coupons:write': 'coupons.manage',
+  'customers:write': 'customers.edit',
+  'reports:read': 'reports.view',
+  'webhooks:manage': 'integrations.manage',
 };
 
 /** Menu fields an owner may let a website change. All are off by default. */

@@ -154,6 +154,14 @@ const PAGE_DEFINITIONS: readonly PageDefinition[] = [
     isVisible: (ctx) => tenantCan(ctx.tenant, 'cash.variance.review'),
   },
   {
+    id: 'page-agent-requests',
+    href: '/agent-requests',
+    navKey: 'agentRequests',
+    icon: 'dashboard',
+    keywords: ['mcp', 'ai', 'agent', 'approve', 'approvals', 'requests'],
+    isVisible: (ctx) => tenantCan(ctx.tenant, 'ai.use'),
+  },
+  {
     id: 'page-channel-orders',
     href: '/channel-orders',
     navKey: 'channelOrders',

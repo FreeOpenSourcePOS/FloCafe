@@ -1249,6 +1249,9 @@ upsert creates a new record, because display names are never used as identity.
 | `PUT`  | `/menu/addon-groups/:external_reference`                                   | `menu:write`                          | `name`, `description`, `required`, `min_selection`, `max_selection`, `allow_multiple_quantities`, `sort_order`, `available`, `options`, `updated_at`                              |
 | `PUT`  | `/menu/products/:external_reference`                                       | `menu:write`                          | `name`, `description`, `category_external_reference`, `price`, `available`, `sku`, `tax_category_id`, `tax_behavior`, `tags`, `dietary_tags`, `image`, `sort_order`, `updated_at` |
 | `POST` | `/menu/products/:external_reference/addon-groups`                          | `menu:write`                          | `add_external_references`, `remove_external_references`, `remove_ids`                                                                                                             |
+| `DELETE` | `/menu/categories/:external_reference`                                    | `menu:write`                          | none                                                                                                                                                                              |
+| `DELETE` | `/menu/addon-groups/:external_reference`                                  | `menu:write`                          | none                                                                                                                                                                              |
+| `DELETE` | `/menu/products/:external_reference`                                      | `menu:write`                          | none                                                                                                                                                                              |
 | `GET`  | `/inventory/supplies`                                                      | `inventory:read` + `supplies.manage`  | none                                                                                                                                                                              |
 | `GET`  | `/inventory/products/:external_reference/association`                      | `inventory:read`                      | none                                                                                                                                                                              |
 | `GET`  | `/inventory/products/:external_reference/recipe`                           | `inventory:read` + `supplies.manage`  | none                                                                                                                                                                              |
@@ -1275,10 +1278,18 @@ A permission named after `+` is one the staff member accountable for the key mus
   check `updated_at` only when it is sent.
 - **Owner field groups.** Prices, availability, names/descriptions/tags and images follow the same
   Settings switches as product sync (`403` `field_group_disabled`).
-- **Retiring.** Send `available: false`. Nothing is deleted. Options left out of `options` are
+- **Retiring.** Send `available: false`. Options left out of `options` are
   unchanged. A retired group or option keeps its reference, so a later upsert revives it. A category
   with subcategories cannot be retired (`409` `category_in_use`). A category or product deleted by
   staff loses its reference, and the next upsert creates a new record.
+- **Deleting.** `DELETE` on a category, add-on group or product archives it the way the staff delete
+  routes do (products and categories gain `deleted_at`; a group is deactivated), drops this system's
+  mapping, and replies `{ id, external_reference, deleted }`. Only a record mapped to the caller's
+  `external_system` can be deleted; an unknown or unmapped reference deletes nothing and replies
+  `deleted: false`, so a retry is safe. The next upsert of the reference creates a new record.
+  Deleting needs the owner availability field group. A category with subcategories or products is
+  `409` `category_in_use`, and a product another product or variant takes stock from is
+  `409` `product_in_use`; move or unlink those first. Permanent deletion stays with staff Removal.
 - **Recipe lines.** A sent `items` list replaces the whole recipe, so a line is removed by leaving it
   out of the list (1 to 100 lines). Omitting `items` keeps every line; `active: false` switches the
   recipe off without deleting it.

@@ -38,7 +38,6 @@ import {
 } from '../services/integrations/menu-sync';
 import {
   changeProductAddonGroups,
-  deleteMenuRecord,
   readMenu,
   upsertAddonGroup,
   upsertCategory,
@@ -486,15 +485,6 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     write: (context, req) => upsertCategory(context, reference(req), req.body, validateOnly(req)),
   },
   {
-    method: 'delete',
-    path: '/menu/categories/:external_reference',
-    scope: 'menu:write',
-    summary: 'Delete a category this system mapped (409 while it has subcategories or products)',
-    previewable: true,
-    write: (context, req) =>
-      deleteMenuRecord(context, 'category', reference(req), validateOnly(req)),
-  },
-  {
     method: 'put',
     path: '/menu/addon-groups/:external_reference',
     scope: 'menu:write',
@@ -529,15 +519,6 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     write: (context, req) => upsertAddonGroup(context, reference(req), req.body, validateOnly(req)),
   },
   {
-    method: 'delete',
-    path: '/menu/addon-groups/:external_reference',
-    scope: 'menu:write',
-    summary: 'Delete an add-on group this system mapped',
-    previewable: true,
-    write: (context, req) =>
-      deleteMenuRecord(context, 'addon_group', reference(req), validateOnly(req)),
-  },
-  {
     method: 'put',
     path: '/menu/products/:external_reference',
     scope: 'menu:write',
@@ -555,15 +536,6 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     },
     write: (context, req) =>
       upsertMenuProduct(context, reference(req), req.body, validateOnly(req)),
-  },
-  {
-    method: 'delete',
-    path: '/menu/products/:external_reference',
-    scope: 'menu:write',
-    summary: 'Delete a product this system mapped',
-    previewable: true,
-    write: (context, req) =>
-      deleteMenuRecord(context, 'product', reference(req), validateOnly(req)),
   },
   {
     method: 'post',

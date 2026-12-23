@@ -73,6 +73,8 @@ export const PERMISSION_LABEL_KEYS = {
   'orders.status.update': 'ordersStatus',
   'orders.customer.update': 'ordersCustomerDiscounts',
   'orders.discount.apply': 'ordersCustomerDiscounts',
+  'coupons.redeem': 'couponsRedeem',
+  'coupons.manage': 'couponsManage',
   'orders.item.cancel': 'orderItemCancel',
   'orders.item.void': 'orderItemVoid',
   'orders.item.restore': 'orderItemRestore',

@@ -545,7 +545,7 @@ export function buildTaxBillBytes(
 
   if (Number(bill.discount_amount) > 0) {
     totals.push([
-      labelFor('pos.discount'),
+      labelFor('pos.discount') + (bill.coupon_code ? ` (${bill.coupon_code})` : ''),
       `-${formatAmount(bill.discount_amount, currency, amountLocale, trimDecimals, rawEscPos)}`,
     ]);
   }

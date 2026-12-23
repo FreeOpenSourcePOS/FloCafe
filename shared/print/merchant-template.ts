@@ -41,6 +41,7 @@
  * filesystem, network, or transport IO.
  */
 
+import { withCouponCode } from './coupon-label';
 import type { PrintDocument, PrintDocumentBlock, SemanticLabel } from './document';
 
 // ---------------------------------------------------------------------------
@@ -571,7 +572,13 @@ function applyLabelOverrides(
             : block.subtotal,
         discount:
           block.discount && labels.discount !== undefined
-            ? { ...block.discount, label: overrideLabel(block.discount.label, labels.discount) }
+            ? {
+                ...block.discount,
+                label: withCouponCode(
+                  overrideLabel(block.discount.label, labels.discount),
+                  block.discount.couponCode,
+                ),
+              }
             : block.discount,
         tax:
           block.tax && labels.tax !== undefined

@@ -1,5 +1,6 @@
 /** Customers (delete or anonymize) and staff (delete or archive). */
 import { anonymizeCustomerProfileData } from '../customer-profile';
+import { eraseCouponPhone } from '../coupons';
 import { eraseCustomerFromProposals } from '../ai/proposals/erase';
 import { eraseCustomerFromConfirmations } from '../ai/confirmations/erase';
 import type Database from 'better-sqlite3';
@@ -137,6 +138,7 @@ registerRemovalAdapter('customer', {
     const customer = customerRow(db, id)!;
     eraseCustomerFromProposals(db, id);
     eraseCustomerFromConfirmations(db, id);
+    eraseCouponPhone(db, customer.phone);
     if (action === 'delete') {
       db.prepare('DELETE FROM customers WHERE id = ?').run(id);
       return { snapshot: { had_phone: Boolean(customer.phone) } };
@@ -184,6 +186,9 @@ registerRemovalAdapter('customer', {
 
 /** Every column that attributes a record to a staff account. */
 export const STAFF_ACTIVITY_COLUMNS: readonly (readonly [table: string, column: string])[] = [
+  ['coupons', 'created_by'],
+  ['coupon_codes', 'created_by'],
+  ['coupon_redemptions', 'applied_by'],
   ['orders', 'user_id'],
   ['order_audit_log', 'actor_user_id'],
   ['order_items', 'price_overridden_by'],

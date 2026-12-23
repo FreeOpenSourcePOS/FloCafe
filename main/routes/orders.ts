@@ -101,6 +101,8 @@ import {
 } from './orders-validation';
 import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
 import { itemRemovalIsVoid } from '../services/order-item-removal';
+import { resolveOrderLevelDiscountAmount } from '../services/order-discount';
+import { clearCouponForManualDiscount } from '../services/coupons';
 import {
   assertScheduledOrderUnpaidForEdit,
   decodeScheduledOrdersCursor,
@@ -216,7 +218,7 @@ const scheduledOrderReadRateLimit = expressRateLimit({
   legacyHeaders: false,
   message: ORDER_WRITE_RATE_LIMIT_ERROR,
 });
-const orderWriteRateLimit = expressRateLimit({
+export const orderWriteRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
   limit: () => resolveOrderWriteRateLimitMax(),
   standardHeaders: true,
@@ -1346,6 +1348,8 @@ function insertOrderItems(
 }
 
 interface EditableOrderRow extends EngineChargeOrderRow {
+  id: number;
+  coupon_code: string | null;
   status: string;
   customer_id: string | null;
   online_platform: string | null;
@@ -1358,40 +1362,6 @@ interface EditableOrderRow extends EngineChargeOrderRow {
   release_status?: string | null;
   released_at?: string | null;
   release_blocked_reason?: string | null;
-}
-
-function resolveOrderLevelDiscountAmount(
-  order: {
-    subtotal?: number | null;
-    discount_amount?: number | null;
-    discount_type?: string | null;
-    discount_value?: number | null;
-  },
-  subtotal: number,
-  decimals: number,
-): number {
-  if (subtotal <= 0) return 0;
-  const existingDiscountAmount = Number(order.discount_amount || 0);
-  const configuredValue = Number(order.discount_value || 0);
-  if (order.discount_type === 'percentage') {
-    if (configuredValue > 0) {
-      return Math.min(subtotal, Number(((subtotal * configuredValue) / 100).toFixed(decimals)));
-    }
-    const previousSubtotal = Number(order.subtotal || 0);
-    if (existingDiscountAmount > 0 && previousSubtotal > 0) {
-      return Math.min(
-        subtotal,
-        Number((existingDiscountAmount * (subtotal / previousSubtotal)).toFixed(decimals)),
-      );
-    }
-    return 0;
-  }
-  const flatDiscount =
-    order.discount_type === 'amount' && configuredValue > 0
-      ? configuredValue
-      : existingDiscountAmount;
-  if (flatDiscount <= 0) return 0;
-  return Math.min(subtotal, Number(flatDiscount.toFixed(decimals)));
 }
 
 interface OrderItemRow {
@@ -4473,6 +4443,7 @@ router.patch(
           currentOrder,
           totals.subtotal,
           decimals,
+          customer,
         );
 
         const engineCharges = resolveEngineCharges(currentOrder, totals.subtotal, discountAmount);
@@ -4771,6 +4742,283 @@ router.patch(
   },
 );
 
+/** Refuses a discount or coupon change once money or a split has fixed the order's totals. */
+function assertOrderDiscountable(
+  db: ReturnType<typeof getDatabase>,
+  orderId: string,
+  currentOrder: EditableOrderRow,
+): void {
+  try {
+    assertScheduledOrderUnpaidForEdit(db, orderId, currentOrder);
+  } catch (err: unknown) {
+    const typedErr = err as { statusCode?: number; message?: string };
+    throw Object.assign(
+      new Error(typedErr.message || 'Scheduled order edit locked after payment'),
+      {
+        statusCode: typedErr.statusCode || 409,
+        diagnosticCode: 'paid',
+        code: 'SCHEDULED_ORDER_PAID',
+      },
+    );
+  }
+  if (['completed', 'cancelled'].includes(currentOrder.status)) {
+    throw Object.assign(new Error('Cannot apply discount to a completed or cancelled order'), {
+      statusCode: 400,
+      diagnosticCode: 'order_not_discountable',
+    });
+  }
+  const splitBill = db
+    .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
+    .get(orderId);
+  if (splitBill) {
+    throw Object.assign(new Error('Discounts cannot be changed after a check has been split'), {
+      statusCode: 409,
+      diagnosticCode: 'split_check',
+    });
+  }
+  const settledBill = db
+    .prepare(
+      `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
+    )
+    .get(orderId) as { payment_status: string } | undefined;
+  if (settledBill) {
+    throw Object.assign(
+      new Error(
+        settledBill.payment_status === 'paid'
+          ? 'Cannot apply discount to a paid bill'
+          : 'Cannot apply discount to a refunded bill',
+      ),
+      {
+        statusCode: 409,
+        diagnosticCode: settledBill.payment_status === 'paid' ? 'paid' : 'refunded',
+      },
+    );
+  }
+}
+
+export function sendOrderDiscountFailure(
+  req: Request,
+  res: Response,
+  error: any,
+  operationCommitted: boolean,
+) {
+  res.locals.postHogError = error;
+  console.error('[API] Internal error:', error);
+  const statusCode = error.statusCode || 500;
+  const message = error.statusCode ? error.message : 'Internal server error';
+  if (statusCode === 404 && !operationCommitted)
+    return res.status(statusCode).json({ error: message });
+  const point = operationCommitted
+    ? 'fc.backend.order.discount.completion'
+    : statusCode >= 500
+      ? 'fc.backend.order.discount.persistence'
+      : 'fc.backend.order.discount.validation';
+  return res.status(statusCode).json({
+    ...structuredOperationFailure(
+      req,
+      point,
+      operationCommitted ? 'applied' : 'not_applied',
+      message,
+      operationCommitted ? undefined : error.diagnosticCode,
+      undefined,
+      { capture: !error.couponDetails },
+    ),
+    ...(error.code ? { code: error.code } : {}),
+    ...(error.couponDetails ? { coupon: error.couponDetails } : {}),
+  });
+}
+
+/** Writes one order-level discount, retotals the order and its open bill. Call in a transaction. */
+export function writeOrderDiscount(
+  db: ReturnType<typeof getDatabase>,
+  input: {
+    orderId: string;
+    actorUserId: string;
+    kitchenApproval?: [
+      pin: unknown,
+      clientIp: string,
+      manager: Parameters<typeof checkKitchenDeliveryStatus>[5],
+      approverId: string | undefined,
+    ];
+    resolve: (
+      order: EditableOrderRow,
+      subtotal: number,
+      decimals: number,
+    ) => { type: string | null; value: number | null; reason: string | null; amount: number };
+    audit?: { action: string; details: Record<string, unknown> };
+  },
+) {
+  const { orderId } = input;
+  const [overridePin, clientIp, kitchenManager, approverId] = input.kitchenApproval ?? [];
+  const tenantInfo = {
+    country: getSettingValue('country') || '',
+    business_type: getSettingValue('business_type') || 'restaurant',
+    state_code: getSettingValue('state_code') || '',
+    currency: getTenantCurrency(),
+    taxes_enabled: getSettingValue('taxes_enabled') === 'true',
+  };
+  // Re-fetch and re-validate under transaction lock to prevent races with concurrent edits.
+  const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as
+    | EditableOrderRow
+    | undefined;
+  if (!currentOrder) {
+    throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+  }
+  assertOrderDiscountable(db, orderId, currentOrder);
+
+  const customer = currentOrder.customer_id
+    ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as
+        | Customer
+        | undefined) ?? null)
+    : null;
+  const currency = getTenantCurrency();
+  const decimals = getCurrencyFractionDigits(currency);
+
+  // Recalculate tax from item-level data to avoid compounding on repeated discount edits.
+  // The fresh item sum is the only basis: it describes exactly the items the
+  // tax is summed over, and the write below heals the stored column to match.
+  const totals = calculateOrderTotals(db, orderId);
+
+  const discount = input.resolve(currentOrder, totals.subtotal, decimals);
+  const discountAmount = discount.amount;
+
+  const engineCharges = resolveEngineCharges(currentOrder, totals.subtotal, discountAmount);
+  const {
+    taxRollup,
+    total: newTotal,
+    roundOff,
+  } = recomputeOrderTotals({
+    tenantInfo,
+    chargeContext: currentOrder,
+    customer,
+    totals,
+    discountAmount,
+    taxScaling: 'when-discounted',
+    appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
+    chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+  });
+
+  const syncedServiceCharge = engineCharges
+    ? engineCharges.columns.service_charge
+    : currentOrder.service_charge || 0;
+  const syncedPackagingCharge = engineCharges
+    ? engineCharges.columns.packaging_charge
+    : currentOrder.packaging_charge || 0;
+  const syncedChargesJson = engineCharges
+    ? engineCharges.chargesJson
+    : (currentOrder.charges_breakdown ?? null);
+
+  db.prepare(`
+        UPDATE orders SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
+          discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?,
+          service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
+      `).run(
+    totals.subtotal,
+    discountAmount,
+    discount.type,
+    discount.value,
+    discount.reason,
+    taxRollup.taxAmount,
+    JSON.stringify(taxRollup.breakdowns),
+    taxRollup.snapshotJson,
+    newTotal,
+    syncedServiceCharge,
+    syncedPackagingCharge,
+    syncedChargesJson,
+    roundOff,
+    now(),
+    orderId,
+  );
+
+  // Sync discount to bill if it exists and is unpaid
+  const existingBill = db
+    .prepare('SELECT * FROM bills WHERE order_id = ? AND payment_status != ?')
+    .get(orderId, 'paid') as any;
+  if (existingBill) {
+    const pack = getActiveCountryPack(tenantInfo.country);
+    const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
+      newTotal,
+      pack,
+      currency,
+    );
+    const billPaidAmount = Number(existingBill.paid_amount || 0);
+    if (billPaidAmount > 0 && billTotal < billPaidAmount) {
+      throw Object.assign(new Error('Discount cannot reduce bill total below collected payments'), {
+        statusCode: 409,
+        diagnosticCode: 'below_collected_funds',
+      });
+    }
+    const newBillBalance = Math.max(0, billTotal - billPaidAmount);
+    const kitchenStatus = checkKitchenDeliveryStatus(
+      db,
+      orderId,
+      overridePin,
+      clientIp,
+      existingBill.id,
+      kitchenManager,
+      approverId,
+    );
+    const isBillNowPaid = billPaidAmount > 0 && newBillBalance === 0 && kitchenStatus.allowed;
+    db.prepare(`
+          UPDATE bills SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
+            discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?, balance = ?,
+            service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
+            updated_at = ?
+          WHERE id = ?
+        `).run(
+      totals.subtotal,
+      discountAmount,
+      discount.type,
+      discount.value,
+      discount.reason,
+      taxRollup.taxAmount,
+      JSON.stringify(taxRollup.breakdowns),
+      taxRollup.snapshotJson,
+      billTotal,
+      newBillBalance,
+      syncedServiceCharge,
+      syncedPackagingCharge,
+      syncedChargesJson,
+      billRoundOff,
+      now(),
+      existingBill.id,
+    );
+    if (isBillNowPaid) {
+      completeExactBalanceSettlement(
+        db,
+        existingBill.id,
+        billTotal,
+        currency,
+        now(),
+        overridePin,
+        clientIp,
+        kitchenManager,
+        approverId,
+      );
+    }
+    if (kitchenStatus.overridden && isBillNowPaid) {
+      recordOrderAudit(db, {
+        orderId,
+        actorUserId: input.actorUserId,
+        action: 'kitchen_delivery_override',
+        details: {
+          manager_user_id: kitchenStatus.managerUserId,
+          undelivered_count: kitchenStatus.count,
+        },
+      });
+    }
+  }
+
+  if (input.audit) {
+    recordOrderAudit(db, { orderId, actorUserId: input.actorUserId, ...input.audit });
+  }
+
+  const updatedOrder = parseRowJson(
+    db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId),
+  ) as any;
+  return updatedOrder;
+}
+
 const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => {
   let operationCommitted = false;
   try {
@@ -4779,75 +5027,7 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
     if (!order) {
       return res.status(404).json({ error: 'Order not found' });
     }
-    try {
-      assertScheduledOrderUnpaidForEdit(db, req.params.id as string, order);
-    } catch (err: unknown) {
-      res.locals.postHogError = err;
-      const typedErr = err as { statusCode?: number; message?: string };
-      return res.status(typedErr.statusCode || 409).json({
-        ...structuredOperationFailure(
-          req,
-          'fc.backend.order.discount.validation',
-          'not_applied',
-          typedErr.message || 'Scheduled order edit locked after payment',
-          'paid',
-        ),
-        code: 'SCHEDULED_ORDER_PAID',
-      });
-    }
-    if (
-      db
-        .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
-        .get(req.params.id)
-    ) {
-      return res
-        .status(409)
-        .json(
-          structuredOperationFailure(
-            req,
-            'fc.backend.order.discount.validation',
-            'not_applied',
-            'Discounts cannot be changed after a check has been split',
-            'split_check',
-          ),
-        );
-    }
-
-    // Cannot apply discount to completed or cancelled orders
-    if (['completed', 'cancelled'].includes(order.status)) {
-      return res
-        .status(400)
-        .json(
-          structuredOperationFailure(
-            req,
-            'fc.backend.order.discount.validation',
-            'not_applied',
-            'Cannot apply discount to a completed or cancelled order',
-            'order_not_discountable',
-          ),
-        );
-    }
-
-    const preSettledBill = db
-      .prepare(
-        `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
-      )
-      .get(req.params.id) as { payment_status: string } | undefined;
-    if (preSettledBill) {
-      return res
-        .status(409)
-        .json(
-          structuredOperationFailure(
-            req,
-            'fc.backend.order.discount.validation',
-            'not_applied',
-            preSettledBill.payment_status === 'paid'
-              ? 'Cannot apply discount to a paid bill'
-              : 'Cannot apply discount to a refunded bill',
-            preSettledBill.payment_status === 'paid' ? 'paid' : 'refunded',
-          ),
-        );
-    }
+    assertOrderDiscountable(db, String(req.params.id), order);
 
     const {
       discount_type,
@@ -5119,13 +5299,6 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
         }
       }
     }
-    const tenantInfo = {
-      country: getSettingValue('country') || '',
-      business_type: getSettingValue('business_type') || 'restaurant',
-      state_code: getSettingValue('state_code') || '',
-      currency: getTenantCurrency(),
-      taxes_enabled: getSettingValue('taxes_enabled') === 'true',
-    };
     // Wrap discount, tax recalculation, and bill sync in transaction.
     const result = withTxn(() => {
       if (approvedByUserId && preVerifiedOrderDiscountPinHash) {
@@ -5147,226 +5320,35 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
         }
       }
 
-      // Re-fetch and re-validate under transaction lock to prevent races with concurrent edits.
-      const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as
-        | EditableOrderRow
-        | undefined;
-      if (!currentOrder) {
-        throw Object.assign(new Error('Order not found'), { statusCode: 404 });
-      }
-      try {
-        assertScheduledOrderUnpaidForEdit(db, req.params.id as string, currentOrder);
-      } catch (err: unknown) {
-        const typedErr = err as { statusCode?: number; message?: string };
-        throw Object.assign(
-          new Error(typedErr.message || 'Scheduled order edit locked after payment'),
-          {
-            statusCode: typedErr.statusCode || 409,
-            diagnosticCode: 'paid',
-            code: 'SCHEDULED_ORDER_PAID',
-          },
-        );
-      }
-      if (['completed', 'cancelled'].includes(currentOrder.status)) {
-        throw Object.assign(new Error('Cannot apply discount to a completed or cancelled order'), {
-          statusCode: 400,
-          diagnosticCode: 'order_not_discountable',
-        });
-      }
-      const splitBill = db
-        .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
-        .get(req.params.id);
-      if (splitBill) {
-        throw Object.assign(new Error('Discounts cannot be changed after a check has been split'), {
-          statusCode: 409,
-          diagnosticCode: 'split_check',
-        });
-      }
-      const settledBill = db
-        .prepare(
-          `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
-        )
-        .get(req.params.id) as { payment_status: string } | undefined;
-      if (settledBill) {
-        throw Object.assign(
-          new Error(
-            settledBill.payment_status === 'paid'
-              ? 'Cannot apply discount to a paid bill'
-              : 'Cannot apply discount to a refunded bill',
-          ),
-          {
-            statusCode: 409,
-            diagnosticCode: settledBill.payment_status === 'paid' ? 'paid' : 'refunded',
-          },
-        );
-      }
-
-      const customer = currentOrder.customer_id
-        ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as
-            | Customer
-            | undefined) ?? null)
-        : null;
-      const currency = getTenantCurrency();
-      const decimals = getCurrencyFractionDigits(currency);
-
-      // Recalculate tax from item-level data to avoid compounding on repeated discount edits.
-      // The fresh item sum is the only basis: it describes exactly the items the
-      // tax is summed over, and the write below heals the stored column to match.
-      const totals = calculateOrderTotals(db, req.params.id as string);
-
-      // Calculate discount amount
-      let discountAmount = 0;
-      if (discount_value > 0) {
-        if (discount_type === 'percentage') {
-          discountAmount = (totals.subtotal * discount_value) / 100;
-        } else {
-          discountAmount = Math.min(discount_value, totals.subtotal);
-        }
-        discountAmount = Number(discountAmount.toFixed(decimals));
-      }
-
-      const engineCharges = resolveEngineCharges(currentOrder, totals.subtotal, discountAmount);
-      const {
-        taxRollup,
-        total: newTotal,
-        roundOff,
-      } = recomputeOrderTotals({
-        tenantInfo,
-        chargeContext: currentOrder,
-        customer,
-        totals,
-        discountAmount,
-        taxScaling: 'when-discounted',
-        appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-        chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-      });
-
-      const syncedServiceCharge = engineCharges
-        ? engineCharges.columns.service_charge
-        : currentOrder.service_charge || 0;
-      const syncedPackagingCharge = engineCharges
-        ? engineCharges.columns.packaging_charge
-        : currentOrder.packaging_charge || 0;
-      const syncedChargesJson = engineCharges
-        ? engineCharges.chargesJson
-        : (currentOrder.charges_breakdown ?? null);
-
-      db.prepare(`
-        UPDATE orders SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
-          discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?,
-          service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
-      `).run(
-        totals.subtotal,
-        discountAmount,
-        discount_value > 0 ? discount_type : null,
-        discount_value > 0 ? discount_value : null,
-        discount_value > 0 ? discount_reason || null : null,
-        taxRollup.taxAmount,
-        JSON.stringify(taxRollup.breakdowns),
-        taxRollup.snapshotJson,
-        newTotal,
-        syncedServiceCharge,
-        syncedPackagingCharge,
-        syncedChargesJson,
-        roundOff,
-        now(),
-        req.params.id,
-      );
-
-      // Sync discount to bill if it exists and is unpaid
-      const existingBill = db
-        .prepare('SELECT * FROM bills WHERE order_id = ? AND payment_status != ?')
-        .get(req.params.id, 'paid') as any;
-      if (existingBill) {
-        const pack = getActiveCountryPack(tenantInfo.country);
-        const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
-          newTotal,
-          pack,
-          currency,
-        );
-        const billPaidAmount = Number(existingBill.paid_amount || 0);
-        if (billPaidAmount > 0 && billTotal < billPaidAmount) {
-          throw Object.assign(
-            new Error('Discount cannot reduce bill total below collected payments'),
-            { statusCode: 409, diagnosticCode: 'below_collected_funds' },
-          );
-        }
-        const newBillBalance = Math.max(0, billTotal - billPaidAmount);
-        const kitchenStatus = checkKitchenDeliveryStatus(
-          db,
-          String(req.params.id),
-          override_pin,
-          clientIp,
-          existingBill.id,
-          preVerifiedKitchenManager,
-          explicitApproverId,
-        );
-        const isBillNowPaid = billPaidAmount > 0 && newBillBalance === 0 && kitchenStatus.allowed;
-        db.prepare(`
-          UPDATE bills SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
-            discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?, balance = ?,
-            service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
-            updated_at = ?
-          WHERE id = ?
-        `).run(
-          totals.subtotal,
-          discountAmount,
-          discount_value > 0 ? discount_type : null,
-          discount_value > 0 ? discount_value : null,
-          discount_value > 0 ? discount_reason || null : null,
-          taxRollup.taxAmount,
-          JSON.stringify(taxRollup.breakdowns),
-          taxRollup.snapshotJson,
-          billTotal,
-          newBillBalance,
-          syncedServiceCharge,
-          syncedPackagingCharge,
-          syncedChargesJson,
-          billRoundOff,
-          now(),
-          existingBill.id,
-        );
-        if (isBillNowPaid) {
-          completeExactBalanceSettlement(
-            db,
-            existingBill.id,
-            billTotal,
-            currency,
-            now(),
-            override_pin,
-            clientIp,
-            preVerifiedKitchenManager,
-            explicitApproverId,
-          );
-        }
-        if (kitchenStatus.overridden && isBillNowPaid) {
-          recordOrderAudit(db, {
-            orderId: req.params.id as string,
-            actorUserId: (req as any).user.userId,
-            action: 'kitchen_delivery_override',
-            details: {
-              manager_user_id: kitchenStatus.managerUserId,
-              undelivered_count: kitchenStatus.count,
-            },
-          });
-        }
-      }
-
-      recordOrderAudit(db, {
-        orderId: req.params.id as string,
+      return writeOrderDiscount(db, {
+        orderId: String(req.params.id),
         actorUserId: (req as any).user.userId,
-        action: 'order_discount_applied',
-        details: {
-          discount_type,
-          discount_value,
-          ...(approvedByUserId && { approved_by: approvedByUserId }),
+        kitchenApproval: [override_pin, clientIp, preVerifiedKitchenManager, explicitApproverId],
+        resolve: (currentOrder, subtotal, decimals) => {
+          clearCouponForManualDiscount(db, currentOrder, discount_value, req.body.replace_coupon);
+          let amount = 0;
+          if (discount_value > 0) {
+            amount =
+              discount_type === 'percentage'
+                ? (subtotal * discount_value) / 100
+                : Math.min(discount_value, subtotal);
+          }
+          return {
+            type: discount_value > 0 ? discount_type : null,
+            value: discount_value > 0 ? discount_value : null,
+            reason: discount_value > 0 ? discount_reason || null : null,
+            amount: Number(amount.toFixed(decimals)),
+          };
+        },
+        audit: {
+          action: 'order_discount_applied',
+          details: {
+            discount_type,
+            discount_value,
+            ...(approvedByUserId && { approved_by: approvedByUserId }),
+          },
         },
       });
-
-      const updatedOrder = parseRowJson(
-        db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
-      ) as any;
-      return updatedOrder;
     });
     operationCommitted = true;
     flushPendingExactBalanceAutomations();
@@ -5374,27 +5356,7 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
     notifyOrderUpdated();
     res.json({ order: result });
   } catch (error: any) {
-    res.locals.postHogError = error;
-    console.error('[API] Internal error:', error);
-    const statusCode = error.statusCode || 500;
-    const message = error.statusCode ? error.message : 'Internal server error';
-    if (statusCode === 404 && !operationCommitted)
-      return res.status(statusCode).json({ error: message });
-    const point = operationCommitted
-      ? 'fc.backend.order.discount.completion'
-      : statusCode >= 500
-        ? 'fc.backend.order.discount.persistence'
-        : 'fc.backend.order.discount.validation';
-    return res.status(statusCode).json({
-      ...structuredOperationFailure(
-        req,
-        point,
-        operationCommitted ? 'applied' : 'not_applied',
-        message,
-        operationCommitted ? undefined : error.diagnosticCode,
-      ),
-      ...(error.code ? { code: error.code } : {}),
-    });
+    return sendOrderDiscountFailure(req, res, error, operationCommitted);
   }
 });
 

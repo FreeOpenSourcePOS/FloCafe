@@ -222,6 +222,7 @@ export interface Order {
   subtotal: number;
   tax_amount: number;
   discount_amount: number;
+  coupon_code?: string | null;
   delivery_charge: number;
   packaging_charge?: number;
   /** Server-validated explicit per-order amount; Settings only configures tax treatment. */
@@ -300,6 +301,7 @@ export interface Bill {
   discount_type?: string | null;
   discount_value?: number | null;
   discount_reason?: string | null;
+  coupon_code?: string | null;
   service_charge: number;
   delivery_charge: number;
   packaging_charge?: number;

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import {
   INTEGRATION_SCOPES,
+  SCOPE_PERMISSIONS,
   SENSITIVE_SCOPES,
   type ApiKeySummary,
   type IntegrationScope,
@@ -18,6 +19,8 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import api from '@/lib/api';
+import { tenantCan } from '@/lib/permissions';
+import { useAuthStore } from '@/store/auth';
 import { INPUT_CLASS, SecretNotice, errorMessage } from './shared';
 
 const SCOPE_LABELS = {
@@ -43,6 +46,12 @@ export function ApiKeysCard({
   const t = useTranslations('integrations');
   const { formatDate } = useFormatDate();
   const { confirm, ConfirmDialog } = useConfirm();
+  const tenant = useAuthStore((state) => state.currentTenant);
+  // The server refuses a key with a scope its creator may not use themselves.
+  const grantable = INTEGRATION_SCOPES.filter((scope) => {
+    const permission = SCOPE_PERMISSIONS[scope];
+    return !permission || tenantCan(tenant, permission);
+  });
   const [label, setLabel] = useState('');
   const [system, setSystem] = useState('');
   const [scopes, setScopes] = useState<IntegrationScope[]>([]);
@@ -149,7 +158,7 @@ export function ApiKeysCard({
         <fieldset>
           <legend className="font-medium">{t('scopes')}</legend>
           <SelectAllControl
-            options={INTEGRATION_SCOPES}
+            options={grantable}
             sensitive={SENSITIVE_SCOPES}
             selected={scopes}
             onChange={setScopes}
@@ -160,6 +169,7 @@ export function ApiKeysCard({
                 <input
                   type="checkbox"
                   name={scope}
+                  disabled={!grantable.includes(scope)}
                   checked={scopes.includes(scope)}
                   onChange={(event) =>
                     setScopes((current) =>

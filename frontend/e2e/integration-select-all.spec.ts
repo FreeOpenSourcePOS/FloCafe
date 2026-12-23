@@ -73,3 +73,25 @@ test('Select all grants every scope except recording payments, and Clear empties
     if (keyId) await request.delete(`${BASE}/api/integrations/keys/${keyId}`, { headers });
   }
 });
+
+test('Select all leaves out scopes the person may not grant', async ({ page }) => {
+  await page.route('**/api/auth/{me,login}', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    for (const tenant of data.tenants ?? []) {
+      tenant.permission_ids = tenant.permission_ids.filter(
+        (id: string) => id !== 'inventory.manage',
+      );
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await loginWithPassword(page, 'owner@flo.local');
+  await setLanguage(page, 'en');
+  await page.goto(`${BASE}/settings?tab=integrations`);
+  const scopes = page.getByRole('group', { name: 'What the key may do' });
+  await scopes.getByRole('button', { name: 'Select all' }).click();
+  await expect(scopes.locator('input[name="inventory:read"]')).toBeChecked();
+  const refused = scopes.locator('input[name="inventory:write"]');
+  await expect(refused).not.toBeChecked();
+  await expect(refused).toBeDisabled();
+});

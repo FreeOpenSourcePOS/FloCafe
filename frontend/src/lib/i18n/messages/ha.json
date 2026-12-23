@@ -190,6 +190,7 @@
     "tax": "Haraji",
     "loadMore": "Loda ƙari",
     "clear": "Share",
+    "selectAll": "Zaɓi duka",
     "noResults": "Babu sakamakon da ya dace",
     "aiAssistant": "Mataimakin AI"
   },
@@ -4771,7 +4772,6 @@
     "rotateConfirm": "Lambar da aka buga za ta daina aiki.",
     "rotated": "Sabuwar lamba ta shirya. Sake buga ta.",
     "saved": "An adana",
-    "selectAll": "Zaɓi duka",
     "selectNone": "Cire zaɓi",
     "sheetA4": "Buga takardu (A4)",
     "sheetLetter": "Buga takardu (Letter)",

@@ -190,6 +190,7 @@
     "tax": "세금",
     "loadMore": "더 불러오기",
     "clear": "지우기",
+    "selectAll": "모두 선택",
     "noResults": "일치하는 결과 없음",
     "aiAssistant": "AI 어시스턴트"
   },
@@ -4771,7 +4772,6 @@
     "rotateConfirm": "인쇄된 코드가 작동하지 않게 됩니다.",
     "rotated": "새 코드가 준비되었습니다. 다시 인쇄하세요.",
     "saved": "저장됨",
-    "selectAll": "모두 선택",
     "selectNone": "선택 해제",
     "sheetA4": "시트 인쇄(A4)",
     "sheetLetter": "시트 인쇄(Letter)",

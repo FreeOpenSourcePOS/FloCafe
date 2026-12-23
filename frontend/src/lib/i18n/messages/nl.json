@@ -190,6 +190,7 @@
     "back": "Terug",
     "loadMore": "Laad meer",
     "clear": "Wissen",
+    "selectAll": "Alles selecteren",
     "noResults": "Geen overeenkomende resultaten",
     "aiAssistant": "AI-assistent"
   },
@@ -4771,7 +4772,6 @@
     "rotateConfirm": "De afgedrukte code werkt dan niet meer.",
     "rotated": "Nieuwe code klaar. Druk hem opnieuw af.",
     "saved": "Opgeslagen",
-    "selectAll": "Alles selecteren",
     "selectNone": "Niets selecteren",
     "sheetA4": "Vellen afdrukken (A4)",
     "sheetLetter": "Vellen afdrukken (Letter)",

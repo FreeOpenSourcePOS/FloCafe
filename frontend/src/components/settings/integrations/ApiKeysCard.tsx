@@ -13,6 +13,7 @@ import {
   SettingsSectionCard,
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
+import { SelectAllControl } from '@/components/settings/SelectAllControl';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -147,6 +148,12 @@ export function ApiKeysCard({
         </div>
         <fieldset>
           <legend className="font-medium">{t('scopes')}</legend>
+          <SelectAllControl
+            options={INTEGRATION_SCOPES}
+            sensitive={SENSITIVE_SCOPES}
+            selected={scopes}
+            onChange={setScopes}
+          />
           <div className="grid sm:grid-cols-2">
             {INTEGRATION_SCOPES.map((scope) => (
               <label key={scope} className="flex min-h-9 items-center gap-2">

@@ -190,6 +190,7 @@
     "tax": "Impuestos",
     "loadMore": "Cargar más",
     "clear": "Borrar",
+    "selectAll": "Seleccionar todo",
     "noResults": "No hay resultados coincidentes",
     "aiAssistant": "Asistente de IA"
   },
@@ -4771,7 +4772,6 @@
     "rotateConfirm": "El código impreso dejará de funcionar.",
     "rotated": "Código nuevo listo. Vuelve a imprimirlo.",
     "saved": "Guardado",
-    "selectAll": "Seleccionar todo",
     "selectNone": "No seleccionar nada",
     "sheetA4": "Imprimir hojas (A4)",
     "sheetLetter": "Imprimir hojas (Carta)",

@@ -854,3 +854,117 @@ export function changeProductAddonGroups(
     };
   });
 }
+
+// ── Deletes ─────────────────────────────────────────────────────────────────
+
+export type MenuRecordType = 'category' | 'product' | 'addon_group';
+
+/**
+ * Archives a record this system mapped, like the staff delete routes, and drops
+ * the mapping so the reference can be created afresh. A reference this system
+ * never mapped deletes nothing: other systems' and staff records are untouched.
+ */
+export function deleteMenuRecord(
+  context: WriteContext,
+  type: MenuRecordType,
+  rawReference: string,
+  validateOnly: boolean,
+) {
+  const externalReference = referenceInput(rawReference, 'external_reference');
+  const system = context.key.externalSystem;
+  return commitOrPreview(validateOnly, externalReference, () => {
+    const db = getDatabase();
+    const row = referencedRow(system, type, externalReference);
+    if (!row) return { id: null, external_reference: externalReference, deleted: false };
+    // Deleting takes the record off sale, so the owner availability gate applies.
+    requireGroups(['availability']);
+    const id = String(row.id);
+    if (type === 'product') {
+      const linked =
+        db
+          .prepare(
+            'SELECT id FROM products WHERE inventory_product_id = ? AND deleted_at IS NULL LIMIT 1',
+          )
+          .get(id) ??
+        db
+          .prepare(
+            `SELECT v.id FROM product_variants v
+             JOIN products p ON p.id = v.product_id
+             WHERE v.inventory_product_id = ? AND v.is_active = 1 AND p.deleted_at IS NULL LIMIT 1`,
+          )
+          .get(id);
+      if (linked) {
+        throw invalid(
+          'external_reference',
+          'Another product or variant takes its stock from this product; remove the inventory link first',
+          { external_reference: externalReference },
+          'product_in_use',
+          409,
+        );
+      }
+      db.prepare('UPDATE products SET deleted_at = ?, updated_at = ? WHERE id = ?').run(
+        now(),
+        now(),
+        id,
+      );
+      recordAudit({
+        action: 'product.archived',
+        entityId: id,
+        entityName: row.name,
+        details: { price: row.price, sku: row.sku },
+      });
+    } else if (type === 'category') {
+      const { count: children } = db
+        .prepare(
+          'SELECT COUNT(*) AS count FROM categories WHERE parent_id = ? AND deleted_at IS NULL',
+        )
+        .get(id) as { count: number };
+      const { count: products } = db
+        .prepare(
+          'SELECT COUNT(*) AS count FROM products WHERE category_id = ? AND deleted_at IS NULL',
+        )
+        .get(id) as { count: number };
+      if (children > 0 || products > 0) {
+        throw invalid(
+          'external_reference',
+          'Category still has subcategories or products; move or delete them first',
+          { external_reference: externalReference, subcategories: children, products },
+          'category_in_use',
+          409,
+        );
+      }
+      db.prepare('UPDATE categories SET deleted_at = ?, updated_at = ? WHERE id = ?').run(
+        now(),
+        now(),
+        id,
+      );
+      recordAudit({ action: 'category.archived', entityId: id, entityName: row.name });
+    } else {
+      // Add-on groups archive by deactivation, as on the staff route.
+      db.prepare('UPDATE addon_groups SET is_active = 0, updated_at = ? WHERE id = ?').run(
+        now(),
+        id,
+      );
+      recordAudit({ action: 'addon_group.archived', entityId: id, entityName: row.name });
+    }
+    db.prepare(
+      `DELETE FROM integration_mappings
+       WHERE external_system = ? AND entity_type IN (?, ?) AND external_id = ?`,
+    ).run(system, type, `menu_${type}`, externalReference);
+    if (type === 'product') {
+      db.prepare(
+        `DELETE FROM integration_mappings
+         WHERE external_system = ? AND entity_type = 'product_variant'
+           AND entity_id IN (SELECT id FROM product_variants WHERE product_id = ?)`,
+      ).run(system, id);
+    }
+    if (type === 'addon_group') {
+      db.prepare(
+        `DELETE FROM integration_mappings
+         WHERE external_system = ? AND entity_type IN ('addon', 'menu_addon')
+           AND entity_id IN (SELECT id FROM addons WHERE addon_group_id = ?)`,
+      ).run(system, id);
+    }
+    return { id, external_reference: externalReference, deleted: true };
+  });
+}

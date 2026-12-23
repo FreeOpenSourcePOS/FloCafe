@@ -1,0 +1,12 @@
+{
+  "name": "flocafe-remote-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MCP server for a FloCafe store on another computer, over its integration API",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "flocafe-remote-mcp": "index.mjs" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "dependencies": { "@modelcontextprotocol/server": "2.6.0" }
+}

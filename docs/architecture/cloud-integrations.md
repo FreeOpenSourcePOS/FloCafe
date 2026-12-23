@@ -793,7 +793,8 @@ time. It is not a staff token and reaches no staff route. Each key names one ext
 marks its orders and mappings. A key acts with the authority of the active staff member accountable
 for it: a scope that person no longer holds is dropped, and deactivating that staff account revokes
 the key rather than escalating it to an owner. "Select all" in the key form leaves out
-`SENSITIVE_SCOPES` (`payments:record`), which the owner ticks separately.
+`SENSITIVE_SCOPES` (recording payments, and changing coupons, customers or webhooks, and reading
+reports), which the owner ticks separately.
 
 **Writes** run the same handlers as the POS, so prices, tax, stock and the prepayment rules have one
 implementation. The audit log and domain events name the key as actor. Where a record must name a
@@ -826,6 +827,16 @@ availability, names and descriptions, images. All are off by default.
 **Events.** `GET /events` reads `integration_events`, which keeps at most 20,000 rows and 14 days. A
 reader behind `oldest_available_seq` has to read the records again. Names of people and free text are
 removed from events.
+
+**Own webhooks.** With `webhooks:manage` a key sees, tests and resends only the webhooks linked to it.
+It cannot create one: it leaves a request in [Agent requests](ai-assistant.md#agent-requests), and the
+accountable person approves it and copies the signing secret. Revoking the key ends its requests.
+
+**Connection check.** `main/services/integrations/connection-check.ts` proves both directions. The
+store sends a signed `webhook.test` event with a one-time `data.check_code`, and the outside system
+sends the code back to `POST /connection-checks` with its key. The result names the step that failed:
+`event`, `answer` or `wrong_key`. A check changes no store data, ends after five minutes and is kept in
+memory only.
 
 **Demo mode.** The API answers `403`, and keys cannot be managed.
 
@@ -1072,6 +1083,7 @@ npm run test:cloud-account-status
 npm run test:cloud-live-orders-batching
 npm run test:cloud-live-reports
 npm run test:integrations
+npm run test:mcp-integrations
 npm run test:ai-resilience
 npm run test:ai-degraded-mode
 npm run test:recovery-cloud   # includes tests/cloud-deletion-recovery.test.ts

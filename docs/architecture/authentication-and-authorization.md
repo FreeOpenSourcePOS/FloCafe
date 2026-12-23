@@ -73,6 +73,10 @@ guards buying and redeeming Flo Credits. The assistant therefore cannot turn a c
 report, inventory, settings, or audit request into authority the staff member does not already
 have. See [AI assistant](ai-assistant.md#surfaces-and-permissions).
 
+A local MCP token acts for the staff member who made it, with at most the permissions chosen for it.
+`resolveEffectivePermissions` applies that limit while an agent's request runs, so every route check sees the
+smaller set. See [Local MCP server](ai-assistant.md#local-mcp-server-opt-in).
+
 ## JWT lifecycle
 
 **Secret.** `getJWTSecret()` in

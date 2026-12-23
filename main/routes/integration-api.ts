@@ -142,8 +142,8 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     method: 'get',
     path: '/store',
     scope: null,
-    summary: 'Store name, currency, time settings and the menu write contract version',
-    read: () => ({ ...storeInfo(), menu_write_version: 1 }),
+    summary: 'Store name, currency, time settings, menu write version and the scopes of this key',
+    read: (_req, key) => ({ ...storeInfo(), menu_write_version: 1, scopes: [...key.scopes] }),
   },
   {
     method: 'get',

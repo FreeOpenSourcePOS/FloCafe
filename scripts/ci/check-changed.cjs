@@ -59,6 +59,10 @@ const FOCUSED_TEST_RULES = [
     scripts: ['test:gateway'],
   },
   {
+    match: (f) => f.startsWith('mcp/'),
+    scripts: ['test:mcp-remote'],
+  },
+  {
     match: (f) => f === 'main/window-options.ts' || f === 'main/title-bar-theme.ts',
     scripts: ['test:titlebar-window-options'],
   },

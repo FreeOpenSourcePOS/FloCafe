@@ -1185,6 +1185,11 @@ Router: `main/routes/integrations.ts`. Full path: `/api/integrations`. Every rou
 | `POST`   | `/webhooks/:id/test`       | `integrations.manage` | path: `id`                                                               | `{ delivery }` after one attempt. `404` `webhook_not_found` (including if deleted mid-flight); `409` `offline` or `secret_required` (`403` `demo_mode` in Demo mode); `503` `shutting_down`. Aborted test deliveries are removed rather than recorded as failed. |
 | `GET`    | `/webhooks/:id/deliveries` | `integrations.manage` | path: `id`; query: `?before_id`                                          | `{ deliveries }`, the 50 newest.                                                                                                                                                                                                                                 |
 | `POST`   | `/deliveries/:id/replay`   | `integrations.manage` | path: `id`                                                               | `{ success }`; the same event is queued again with the same id.                                                                                                                                                                                                  |
+| `POST` | `/webhooks/:id/check` | `integrations.manage` | path: `id`; body: `api_key_id` | `{ check }`, a two-way [connection check](../architecture/cloud-integrations.md#integration-api). |
+| `GET` | `/checks/:id` | `integrations.manage` | path: `id` | `{ check }`. |
+| `GET` | `/mappings/:system` | `integrations.manage` + `catalog.manage` | path: `system` | `{ data }`, the links of that external system. |
+| `PUT` | `/mappings/:system` | `integrations.manage` + `catalog.manage` | path: `system`; body: `entity_type`, `entity_id`, `external_id` | `{ mapping }`. |
+| `DELETE` | `/mappings/:system` | `integrations.manage` + `catalog.manage` | path: `system`; body: `entity_type`, `external_id` | `{ success }`. |
 
 ### Integration API
 
@@ -1197,7 +1202,7 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
   and `403` `demo_mode` in Demo mode.
 - **Limits.** 300 requests and 60 writes per minute per key. 20 refused credentials per minute per
   address (or per remote client when relayed through the ordering gateway). Bodies up to 200 KB.
-- **Writes.** Each needs an `Idempotency-Key` header. A success is stored for a day and replayed with
+- **Writes.** Each needs an `Idempotency-Key` header unless its row says otherwise. A success is stored for a day and replayed with
   `Idempotent-Replayed: true`, filtered to the key's current scopes. `409` `idempotency_conflict` for a reused key with a different request,
   `request_in_progress`, or `outcome_unknown` after an interrupted attempt. A refused request does not
   use up its key. Unknown body fields are refused with `400` `unknown_field`.
@@ -1210,7 +1215,7 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 | Method   | Path                                | Authorization                            | Parameters                                                                                                                                                                                                                                               | Response                                                                                                                                                                                                           |
 | -------- | ----------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET`    | `/openapi.json`                     | any key                                  | none                                                                                                                                                                                                                                                     | The OpenAPI document.                                                                                                                                                                                              |
-| `GET`    | `/store`                            | any key                                  | none                                                                                                                                                                                                                                                     | `{ name, business_type, country, timezone, business_day_start_time, currency, fraction_digits, menu_write_version }`.                                                                                              |
+| `GET`    | `/store`                            | any key                                  | none                                                                                                                                                                                                                                                     | `{ name, business_type, country, timezone, business_day_start_time, currency, fraction_digits, menu_write_version, scopes }`; `scopes` are the key's own.                                                                                              |
 | `GET`    | `/categories`                       | `menu:read`                              | page                                                                                                                                                                                                                                                     | Categories that are not archived.                                                                                                                                                                                  |
 | `GET`    | `/products`                         | `menu:read`                              | page                                                                                                                                                                                                                                                     | Products with non-archived variants and add-on group ids. `stock` appears with `inventory:read`. Cost is never included.                                                                                           |
 | `GET`    | `/products/:id`                     | `menu:read`                              | path: `id`                                                                                                                                                                                                                                               | `{ product }`.                                                                                                                                                                                                     |
@@ -1233,6 +1238,29 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 | `POST`   | `/products/:id/stock`               | `inventory:write`                        | path: `id`; body: `variant_id`, `action` (`set`, `increase`, `decrease`), `quantity`, `reason`                                                                                                                                                           | `{ product, changed }`. Archived variants are rejected (`404`).                                                                                                                                                    |
 | `PUT`    | `/mappings`                         | `menu:write`                             | body: `entity_type`, `entity_id`, `external_id`                                                                                                                                                                                                          | The saved mapping. `404` `entity_not_found`.                                                                                                                                                                       |
 | `DELETE` | `/mappings`                         | `menu:write`                             | body: `entity_type`, `external_id`                                                                                                                                                                                                                       | `{ deleted }`.                                                                                                                                                                                                     |
+| `POST` | `/tables` | `tables:write` | body: `number`, `capacity`, `floor`, `section`, `shape` | `201` `{ table }`. `400` `table_refused` or a more exact code for a taken name. |
+| `PATCH` | `/tables/:id` | `tables:write` | path: `id`; body: the fields of `POST /tables` | `{ table }`; fields that are not sent stay. |
+| `PUT` | `/tables/:id/availability` | `tables:write` | path: `id`; body: `available` | `{ table }`. A table with an open or held order cannot be taken out of use. |
+| `POST` | `/tables/bulk` | `tables:write` | body: `start`, `end`, `prefix`, `separator`, `exclude`, `floor`, `capacity`, `shape`; query: `validate_only` | `201` `{ tables, unplaced }`; at most 200 tables. |
+| `PATCH` | `/tables` | `tables:write` | body: `ids`, `floor`, `capacity`, `shape` | `{ updated, skipped }`. |
+| `GET` | `/coupons` | `coupons:read` | none | `{ data }` with limits, dates, shared code and use. |
+| `GET` | `/coupons/:id/codes` | `coupons:read` | path: `id`; query: `limit`, `offset` | `{ data, total }`; `phone` and `customer_name` only with `customers:read`. |
+| `POST` | `/coupons` | `coupons:write` | body: `name`, `discount_type`, `value`, `max_discount`, `min_subtotal`, `starts_on`, `ends_on`, `total_limit`, `per_customer_limit`, `is_active`, `shared`, `code` | `201` `{ coupon }`. |
+| `PATCH` | `/coupons/:id` | `coupons:write` | path: `id`; body: the fields above without `shared` and `code` | `{ coupon }`. |
+| `POST` | `/coupons/:id/codes` | `coupons:write` | path: `id`; body: `phones`, `customer_ids` or `count` | `201` `{ codes, skipped }`. |
+| `POST` | `/customers` | `customers:write` + `customers.create` | body: `name`, `phone`, `email`, `address`, `notes`, `country_code` | `201` `{ customer: { id } }`. `409` `customer_exists`, with `customer_id` only for a key with `customers:read`. |
+| `PATCH` | `/customers/:id` | `customers:write` | path: `id`; body: the fields above | `{ customer: { id } }`. |
+| `GET` | `/reports/summary` | `reports:read` | query: `date` | `{ summary }` of one business day. |
+| `GET` | `/reports/sales` | `reports:read` | query: `start_date`, `end_date` | `{ sales }` by day, payment method and order type. |
+| `GET` | `/reports/top-products` | `reports:read` | query: `start_date`, `end_date`, `limit`, `offset` | `{ data, total }` without costs. |
+| `GET` | `/webhooks` | `webhooks:manage` | none | `{ data }`, the webhooks linked to this key. |
+| `POST` | `/webhook-requests` | `webhooks:manage` | body: `label`, `url`, `event_types`, `reason` | `201` `{ request }`. A person approves it in FloCafe and copies the secret there. |
+| `GET` | `/webhook-requests/:id` | `webhooks:manage` | path: `id` | `{ request }` with its `status`. |
+| `GET` | `/webhooks/:id/deliveries` | `webhooks:manage` | path: `id`; query: `before_id` | `{ data }`, the 50 newest. |
+| `POST` | `/webhooks/:id/deliveries/:delivery_id/resend` | `webhooks:manage` | path: `id`, `delivery_id` | `{ queued }`; the same event id is sent again. |
+| `POST` | `/webhooks/:id/check` | `webhooks:manage` | path: `id` | `{ check }`. Sends the test event of a [connection check](../architecture/cloud-integrations.md#integration-api). No `Idempotency-Key`. |
+| `POST` | `/connection-checks` | any key | body: `code` | `{ confirmed }`. `404` `check_not_found`; `403` `wrong_key`. No `Idempotency-Key`. |
+| `GET` | `/connection-checks/:id` | `webhooks:manage` | path: `id` | `{ check }`: `waiting`, `passed`, or `failed` with `problem` and `advice`. |
 
 #### Menu sync by external reference
 
@@ -2027,6 +2055,23 @@ and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
 | `PUT`    | `/tool-settings`                | Body `enabled` (boolean) and/or `disabledReadTools` (switchable tool ids); unknown fields or ids are `400`. A switched-off tool is not offered and is refused when called                                               |
 | `PUT`    | `/assignments/:capability`      | Assign `providerId` and `model`; `acknowledged` for unconfirmed support                                                                                                                                                 |
 | `DELETE` | `/assignments/:capability`      | Clear an assignment                                                                                                                                                                                                     |
+
+### Local MCP server
+
+Router: `main/routes/ai-mcp.ts`. Full path: `/api/ai/mcp`. How it works is in
+[AI assistant](../architecture/ai-assistant.md#local-mcp-server-opt-in).
+
+| Method | Path | Authorization | Parameters | Response |
+| --- | --- | --- | --- | --- |
+| `GET` | `/status` | `ai.manage` | none | State of the server and its tokens, without secrets. |
+| `PUT` | `/config` | `ai.manage` | body: `enabled` | The status. The first switch-on also returns a new `token` once. |
+| `POST` | `/tokens` | `ai.manage` | body: `label`, `access` (`read`, `write`), `permissions`, `expires_in_days` | `201` with `token`, shown once. `403` for a permission the caller lacks. |
+| `PATCH` | `/tokens/:id` | `ai.manage`, own token | the fields above | The status. |
+| `DELETE` | `/tokens/:id` | `ai.manage` | path: `id` | The status; the token stops at once. |
+| `GET` | `/approvals` | `ai.use` | none | `{ enabled, approvals }`, the caller's own requests. |
+| `POST` | `/approvals/:id/approve` | `ai.use` | body: `secret` (password or PIN), `fields` | `{ approval, reply }`. `403` `password_needed`; `409` `stale` when the record changed. |
+| `POST` | `/approvals/:id/decline` | `ai.use` | path: `id` | `{ approval }`. |
+| `POST` | `/approvals/:id/finish` | `ai.use` | path: `id` | `{ approval }`, marking one that was finished on its screen. |
 
 ### Flo Credits
 

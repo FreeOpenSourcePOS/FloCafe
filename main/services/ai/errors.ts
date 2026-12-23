@@ -60,6 +60,8 @@ const CONTEXT_RE =
 const TOOLS_RE = /\b(tools?|tool_choice|functions?|function_call)\b/i;
 const BLOCKED_RE = /content[_ ]?(policy|filter|blocked)|safety|moderation|blocked/i;
 const MODEL_RE = /model[^.]{0,60}(not found|does not exist|unavailable|not supported|unknown)/i;
+/** Cloudflare refuses a paid-only model with a 403, which is not a problem with the key. */
+const PLAN_RE = /model\b.{0,200}\bnot available on\b.{0,40}\bplan\b/i;
 
 const PLAIN: Partial<Record<AiErrorCode, string>> = {
   invalid_credentials: 'The provider rejected this API key.',
@@ -90,6 +92,14 @@ function fromProviderHttp(err: ProviderHttpError): {
 } {
   const status = err.upstreamStatus;
   const body = err.upstreamBody;
+  if (status === 403 && PLAN_RE.test(body)) {
+    return {
+      code: 'model_unavailable',
+      retryable: false,
+      message:
+        'This model is not included in your plan with the provider. Choose another model or upgrade the plan.',
+    };
+  }
   if (status === 401 || status === 403) return { code: 'invalid_credentials', retryable: false };
   if (status === 402) return { code: 'insufficient_credits', retryable: false };
   if (status === 429) {

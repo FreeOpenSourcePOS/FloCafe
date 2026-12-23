@@ -379,8 +379,21 @@ async function testDeadlines(): Promise<void> {
   }
 }
 
+function testPlanRefusal(): void {
+  const { classifyAiError } = require('../main/services/ai/errors');
+  const { ProviderHttpError } = require('../main/services/ai-provider-errors');
+  const code = (body: string) => classifyAiError(new ProviderHttpError(403, body)).code;
+  assertEqualOrThrow(
+    code('AiError: Model @cf/acme/chat-5.3 is not available on the Workers Free plan'),
+    'model_unavailable',
+    'a paid-only model is not a rejected key',
+  );
+  assertEqualOrThrow(code('Authentication error'), 'invalid_credentials', 'a refused key');
+}
+
 async function main(): Promise<void> {
   initTestDb();
+  testPlanRefusal();
   await testCatalogue();
   await testOutputLimit();
   await testRequestCarriesLimit();

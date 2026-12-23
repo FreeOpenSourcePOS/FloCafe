@@ -1189,7 +1189,7 @@ function insertOrderItems(
     let priceOverride: PriceOverrideInput | null = null;
     if (item.price_override !== undefined && item.price_override !== null) {
       if (!context.canOverridePrice) {
-        throw Object.assign(new Error('Only the owner can override item prices'), {
+        throw Object.assign(new Error('You do not have permission to override item prices'), {
           statusCode: 403,
         });
       }
@@ -2570,7 +2570,7 @@ router.post(
           let priceOverride: PriceOverrideInput | null = null;
           if (item.price_override !== undefined && item.price_override !== null) {
             if (!hasPermission(authenticatedUserId, ITEM_PRICE_OVERRIDE_PERMISSION)) {
-              throw Object.assign(new Error('Only the owner can override item prices'), {
+              throw Object.assign(new Error('You do not have permission to override item prices'), {
                 statusCode: 403,
                 diagnosticCode: 'PRICE_OVERRIDE_FORBIDDEN',
               });

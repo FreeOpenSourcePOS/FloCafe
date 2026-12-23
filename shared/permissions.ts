@@ -82,6 +82,20 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'coupons.redeem',
+    area: 'orders',
+    defaultRoles: OWNER_MANAGER_CASHIER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
+    id: 'coupons.manage',
+    area: 'orders',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
     id: 'orders.item.cancel',
     area: 'orders',
     defaultRoles: OWNER_MANAGER,

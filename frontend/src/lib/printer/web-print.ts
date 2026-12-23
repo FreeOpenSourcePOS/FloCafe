@@ -253,7 +253,7 @@ export async function printWebBill(
 }
 
 /** Prints through an off-screen iframe, which the popup blocker does not apply to. */
-function printHtmlInHiddenFrame(html: string): Promise<void> {
+export function printHtmlInHiddenFrame(html: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');

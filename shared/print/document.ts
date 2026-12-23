@@ -29,6 +29,7 @@
  * by #449.
  */
 
+import { withCouponCode, type DiscountLine } from './coupon-label';
 import { toFiniteNumber, toTruncatedCount } from './document-numbers';
 import { receiptLogoHeaderFields, type ReceiptLogoHeaderFields } from './receipt-logo';
 import { formatInstagramHandle } from '../instagram';
@@ -151,6 +152,7 @@ export interface BillSnapshot {
   readonly billNumber: string;
   readonly subtotal: number;
   readonly discountAmount: number;
+  readonly couponCode?: string | null;
   readonly taxAmount: number;
   readonly total: number;
   /** Flat service charge, when the server-persisted bill carries one. */
@@ -368,7 +370,7 @@ export interface TotalsBlock {
   readonly kind: 'totals';
   readonly direction: TextDirection;
   readonly subtotal: { readonly label: SemanticLabel; readonly amount: number };
-  readonly discount: { readonly label: SemanticLabel; readonly amount: number } | null;
+  readonly discount: DiscountLine | null;
   /** Flat tax line, present only when no breakdown lines are emitted. */
   readonly tax: { readonly label: SemanticLabel; readonly amount: number } | null;
   /** Flat service-charge line, present when the server snapshot carries a nonzero charge. */
@@ -714,8 +716,9 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     discount:
       bill.discountAmount > 0
         ? Object.freeze({
-            label: resolveSemanticLabel(labels, 'pos.discount'),
+            label: withCouponCode(resolveSemanticLabel(labels, 'pos.discount'), bill.couponCode),
             amount: bill.discountAmount,
+            ...(bill.couponCode ? { couponCode: bill.couponCode } : {}),
           })
         : null,
     tax:

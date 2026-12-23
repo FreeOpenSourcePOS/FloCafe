@@ -226,6 +226,7 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
       billNumber: String(bill?.bill_number ?? ''),
       subtotal: Number(bill?.subtotal) || 0,
       discountAmount: Number(bill?.discount_amount) || 0,
+      couponCode: bill?.coupon_code || null,
       taxAmount: Number(bill?.tax_amount) || 0,
       total: Number(bill?.total) || 0,
       serviceCharge: Number(bill?.service_charge) || 0,

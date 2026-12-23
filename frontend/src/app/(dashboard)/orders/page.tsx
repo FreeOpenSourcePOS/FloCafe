@@ -17,6 +17,7 @@ import AddonModal from '@/components/pos/AddonModal';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useDiscountMessages } from '@/hooks/useDiscountMessages';
 import { extractApiErrorMessage } from '@/lib/api-error';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
@@ -223,6 +224,8 @@ export default function OrdersPage() {
   } = usePosSettingsStore();
   const tOrders = useTranslations('orders');
   const tPos = useTranslations('pos');
+  const tCoupons = useTranslations('coupons');
+  const discountMessages = useDiscountMessages();
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
   const tWhatsappSend = useTranslations('whatsapp.send');
@@ -1856,6 +1859,7 @@ export default function OrdersPage() {
           discount_type: discountModal.type,
           discount_value: normalizedDiscountValue,
           discount_reason: discountModal.reason || undefined,
+          replace_coupon: true,
           override_pin:
             discountRequiresApproval && normalizedDiscountValue > 0 ? discountPin : undefined,
           approver_id:
@@ -1872,18 +1876,6 @@ export default function OrdersPage() {
         operation: 'order.discount',
         correlationId: operationId || '',
       });
-      const discountMessages: Record<string, string> = {
-        invalid_type: tPos('discountInvalidType'),
-        invalid_value: tPos('discountInvalidValue'),
-        disabled: tPos('discountDisabled'),
-        type_disabled: tPos('discountTypeDisabled'),
-        limit_exceeded: tPos('discountLimitExceeded'),
-        order_not_discountable: tPos('orderNotDiscountable'),
-        bill_not_discountable: tPos('billNotDiscountable'),
-        split_check: tPos('splitCheckDiscountUnavailable'),
-        refunded: tPos('refundedDiscountUnavailable'),
-        paid: tPos('paidDiscountUnavailable'),
-      };
       toast.error(
         failure.trusted && failure.outcome === 'not_applied'
           ? `${failure.displayCode ? discountMessages[failure.displayCode] : tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`
@@ -3109,6 +3101,11 @@ export default function OrdersPage() {
               </div>
             </div>
 
+            {discountModal.order.coupon_code && (
+              <p role="status" className="mt-4 text-sm text-amber-700 dark:text-amber-300">
+                {tCoupons('replacesCoupon', { code: discountModal.order.coupon_code })}
+              </p>
+            )}
             {discountRequiresApproval && discountModal.value > 0 && (
               <div className="mt-4 space-y-3">
                 <ApproverSelect

@@ -520,7 +520,9 @@ function HistoryOrderCard({
             <div className="flex justify-between text-muted-foreground">
               <span>
                 {tCommon('discount')}
-                {bill?.discount_reason ? ` (${bill.discount_reason})` : ''}
+                {order.coupon_code || bill?.discount_reason
+                  ? ` (${order.coupon_code || bill?.discount_reason})`
+                  : ''}
               </span>
               <span className="tabular-nums">−{fmt(order.discount_amount)}</span>
             </div>

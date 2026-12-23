@@ -83,6 +83,8 @@ import {
   createOperationReference,
   operationHeaders,
 } from '@/lib/api';
+import { discountFingerprint, savedOrderDiscount, sendOrderDiscount } from '@/lib/prepaid-discount';
+import { useDiscountMessages } from '@/hooks/useDiscountMessages';
 import { getCurrencySymbol, getCountryByCode } from '@/lib/countries';
 import { resolveScannedProduct } from '@/lib/scale-barcode';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
@@ -367,6 +369,7 @@ export default function POSPage() {
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
   const tOrders = useTranslations('orders');
+  const discountMessages = useDiscountMessages();
   const tSupport = useTranslations('support');
   const currencyFmt = useFormatCurrency();
   const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
@@ -1235,18 +1238,6 @@ export default function POSPage() {
       'bill.order_unavailable': t('operationNotSaved'),
       'payment.invalid': t('paymentValidationRejected'),
       'discount.rejected': t('operationCorrectAndRetry'),
-    };
-    const discountMessages: Record<string, string> = {
-      invalid_type: t('discountInvalidType'),
-      invalid_value: t('discountInvalidValue'),
-      disabled: t('discountDisabled'),
-      type_disabled: t('discountTypeDisabled'),
-      limit_exceeded: t('discountLimitExceeded'),
-      order_not_discountable: t('orderNotDiscountable'),
-      bill_not_discountable: t('billNotDiscountable'),
-      split_check: t('splitCheckDiscountUnavailable'),
-      refunded: t('refundedDiscountUnavailable'),
-      paid: t('paidDiscountUnavailable'),
     };
     const paymentMessages: Record<string, string> = {
       transaction_reference_used: t('paymentTransactionReferenceUsed'),
@@ -3206,8 +3197,6 @@ export default function POSPage() {
       : discount && discount.value > 0
         ? discount
         : null;
-    const discountFingerprint = (value: PrepaidDiscount | null | undefined) =>
-      JSON.stringify(value ? { type: value.type, value: value.value, reason: value.reason } : null);
     const discountChanged =
       !!existingAttempt &&
       !savedPaymentRequest &&
@@ -3350,15 +3339,7 @@ export default function POSPage() {
             },
           });
           if (!isSessionCurrent()) return;
-          const serverDiscount =
-            currentOrderData.order?.discount_type &&
-            Number(currentOrderData.order.discount_value) > 0
-              ? {
-                  type: currentOrderData.order.discount_type,
-                  value: Number(currentOrderData.order.discount_value),
-                  reason: currentOrderData.order.discount_reason || undefined,
-                }
-              : null;
+          const serverDiscount = savedOrderDiscount(currentOrderData.order);
           discountAlreadyApplied =
             discountFingerprint(serverDiscount) === discountFingerprint(effectiveDiscount);
         } catch {
@@ -3374,22 +3355,10 @@ export default function POSPage() {
       ) {
         failureOperation = 'order.discount';
         failureStage = 'discount';
-        await api.patch(
-          `/orders/${orderId}/discount`,
-          {
-            discount_type: discountForRequest?.type || 'percentage',
-            discount_value: discountForRequest?.value || 0,
-            discount_reason: discountForRequest?.reason,
-            override_pin: discountForRequest?.override_pin,
-            approver_id: discountForRequest?.approver_id,
-          },
-          {
-            headers: {
-              ...liveAuthHeadersFor(originContext),
-              ...operationHeaders(operationId),
-            },
-          },
-        );
+        await sendOrderDiscount(orderId, discountForRequest, {
+          ...liveAuthHeadersFor(originContext),
+          ...operationHeaders(operationId),
+        });
         if (!isSessionCurrent()) return;
       }
 

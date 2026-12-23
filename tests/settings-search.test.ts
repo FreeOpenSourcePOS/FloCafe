@@ -1379,6 +1379,9 @@ async function testExtractedTabsRenderCatalogAnchors() {
       if (request === '@/components/settings/ConnectPairingPrompt') {
         return { ConnectPairingPrompt: () => null };
       }
+      if (request === '@/components/settings/coupons/CouponsCard') {
+        return { CouponsCard: () => null };
+      }
       if (request === '@/lib/api') {
         return {
           __esModule: true,

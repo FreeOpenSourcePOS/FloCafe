@@ -55,6 +55,7 @@ import { supportTicketRoutes } from './support-ticket';
 import { diagnosticsRoutes } from './diagnostics';
 import { authorizationRoutes } from './authorization';
 import { menuAccessRoutes } from './menu-access';
+import { couponRoutes, orderCouponRoutes } from './coupons';
 import { counterRoutes } from './counters';
 import { getDatabase, getSettingValue } from '../db';
 
@@ -127,7 +128,9 @@ export function registerRoutes(app: Express): void {
   app.use('/api/categories', categoryRoutes);
   app.use('/api/products', productRoutes);
   app.use('/api/addon-groups', addonGroupRoutes);
+  app.use('/api/orders', orderCouponRoutes);
   app.use('/api/orders', orderRoutes);
+  app.use('/api/coupons', couponRoutes);
   app.use('/api/order-items', orderItemRoutes);
   app.use('/api/kitchen', kitchenRoutes);
   app.use('/api/bills', billRoutes);

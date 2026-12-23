@@ -169,6 +169,7 @@ export function buildBillPrintData(
       billNumber: safeLine(bill?.bill_number),
       subtotal: Number(bill?.subtotal) || 0,
       discountAmount: Number(bill?.discount_amount) || 0,
+      couponCode: bill?.coupon_code || null,
       taxAmount: Number(bill?.tax_amount) || 0,
       total: Number(bill?.total) || 0,
       ...(Object.prototype.hasOwnProperty.call(bill || {}, 'service_charge')

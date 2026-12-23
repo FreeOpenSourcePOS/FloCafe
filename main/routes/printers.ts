@@ -1217,6 +1217,7 @@ router.post(
           discount_type: order.discount_type || null,
           discount_value: order.discount_value || null,
           discount_reason: order.discount_reason || null,
+          coupon_code: order.coupon_code || null,
           service_charge: order.service_charge || 0,
           delivery_charge: order.delivery_charge || 0,
           packaging_charge: order.packaging_charge || 0,

@@ -112,7 +112,10 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Orders       | View and create orders                                     |   ✓   |    ✓    |    ✓    |   ✓    |  —   |
 | Orders       | Update order status                                        |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 | Orders       | Accept and reject online orders                            |   ✓   |    ✓    |    ✓    |   —    |  —   |
-| Orders       | Change order customers and discounts                       |   ✓   |    ✓    |    —    |   —    |  —   |
+| Orders       | Change the customer on an order                            |   ✓   |    ✓    |    —    |   —    |  —   |
+| Orders       | Apply manual order and item discounts                      |   ✓   |    ✓    |    ✓    |   —    |  —   |
+| Orders       | Apply coupons at checkout                                  |   ✓   |    ✓    |    ✓    |   —    |  —   |
+| Orders       | Create, issue and report on coupons                        |   ✓   |    ✓    |    —    |   —    |  —   |
 | Orders       | Cancel pending order items                                 |   ✓   |    ✓    |    —    |   —    |  —   |
 | Orders       | Void in-progress order items (Staff Approval PIN may be required) |   ✓   |    ✓    |    —    |   —    |  —   |
 | Orders       | Restore cancelled order items                              |   ✓   |    ✓    |    —    |   —    |  —   |
@@ -220,6 +223,12 @@ stations `kitchen.stations.manage`, printers `printers.manage`, payment methods
 the owner role. Deleting or anonymizing a customer needs `customers.cleanup`. Removing staff follows
 the staff management rules below, and permanent deletion also needs the Master PIN. Clearing the menu
 needs `catalog.manage` and the Master PIN.
+
+**Coupons.** `coupons.manage` creates coupons, issues codes and reads their phone numbers.
+`coupons.redeem` applies and removes one at checkout and never asks for a manager PIN, because the
+terms were set by whoever holds `coupons.manage`. The store's manual discount mode, limits and
+approval setting do not apply to coupons. The coupon report also opens with `reports.view`. See
+[coupons](../architecture/order-lifecycle.md#coupons).
 
 **Online orders.** `channel-orders.manage` opens the incoming order inbox, pauses ordering, rejects
 orders, clears customer requests for the waiter or bill, and triggers Demo simulations; accepting an

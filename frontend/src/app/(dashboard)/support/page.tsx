@@ -1,5 +1,6 @@
 'use client';
 
+import { DISCOUNT_DISPLAY_CODES } from '@shared/coupons';
 import { ORDER_CREATE_DISPLAY_CODES } from '@/lib/order-attempt';
 import { NETWORK_FAILURE_CLASSES } from '@/lib/transport-failure';
 import { useCallback, useEffect, useState } from 'react';
@@ -84,16 +85,7 @@ const HELP_CAPTURE_OUTCOMES: Record<string, readonly string[]> = {
 };
 const HELP_DISPLAY_CODES = new Set<string>([
   ...ORDER_CREATE_DISPLAY_CODES,
-  'invalid_type',
-  'invalid_value',
-  'disabled',
-  'type_disabled',
-  'limit_exceeded',
-  'order_not_discountable',
-  'bill_not_discountable',
-  'split_check',
-  'refunded',
-  'paid',
+  ...DISCOUNT_DISPLAY_CODES,
   'transaction_reference_used',
   'transaction_reference_reused',
   'bill_refunded',

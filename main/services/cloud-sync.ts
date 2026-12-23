@@ -802,6 +802,7 @@ function sanitizeOrderSnapshot(value: unknown): unknown {
   delete safe.delivery_note;
   delete safe.special_instructions;
   delete safe.discount_reason;
+  delete safe.coupon_code;
   delete safe.cancellation_reason;
   if (Array.isArray(safe.items)) {
     safe.items = safe.items.map((item) => {
@@ -815,6 +816,7 @@ function sanitizeOrderSnapshot(value: unknown): unknown {
     const safeBill = { ...(safe.bill as Record<string, unknown>) };
     delete safeBill.payment_details;
     delete safeBill.customer_id;
+    delete safeBill.coupon_code;
     safe.bill = safeBill;
   }
   if (Array.isArray(safe.bills)) {

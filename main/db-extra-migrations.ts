@@ -731,6 +731,69 @@ export function menuAccessLimits(db: Database.Database): void {
   `);
 }
 
+/** Migration 168: coupons, the codes issued under them, and each use on an order. */
+export function coupons(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS coupons (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      discount_type TEXT NOT NULL CHECK (discount_type IN ('percentage', 'amount')),
+      value REAL NOT NULL CHECK (value > 0),
+      max_discount REAL CHECK (max_discount IS NULL OR max_discount > 0),
+      min_subtotal REAL NOT NULL DEFAULT 0 CHECK (min_subtotal >= 0),
+      starts_on TEXT,
+      ends_on TEXT,
+      total_limit INTEGER CHECK (total_limit IS NULL OR total_limit > 0),
+      per_customer_limit INTEGER CHECK (per_customer_limit IS NULL OR per_customer_limit > 0),
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      archived_at TEXT,
+      created_by TEXT REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS coupon_codes (
+      id TEXT PRIMARY KEY,
+      coupon_id TEXT NOT NULL REFERENCES coupons(id),
+      code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      phone TEXT,
+      phone_digits TEXT,
+      max_uses INTEGER CHECK (max_uses IS NULL OR max_uses > 0),
+      revoked_at TEXT,
+      created_by TEXT REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_coupon_codes_coupon ON coupon_codes(coupon_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_coupon_codes_phone ON coupon_codes(phone_digits)
+      WHERE phone_digits IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS coupon_redemptions (
+      id TEXT PRIMARY KEY,
+      coupon_id TEXT NOT NULL REFERENCES coupons(id),
+      code_id TEXT NOT NULL REFERENCES coupon_codes(id),
+      code TEXT NOT NULL,
+      order_id INTEGER NOT NULL REFERENCES orders(id),
+      phone_digits TEXT,
+      discount_type TEXT NOT NULL,
+      value REAL NOT NULL,
+      max_discount REAL,
+      min_subtotal REAL NOT NULL DEFAULT 0,
+      applied_by TEXT NOT NULL REFERENCES users(id),
+      applied_at TEXT NOT NULL,
+      released_at TEXT,
+      release_reason TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_redemptions_order
+      ON coupon_redemptions(order_id) WHERE released_at IS NULL;
+    CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_coupon ON coupon_redemptions(coupon_id);
+    CREATE INDEX IF NOT EXISTS idx_coupon_redemptions_code ON coupon_redemptions(code_id);
+  `);
+  for (const table of ['orders', 'bills']) {
+    const columns = db.pragma(`table_info(${table})`) as { name: string }[];
+    if (!columns.some((column) => column.name === 'coupon_code')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN coupon_code TEXT`);
+    }
+  }
+}
+
 export function migration150To166(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To165(getDb),
@@ -762,5 +825,12 @@ export function migration150To167(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To166(getDb),
     { version: 167, name: 'add_kot_print_failures', up: () => kotPrintFailures(getDb()) },
+  ];
+}
+
+export function migration150To168(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To167(getDb),
+    { version: 168, name: 'add_coupons', up: () => coupons(getDb()) },
   ];
 }

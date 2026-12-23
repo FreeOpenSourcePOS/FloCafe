@@ -1,3 +1,4 @@
+import { DISCOUNT_DISPLAY_CODES } from '../../shared/coupons';
 import { ORDER_CREATE_DISPLAY_CODES } from './order-create-display-codes';
 import { ELECTRON_OPERATION_FAILURES } from './electron-operation-failures';
 import { STORE_DOCTOR_ACTION_IDS } from '../../shared/store-doctor';
@@ -57,19 +58,6 @@ export const PERSISTENCE_FAILURE_CLASSES = [
   'unknown',
 ] as const;
 export type PersistenceFailureClass = (typeof PERSISTENCE_FAILURE_CLASSES)[number];
-const DISCOUNT_DISPLAY_CODES = [
-  'invalid_type',
-  'invalid_value',
-  'disabled',
-  'type_disabled',
-  'limit_exceeded',
-  'order_not_discountable',
-  'bill_not_discountable',
-  'split_check',
-  'refunded',
-  'paid',
-  'below_collected_funds',
-] as const;
 const PAYMENT_DISPLAY_CODES = [
   'transaction_reference_used',
   'transaction_reference_reused',

@@ -2,6 +2,7 @@
 
 import { Percent } from 'lucide-react';
 import { useTranslations } from 'use-intl';
+import { CouponsCard } from '@/components/settings/coupons/CouponsCard';
 import { Toggle } from '@/components/settings/Toggle';
 import {
   SettingsControlRow,
@@ -126,6 +127,7 @@ export function DiscountsSettingsTab({
           )}
         </div>
       </SettingsSectionCard>
+      <CouponsCard />
     </SettingsTabShell>
   );
 }

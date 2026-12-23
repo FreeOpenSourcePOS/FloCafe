@@ -504,6 +504,10 @@ function faFallbackErrors(
  * untranslated so the French UI cannot silently regress to English.
  */
 const FR_INTENTIONAL_IDENTICAL: ReadonlySet<string> = new Set([
+  'audit.entity.coupon',
+  'coupons.title',
+  'coupons.coupon',
+  'coupons.codes',
   'auth.emailPlaceholder', // example email
   'dashboard.exportCsv',
   'dashboard.exportPdf', // format label "CSV (.csv)"
@@ -955,6 +959,7 @@ function filFallbackErrors(
  * tokens or identical words.
  */
 const DE_INTENTIONAL_IDENTICAL = new Set<string>([
+  'coupons.codes',
   'expenses.status', // "Status" is the German word
   'dashboard.exportCsv',
   'dashboard.exportPdf', // format label "CSV (.csv)"
@@ -1082,6 +1087,8 @@ function deFallbackErrors(
  * names, pure format strings, and Italian words spelled the same as English.
  */
 const IT_INTENTIONAL_IDENTICAL = new Set<string>([
+  'audit.entity.coupon',
+  'coupons.coupon',
   'dashboard.exportCsv',
   'dashboard.exportPdf', // format label "CSV (.csv)"
   'dashboard.exportXlsx', // format label "Excel (.xlsx)"
@@ -1717,6 +1724,10 @@ function idFallbackErrors(
 
 /** Dutch translation safeguards. */
 const NL_INTENTIONAL_IDENTICAL = new Set<string>([
+  'audit.entity.coupon',
+  'coupons.title',
+  'coupons.coupon',
+  'coupons.codes',
   'auth.countryThailand',
   'auth.emailPlaceholder',
   'businessType.restaurant',

@@ -183,6 +183,12 @@ async function testCatalogue(): Promise<void> {
     serve(() => undefined),
   );
   assertEqualOrThrow(upgraded.length, 2, 'the existing provider lists models');
+  assertEqualOrThrow(
+    require('../main/services/ai/usage').findModelPrice('openai-compatible', '@cf/meta/big')
+      ?.outputPerMillion,
+    2.25,
+    'and its spend is counted at the listed price',
+  );
   const kept = registry.getAiProviderConfig(older.id);
   assertOrThrow(
     kept.kind === 'openai-compatible' && kept.consented && kept.hasKey,

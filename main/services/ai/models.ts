@@ -158,11 +158,12 @@ export function saveAiModels(providerId: string, models: AiModelInfo[]): void {
         stamp,
       );
     }
-    // The OpenRouter and Cloudflare catalogues publish prices; they feed the price book as "catalogue".
+    // Catalogues that publish prices feed the price book. An openai-compatible provider has prices
+    // only when its address is Workers AI; Flo Credits has its own charges.
     const kind = db.prepare('SELECT kind FROM ai_providers WHERE id = ?').get(providerId) as
       | { kind: string }
       | undefined;
-    if (kind?.kind === 'openrouter' || kind?.kind === 'cloudflare') {
+    if (kind && ['openrouter', 'cloudflare', 'openai-compatible'].includes(kind.kind)) {
       saveCataloguePrices(kind.kind, models);
     }
   });

@@ -1,13 +1,6 @@
 /**
  * Opt-in live check of Cloudflare Workers AI: lists the models, then finishes a chat that uses a tool.
- * Run: npm run live:ai-cloudflare
- *
- * Credentials come from the untracked `.env.ai-live.local` file at the repository root (or the
- * process environment). Without them the script prints why and exits 0. Not part of `npm test` or CI.
- *
- *   CLOUDFLARE_ACCOUNT_ID=...
- *   CLOUDFLARE_API_TOKEN=...
- *   FLO_LIVE_AI_CLOUDFLARE_MODEL=@cf/...   # optional; defaults to the first model with tool support
+ * Run: npm run live:ai-cloudflare (credentials: docs/architecture/ai-assistant.md).
  */
 const Module = require('module');
 const originalLoad = Module._load;

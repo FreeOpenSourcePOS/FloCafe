@@ -30,6 +30,7 @@ export const LANDING_PAGE_CANDIDATES = [
   ['printers.manage', '/print-test'],
   ['reports.view', '/staff-comparison'],
   ['cash.variance.review', '/variance-review'],
+  ['ai.use', '/agent-requests'],
 ] as const;
 
 export function getLandingPage(tenant?: Tenant | null): string {

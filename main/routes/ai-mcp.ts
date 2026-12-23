@@ -1,4 +1,3 @@
-import { canReceiveRequests } from '../services/mcp/requesters';
 import { Router, type Request, type Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import { applyAiMcpConfig } from '../ai-mcp-http-server';
@@ -11,6 +10,7 @@ import {
   closeRequest,
   listApprovals,
 } from '../services/mcp/approvals';
+import { canReceiveRequests } from '../services/mcp/requesters';
 import {
   createMcpToken,
   getAiMcpStatus,

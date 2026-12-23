@@ -178,7 +178,7 @@ export default function TableFloorView({
 
   const renderTable = (tb: Table, index: number, scale: number) => {
     const status = statusOf(tb);
-    const { w, h, round } = shapeFor(tb.capacity, scale);
+    const { w, h, round } = shapeFor(tb.capacity, scale, tb.shape);
     const chairs = chairPoints(tb.capacity, w, h, round);
     const order = tb.current_order || tb.activeOrder || null;
     const seatedAt = tb.seated_at || order?.created_at;

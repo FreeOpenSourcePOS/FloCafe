@@ -42,15 +42,41 @@ export function canvasAspect(points: readonly { x: number; y: number }[]): numbe
 
 type NewTable = Pick<PlacedTable, 'capacity' | 'shape'>;
 
+/** The outline with room for its chairs. */
+function box(table: NewTable) {
+  const { w, h } = shapeFor(table.capacity, 1, table.shape);
+  return { w: w + CHAIR_SPACE * 2, h: h + CHAIR_SPACE * 2 };
+}
+
+/**
+ * Of the tables that changed size, those that now cover a neighbour or each other. The first of two
+ * keeps its place.
+ */
+export function tablesWithoutRoom<T extends PlacedTable>(
+  others: readonly PlacedTable[],
+  resized: readonly T[],
+): T[] {
+  const height = VIRTUAL_WIDTH / canvasAspect([...others, ...resized]);
+  const kept: PlacedTable[] = [...others];
+  return resized.filter((table) => {
+    const own = shapeFor(table.capacity, 1, table.shape);
+    const covers = kept.some((other) => {
+      const outline = shapeFor(other.capacity, 1, other.shape);
+      return (
+        (Math.abs(table.x - other.x) / 100) * VIRTUAL_WIDTH < (own.w + outline.w) / 2 &&
+        (Math.abs(table.y - other.y) / 100) * height < (own.h + outline.h) / 2
+      );
+    });
+    if (!covers) kept.push(table);
+    return covers;
+  });
+}
+
 function placeOnCanvas(
   existing: readonly PlacedTable[],
   added: readonly NewTable[],
   height: number,
 ) {
-  const box = (table: NewTable) => {
-    const { w, h } = shapeFor(table.capacity, 1, table.shape);
-    return { w: w + CHAIR_SPACE * 2, h: h + CHAIR_SPACE * 2 };
-  };
   const taken = existing.map((table) => ({
     cx: (table.x / 100) * VIRTUAL_WIDTH,
     cy: (table.y / 100) * height,

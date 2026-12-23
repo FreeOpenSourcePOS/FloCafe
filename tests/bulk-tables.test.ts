@@ -243,6 +243,27 @@ async function main() {
     res = await call('POST', '/api/tables/bulk-update', { ids: [g1] });
     assertEqualOrThrow(res.status, 400, 'an edit without changes is refused');
 
+    // Seats or a shape that grow the outline must not push a table over its neighbours.
+    await bulk({ floor: 'Patio', prefix: 'P', start: 1, end: 12 });
+    const patio = floor('Patio').map((t: any) => t.id);
+    res = await call('POST', '/api/tables/bulk-update', { ids: patio, capacity: 10 });
+    assertEqualOrThrow(res.data.updated, 12, 'all patio tables grow');
+    assertNoOverlap(
+      floor('Patio').filter((t: any) => t.position_x !== null),
+      'grown tables',
+    );
+    const beforeKeep = floor('Patio')
+      .map((t: any) => [t.position_x, t.position_y])
+      .join();
+    await call('POST', '/api/tables/bulk-update', { ids: patio, capacity: 12 });
+    assertEqualOrThrow(
+      floor('Patio')
+        .map((t: any) => [t.position_x, t.position_y])
+        .join(),
+      beforeKeep,
+      'a table that still fits stays where it is',
+    );
+
     // ── Bulk deactivate and delete ──
     const remove = (ids: string[], action: string) =>
       call('POST', '/api/removal/table/bulk', { ids, action, confirmation: String(ids.length) });
@@ -273,7 +294,46 @@ async function main() {
       'skipped',
       'a waiting online order blocks',
     );
+    res = await call('POST', '/api/tables/bulk-update', { ids: [past], capacity: 6 });
+    assertEqualOrThrow(
+      res.data.skipped[0]?.reason,
+      'open_order',
+      'a waiting online order also blocks a bulk edit',
+    );
     db.prepare("UPDATE channel_orders SET status = 'accepted' WHERE id = 'c1'").run();
+
+    // Paid, but the kitchen is still cooking: the table decides which screen shows it.
+    db.prepare(
+      "INSERT INTO categories (id, name, slug, created_at, updated_at) VALUES ('cat', 'Cat', 'cat', ?, ?)",
+    ).run(now(), now());
+    db.prepare(
+      "INSERT INTO products (id, name, price, category_id, created_at, updated_at) VALUES ('p1', 'Soup', 5, 'cat', ?, ?)",
+    ).run(now(), now());
+    const setKds = (value: string) =>
+      db
+        .prepare(
+          `INSERT INTO settings (key, value) VALUES ('kds_enabled', ?)
+           ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+        )
+        .run(value);
+    setKds('true');
+    const cooking = db
+      .prepare(
+        `INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, subtotal,
+           total, requires_kitchen, status, created_at, updated_at)
+         VALUES (?, 'p1', 'Soup', 1, 5, 5, 5, 1, 'preparing', ?, ?)`,
+      )
+      .run(pastOrder, now(), now()).lastInsertRowid;
+    assertEqualOrThrow(
+      (await remove([past], 'delete')).data.results[0].blockers.join(),
+      'open_orders',
+      'food still being prepared blocks deletion',
+    );
+    db.prepare("UPDATE order_items SET status = 'served' WHERE id = ?").run(cooking);
+    db.prepare(
+      `INSERT INTO table_assists (id, request_id, kind, table_id, requested_at)
+       VALUES ('a1', 'r1', 'call_waiter', ?, ?)`,
+    ).run(past, now());
     const { listTableQrCodes } = require('../main/services/table-qr');
     listTableQrCodes();
     const { onChannelSettingsChanged } = require('../main/services/channel-orders');
@@ -296,6 +356,11 @@ async function main() {
       db.prepare("SELECT table_name FROM channel_orders WHERE id = 'c1'").get().table_name,
       'U5',
       'the online order keeps the name',
+    );
+
+    assertOrThrow(
+      db.prepare("SELECT resolved_at FROM table_assists WHERE id = 'a1'").get().resolved_at,
+      'an open waiter call ends with its table',
     );
 
     // The number is free again, and a new table does not inherit the old orders.

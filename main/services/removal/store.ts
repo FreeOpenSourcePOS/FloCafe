@@ -9,10 +9,9 @@ import { otherRestStationName } from '../station-routing-input';
 import { effectiveStationRoutingMode, type StationRoutingRow } from '../station-routing-mode';
 import { saveTableNameOnHistory } from '../order-table-name';
 import { revokeTableCode } from '../table-qr';
+import { countOpenTableOrders } from '../table-use';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 import { discardHeldCarts } from './held-carts';
-
-const OPEN_ORDER = "status NOT IN ('completed', 'cancelled')";
 
 function blocker(
   key: RemovalBlocker['key'],
@@ -50,18 +49,7 @@ registerRemovalAdapter('table', {
       history: dependencies({ orders }),
       linked: [],
       blockers: [
-        blocker(
-          'open_orders',
-          countRows(
-            db,
-            `SELECT (SELECT COUNT(*) FROM orders WHERE table_id = ? AND ${OPEN_ORDER}) +
-               (SELECT COUNT(*) FROM channel_orders
-                WHERE table_id = ? AND status = 'pending_review') AS n`,
-            id,
-            id,
-          ),
-          ['archive', 'delete'],
-        ),
+        blocker('open_orders', countOpenTableOrders(db, id), ['archive', 'delete']),
         blocker(
           'held_orders',
           countRows(db, 'SELECT COUNT(*) AS n FROM held_orders WHERE table_id = ?', id),
@@ -91,6 +79,10 @@ registerRemovalAdapter('table', {
     const table = tableRow(db, id)!;
     if (action === 'delete') {
       saveTableNameOnHistory(db, id, table.number);
+      // An open waiter call would stay in the inbox with no table to go to.
+      db.prepare(
+        'UPDATE table_assists SET resolved_at = ? WHERE table_id = ? AND resolved_at IS NULL',
+      ).run(now(), id);
       db.prepare('DELETE FROM tables WHERE id = ?').run(id);
     } else {
       db.prepare('UPDATE tables SET is_active = ?, updated_at = ? WHERE id = ?').run(

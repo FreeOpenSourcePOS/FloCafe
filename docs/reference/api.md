@@ -309,7 +309,7 @@ no room and stay without a position. A batch is one transaction with one audit e
 
 `POST /bulk-update` changes only the fields it receives, on at most 200 tables. Tables with an open
 or held order are skipped with the reason `open_order` or `held_order`. A table that changes floor is
-placed again in the grid of the new one.
+placed again in the grid of the new one, and so is one that outgrew its place.
 
 ### Kitchen stations
 

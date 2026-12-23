@@ -9,7 +9,13 @@ import {
   type BulkTableUpdateResult,
   type TableSeparator,
 } from '../../shared/bulk-tables';
-import { placeTables, type PlacedTable, type TableShape } from '../../shared/table-layout';
+import {
+  placeTables,
+  shapeFor,
+  tablesWithoutRoom,
+  type PlacedTable,
+  type TableShape,
+} from '../../shared/table-layout';
 import { getDatabase, now, withTxn } from '../db';
 import { recordAudit } from './audit-log';
 import {
@@ -17,6 +23,7 @@ import {
   normalizeTableCapacity,
   normalizeTableShape,
 } from './table-fields';
+import { countOpenTableOrders } from './table-use';
 
 const MAX_NUMBER = 99_999;
 const MAX_PREFIX = 20;
@@ -184,6 +191,47 @@ type UpdateRow = {
   position_y: number | null;
 };
 
+/**
+ * A table that changes area joins the grid of the new one, and one that outgrew its place finds
+ * another. Without room it loses its position and waits in the floor plan's tray.
+ */
+function replaceOnPlan(db: Database.Database, before: UpdateRow[], after: UpdateRow[]): void {
+  const byFloor = new Map<string, { moving: UpdateRow[]; resized: UpdateRow[] }>();
+  after.forEach((row, index) => {
+    const old = before[index];
+    const moves = row.floor !== old.floor;
+    if (moves) row.position_x = row.position_y = null;
+    const floor = row.floor?.trim();
+    if (!floor) return;
+    const size = shapeFor(row.capacity, 1, row.shape);
+    const oldSize = shapeFor(old.capacity, 1, old.shape);
+    const resized = size.w !== oldSize.w || size.h !== oldSize.h;
+    if (!moves && (!resized || row.position_x === null || row.position_y === null)) return;
+    const entry = byFloor.get(floor) ?? { moving: [], resized: [] };
+    byFloor.set(floor, entry);
+    (moves ? entry.moving : entry.resized).push(row);
+  });
+  for (const [floor, { moving, resized }] of byFloor) {
+    const edited = new Set([...moving, ...resized].map((row) => row.id));
+    const others = placedOnFloor(db, floor, edited);
+    const sized = resized.map((row) => ({
+      row,
+      x: row.position_x!,
+      y: row.position_y!,
+      capacity: row.capacity,
+      shape: row.shape,
+    }));
+    const crowded = tablesWithoutRoom(others, sized);
+    const kept = sized.filter((entry) => !crowded.includes(entry));
+    const seeking = [...crowded.map((entry) => entry.row), ...moving];
+    const places = placeTables([...others, ...kept], seeking);
+    seeking.forEach((row, index) => {
+      row.position_x = places[index]?.x ?? null;
+      row.position_y = places[index]?.y ?? null;
+    });
+  }
+}
+
 /** Changes area, capacity or shape of many tables, leaving out those in use. */
 export function updateBulkTables(body: Record<string, unknown>): BulkTableUpdateResult {
   const { ids } = body;
@@ -205,9 +253,6 @@ export function updateBulkTables(body: Record<string, unknown>): BulkTableUpdate
   const db = getDatabase();
   return withTxn(() => {
     const find = db.prepare('SELECT * FROM tables WHERE id = ?');
-    const openOrder = db.prepare(
-      "SELECT 1 FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
-    );
     const heldOrder = db.prepare('SELECT 1 FROM held_orders WHERE table_id = ? LIMIT 1');
     const skipped: BulkTableUpdateResult['skipped'] = [];
     const rows: UpdateRow[] = [];
@@ -215,7 +260,7 @@ export function updateBulkTables(body: Record<string, unknown>): BulkTableUpdate
       const row = find.get(id) as UpdateRow | undefined;
       const reason = !row
         ? 'not_found'
-        : openOrder.get(id)
+        : countOpenTableOrders(db, id) > 0
           ? 'open_order'
           : heldOrder.get(id)
             ? 'held_order'
@@ -230,15 +275,7 @@ export function updateBulkTables(body: Record<string, unknown>): BulkTableUpdate
       capacity: capacity ?? row.capacity,
       shape: shape === undefined ? row.shape : shape,
     }));
-    // A table that changes area leaves its old place and joins the grid of the new one.
-    const moving = next.filter((row, index) => row.floor !== rows[index].floor);
-    const placed = floor
-      ? placeTables(placedOnFloor(db, floor, new Set(moving.map((row) => row.id))), moving)
-      : [];
-    moving.forEach((row, index) => {
-      row.position_x = placed[index]?.x ?? null;
-      row.position_y = placed[index]?.y ?? null;
-    });
+    replaceOnPlan(db, rows, next);
 
     const update = db.prepare(
       `UPDATE tables SET floor = ?, capacity = ?, shape = ?, position_x = ?, position_y = ?,

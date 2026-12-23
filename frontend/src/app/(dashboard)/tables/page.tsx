@@ -40,6 +40,7 @@ import ReserveModal from '@/components/tables/ReserveModal';
 import { BulkAddTablesDialog } from '@/components/tables/BulkAddTablesDialog';
 import { ShapeSelect } from '@/components/tables/ShapeSelect';
 import { TableBulkBar } from '@/components/tables/TableBulkBar';
+import { BULK_TABLES_MAX } from '@shared/bulk-tables';
 import type { TableShape } from '@shared/table-layout';
 
 const statusColors: Record<string, string> = {
@@ -807,6 +808,10 @@ export default function TablesPage() {
                                 type="checkbox"
                                 aria-label={tRemoval('selectRecord', { name: table.name })}
                                 checked={selectedIds.includes(table.id)}
+                                disabled={
+                                  selectedIds.length >= BULK_TABLES_MAX &&
+                                  !selectedIds.includes(table.id)
+                                }
                                 onChange={(event) =>
                                   setSelectedIds((current) =>
                                     event.target.checked

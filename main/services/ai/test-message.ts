@@ -4,11 +4,11 @@ import { tagAiProvider } from './errors';
 import { isOfflineMode } from '../offline-mode';
 import { recordAiUsage } from '../ai-chat-loop';
 import { assertAiProviderConsent, createAiChatProvider, transportFor } from './chat-target';
+import { aiDeadlines } from './deadline';
 import { getAiProviderConfig } from './registry';
 
 /** Fixed text so a test never carries store data. */
 const TEST_PROMPT = 'Reply with the single word OK.';
-const TEST_TIMEOUT_MS = 20_000;
 
 export type AiTestResult = { ok: true; reply: string; model: string; elapsedMs: number };
 
@@ -38,7 +38,7 @@ export async function sendAiTestMessage(
       messages: [{ role: 'user', content: TEST_PROMPT }],
       model: model.trim(),
       toolChoice: 'none',
-      timeoutMs: TEST_TIMEOUT_MS,
+      timeoutMs: aiDeadlines.testMs,
     })
     .catch((error: unknown) => {
       tagAiProvider(error, config.name);

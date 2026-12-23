@@ -18,6 +18,8 @@ import {
   type AiToolDefinition,
 } from '../../ai-provider';
 import { ProviderHttpError } from '../../ai-provider-errors';
+import { aiDeadlines, startAiDeadline, type AiDeadline } from '../deadline';
+import { emptyReplyError } from '../empty-reply';
 import { currentMonthStartUtcSql } from '../chat-support';
 import { assertCreditsBudget } from '../usage';
 import { assertCreditsUsable, creditsSend, mapCreditsError } from './client';
@@ -78,24 +80,29 @@ export class FloCreditsProvider implements AiProvider {
     const body = JSON.stringify(request);
     const path = CREDITS_PATHS.chat;
     let reachedServer = false;
+    const deadline = startAiDeadline({ stream: true, maxMs: input.timeoutMs });
     try {
       const response = await creditsSend('POST', path, body, {
-        signal: input.signal,
-        timeoutMs: input.timeoutMs,
+        signal: AbortSignal.any([deadline.signal, ...(input.signal ? [input.signal] : [])]),
+        // The deadline above decides; this only has to outlast it.
+        timeoutMs: (input.timeoutMs ?? aiDeadlines.streamMaxMs) + 5_000,
         idempotencyKey: input.idempotencyKey ?? randomUUID(),
       });
       reachedServer = true;
-      return await this.readStream(response, input);
+      return await this.readStream(response, input, deadline);
     } catch (error) {
       // A stream that stopped before `final` leaves the charge unknown: ask the server.
       if (reachedServer) refreshCreditsBalanceQuietly();
-      throw error;
+      throw input.signal?.aborted ? error : (deadline.error() ?? error);
+    } finally {
+      deadline.dispose();
     }
   }
 
   private async readStream(
     response: Response,
     input: { model: string; signal?: AbortSignal; onDelta?: (text: string) => void },
+    deadline: AiDeadline,
   ): Promise<AiChatResult> {
     if (!response.body) throw new ProviderHttpError(502, '');
     const parser = new ChatSseParser();
@@ -130,6 +137,7 @@ export class FloCreditsProvider implements AiProvider {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        deadline.touch();
         size += value.byteLength;
         if (size > AI_RESPONSE_MAX_BYTES * 4)
           throw new AiError(502, 'AI response exceeded the size limit');
@@ -187,7 +195,7 @@ export class FloCreditsProvider implements AiProvider {
       }));
     if (!text.trim() && toolCalls.length === 0) {
       // The gateway settled this reply, so the charge is kept even though the answer is refused.
-      throw new AiError(502, 'AI provider returned an empty response', {
+      throw emptyReplyError(settled.finish_reason ?? finish, {
         model: model || input.model,
         inputTokens: settled.usage.prompt_tokens,
         outputTokens: settled.usage.completion_tokens,

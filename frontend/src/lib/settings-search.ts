@@ -1663,6 +1663,8 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'openrouter',
       'openai',
       'openai-compatible',
+      'cloudflare',
+      'workers ai',
       'local model',
       'llm',
       'voice',

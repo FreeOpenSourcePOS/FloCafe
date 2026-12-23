@@ -86,15 +86,53 @@ function geminiModel(raw: Raw): AiModelInfo | null {
   return model;
 }
 
+/** One Workers AI catalogue row. Null for models chat cannot use, such as speech or embeddings. */
+function cloudflareModel(raw: Raw): AiModelInfo | null {
+  // `name` is what requests send as the model; `id` is an internal number.
+  const id = string(raw.name, 200);
+  if (!id || record(raw.task).name !== 'Text Generation') return null;
+  const properties = new Map(
+    (Array.isArray(raw.properties) ? raw.properties : []).map((item) => {
+      const property = record(item);
+      return [property.property_id, property.value] as const;
+    }),
+  );
+  const has = (key: string): AiSupport =>
+    String(properties.get(key)) === 'true' ? 'supported' : 'unsupported';
+  const prices = properties.get('price');
+  const priceFor = (unit: string): number | null => {
+    const row = (Array.isArray(prices) ? prices : [])
+      .map(record)
+      .find((item) => item.unit === unit && item.currency === 'USD');
+    return typeof row?.price === 'number' && row.price >= 0 ? row.price : null;
+  };
+  const model = bare(id, null);
+  model.description = string(raw.description);
+  model.contextLength = count(properties.get('context_window'));
+  model.inputPrice = priceFor('per M input tokens');
+  model.outputPrice = priceFor('per M output tokens');
+  model.evidence = 'metadata';
+  model.tools = has('function_calling');
+  model.capabilities = {
+    chat: 'supported',
+    reasoning: has('function_calling'),
+    vision: has('vision'),
+    image_generation: 'unsupported',
+    embedding: 'unsupported',
+  };
+  return model;
+}
+
 /** Capabilities come only from provider metadata, never from a model's name. */
 export function parseAiModelList(kind: string, body: unknown): AiModelInfo[] {
   const root = record(body);
-  const rows = kind === 'gemini' ? root.models : root.data;
+  const rows = kind === 'gemini' ? root.models : kind === 'cloudflare' ? root.result : root.data;
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row) => {
     const raw = record(row);
     if (kind === 'openrouter') return openRouterModel(raw) ?? [];
     if (kind === 'gemini') return geminiModel(raw) ?? [];
+    if (kind === 'cloudflare') return cloudflareModel(raw) ?? [];
     const id = string(raw.id, 200);
     return id ? [bare(id, null)] : [];
   });
@@ -120,26 +158,33 @@ export function saveAiModels(providerId: string, models: AiModelInfo[]): void {
         stamp,
       );
     }
-    // Only OpenRouter's catalogue publishes prices; they feed the price book as "catalogue".
+    // Catalogues that publish prices feed the price book. An openai-compatible provider has prices
+    // only when its address is Workers AI; Flo Credits has its own charges.
     const kind = db.prepare('SELECT kind FROM ai_providers WHERE id = ?').get(providerId) as
       | { kind: string }
       | undefined;
-    if (kind?.kind === 'openrouter') saveCataloguePrices(kind.kind, models);
+    if (kind && ['openrouter', 'cloudflare', 'openai-compatible'].includes(kind.kind)) {
+      saveCataloguePrices(kind.kind, models);
+    }
   });
 }
 
 type Row = { metadata_json: string; capabilities_json: string };
 
-const toModel = (row: Row): AiModelInfo => ({
-  ...JSON.parse(row.metadata_json),
-  capabilities: JSON.parse(row.capabilities_json),
-});
+/** A damaged cached row counts as no information; loading the list again replaces it. */
+function toModel(row: Row): AiModelInfo | null {
+  try {
+    return { ...JSON.parse(row.metadata_json), capabilities: JSON.parse(row.capabilities_json) };
+  } catch {
+    return null;
+  }
+}
 
 export function listStoredAiModels(providerId: string): AiModelInfo[] {
   const rows = getDatabase()
     .prepare('SELECT * FROM ai_provider_models WHERE provider_id = ? ORDER BY model_id')
     .all(providerId) as Row[];
-  return rows.map(toModel);
+  return rows.flatMap((row) => toModel(row) ?? []);
 }
 
 export function getStoredAiModel(providerId: string, modelId: string): AiModelInfo | null {

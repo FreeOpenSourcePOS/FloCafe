@@ -12,6 +12,8 @@ import {
   validateRemoteProviderUrl,
 } from '../ai-provider';
 import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
+import { ProviderHttpError } from '../ai-provider-errors';
+import { cloudflareAccountId, cloudflareModelsUrl } from './cloudflare';
 import { parseAiModelList, saveAiModels } from './models';
 import { sampleAiCatalogue } from './sample-catalogue';
 import { getAiProviderConfig } from './registry';
@@ -22,6 +24,7 @@ import { refreshCreditsCatalog } from './credits/service';
 /** Model catalogues outgrow the chat response cap; the OpenRouter list alone is near 1 MB. */
 const CATALOGUE_MAX_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
+const CLOUDFLARE_MAX_PAGES = 20;
 
 export type AiCatalogueFetch = (
   url: URL,
@@ -54,8 +57,9 @@ export function aiCatalogueRequest(provider: AiProviderSummary) {
   const base = local
     ? validateLocalEndpointUrl(provider.baseUrl)
     : validateRemoteProviderUrl(provider.baseUrl, !app.isPackaged);
-  const url = new URL(base.toString());
-  url.pathname = `${base.pathname.replace(/\/+$/, '')}/models`;
+  const account = local ? null : cloudflareAccountId(provider.baseUrl);
+  const url = account ? cloudflareModelsUrl(account) : new URL(base.toString());
+  if (!account) url.pathname = `${base.pathname.replace(/\/+$/, '')}/models`;
   if (provider.kind === 'gemini') url.searchParams.set('pageSize', '1000');
   // OpenRouter lists text-output models only unless asked, which would hide every image model.
   if (provider.kind === 'openrouter') url.searchParams.set('output_modalities', 'all');
@@ -74,6 +78,40 @@ export function aiCatalogueRequest(provider: AiProviderSummary) {
     if (provider.projectId) headers['OpenAI-Project'] = provider.projectId;
   }
   return { url, headers, lookup };
+}
+
+/** Reads every page; a page that adds nothing new ends it, since the total is not documented. */
+async function fetchCloudflareModels(
+  request: ReturnType<typeof aiCatalogueRequest>,
+  fetch: AiCatalogueFetch,
+): Promise<AiModelInfo[]> {
+  const rows = new Map<string, unknown>();
+  try {
+    for (let page = 1; page <= CLOUDFLARE_MAX_PAGES; page += 1) {
+      const url = new URL(request.url);
+      url.searchParams.set('page', String(page));
+      const body = (await fetch(url, request.headers, request.lookup)) as {
+        result?: unknown;
+        result_info?: { total_count?: unknown };
+      } | null;
+      const before = rows.size;
+      for (const row of Array.isArray(body?.result) ? body.result : []) {
+        if (typeof row?.name === 'string') rows.set(row.name, row);
+      }
+      const total = Number(body?.result_info?.total_count);
+      if (rows.size === before || (total > 0 && rows.size >= total)) break;
+    }
+  } catch (error) {
+    // Cloudflare answers a wrong account and a token without access with any of these.
+    if (error instanceof ProviderHttpError && [400, 401, 403, 404].includes(error.upstreamStatus)) {
+      throw new AiError(
+        400,
+        'Cloudflare refused the request. Check the Account ID, and that the API token has Workers AI access for that account.',
+      );
+    }
+    throw error;
+  }
+  return parseAiModelList('cloudflare', { result: [...rows.values()] });
 }
 
 function recordTest(id: string, status: 'connected' | 'failed', result: string): void {
@@ -109,7 +147,11 @@ export async function refreshAiModels(
       throw error;
     }
   }
-  if ((provider.kind === 'openai' || provider.kind === 'gemini') && !provider.hasKey) {
+  const cloudflare = provider.kind !== 'local' && cloudflareAccountId(provider.baseUrl) !== null;
+  if (
+    (provider.kind === 'openai' || provider.kind === 'gemini' || cloudflare) &&
+    !provider.hasKey
+  ) {
     throw new AiError(400, 'Enter an API key first');
   }
   try {
@@ -121,8 +163,9 @@ export async function refreshAiModels(
       keyUrl.search = '';
       await fetch(keyUrl, request.headers, request.lookup);
     }
-    const body = await fetch(request.url, request.headers, request.lookup);
-    const models = parseAiModelList(provider.kind, body);
+    const models = cloudflare
+      ? await fetchCloudflareModels(request, fetch)
+      : parseAiModelList(provider.kind, await fetch(request.url, request.headers, request.lookup));
     if (models.length === 0) throw new AiError(502, 'The provider returned no models');
     saveAiModels(providerId, models);
     recordTest(providerId, 'connected', `${models.length} models`);

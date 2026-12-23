@@ -192,10 +192,10 @@ assert.equal(aiErrorPresentation('insufficient_credits', 'Flo Credits').action, 
 assert.equal(aiErrorPresentation('insufficient_credits', 'OpenRouter').action, 'settings');
 assert.equal(aiErrorPresentation('insufficient_credits', 'OpenRouter').useServerMessage, true);
 assert.equal(aiErrorPresentation('context_limit').action, 'newConversation');
-assert.equal(
-  aiErrorPresentation('timeout').messageKey,
-  aiErrorPresentation('provider_unreachable').messageKey,
-);
+// Each way a provider can fail to answer has its own explanation.
+const silent = ['provider_unreachable', 'no_first_response', 'stalled', 'timeout', 'output_limit'];
+assert.equal(new Set(silent.map((code) => aiErrorPresentation(code).messageKey)).size, 5);
+assert.ok(silent.every((code) => !aiErrorPresentation(code).useServerMessage));
 assert.equal(aiErrorPresentation('offline').action, 'none');
 assert.equal(aiErrorPresentation('invalid_request').useServerMessage, true);
 assert.equal(aiErrorPresentation('something_new').useServerMessage, true);

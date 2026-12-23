@@ -14,7 +14,7 @@ export { aiRegistryActive } from './chat-provider-policy';
 
 export type AiChatTarget = {
   config: AiProviderSummary;
-  /** How to talk to it; OpenAI and Gemini are reached through the OpenAI-compatible protocol. */
+  /** How to talk to it; OpenAI, Gemini and Cloudflare are reached through the OpenAI-compatible protocol. */
   transport: AiProviderKind;
   model: string;
   /** Other models for the same capability, tried after a provider failure; consent already checked. */
@@ -22,7 +22,9 @@ export type AiChatTarget = {
 };
 
 export function transportFor(kind: AiRegistryProviderKind): AiProviderKind {
-  return kind === 'openai' || kind === 'gemini' ? 'openai-compatible' : kind;
+  return kind === 'openai' || kind === 'gemini' || kind === 'cloudflare'
+    ? 'openai-compatible'
+    : kind;
 }
 
 /** Fallbacks only run for a consented provider and a model not known to fail the capability. */
@@ -77,7 +79,7 @@ export function assertAiProviderConsent(config: AiProviderSummary): void {
   }
 }
 
-export function createAiChatProvider({ config, transport }: AiChatTarget): AiProvider {
+export function createAiChatProvider({ config, transport, model }: AiChatTarget): AiProvider {
   // The gateway holds the keys; there is no secret to read for Flo Credits.
   if (transport === 'flo-credits') return createAiProvider({ provider: 'flo-credits' });
   const secret = readAiSecret(config.id, config);
@@ -86,6 +88,7 @@ export function createAiChatProvider({ config, transport }: AiChatTarget): AiPro
     // Gemini serves the OpenAI protocol under its own sub-path.
     baseUrl: config.kind === 'gemini' ? `${config.baseUrl}/openai` : config.baseUrl,
     apiKey: secret?.apiKey,
+    contextLength: getStoredAiModel(config.id, model)?.contextLength,
     headers: {
       ...(config.organizationId ? { 'OpenAI-Organization': config.organizationId } : {}),
       ...(config.projectId ? { 'OpenAI-Project': config.projectId } : {}),

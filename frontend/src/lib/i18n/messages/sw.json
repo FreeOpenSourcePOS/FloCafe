@@ -190,6 +190,7 @@
     "tax": "Kodi",
     "loadMore": "Pakia zaidi",
     "clear": "Futa",
+    "selectAll": "Chagua yote",
     "noResults": "Hakuna matokeo yanayolingana",
     "aiAssistant": "Msaidizi wa AI"
   },
@@ -4771,7 +4772,6 @@
     "rotateConfirm": "Msimbo uliochapishwa utaacha kufanya kazi.",
     "rotated": "Msimbo mpya uko tayari. Uchapishe tena.",
     "saved": "Imehifadhiwa",
-    "selectAll": "Chagua yote",
     "selectNone": "Usichague yoyote",
     "sheetA4": "Chapisha karatasi (A4)",
     "sheetLetter": "Chapisha karatasi (Letter)",

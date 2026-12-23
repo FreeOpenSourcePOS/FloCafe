@@ -9,6 +9,7 @@ import {
   SettingsSectionCard,
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
+import { SelectAllControl } from '@/components/settings/SelectAllControl';
 import { Toggle } from '@/components/settings/Toggle';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -267,6 +268,7 @@ export function WebhooksCard({
           </div>
           <fieldset>
             <legend className="font-medium">{t('events')}</legend>
+            <SelectAllControl options={OFFERED_EVENTS} selected={types} onChange={setTypes} />
             <div className="grid max-h-56 overflow-auto sm:grid-cols-2">
               {OFFERED_EVENTS.map((type) => (
                 <label key={type} className="flex min-h-8 items-center gap-2">

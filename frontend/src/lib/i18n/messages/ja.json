@@ -190,6 +190,7 @@
     "tax": "税",
     "loadMore": "さらに読み込む",
     "clear": "クリア",
+    "selectAll": "すべて選択",
     "noResults": "一致する結果がありません",
     "aiAssistant": "AIアシスタント"
   },
@@ -4771,7 +4772,6 @@
     "rotateConfirm": "印刷済みのコードは使えなくなります。",
     "rotated": "新しいコードの準備ができました。もう一度印刷してください。",
     "saved": "保存しました",
-    "selectAll": "すべて選択",
     "selectNone": "選択を解除",
     "sheetA4": "シートを印刷（A4）",
     "sheetLetter": "シートを印刷（Letter）",

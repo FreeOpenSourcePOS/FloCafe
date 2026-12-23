@@ -190,6 +190,7 @@
     "back": "返回",
     "loadMore": "載入更多",
     "clear": "清除",
+    "selectAll": "全選",
     "noResults": "沒有相符的結果",
     "aiAssistant": "AI 助理"
   },
@@ -4771,7 +4772,6 @@
     "rotateConfirm": "已列印的代碼將失效。",
     "rotated": "新代碼已就緒，請重新列印。",
     "saved": "已儲存",
-    "selectAll": "全選",
     "selectNone": "取消全選",
     "sheetA4": "列印整張（A4）",
     "sheetLetter": "列印整張（Letter）",

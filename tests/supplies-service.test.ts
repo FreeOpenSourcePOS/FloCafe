@@ -490,6 +490,12 @@ async function main() {
     ]),
     'details list the recipes that use the supply',
   );
+  db.prepare("UPDATE recipes SET is_active = 0 WHERE product_id = 'prod-fries'").run();
+  assertEqual(
+    getSupplyDetails(db, oil.id).recipes.length,
+    0,
+    'a switched-off recipe is not listed',
+  );
   assertEqual(getSupplyDetails(db, unpriced.id).stock_value, null, 'unknown cost has no value');
   expectServiceError(() => getSupplyDetails(db, 'missing'), 404, 'details of a missing supply');
 

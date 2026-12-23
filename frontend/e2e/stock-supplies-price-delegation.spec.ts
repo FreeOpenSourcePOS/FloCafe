@@ -9,6 +9,7 @@ const PRICE_OVERRIDE = 'orders.item.price_override';
 let categoryId = '';
 let productId = '';
 let supplyId = '';
+let linkedId = '';
 
 const as = (id: string, email: string, role: string) => ({
   Authorization: `Bearer ${getE2eToken(id, email, role)}`,
@@ -78,6 +79,9 @@ test.afterAll(async ({ request }) => {
   await request.delete(`${BASE}/api/supplies/${supplyId}`, {
     headers: manager(),
   });
+  if (linkedId) {
+    await request.delete(`${BASE}/api/products/${linkedId}`, { headers: manager() });
+  }
   await request.delete(`${BASE}/api/products/${productId}`, {
     headers: manager(),
   });
@@ -86,12 +90,25 @@ test.afterAll(async ({ request }) => {
   });
 });
 
-test('stock can be changed from the Products list', async ({ page }) => {
+test('stock can be changed from the Products list', async ({ page, request }) => {
+  // Sales of a linked product use the other product's stock, so its own count is not editable.
+  const linked = { name: `Linked ${run}`, category_id: categoryId, price: 50 };
+  linkedId = (
+    await create(request, '/products', {
+      ...linked,
+      track_inventory: true,
+      stock_quantity: 7,
+      inventory_product_id: productId,
+      inventory_deduction_quantity: 1,
+    })
+  ).product.id;
   await loginWithPassword(page, 'manager@flo.local', E2E_PASSWORD);
   await page.goto(`${BASE}/products`);
   const stock = page.getByRole('button', { name: `Change stock: ${PRODUCT}` });
   const dialog = page.getByRole('dialog', { name: 'Change stock' });
   await expect(stock).toHaveText('10');
+  await expect(page.getByRole('row').filter({ hasText: linked.name })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Change stock: ${linked.name}` })).toHaveCount(0);
 
   await stock.click();
   await dialog.getByLabel('Quantity').fill('5');

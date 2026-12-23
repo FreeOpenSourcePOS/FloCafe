@@ -1,7 +1,5 @@
 /**
- * The logo must survive every print path: the USB fallback, slow image decoding in a browser print,
- * and printers with a small receive buffer.
- *
+ * The logo must survive the USB fallback, slow image decoding and small printer buffers.
  * Usage: tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/receipt-logo-delivery.test.ts
  */
 import assert from 'node:assert/strict';

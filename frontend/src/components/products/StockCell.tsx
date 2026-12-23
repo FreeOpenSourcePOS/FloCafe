@@ -34,7 +34,7 @@ interface StockPool {
   threshold: number;
 }
 
-/** The stock counts this product keeps. A variant linked to another product has none of its own. */
+/** The stock counts this product keeps. One linked to another product has none of its own. */
 function stockPools(product: Product): StockPool[] {
   const pools: StockPool[] = (product.variants ?? [])
     .filter((v) => v.is_active && v.track_inventory && !v.inventory_product_id)
@@ -44,7 +44,7 @@ function stockPools(product: Product): StockPool[] {
       stock: Number(v.stock_quantity),
       threshold: Number(v.low_stock_threshold ?? 0),
     }));
-  if (product.track_inventory) {
+  if (product.track_inventory && !product.inventory_product_id) {
     pools.push({
       variantId: null,
       name: product.name,
@@ -100,8 +100,12 @@ function StockDialog({
       });
       toast.success(t('stockUpdated'));
       onClose();
-    } catch {
-      toast.error(tInventory('saveFailed'));
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && 'response' in err
+          ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
+          : undefined;
+      toast.error(message || tInventory('saveFailed'));
     }
     onChanged();
   };

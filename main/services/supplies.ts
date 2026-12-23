@@ -214,7 +214,7 @@ export function getSupplyDetails(db: ReturnType<typeof getDatabase>, id: string)
     .prepare(`
       SELECT p.id AS product_id, p.name AS product_name, ri.quantity, ri.unit, r.yield_quantity
       FROM recipe_items ri
-      JOIN recipes r ON r.id = ri.recipe_id
+      JOIN recipes r ON r.id = ri.recipe_id AND r.is_active = 1
       JOIN products p ON p.id = r.product_id AND p.deleted_at IS NULL
       WHERE ri.supply_id = ?
       ORDER BY p.name COLLATE NOCASE

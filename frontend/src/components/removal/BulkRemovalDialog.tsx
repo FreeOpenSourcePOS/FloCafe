@@ -25,13 +25,15 @@ import { Label } from '@/components/ui/label';
 import api from '@/lib/api';
 
 export type BulkSelection =
-  | { entity: BulkRemovalEntity; ids: string[] }
+  | { entity: Exclude<BulkRemovalEntity, 'table'>; ids: string[] }
+  | { entity: 'table'; ids: string[]; names: string[]; action: 'archive' | 'delete' }
   | { entity: 'customer'; batch: ImportBatch };
 
 const OPTIONAL_RESOLUTIONS: Record<BulkRemovalEntity, RemovalResolution[]> = {
   product: ['unlink', 'discard_held_orders'],
   category: ['archive_products'],
   customer: ['unlink', 'clear_reservation', 'forfeit_balance'],
+  table: ['clear_reservation'],
 };
 
 function BulkBody({
@@ -45,7 +47,9 @@ function BulkBody({
 }) {
   const tRemoval = useTranslations('removal');
   const tCommon = useTranslations('common');
-  const [action, setAction] = useState<BulkRemovalAction>('auto');
+  const [action, setAction] = useState<BulkRemovalAction>(
+    selection.entity === 'table' ? selection.action : 'auto',
+  );
   const [resolve, setResolve] = useState<RemovalResolution[]>([]);
   const [typed, setTyped] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -54,7 +58,11 @@ function BulkBody({
   const count = 'ids' in selection ? selection.ids.length : selection.batch.total;
   const needsCount = action !== 'archive';
   const options: BulkRemovalAction[] =
-    selection.entity === 'customer' ? ['auto'] : ['auto', 'archive'];
+    selection.entity === 'customer'
+      ? ['auto']
+      : selection.entity === 'table'
+        ? ['archive', 'delete']
+        : ['auto', 'archive'];
 
   const submit = async () => {
     setSubmitting(true);
@@ -124,6 +132,18 @@ function BulkBody({
           </div>
         ) : (
           <div className="space-y-4 text-sm">
+            {'names' in selection && (
+              <p
+                dir="auto"
+                data-testid="bulk-removal-names"
+                className="max-h-32 overflow-y-auto break-words font-medium"
+              >
+                {selection.names.join(', ')}
+              </p>
+            )}
+            {selection.entity === 'table' && action === 'delete' && (
+              <p>{tRemoval('deleteTableHint')}</p>
+            )}
             <fieldset className="space-y-2">
               {options.map((option) => (
                 <label key={option} className="flex min-h-11 items-center gap-2">
@@ -136,9 +156,11 @@ function BulkBody({
                   {tRemoval(
                     option === 'archive'
                       ? 'bulkArchive'
-                      : selection.entity === 'customer'
-                        ? 'bulkAutoCustomers'
-                        : 'bulkAuto',
+                      : option === 'delete'
+                        ? 'actionDelete'
+                        : selection.entity === 'customer'
+                          ? 'bulkAutoCustomers'
+                          : 'bulkAuto',
                   )}
                 </label>
               ))}

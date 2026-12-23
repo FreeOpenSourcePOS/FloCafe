@@ -1,6 +1,7 @@
 import type { Language } from '@/lib/i18n';
 import type { CurrencyDisplay, DigitMode, CalendarMode } from '@/lib/countries';
 import type { PermissionId } from '../../../shared/permissions';
+import type { TableShape } from '../../../shared/table-layout';
 
 export interface User {
   id: number;
@@ -165,6 +166,8 @@ export interface Table {
   id: string;
   name: string;
   capacity: number;
+  /** Null follows the capacity. */
+  shape?: TableShape | null;
   status: 'available' | 'occupied' | 'reserved' | 'cleaning' | 'held';
   kitchen_station_id: number | null;
   floor: string | null;

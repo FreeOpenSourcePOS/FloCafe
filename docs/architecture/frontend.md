@@ -301,7 +301,7 @@ sheet on order, staff, customer, and product screens. It renders nothing without
 Screens do not decide what a record allows. `components/removal/RemovalDialog.tsx` loads the impact
 from `/api/removal`, shows history, affected settings, and blockers, and offers only the returned
 actions. `ArchivedButton` lists archived records with restore and delete, `BulkRemovalDialog` serves
-product, category, and customer selections and CSV import batches, `ClearCatalogButton` empties an unsold menu,
+product, category, customer, and table selections and CSV import batches, `ClearCatalogButton` empties an unsold menu,
 and `ExpenseCategoriesButton` is the expense category manager.
 
 ### Sound alerts

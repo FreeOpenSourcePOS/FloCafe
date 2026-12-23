@@ -235,7 +235,9 @@ the token, whether the code is on, when it was made and replaced) and `table_ass
 asking for the waiter or the bill, with the gateway's request id, which is unique). A code row is
 created the first time codes are listed or sent, for every active table. Both tables are part of
 backups and JSON exports, and a restore or import leaves them alone: the printed codes are physical.
-Deleting a table removes its code; archiving it replaces the token and switches the code off.
+Deleting a table removes its code and first copies its name to `orders.table_name` and
+`channel_orders.table_name`, which history shows once the table is gone. Archiving it replaces the
+token and switches the code off.
 
 ## Archived and anonymized records
 

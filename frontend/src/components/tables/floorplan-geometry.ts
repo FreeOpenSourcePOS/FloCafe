@@ -1,4 +1,7 @@
+import { VIRTUAL_WIDTH, canvasAspect, shapeFor } from '@shared/table-layout';
 import type { Table } from '@/lib/types';
+
+export { VIRTUAL_WIDTH, shapeFor };
 
 export const statusRing: Record<Table['status'], string> = {
   available: 'border-emerald-500',
@@ -26,21 +29,8 @@ export const statusDot: Record<Table['status'], string> = {
 
 export const LEGEND: Table['status'][] = ['available', 'occupied', 'reserved', 'cleaning', 'held'];
 
-// Virtual canvas coordinate space (percentage of width) ensuring proportional
-// scaling on narrow screens.
-export const VIRTUAL_WIDTH = 1000;
-
 export function computeCanvasScale(canvasWidth: number): number {
   return canvasWidth > 0 ? canvasWidth / VIRTUAL_WIDTH : 1;
-}
-
-// Table geometry and dimensions based on seating capacity.
-export function shapeFor(capacity: number, s = 1) {
-  if (capacity <= 2) return { w: 78 * s, h: 78 * s, round: true };
-  if (capacity <= 4) return { w: 96 * s, h: 96 * s, round: false };
-  if (capacity <= 6) return { w: 138 * s, h: 82 * s, round: false };
-  if (capacity <= 8) return { w: 172 * s, h: 82 * s, round: false };
-  return { w: 214 * s, h: 82 * s, round: false };
 }
 
 export function chairPoints(capacity: number, w: number, h: number, round: boolean) {
@@ -63,22 +53,5 @@ export function chairPoints(capacity: number, w: number, h: number, round: boole
 // Auto-fit canvas aspect ratio to bounding box of placed tables
 // using saved positions to maintain drag stability.
 export function computeCanvasAspect(placed: Table[]): number {
-  if (placed.length === 0) return 4 / 3;
-  let minX = 100,
-    maxX = 0,
-    minY = 100,
-    maxY = 0;
-  for (const tb of placed) {
-    minX = Math.min(minX, tb.position_x!);
-    maxX = Math.max(maxX, tb.position_x!);
-    minY = Math.min(minY, tb.position_y!);
-    maxY = Math.max(maxY, tb.position_y!);
-  }
-  const PAD = 18; // padding around the bbox, in canvas-percentage units
-  const w = Math.max(maxX - minX + PAD * 2, 40); // floor: at least 40% wide
-  const h = Math.max(maxY - minY + PAD * 2, 40); // floor: at least 40% tall
-  const aspect = w / h;
-  if (aspect > 16 / 10) return 16 / 10;
-  if (aspect < 1) return 1;
-  return aspect;
+  return canvasAspect(placed.map((tb) => ({ x: tb.position_x!, y: tb.position_y! })));
 }

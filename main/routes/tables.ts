@@ -13,7 +13,14 @@ import { randomUUID } from 'crypto';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { notifyKdsUpdate } from '../services/kds';
 import { recordAudit } from '../services/audit-log';
+import {
+  normalizeOptionalTableLabel,
+  normalizeTableCapacity,
+  normalizeTableNumber,
+  normalizeTableShape,
+} from '../services/table-fields';
 import { revokeTableCode } from '../services/table-qr';
+import { bulkTableRoutes } from './bulk-tables';
 
 const router = Router();
 
@@ -103,28 +110,7 @@ function tableShape(
   };
 }
 
-/** Normalize a customer-facing table name without coercing objects or nullish values. */
-function normalizeTableNumber(value: unknown): string | null {
-  if (typeof value !== 'string' && typeof value !== 'number') return null;
-  if (typeof value === 'number' && !Number.isFinite(value)) return null;
-  const normalized = String(value).trim();
-  return normalized || null;
-}
-
-/** Normalize optional floor/section labels and flag non-string payloads as invalid. */
-function normalizeOptionalTableLabel(value: unknown): string | null | undefined {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== 'string') return undefined;
-  return value.trim() || null;
-}
-
-/** Accept only positive integer number primitives or their non-empty string representation. */
-function normalizeTableCapacity(value: unknown): number | null {
-  if (typeof value !== 'string' && typeof value !== 'number') return null;
-  if (typeof value === 'string' && !value.trim()) return null;
-  const normalized = Number(value);
-  return Number.isInteger(normalized) && normalized > 0 ? normalized : null;
-}
+router.use(bulkTableRoutes);
 
 router.get('/', requirePermission('tables.view'), (req: Request, res: Response) => {
   try {
@@ -337,6 +323,10 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
     // Accept `number` (schema column) or `name` (legacy frontend field)
     const { number, name, capacity, floor, section, position_x, position_y, kitchen_station_id } =
       req.body;
+    const shape = normalizeTableShape(req.body.shape);
+    if (shape === undefined) {
+      return res.status(400).json({ code: 'TABLE_SHAPE_INVALID', error: 'Shape is not valid' });
+    }
     const tableNumber = normalizeTableNumber(number ?? name);
 
     if (!tableNumber) {
@@ -386,14 +376,15 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
     const tableId = `tbl-${randomUUID().slice(0, 8)}`;
     withTxn(() => {
       db.prepare(`
-        INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO tables (id, number, capacity, floor, section, shape, position_x, position_y, kitchen_station_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         tableId,
         tableNumber,
         normalizedCapacity,
         normalizedFloor,
         normalizedSection,
+        shape,
         normalizedX,
         normalizedY,
         kitchen_station_id || null,
@@ -516,6 +507,11 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
       });
     }
 
+    const shape = has('shape') ? normalizeTableShape(req.body.shape) : table.shape;
+    if (shape === undefined) {
+      return res.status(400).json({ code: 'TABLE_SHAPE_INVALID', error: 'Shape is not valid' });
+    }
+
     const normalizedFloor = has('floor') ? normalizeOptionalTableLabel(floor) : table.floor;
     const normalizedSection = has('section') ? normalizeOptionalTableLabel(section) : table.section;
     const normalizedX = has('position_x') ? normalizePositionCoord(position_x) : table.position_x;
@@ -549,6 +545,7 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
           capacity = ?,
           floor = ?,
           section = ?,
+          shape = ?,
           position_x = ?,
           position_y = ?,
           kitchen_station_id = ?,
@@ -559,6 +556,7 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
         normalizedCapacity,
         normalizedFloor,
         normalizedSection,
+        shape,
         normalizedX,
         normalizedY,
         has('kitchen_station_id') ? kitchen_station_id : table.kitchen_station_id,

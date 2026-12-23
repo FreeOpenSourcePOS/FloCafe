@@ -36,6 +36,7 @@ import {
   errorClassOf,
 } from '../lib/diagnostic-signature';
 import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
+import { deletedTable } from './order-table-name';
 import { getTenantCurrency } from './refund';
 import { getCurrencyMinorUnitFactor } from '../countries';
 import * as liveReports from './live-reports';
@@ -3184,7 +3185,9 @@ export class CloudSyncService {
 
     return orders.map((order) => {
       const items = itemsByOrderId.get(String(order.id)) ?? [];
-      const tableRow = order.table_id ? (tableMap.get(String(order.table_id)) ?? null) : null;
+      const tableRow = order.table_id
+        ? (tableMap.get(String(order.table_id)) ?? deletedTable(order))
+        : null;
       const bills = billsByOrderId.get(String(order.id)) ?? [];
       const bill = bills.find((row) => row.payment_status !== 'paid') || bills[0] || null;
       return sanitizeOrderSnapshot({

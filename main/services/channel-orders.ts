@@ -36,6 +36,7 @@ import { IntegrationError } from './integrations/errors';
 import { objectInput, optionalText, textInput } from './integrations/input';
 import { expectSuccess, invokeRoute, routeHandler } from './integrations/invoke';
 import { accountableUserId } from './integrations/keys';
+import { orderTableName } from './order-table-name';
 import { getTenantCurrency } from './refund';
 import {
   closeHostedPaymentFor,
@@ -217,11 +218,6 @@ function lines(items: ChannelOrderItem[]): ChannelOrderLine[] {
 
 function model(row: Row): ChannelOrder {
   const db = getDatabase();
-  const table = row.table_id
-    ? (db.prepare('SELECT number FROM tables WHERE id = ?').get(row.table_id) as
-        | { number: string }
-        | undefined)
-    : undefined;
   const order = row.order_id
     ? (db.prepare('SELECT order_number FROM orders WHERE id = ?').get(row.order_id) as
         | { order_number: string }
@@ -234,7 +230,7 @@ function model(row: Row): ChannelOrder {
     source: row.source,
     order_type: row.order_type,
     table_id: row.table_id,
-    table_label: table?.number ?? null,
+    table_label: orderTableName(db, row),
     display_number: row.display_number,
     customer_name: row.customer_name,
     customer_phone: row.customer_phone,

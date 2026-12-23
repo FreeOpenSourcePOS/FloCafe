@@ -527,6 +527,31 @@ async function main() {
       "an erased customer's code is not left open to others",
     );
 
+    // Taking the customer off must not leave their personal coupon behind.
+    const withoutPhone = async (id: number, customer_id: string | null) =>
+      ok(await call('PATCH', `/orders/${id}/customer`, manager, { customer_id }), 'customer');
+    db.prepare(
+      `INSERT INTO customers (id, name, is_active, created_at, updated_at) VALUES ('nophone', 'nophone', 1, ?, ?)`,
+    ).run(now(), now());
+    const [ownCode] = ok(await issue({ phones: ['98111 11111'] }), 'issue', 201).codes;
+    for (const next of [null, 'nophone']) {
+      const own = await order({ tea: 1 }, 'ravi');
+      db.prepare('UPDATE coupon_codes SET phone_digits = ? WHERE id = ?').run(
+        db.prepare("SELECT phone_digits FROM customers WHERE id = 'ravi'").get().phone_digits,
+        ownCode.id,
+      );
+      await applied(own.id, ownCode.code);
+      await withoutPhone(own.id, next);
+      assertEqualOrThrow(row(own.id).coupon_code, null, `released for customer ${next}`);
+    }
+    const typed = await order({ tea: 1 });
+    await applied(typed.id, ownCode.code, {
+      phone: db.prepare("SELECT phone FROM customers WHERE id = 'ravi'").get().phone,
+    });
+    await withoutPhone(typed.id, null);
+    assertEqualOrThrow(row(typed.id).coupon_code, ownCode.code, 'nothing changed, so it stays');
+    await cancel(typed.id);
+
     // ── Limits, refunds and splits ───────────────────────────────────────────
     const once = await coupon({
       name: 'Once each',
@@ -623,6 +648,22 @@ async function main() {
       'split_check',
       'locked after a split',
     );
+
+    // Checks paid on different days: the money lands on each day, the use only on the first.
+    const paidOn = db.prepare(
+      "UPDATE bills SET payment_status = 'paid', paid_amount = total, balance = 0, paid_at = ? WHERE id = ?",
+    );
+    paidOn.run(`${day(-3)} 06:00:00`, split[0].id);
+    paidOn.run(`${day(-2)} 06:00:00`, split[1].id);
+    const usesOn = async (from: string, to: string) => {
+      const query = `/coupons/report?from=${from}&to=${to}`;
+      const found = ok(await call('GET', query, manager), 'report');
+      return [found.coupons[0].uses, found.staff[0].uses, found.coupons[0].discount_total].join();
+    };
+    const [first, second] = split.map((b: any) => b.discount_amount);
+    assertEqualOrThrow(await usesOn(day(-3), day(-3)), `1,1,${first}`, 'the first day has the use');
+    assertEqualOrThrow(await usesOn(day(-2), day(-2)), `0,0,${second}`, 'the second only money');
+    assertEqualOrThrow(await usesOn(day(-3), day(-2)), `1,1,${first + second}`, 'one use in all');
 
     // ── Removal, audit, export and import ────────────────────────────────────
     assertEqualOrThrow(

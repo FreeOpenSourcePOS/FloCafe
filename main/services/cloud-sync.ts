@@ -825,6 +825,7 @@ function sanitizeOrderSnapshot(value: unknown): unknown {
       const safeBill = { ...(bill as Record<string, unknown>) };
       delete safeBill.payment_details;
       delete safeBill.customer_id;
+      delete safeBill.coupon_code;
       return safeBill;
     });
   }

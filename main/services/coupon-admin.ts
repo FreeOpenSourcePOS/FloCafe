@@ -373,26 +373,33 @@ export function withdrawCode(couponId: string, codeId: string): { withdrawn: tru
   });
 }
 
-/** Paid bills only, by business day. Bills refunded in full gave nothing away. */
+/**
+ * Paid bills only, by business day. Bills refunded in full gave nothing away. Split checks can be
+ * paid on different days, so the one use counts on the day of the order's first paid check.
+ */
 export function couponReport(from: string, to: string, bounds: [string, string]): CouponReport {
   const db = getDatabase();
   const source = `FROM bills b JOIN coupon_redemptions r ON r.order_id = b.order_id AND r.released_at IS NULL
     WHERE b.coupon_code IS NOT NULL AND b.payment_status IN ('paid', 'partially_refunded')
-      AND b.paid_at >= ? AND b.paid_at < ?`;
-  const totals = `COUNT(DISTINCT b.order_id) AS uses, SUM(b.discount_amount) AS discount_total`;
+      AND b.paid_at >= @from AND b.paid_at < @until`;
+  const range = { from: bounds[0], until: bounds[1] };
+  const totals = `COUNT(DISTINCT CASE WHEN NOT EXISTS (
+      SELECT 1 FROM bills f WHERE f.order_id = b.order_id AND f.paid_at < @from
+        AND f.payment_status IN ('paid', 'partially_refunded')
+    ) THEN b.order_id END) AS uses, SUM(b.discount_amount) AS discount_total`;
   const coupons = db
     .prepare(
       `SELECT r.coupon_id, (SELECT name FROM coupons c WHERE c.id = r.coupon_id) AS name, ${totals},
          SUM(b.total) AS sales_total
        ${source} GROUP BY r.coupon_id ORDER BY discount_total DESC, name`,
     )
-    .all(...bounds) as CouponReport['coupons'];
+    .all(range) as CouponReport['coupons'];
   const staff = db
     .prepare(
       `SELECT r.applied_by AS staff_id, (SELECT name FROM users u WHERE u.id = r.applied_by) AS name,
          ${totals}
        ${source} GROUP BY r.applied_by ORDER BY uses DESC, name`,
     )
-    .all(...bounds) as CouponReport['staff'];
+    .all(range) as CouponReport['staff'];
   return { from, to, coupons, staff };
 }

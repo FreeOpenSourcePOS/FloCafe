@@ -404,6 +404,13 @@ export function clearCouponForManualDiscount(
   releaseCoupon(db, Number(order.id), value > 0 ? 'replaced' : 'removed');
 }
 
+function orderCustomerId(db: Db, orderId: number): string | null {
+  const order = db.prepare('SELECT customer_id FROM orders WHERE id = ?').get(orderId) as
+    | { customer_id: string | null }
+    | undefined;
+  return order?.customer_id ?? null;
+}
+
 /** Keeps the coupon on an edited order under the terms it was given, or drops it. */
 export function keepOrderCoupon(
   orderId: number,
@@ -413,8 +420,11 @@ export function keepOrderCoupon(
   const db = getDatabase();
   const active = activeRedemption(db, orderId);
   if (!active) return 0;
-  const phone = nextCustomer?.phone_digits;
-  if (phone && phone !== active.phone_digits) {
+  // Clearing the customer of an order that has none leaves the phone the cashier typed.
+  const unchanged =
+    nextCustomer === undefined || (nextCustomer === null && !orderCustomerId(db, orderId));
+  const phone = unchanged ? active.phone_digits : nextCustomer?.phone_digits || null;
+  if (phone !== active.phone_digits) {
     const code = db
       .prepare(
         `SELECT cc.phone_digits, cc.coupon_id, c.per_customer_limit
@@ -426,7 +436,10 @@ export function keepOrderCoupon(
       per_customer_limit: number | null;
     };
     const belongsToOther = code.phone_digits !== null && code.phone_digits !== phone;
-    if (belongsToOther || overCustomerLimit(db, code, phone, orderId)) {
+    const overLimit = phone
+      ? overCustomerLimit(db, code, phone, orderId)
+      : code.per_customer_limit !== null;
+    if (belongsToOther || overLimit) {
       releaseCoupon(db, orderId, 'customer_changed');
       return 0;
     }

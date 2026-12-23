@@ -262,7 +262,8 @@ how much it takes off. Everything works offline.
 - **Split checks:** a coupon is applied before splitting, counts as one use and is shared out like any
   order discount. A split, paid or refunded bill refuses a new one.
 - **Loyalty:** points are earned on the amount after the coupon, and points can pay for the rest.
-- **Records:** receipts name the code on the discount line. The coupon report counts paid bills. A
+- **Records:** receipts name the code on the discount line. The coupon report counts paid bills; when
+  split checks are paid on different days, the use counts on the first. A
   coupon that was ever used is archived instead of deleted.
 
 ## Manual item price overrides

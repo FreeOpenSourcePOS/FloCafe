@@ -307,6 +307,11 @@ async function run() {
         'payment_details is stripped by sanitizeOrderSnapshot',
       );
 
+      customAssert(
+        [ord1, ord1.bill, ...ord1.bills].every((record: object) => !('coupon_code' in record)),
+        'coupon codes stay in the store, on every bill',
+      );
+
       // Check Order 2
       const ord2 = batchedDecorated[1];
       assertEqual(ord2.table, null, 'Order 2 has null table');

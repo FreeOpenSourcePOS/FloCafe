@@ -21,14 +21,20 @@ export function discountFingerprint(value: PrepaidDiscount | null | undefined): 
 
 /** The discount the backend already holds for an order whose checkout is being retried. */
 export function savedOrderDiscount(
-  order: Pick<Bill, 'discount_type' | 'discount_value' | 'discount_reason' | 'coupon_code'> | null,
-) {
+  order: Pick<
+    Bill,
+    'discount_type' | 'discount_value' | 'discount_amount' | 'discount_reason' | 'coupon_code'
+  > | null,
+): PrepaidDiscount | null {
   if (!order?.discount_type || !(Number(order.discount_value) > 0)) return null;
+  if (order.coupon_code) {
+    const value = Number(order.discount_amount);
+    return { type: 'amount', value, coupon: { code: order.coupon_code } };
+  }
   return {
     type: order.discount_type as DiscountType,
     value: Number(order.discount_value),
     reason: order.discount_reason || undefined,
-    ...(order.coupon_code ? { coupon: { code: order.coupon_code } } : {}),
   };
 }
 

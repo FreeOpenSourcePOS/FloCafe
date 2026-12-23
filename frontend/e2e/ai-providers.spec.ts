@@ -151,3 +151,79 @@ test('owner filters a cached model list, picks a model and sees a vanished saved
     }
   }
 });
+
+test('owner adds Cloudflare with an account ID and picks from the loaded models', async ({
+  page,
+}) => {
+  const id = 'cf-1';
+  const provider = {
+    id,
+    name: 'Cloudflare Workers AI',
+    kind: 'cloudflare',
+    consented: false,
+    hasKey: true,
+    keyLastFour: '3456',
+  };
+  const model = {
+    id: '@cf/acme/chat',
+    name: '@cf/acme/chat',
+    description: null,
+    contextLength: 24000,
+    inputPrice: null,
+    outputPrice: null,
+    capabilities: { chat: 'supported', reasoning: 'supported', vision: 'unsupported' },
+    tools: 'supported',
+    structuredOutput: 'unverified',
+    evidence: 'metadata',
+  };
+  let posted: Record<string, unknown> | null = null;
+  // The shared E2E store is offline and has no key storage, so the provider routes are answered here.
+  await page.route('**/api/ai/providers', async (route) => {
+    if (route.request().method() === 'POST') {
+      posted = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: { provider } });
+    }
+    return route.fulfill({ json: { providers: posted ? [provider] : [], assignments: [] } });
+  });
+  await page.route(`**/api/ai/providers/${id}/models/refresh`, (route) =>
+    route.fulfill({ json: { models: [model] } }),
+  );
+  await page.route(`**/api/ai/providers/${id}/models`, (route) =>
+    route.fulfill({ json: { models: [model], updatedAt: '2026-01-01T00:00:00.000Z' } }),
+  );
+
+  await page.goto(`${BASE}/auth/login`);
+  await page.locator('#email').fill('owner@flo.local');
+  await page.locator('#password').fill(E2E_PASSWORD);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/\/(pos|orders|dashboard|settings)/, { timeout: 20000 });
+  await page.goto(`${BASE}/settings?tab=ai`);
+
+  const card = page.getByTestId('ai-providers');
+  await card.getByRole('combobox').first().selectOption('cloudflare');
+  await expect(card.getByLabel('Base URL')).toHaveCount(0);
+  await expect(card.getByRole('link', { name: /Workers AI API token/ })).toHaveAttribute(
+    'href',
+    /^https:\/\/dash\.cloudflare\.com\//,
+  );
+  await card.getByLabel('Cloudflare Account ID').fill('0123456789abcdef0123456789abcdef');
+  await card.getByLabel('API key').fill('cf-token-123456');
+  await card.screenshot({ path: test.info().outputPath('ai-cloudflare-form.png') });
+  await card.getByRole('button', { name: 'Add provider' }).click();
+
+  await expect(page.getByText('Models loaded: 1')).toBeVisible();
+  expect(posted).toMatchObject({
+    kind: 'cloudflare',
+    accountId: '0123456789abcdef0123456789abcdef',
+    apiKey: 'cf-token-123456',
+  });
+  expect(posted).not.toHaveProperty('baseUrl');
+  await card
+    .getByTestId('ai-assignment-chat')
+    .getByRole('combobox')
+    .first()
+    .selectOption({ label: 'Cloudflare Workers AI' });
+  await card.getByRole('button', { name: /@cf\/acme\/chat/ }).click();
+  await expect(card.getByText(/not confirmed to work for chat/)).toHaveCount(0);
+  await card.screenshot({ path: test.info().outputPath('ai-cloudflare-models.png') });
+});

@@ -9,7 +9,14 @@ import { Button } from '@/components/ui/button';
 import { AiChatModelSection } from './AiChatModelSection';
 import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 
-type Kind = 'openrouter' | 'openai' | 'gemini' | 'openai-compatible' | 'local' | 'flo-credits';
+type Kind =
+  | 'openrouter'
+  | 'openai'
+  | 'gemini'
+  | 'cloudflare'
+  | 'openai-compatible'
+  | 'local'
+  | 'flo-credits';
 type AddableKind = Exclude<Kind, 'flo-credits'>;
 type Provider = {
   id: string;
@@ -23,9 +30,17 @@ type Provider = {
 };
 
 const NEEDS_ADDRESS: AddableKind[] = ['openai-compatible', 'local'];
-const HOSTED: AddableKind[] = ['openrouter', 'openai', 'gemini'];
+const HOSTED: AddableKind[] = ['openrouter', 'openai', 'gemini', 'cloudflare'];
+/** Cloudflare's own page for creating a Workers AI token; it also shows the Account ID. */
+const CLOUDFLARE_TOKEN_URL = 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai';
 const NONE = { providerId: '', model: '' };
-const EMPTY = { kind: 'openrouter' as AddableKind, name: '', baseUrl: '', apiKey: '' };
+const EMPTY = {
+  kind: 'openrouter' as AddableKind,
+  name: '',
+  baseUrl: '',
+  accountId: '',
+  apiKey: '',
+};
 const INPUT = 'w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60';
 
 function apiErrorMessage(error: unknown): string | undefined {
@@ -89,12 +104,13 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
       openrouter: 'OpenRouter',
       openai: 'OpenAI',
       gemini: 'Google Gemini',
+      cloudflare: 'Cloudflare Workers AI',
       'openai-compatible': t('compatible'),
       local: t('local'),
       'flo-credits': 'Flo Credits',
     })[kind];
 
-  const refresh = async (id: string): Promise<AiModelInfo[] | null> => {
+  const refresh = async (id: string, quiet = false): Promise<AiModelInfo[] | null> => {
     setBusy(true);
     try {
       const { data } = await api.post(`/ai/providers/${id}/models/refresh`);
@@ -102,14 +118,15 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
       toast.success(t('modelsLoaded', { count: list.length }));
       return list;
     } catch (error) {
-      toast.error(apiErrorMessage(error) || t('failed'));
+      if (!quiet) toast.error(apiErrorMessage(error) || t('failed'));
       return null;
     } finally {
       setBusy(false);
     }
   };
 
-  // Adding a hosted provider checks the key and loads its models in the same step.
+  // Adding a provider loads its models in the same step. A hosted one also reports a bad key; a
+  // server at a custom address may simply have no model list, so that failure stays quiet.
   const add = async () => {
     setBusy(true);
     let createdId = '';
@@ -118,6 +135,7 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
         kind: draft.kind,
         name: draft.name.trim() || typeName(draft.kind),
         ...(NEEDS_ADDRESS.includes(draft.kind) ? { baseUrl: draft.baseUrl } : {}),
+        ...(draft.kind === 'cloudflare' ? { accountId: draft.accountId } : {}),
         ...(draft.apiKey ? { apiKey: draft.apiKey } : {}),
       });
       createdId = data?.provider?.id ?? '';
@@ -129,7 +147,7 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
     } finally {
       setBusy(false);
     }
-    if (createdId && HOSTED.includes(draft.kind) && (await refresh(createdId))) {
+    if (createdId && (await refresh(createdId, !HOSTED.includes(draft.kind)))) {
       setModelsVersion((value) => value + 1);
     }
   };
@@ -242,13 +260,11 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
             value={draft.kind}
             onChange={(event) => setDraft({ ...EMPTY, kind: event.target.value as AddableKind })}
           >
-            {(['openrouter', 'openai', 'gemini', 'openai-compatible', 'local'] as const).map(
-              (kind) => (
-                <option key={kind} value={kind}>
-                  {typeName(kind)}
-                </option>
-              ),
-            )}
+            {[...HOSTED, ...NEEDS_ADDRESS].map((kind) => (
+              <option key={kind} value={kind}>
+                {typeName(kind)}
+              </option>
+            ))}
           </select>
         </label>
         <label className="block text-sm">
@@ -271,6 +287,18 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
             />
           </label>
         )}
+        {draft.kind === 'cloudflare' && (
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium">{t('cloudflareAccountId')}</span>
+            <input
+              dir="ltr"
+              disabled={busy}
+              className={INPUT}
+              value={draft.accountId}
+              onChange={(event) => setDraft({ ...draft, accountId: event.target.value })}
+            />
+          </label>
+        )}
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{t('apiKey')}</span>
           <input
@@ -282,6 +310,16 @@ export function AiProvidersCard({ isActive }: { isActive: boolean }) {
           />
         </label>
       </div>
+      {draft.kind === 'cloudflare' && (
+        <a
+          href={CLOUDFLARE_TOKEN_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block text-sm underline"
+        >
+          {t('cloudflareTokenLink')}
+        </a>
+      )}
       <Button type="button" variant="outline" disabled={busy} onClick={() => void add()}>
         {t('addProvider')}
       </Button>

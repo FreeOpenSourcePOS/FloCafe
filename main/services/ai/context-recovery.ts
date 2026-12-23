@@ -1,6 +1,6 @@
 import type { AiChatMessage, AiProvider } from '../ai-provider';
+import { aiDeadlines } from './deadline';
 
-const SUMMARY_TIMEOUT_MS = 45_000;
 const PER_MESSAGE_CHARS = 2_000;
 const TRANSCRIPT_CHARS = 24_000;
 
@@ -32,7 +32,7 @@ export async function summariseHistory(
     model,
     toolChoice: 'none',
     signal,
-    timeoutMs: SUMMARY_TIMEOUT_MS,
+    timeoutMs: aiDeadlines.summaryMs,
   });
   return { text: result.text.trim().slice(0, 2_000), model: result.model, usage: result.usage };
 }

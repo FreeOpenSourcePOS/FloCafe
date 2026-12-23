@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import type { Request, Response } from 'express';
 import { isKitchenItem } from '../../shared/order-item-status';
 import { isKotItemPrintable } from '../../shared/print';
-import { getDatabase } from '../db';
+import { getDatabase, getSettingValue } from '../db';
 import { routeItemsToStations, type KotGroup } from './station-routing';
 
 type StoredItem = {
@@ -55,7 +55,7 @@ export function prepareKotReprint<T extends StoredItem>(
   return { items, groups };
 }
 
-/** GET /api/printers/kot-stations/:orderId: where each reprintable item of an order prints. */
+/** GET /api/printers/kot-stations/:orderId: an order's reprintable items and where each prints. */
 export function kotStationsHandler(req: Request, res: Response): void {
   try {
     const db = getDatabase();
@@ -67,7 +67,9 @@ export function kotStationsHandler(req: Request, res: Response): void {
     const items = (
       db
         .prepare(
-          'SELECT id, product_id, status, requires_kitchen FROM order_items WHERE order_id = ?',
+          `SELECT id, product_id, product_name, variant_selection, quantity, status, requires_kitchen,
+             created_at
+           FROM order_items WHERE order_id = ? ORDER BY id`,
         )
         .all(orderId) as StoredItem[]
     ).filter(isReprintable);
@@ -78,7 +80,12 @@ export function kotStationsHandler(req: Request, res: Response): void {
         name: group.stationName,
         item_ids: group.items.map((item) => item.id),
       }));
-    res.json({ stations });
+    res.json({
+      stations,
+      items,
+      country: getSettingValue('country') ?? null,
+      timezone: getSettingValue('timezone') ?? null,
+    });
   } catch (error) {
     res.locals.postHogError = error;
     console.error('[API] Internal error:', error);

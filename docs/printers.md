@@ -207,7 +207,27 @@ because an **Every item** or **Everything else** station covers it.
 To replace a lost ticket, open the order in **Orders** and choose **Reprint kitchen ticket**. Pick
 the station and the items; items sent at different times are grouped by the time they were sent. The
 ticket is marked as a reprint, and ready or served items start unselected. Cancelled orders and
-items cannot be reprinted. Anyone who can print kitchen tickets can reprint them.
+items cannot be reprinted. Anyone who can print kitchen tickets can reprint them. The same action is
+on the open table in the Server App and on an item in the kitchen display. Both print on the main
+app's printers, not on a printer paired with a browser. A Chef sees it on the kitchen display only
+after an owner gives the role permission to print.
+
+### When a kitchen ticket does not print
+
+A red bar names the order and station on every main screen, the Server App, and the kitchen display
+(for staff who may print) until the ticket prints or someone dismisses it. It also covers online and
+scheduled orders, which no till sent.
+
+| The bar says                        | What happened                                                         | What to do                                          |
+| ----------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------- |
+| Trying again automatically          | FloCafe never reached the printer. It tries again for ten minutes.    | Turn the printer on or fix its connection.          |
+| Check the printer, then print again | Ten minutes passed.                                                   | Fix the printer, then select **Reprint**.           |
+| Part of it may have printed         | The connection dropped mid-ticket, or the printer reported a problem. | Ask the kitchen, then select **Reprint** if needed. |
+
+FloCafe never repeats a ticket by itself when part of it may be on paper, because the kitchen could
+cook the order twice. A network printer that has no paper, has its cover open, or is offline counts
+as not printed when it reports that. A printer that reports nothing, a USB printer that fails after
+accepting the job, and a ticket printed from a browser are not detected.
 
 KOT printing can be disabled for the business. When it is disabled, neither automatic nor manual KOT
 print requests are sent.

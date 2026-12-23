@@ -84,6 +84,9 @@ import { orderTableName } from '../services/order-table-name';
 import { isDemoMode } from '../demo/runtime';
 import { routeItemsToStations } from '../services/station-routing';
 import { kotStationsHandler, prepareKotReprint } from '../services/kot-reprint';
+import { dispatchKitchenTicket, holdKotRetry } from '../services/kot-failures';
+
+type KotResult = Awaited<ReturnType<typeof printKOTDetailed>>;
 
 const router = Router();
 const PRINT_DOCUMENT_ROUTES: Readonly<Record<string, string>> = {
@@ -1443,6 +1446,7 @@ router.post(
       const orderItems: any[] = order ? getEffectiveOrderItems(db, orderId) : [];
       const reprint = prepareKotReprint(db, req.body, order, orderItems);
       if (reprint?.error) return res.status(reprint.status ?? 409).json({ error: reprint.error });
+      if (reprint?.items) holdKotRetry(db, orderId, reprint.items);
       const kotSourceItems = reprint?.items ?? selectKotSourceItems(items, orderItems);
       if (order && kotSourceItems.length === 0) {
         return res.json({ success: true, skipped: true, warnings: [] });
@@ -1469,32 +1473,21 @@ router.post(
 
       const kotLanguage = resolveTenantKotLanguage(db);
 
-      // Fetch table/customer info if available so backend KOT metadata matches
-      // the browser and WebUSB paths.
-      if (order.table_id) {
-        const name = orderTableName(db, order);
-        if (name) order.table = { name };
-      }
-      if (order.customer_id) {
-        const customer = db
-          .prepare('SELECT name FROM customers WHERE id = ?')
-          .get(order.customer_id) as { name: string } | null;
-        if (customer) order.customer = { name: customer.name };
-      }
-      order.show_large_order_number =
-        tenantSettingValue(db, 'bill_show_large_order_number') !== 'false';
+      hydrateKotOrder(db, order);
 
       // Specific station prints one ticket; unassigned item overrides route by station.
       let success = true;
-      const warnings: NonNullable<Awaited<ReturnType<typeof printKOTDetailed>>['warnings']> = [];
-      let failure: Awaited<ReturnType<typeof printKOTDetailed>> | null = null;
+      const warnings: NonNullable<KotResult['warnings']> = [];
+      let failure: KotResult | null = null;
       let failedPrinter: any = printer;
       const failedStations: string[] = [];
 
       if (stationName && !reprint) {
         const station = stationName || 'Kitchen';
         if (kotSourceItems.length > 0) {
-          const result = await printKOTDetailed(
+          const result = await dispatchKitchenTicket(
+            db,
+            { stationId: null },
             order,
             kotSourceItems,
             station,
@@ -1514,7 +1507,9 @@ router.post(
           (g) => g.items.length > 0,
         );
         for (const group of groups) {
-          const result = await printKOTDetailed(
+          const result = await dispatchKitchenTicket(
+            db,
+            { stationId: group.stationId, isReprint: Boolean(reprint) },
             order,
             group.items,
             group.stationName,
@@ -1920,85 +1915,101 @@ function resolveTenantKotLanguage(db: ReturnType<typeof getDatabase>): string {
   return resolveKotLanguage(policy, tenantLanguage(db));
 }
 
-/**
- * Automatically prints KOT tickets via configured backend printers when a
- * scheduled order is released to the kitchen and `auto_print_kot` is enabled.
- */
+type KotOrderRow = Record<string, unknown> & {
+  table_id?: string | number | null;
+  customer_id?: string | number | null;
+};
+
+/** Adds the table, customer and banner choice, so every KOT path prints the same header. */
+function hydrateKotOrder(db: ReturnType<typeof getDatabase>, order: KotOrderRow): void {
+  const tableName = orderTableName(db, order);
+  if (tableName) order.table = { name: tableName };
+  if (order.customer_id) {
+    const customer = db
+      .prepare('SELECT name FROM customers WHERE id = ?')
+      .get(order.customer_id) as { name: string } | undefined;
+    if (customer) order.customer = { name: customer.name };
+  }
+  order.show_large_order_number =
+    tenantSettingValue(db, 'bill_show_large_order_number') !== 'false';
+}
+
+type KotSelection = {
+  itemIds?: ReadonlySet<number>;
+  /** Prints at this station only; undefined prints at every station. */
+  stationId?: string | null;
+  isReprint?: boolean;
+};
+
+/** Prints a released order's pending kitchen items from stored rows, without a client request. */
+export async function printStoredKot(
+  db: ReturnType<typeof getDatabase>,
+  orderId: string | number,
+  { itemIds, stationId, isReprint = false }: KotSelection = {},
+): Promise<{ printed: number; failed: number }> {
+  const outcome = { printed: 0, failed: 0 };
+  if (!isKotPrintingEnabled()) return outcome;
+  const printer = db
+    .prepare("SELECT 1 FROM printers WHERE connection_type != 'webusb' LIMIT 1")
+    .get();
+  if (!printer) return outcome;
+
+  const order = db
+    .prepare("SELECT * FROM orders WHERE id = ? AND release_status = 'released'")
+    .get(orderId) as KotOrderRow | undefined;
+  if (!order || order.status === 'cancelled') return outcome;
+
+  hydrateKotOrder(db, order);
+  if (isReprint) order.is_kot_reprint = true;
+
+  const kotLanguage = resolveTenantKotLanguage(db);
+  const useUnicode = tenantSettingValue(db, 'printer_use_unicode') === 'true';
+  const arabicShapingSetting = tenantSettingValue(db, 'printer_arabic_shaping');
+  const arabicShapingOverride =
+    arabicShapingSetting !== undefined ? arabicShapingSetting === 'true' : undefined;
+
+  const items = getEffectiveOrderItems(db, String(orderId)).filter(
+    (item) =>
+      (!itemIds || itemIds.has(Number(item.id))) &&
+      isKitchenItem(item) &&
+      isKotItemPending(item?.status),
+  );
+  if (items.length === 0) return outcome;
+  for (const group of routeItemsToStations(db, items)) {
+    if (group.items.length === 0) continue;
+    if (stationId !== undefined && group.stationId !== stationId) continue;
+    const result = await dispatchKitchenTicket(
+      db,
+      { stationId: group.stationId },
+      order as Parameters<typeof printKOTDetailed>[0],
+      group.items,
+      group.stationName,
+      useUnicode,
+      group.printer || undefined,
+      undefined,
+      arabicShapingOverride,
+      kotLanguage,
+    );
+    if (result.ok) outcome.printed += 1;
+    else outcome.failed += 1;
+  }
+  return outcome;
+}
+
+/** Prints new kitchen work that no till sent, such as a released or online order, when enabled. */
 export async function autoPrintReleasedOrderKot(
   db: ReturnType<typeof getDatabase>,
   orderId: string | number,
   itemIds?: ReadonlySet<number>,
 ): Promise<boolean> {
   try {
-    if (!isKotPrintingEnabled()) return false;
     if (tenantSettingValue(db, 'auto_print_kot') !== 'true') return false;
-
-    const printer = db
-      .prepare(
-        `SELECT * FROM printers
-         WHERE connection_type != 'webusb'
-         ORDER BY is_default DESC, name
-         LIMIT 1`,
-      )
-      .get();
-    if (!printer) return false;
-
-    const order = db
-      .prepare("SELECT * FROM orders WHERE id = ? AND release_status = 'released'")
-      .get(orderId) as
-      | (Record<string, unknown> & {
-          table_id?: string | number | null;
-          customer_id?: string | number | null;
-        })
-      | undefined;
-    if (!order) return false;
-
-    if (order.table_id) {
-      const name = orderTableName(db, order);
-      if (name) order.table = { name };
+    const { printed, failed } = await printStoredKot(db, orderId, { itemIds });
+    for (let i = 0; i < failed; i += 1) {
+      emitDomainEvent('printer.failed', { document: 'kot', order_id: String(orderId) });
     }
-    if (order.customer_id) {
-      const customer = db
-        .prepare('SELECT name FROM customers WHERE id = ?')
-        .get(order.customer_id) as { name: string } | undefined;
-      if (customer) order.customer = { name: customer.name };
-    }
-    order.show_large_order_number =
-      tenantSettingValue(db, 'bill_show_large_order_number') !== 'false';
-
-    const kotLanguage = resolveTenantKotLanguage(db);
-    const useUnicode = tenantSettingValue(db, 'printer_use_unicode') === 'true';
-    const arabicShapingSetting = tenantSettingValue(db, 'printer_arabic_shaping');
-    const arabicShapingOverride =
-      arabicShapingSetting !== undefined ? arabicShapingSetting === 'true' : undefined;
-
-    const kotSourceItems = getEffectiveOrderItems(db, String(orderId)).filter(
-      (item) =>
-        (!itemIds || itemIds.has(Number(item.id))) &&
-        !isTerminalItemStatus(item?.status) &&
-        isKitchenItem(item) &&
-        isKotItemPending(item?.status),
-    );
-    if (kotSourceItems.length === 0) return false;
-
-    const groups = routeItemsToStations(db, kotSourceItems).filter((g) => g.items.length > 0);
-    let anyPrinted = false;
-    for (const group of groups) {
-      const result = await printKOTDetailed(
-        order as Parameters<typeof printKOTDetailed>[0],
-        group.items,
-        group.stationName,
-        useUnicode,
-        group.printer || undefined,
-        undefined,
-        arabicShapingOverride,
-        kotLanguage,
-      );
-      if (result.ok) anyPrinted = true;
-      else emitDomainEvent('printer.failed', { document: 'kot', order_id: String(orderId) });
-    }
-    if (anyPrinted) emitDomainEvent('kitchen.ticket_printed', { order_id: String(orderId) });
-    return anyPrinted;
+    if (printed > 0) emitDomainEvent('kitchen.ticket_printed', { order_id: String(orderId) });
+    return printed > 0;
   } catch (error) {
     console.error('[Scheduled Release KOT] Automatic KOT print failed:', error);
     return false;

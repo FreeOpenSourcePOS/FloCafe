@@ -79,6 +79,7 @@ import {
 import { recordPasswordLogin } from './services/login-audit';
 import { handleSoundData, handleSoundLibrary } from './routes/sounds';
 import { isDemoMode } from './demo/runtime';
+import { mountKitchenTicketRoutes } from './kitchen-ticket-routes';
 
 let kdsServer: http.Server | null = null;
 let kdsWss: WebSocketServer | null = null;
@@ -1011,6 +1012,7 @@ export function startKdsServer(): Promise<void> {
     });
 
     // Get categories for filtering
+    mountKitchenTicketRoutes(app, requireAuth);
     app.get('/api/categories', requireAuth, (req: Request, res: Response) => {
       if (!isKdsEnabled()) {
         return res.status(403).json({ error: 'KDS is disabled for this business' });

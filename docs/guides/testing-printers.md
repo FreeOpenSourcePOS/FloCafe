@@ -119,8 +119,8 @@ message contract.
 ## Test 4: kitchen ticket routing
 
 A kitchen ticket carries no tax breakdown, and an item that has left the kitchen must not reappear
-unless staff pick it for a reprint. `isKotItemPending()` in `shared/print/document.ts` filters out
-`served` and `ready`.
+unless staff pick it for a reprint. `isKotItemPending()` in `shared/print/kot-items.ts` filters out
+`served`, `ready`, and cancelled items.
 
 ### Procedure
 

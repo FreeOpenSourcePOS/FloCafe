@@ -34,6 +34,7 @@ import {
 } from './middleware/security';
 import { initFromDb as initWhatsAppFromDb } from './services/whatsapp';
 import { startScheduledOrderSweep, stopScheduledOrderSweep } from './services/scheduled-orders';
+import { startKotRetrySweep, stopKotRetrySweep } from './services/kot-retry';
 import { startDailySummaryScheduler, stopDailySummaryScheduler } from './services/ai/daily-summary';
 import { postHogApiFailureMiddleware, apiSlowRequestMiddleware } from './services/posthog';
 import {
@@ -486,6 +487,7 @@ export function startServer(): Promise<void> {
         }
 
         startScheduledOrderSweep();
+        startKotRetrySweep();
         startDailySummaryScheduler();
 
         unsubscribeAiMcpDbReplaced?.();
@@ -536,6 +538,7 @@ export function stopServer(): Promise<void> {
 
   stopping = true;
   stopScheduledOrderSweep();
+  stopKotRetrySweep();
   stopDailySummaryScheduler();
   unsubscribeAiMcpDbReplaced?.();
   unsubscribeAiMcpDbReplaced = null;

@@ -42,7 +42,7 @@ import { capturePostHogPrintFailure, capturePostHogPrintRecovered } from '../ser
 import { printLabel } from '../print/print-labels.generated';
 import { findDbProfile, findDbProfileById } from './capability-db';
 import { withNetworkPortLock } from './network-port-lock';
-import { DLE_EOT } from './escpos-status';
+import { DLE_EOT, decodePrinterStatus, isValidStatusByte } from './escpos-status';
 import { withWindowsQueueBypass } from './windows-queue-bypass';
 import {
   cupsQueuePort,
@@ -207,6 +207,8 @@ export type PrintResult = {
   driverName?: string;
   printerStatus?: number;
   warnings?: PrintWarning[];
+  notSent?: boolean;
+  reportedOffline?: boolean;
 };
 
 /** Low-level dispatch result — carries the actual OS/driver reason, not just ok/fail. */
@@ -224,6 +226,10 @@ export type DispatchResult = {
   connection_type?: string;
   transport?: 'direct_tcp_fallback';
   queuePort?: QueuePort;
+  /** The job failed before any byte reached the printer, so printing again cannot duplicate it. */
+  notSent?: boolean;
+  /** The printer answered after the job that it is offline, so it may have dropped the ticket. */
+  reportedOffline?: boolean;
 };
 
 export type PrintFailureClass =
@@ -2047,6 +2053,7 @@ export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Pr
           correlationId: id,
           stage: 'dispatch',
           warnings: dispatch.warnings,
+          reportedOffline: dispatch.reportedOffline,
           ...recoveredFacts(dispatch),
         }
       : {
@@ -2063,6 +2070,7 @@ export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Pr
           queuePort: dispatch.queuePort,
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
+          notSent: dispatch.notSent,
         };
     logPrintJob('kot', result, started, args[4]);
     if (!result.ok) reportPrintFailure('kot', result, args[4]);
@@ -2160,7 +2168,7 @@ async function dispatchPrint(
   }
 }
 
-function getPrinterConfig(): any {
+export function getPrinterConfig(): any {
   const db = getDatabase();
   return db
     .prepare(
@@ -5012,6 +5020,7 @@ export async function printViaNetwork(
           let connected = false;
           let draining = false;
           let ending = false;
+          let reportedOffline = false;
           let peerEnded = false;
           let socketClosed = false;
           let timer: NodeJS.Timeout | null = null;
@@ -5032,7 +5041,7 @@ export async function printViaNetwork(
             if (closeTimer) clearTimeout(closeTimer);
             cleanupDrainListeners?.();
             client.destroy();
-            finish({ ok: false, detail: 'Print cancelled during shutdown' });
+            finish({ ok: false, detail: 'Print cancelled during shutdown', notSent: !connected });
           };
           const finish = (result: DispatchResult): void => {
             if (settled) return;
@@ -5049,15 +5058,15 @@ export async function printViaNetwork(
             ending = true;
             client.setTimeout(0);
             if (socketClosed || client.destroyed) {
-              finish({ ok: true });
+              finish({ ok: true, reportedOffline });
               return;
             }
             client.once('close', () => {
-              finish({ ok: true });
+              finish({ ok: true, reportedOffline });
             });
             closeTimer = setTimeout(() => {
               client.destroy();
-              finish({ ok: true });
+              finish({ ok: true, reportedOffline });
             }, 500);
             closeTimer.unref?.();
             client.end();
@@ -5083,7 +5092,10 @@ export async function printViaNetwork(
               endAndWaitForClose();
             };
             const onDrainData = (chunk: Buffer): void => {
-              if (chunk.length > 0) proceedToClose();
+              if (chunk.length === 0) return;
+              const status = chunk[chunk.length - 1];
+              reportedOffline = isValidStatusByte(status) && !decodePrinterStatus(status).online;
+              proceedToClose();
             };
             const onDrainEnd = (): void => {
               peerEnded = true;
@@ -5195,7 +5207,7 @@ export async function printViaNetwork(
             }
             console.error(`[Printer] Network error: ${err.message}`);
             client.destroy();
-            finish({ ok: false, detail: `Network error: ${err.message}` });
+            finish({ ok: false, detail: `Network error: ${err.message}`, notSent: !connected });
           });
 
           client.setTimeout(5000, () => {
@@ -5205,6 +5217,7 @@ export async function printViaNetwork(
               detail: connected
                 ? `Timed out writing to ${ip}:${port}`
                 : `Timed out connecting to ${ip}:${port}`,
+              notSent: !connected,
             });
           });
           signal?.addEventListener('abort', onAbort, { once: true });

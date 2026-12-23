@@ -103,7 +103,9 @@ export async function withWindowsQueueBypass(
     return { ...original, detail: `${original.detail}${SNMP_DETAIL_SUFFIX}` };
   };
 
-  if (!tcpPort || !canBypassWindowsQueue(failure.detail, tcpPort)) return withSnmpNote(failure);
+  if (!tcpPort || !canBypassWindowsQueue(failure.detail, tcpPort)) {
+    return withSnmpNote(refused ? { ...failure, notSent: true } : failure);
+  }
 
   const direct = await options
     .printViaNetwork(tcpPort.host, tcpPort.port, data, options.signal)
@@ -119,5 +121,6 @@ export async function withWindowsQueueBypass(
       queuePort: failure.queuePort,
     };
   }
-  return withSnmpNote(failure);
+  // A direct attempt that got as far as sending may have printed part of the job.
+  return withSnmpNote({ ...failure, notSent: direct.notSent === true });
 }

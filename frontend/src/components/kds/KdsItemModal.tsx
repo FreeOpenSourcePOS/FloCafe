@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Printer, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import {
   STATUS_CONFIG,
@@ -10,6 +10,7 @@ import {
   type KdsOrderItem,
 } from '@/hooks/useKdsConnection';
 import { formatItemHeading } from '@/lib/printer/item-heading';
+import { Button } from '@/components/ui/button';
 import { Overlay } from '@/components/ui/overlay';
 
 export interface KdsItemModalProps {
@@ -18,6 +19,8 @@ export interface KdsItemModalProps {
   updating: boolean;
   onClose: () => void;
   onUpdateStatus: (itemId: number, status: KitchenStatus) => void;
+  /** Opens the ticket reprint for the item's order; absent when this user may not print. */
+  onReprint?: (orderId: number) => void;
 }
 
 export function KdsItemModal({
@@ -26,9 +29,11 @@ export function KdsItemModal({
   updating,
   onClose,
   onUpdateStatus,
+  onReprint,
 }: KdsItemModalProps) {
   const t = useTranslations('kds');
   const tCommon = useTranslations('common');
+  const tOrders = useTranslations('orders');
   const statusLabel = (s: KitchenStatus) => t(STATUS_CONFIG[normalizeKitchenStatus(s)].labelKey);
   const currentStatus = normalizeKitchenStatus(item.status);
   // 'voided' status is locked and excluded from sequential status transitions.
@@ -175,6 +180,21 @@ export function KdsItemModal({
                 <div className="text-center py-4 text-slate-700 dark:text-slate-300 text-base font-medium">
                   {t('deliveredDone')}
                 </div>
+              )}
+              {onReprint && (
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full"
+                  disabled={updating}
+                  data-testid="reprint-kitchen-ticket"
+                  onClick={() => {
+                    onClose();
+                    onReprint(item.order_id);
+                  }}
+                >
+                  <Printer size={16} />
+                  {tOrders('reprintKitchenTicket')}
+                </Button>
               )}
             </>
           )}

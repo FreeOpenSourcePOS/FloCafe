@@ -10,6 +10,12 @@ export interface KotStation {
   item_ids: number[];
 }
 
+/** What the reprint dialog needs of an item; the kot-stations route returns exactly this. */
+export type KotReprintItem = Pick<
+  OrderItem,
+  'id' | 'product_name' | 'variant_selection' | 'quantity' | 'status' | 'created_at'
+>;
+
 export interface KotReprintOptions {
   items?: OrderItem[];
   /** Prints a reprint at this station only; undefined prints it at every station. */
@@ -17,9 +23,9 @@ export interface KotReprintOptions {
 }
 
 /** Items of one order that reached the kitchen together. */
-export interface KotBatch {
+export interface KotBatch<T> {
   sentAt?: string;
-  items: OrderItem[];
+  items: T[];
 }
 
 const BATCH_GAP_MS = 5_000;
@@ -46,11 +52,14 @@ export function kotRequestItems(
 }
 
 /** Groups items by when they were added; one request stamps its items moments apart. */
-export function groupKotBatches(items: OrderItem[], toMs: (value: string) => number): KotBatch[] {
+export function groupKotBatches<T extends Pick<OrderItem, 'id' | 'created_at'>>(
+  items: T[],
+  toMs: (value: string) => number,
+): KotBatch<T>[] {
   const timed = items
     .map((item) => ({ item, ms: item.created_at ? toMs(item.created_at) : Number.NaN }))
     .sort((a, b) => (a.ms || 0) - (b.ms || 0) || a.item.id - b.item.id);
-  const batches: KotBatch[] = [];
+  const batches: KotBatch<T>[] = [];
   let lastMs = Number.NaN;
   for (const { item, ms } of timed) {
     const current = batches.at(-1);

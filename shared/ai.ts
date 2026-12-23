@@ -388,6 +388,7 @@ export const AI_REGISTRY_PROVIDER_KINDS = [
   'openai',
   'openai-compatible',
   'gemini',
+  'cloudflare',
   'local',
   'mock',
   'flo-credits',

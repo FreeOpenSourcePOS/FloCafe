@@ -8,6 +8,11 @@ export type AiErrorKey =
   | 'errRateLimited'
   | 'errRateLimitedIn'
   | 'errUnreachable'
+  | 'errNoFirstResponse'
+  | 'errTimedOut'
+  | 'errStalled'
+  | 'errOutputLimit'
+  | 'errEmptyReply'
   | 'errContextLimit'
   | 'errBudget'
   | 'errInsufficientCredits'
@@ -36,7 +41,11 @@ const PRESENTATIONS: Record<string, AiErrorPresentation> = {
   tool_calling_unsupported: { messageKey: 'errToolCalling', action: 'settings' },
   content_blocked: { messageKey: 'errContentBlocked', action: 'none' },
   rate_limited: { messageKey: 'errRateLimited', action: 'none' },
-  timeout: { messageKey: 'errUnreachable', action: 'none' },
+  timeout: { messageKey: 'errTimedOut', action: 'none' },
+  no_first_response: { messageKey: 'errNoFirstResponse', action: 'settings' },
+  stalled: { messageKey: 'errStalled', action: 'none' },
+  output_limit: { messageKey: 'errOutputLimit', action: 'settings' },
+  empty_reply: { messageKey: 'errEmptyReply', action: 'settings' },
   provider_unreachable: { messageKey: 'errUnreachable', action: 'none' },
   context_limit: { messageKey: 'errContextLimit', action: 'newConversation' },
   budget_exceeded: { messageKey: 'errBudget', action: 'settings' },

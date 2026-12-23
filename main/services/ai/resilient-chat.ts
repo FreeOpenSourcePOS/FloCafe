@@ -1,6 +1,7 @@
 import { AiError } from '../ai-error';
 import { ProviderHttpError } from '../ai-provider-errors';
 import type { AiChatResult, AiProvider } from '../ai-provider';
+import { isDeadlineCode } from './deadline';
 import { classifyAiError, tagAiProvider, type AiErrorCode } from './errors';
 
 /** Timing of the one automatic retry; tests set the delay to zero. */
@@ -24,7 +25,7 @@ export function isTransientFailure(err: unknown): boolean {
   if (!(err instanceof AiError) || err.usage) return false;
   if (err instanceof ProviderHttpError) return TRANSIENT_HTTP.has(err.upstreamStatus);
   const { code } = classifyAiError(err);
-  return code === 'timeout' || err.code === 'provider_unreachable';
+  return isDeadlineCode(code) || err.code === 'provider_unreachable';
 }
 
 /** Flo Credits refusals that a consented own-key fallback can step in for; nothing was charged. */
@@ -73,7 +74,8 @@ function retryDelay(err: unknown): number | null {
 
 /**
  * Calls the primary model, retries one transient failure after a short pause, then tries each
- * fallback once. Nothing is retried or rerouted after reply text has started streaming.
+ * fallback once. A missed deadline is not retried on the same model: the wait was already long.
+ * Nothing is retried or rerouted after reply text has started streaming.
  */
 export async function chatWithResilience(input: {
   primary: AiChatEndpoint;
@@ -98,7 +100,7 @@ export async function chatWithResilience(input: {
     failure = err;
   }
   if (signal.aborted || input.streamedText()) throw failure;
-  if (isTransientFailure(failure)) {
+  if (isTransientFailure(failure) && !isDeadlineCode(classifyAiError(failure).code)) {
     const delay = retryDelay(failure);
     if (delay !== null) {
       await pause(delay, signal);
@@ -144,7 +146,7 @@ export async function retryBeforeWork<T>(run: () => Promise<T>, signal: AbortSig
   } catch (err) {
     const delay = retryDelay(err);
     if (signal.aborted || !isTransientFailure(err) || delay === null) throw err;
-    if (classifyAiError(err).code === 'timeout') throw err;
+    if (isDeadlineCode(classifyAiError(err).code)) throw err;
     await pause(delay, signal);
     return run();
   }

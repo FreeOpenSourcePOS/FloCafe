@@ -9,7 +9,7 @@ import { AI_CREDENTIAL_ID_SETTING_KEY, readAiCredential } from '../ai-credential
 import { readAiSecret } from './vault';
 
 export const AI_PROVIDERS_ADOPTED_SETTING_KEY = 'ai_providers_adopted';
-export const AI_REGISTRY_NEEDS_KEY = new Set(['openrouter', 'openai', 'gemini']);
+export const AI_REGISTRY_NEEDS_KEY = new Set(['openrouter', 'openai', 'gemini', 'cloudflare']);
 
 export function isConfigurableProvider(value: unknown): value is AiConfigurableProviderKind {
   return (

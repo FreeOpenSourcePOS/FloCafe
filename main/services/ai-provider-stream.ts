@@ -25,6 +25,7 @@ export function requestSse(
   resolveAbortError: () => AiError | null,
   onChunk: (chunk: Record<string, unknown>, whole: boolean) => void,
   maxBytes: number = AI_RESPONSE_MAX_BYTES,
+  onActivity?: () => void,
 ): Promise<void> {
   const data = Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
@@ -99,6 +100,7 @@ export function requestSse(
           }
         };
         response.on('data', (chunk: Buffer) => {
+          onActivity?.();
           received += chunk.length;
           if (received > maxBytes) {
             fail(new AiError(502, 'AI response exceeded the size limit'));

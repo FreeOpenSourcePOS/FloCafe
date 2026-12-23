@@ -12,6 +12,10 @@ export const AI_ERROR_CODES = [
   'tool_calling_unsupported',
   'rate_limited',
   'timeout',
+  'no_first_response',
+  'stalled',
+  'output_limit',
+  'empty_reply',
   'provider_unreachable',
   'context_limit',
   'budget_exceeded',
@@ -43,6 +47,9 @@ export type AiStructuredError = {
 
 const RETRYABLE_CODES = new Set<AiErrorCode>([
   'timeout',
+  'no_first_response',
+  'stalled',
+  'empty_reply',
   'provider_unreachable',
   'rate_limited',
   'offline',
@@ -53,13 +60,19 @@ const CONTEXT_RE =
 const TOOLS_RE = /\b(tools?|tool_choice|functions?|function_call)\b/i;
 const BLOCKED_RE = /content[_ ]?(policy|filter|blocked)|safety|moderation|blocked/i;
 const MODEL_RE = /model[^.]{0,60}(not found|does not exist|unavailable|not supported|unknown)/i;
+/** Cloudflare refuses a paid-only model with a 403, which is not a problem with the key. */
+const PLAN_RE = /model\b.{0,200}\bnot available on\b.{0,40}\bplan\b/i;
 
 const PLAIN: Partial<Record<AiErrorCode, string>> = {
   invalid_credentials: 'The provider rejected this API key.',
   model_unavailable: 'This model is not available from the provider.',
   tool_calling_unsupported: 'This model cannot run actions.',
-  timeout: 'The provider did not respond in time.',
-  provider_unreachable: 'The provider could not be reached or did not respond.',
+  timeout: 'The provider took too long to finish its reply.',
+  no_first_response: 'The provider accepted the request but did not start replying in time.',
+  stalled: 'The provider stopped sending in the middle of its reply.',
+  output_limit: 'The model reached its output limit before writing an answer.',
+  empty_reply: 'The model finished without writing an answer.',
+  provider_unreachable: 'The provider could not be reached or is having problems.',
   context_limit: 'The conversation is too long for this model.',
   insufficient_credits: 'The provider account has no credit left.',
   content_blocked: 'The provider refused this request (content policy).',
@@ -79,6 +92,14 @@ function fromProviderHttp(err: ProviderHttpError): {
 } {
   const status = err.upstreamStatus;
   const body = err.upstreamBody;
+  if (status === 403 && PLAN_RE.test(body)) {
+    return {
+      code: 'model_unavailable',
+      retryable: false,
+      message:
+        'This model is not included in your plan with the provider. Choose another model or upgrade the plan.',
+    };
+  }
   if (status === 401 || status === 403) return { code: 'invalid_credentials', retryable: false };
   if (status === 402) return { code: 'insufficient_credits', retryable: false };
   if (status === 429) {

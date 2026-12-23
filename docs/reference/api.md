@@ -1921,7 +1921,8 @@ All routes are under `/api/ai` and need `ai.manage`. Responses never contain key
 Every failure of an AI route (providers, assignments, chat, streaming, daily summary, images) answers
 `{ error, code, message, retryable, status, provider?, details? }`, with the HTTP status in `status`.
 `code` is one of `invalid_credentials`, `model_unavailable`, `capability_unavailable`,
-`tool_calling_unsupported`, `rate_limited`, `timeout`, `provider_unreachable`, `context_limit`,
+`tool_calling_unsupported`, `rate_limited`, `timeout`, `no_first_response`, `stalled`,
+`output_limit`, `empty_reply`, `provider_unreachable`, `context_limit`,
 `budget_exceeded`, `request_budget_exceeded`, `insufficient_credits`, `account_suspended`,
 `credits_disabled`, `credits_update_required`, `credits_unavailable`, `offline`, `consent_required`,
 `content_blocked`, `forbidden`, `cancelled`, `invalid_request` or `internal`; the image routes add the
@@ -1933,7 +1934,7 @@ and `details` is a small object such as `{ retryAfterMs }` for `rate_limited` or
 | Method   | Path                            | Purpose                                                                                                                                                                                                                 |
 | -------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/providers`                    | Saved providers and capability assignments                                                                                                                                                                              |
-| `POST`   | `/providers`                    | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`, `consent`)                                                                                                                                              |
+| `POST`   | `/providers`                    | Add a provider (`name`, `kind`, `baseUrl`, `apiKey`, `headers`, `consent`; `accountId` instead of `baseUrl` for `cloudflare`)                                                                                           |
 | `PUT`    | `/providers/:id`                | Edit a provider                                                                                                                                                                                                         |
 | `DELETE` | `/providers/:id`                | Remove; add `?confirm=true` when it is assigned                                                                                                                                                                         |
 | `POST`   | `/providers/:id/models/refresh` | Test the connection and reload the model list                                                                                                                                                                           |

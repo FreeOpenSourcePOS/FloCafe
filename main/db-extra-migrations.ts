@@ -712,3 +712,32 @@ export function migration150To165(getDb: () => Database.Database): Entry[] {
     },
   ];
 }
+
+/** Migration 166: which menu categories each role, or one staff member, may sell. No row means all. */
+export function menuAccessLimits(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_menu_access (
+      role TEXT PRIMARY KEY,
+      mode TEXT NOT NULL CHECK (mode IN ('all', 'selected')),
+      category_ids TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(category_ids)),
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS user_menu_access (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL CHECK (mode IN ('all', 'selected')),
+      category_ids TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(category_ids)),
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+export function migration150To166(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To165(getDb),
+    {
+      version: 166,
+      name: 'add_menu_access_limits',
+      up: () => menuAccessLimits(getDb()),
+    },
+  ];
+}

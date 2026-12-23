@@ -314,6 +314,7 @@ registerRemovalAdapter('staff', {
     if (action === 'delete') {
       db.prepare('DELETE FROM station_users WHERE user_id = ?').run(id);
       db.prepare('DELETE FROM user_permission_overrides WHERE user_id = ?').run(id);
+      db.prepare('DELETE FROM user_menu_access WHERE user_id = ?').run(id);
       db.prepare('DELETE FROM users WHERE id = ?').run(id);
     } else if (action === 'archive') {
       db.prepare(

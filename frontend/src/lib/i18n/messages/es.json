@@ -4161,7 +4161,8 @@
       "ai_mcp": "Servidor MCP local",
       "partner": "Socio de reparto",
       "delivery_job": "Trabajo de entrega",
-      "cash_variance": "Diferencia de caja"
+      "cash_variance": "Diferencia de caja",
+      "menu_access": "Categorías del menú permitidas"
     },
     "verb": {
       "created": "Creada",
@@ -5884,5 +5885,16 @@
     "viewReport": "Ver informe",
     "history": "Historial de recuentos de caja",
     "saved": "Ajustes guardados"
+  },
+  "menuAccess": {
+    "title": "Categorías del menú permitidas",
+    "description": "Elige qué puede vender cada rol o miembro del personal. Los propietarios y gerentes siempre venden todo el menú, y todos siguen viendo todos los pedidos.",
+    "target": "Rol o miembro del personal",
+    "useRole": "Usar la configuración del rol",
+    "all": "Todas las categorías",
+    "selected": "Solo las categorías seleccionadas",
+    "selectedHint": "Se incluyen las subcategorías. Las categorías nuevas no se añaden automáticamente y los productos sin categoría se ocultan.",
+    "selectOne": "Selecciona al menos una categoría.",
+    "conflict": "Esta configuración se cambió en otra sesión. Revísala y vuelve a guardar."
   }
 }

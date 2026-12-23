@@ -1932,7 +1932,7 @@ export default function OrdersPage() {
   useEffect(() => {
     if (!addItemsOrder) return;
     api
-      .get('/products', { params: { per_page: 200 } })
+      .get('/products', { params: { per_page: 200, for_sale: 1 } })
       .then(({ data }) => setProducts(data.products || []))
       .catch(() => toast.error(tOrders('menuLoadFailed')));
   }, [addItemsOrder, tOrders]);

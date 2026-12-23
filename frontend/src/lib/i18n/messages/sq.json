@@ -4161,7 +4161,8 @@
       "ai_mcp": "Serveri lokal MCP",
       "partner": "Partner dërgese",
       "delivery_job": "Detyrë dërgese",
-      "cash_variance": "Diferenca e arkës"
+      "cash_variance": "Diferenca e arkës",
+      "menu_access": "Kategoritë e lejuara të menysë"
     },
     "verb": {
       "created": "Krijuar",
@@ -5884,5 +5885,16 @@
     "viewReport": "Shiko raportin",
     "history": "Historiku i numërimeve të arkës",
     "saved": "Cilësimet u ruajtën"
+  },
+  "menuAccess": {
+    "title": "Kategoritë e lejuara të menysë",
+    "description": "Zgjidhni çfarë mund të shesë çdo rol ose anëtar i stafit. Pronarët dhe menaxherët shesin gjithmonë të gjithë menynë dhe të gjithë vazhdojnë të shohin çdo porosi.",
+    "target": "Roli ose anëtari i stafit",
+    "useRole": "Përdor cilësimin e rolit",
+    "all": "Të gjitha kategoritë",
+    "selected": "Vetëm kategoritë e zgjedhura",
+    "selectedHint": "Nënkategoritë përfshihen. Kategoritë e reja nuk shtohen automatikisht dhe produktet pa kategori fshihen.",
+    "selectOne": "Zgjidhni të paktën një kategori.",
+    "conflict": "Këto cilësime u ndryshuan në një sesion tjetër. Kontrollojini dhe ruajini përsëri."
   }
 }

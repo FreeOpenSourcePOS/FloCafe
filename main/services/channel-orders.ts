@@ -34,7 +34,7 @@ import { hasPermission } from './authorization';
 import { runAsChannel } from './change-context';
 import { IntegrationError } from './integrations/errors';
 import { objectInput, optionalText, textInput } from './integrations/input';
-import { expectSuccess, invokeRoute, routeHandler } from './integrations/invoke';
+import { expectSuccess, invokeWithFullMenu, routeHandler } from './integrations/invoke';
 import { accountableUserId } from './integrations/keys';
 import { orderTableName } from './order-table-name';
 import { getTenantCurrency } from './refund';
@@ -803,21 +803,25 @@ export async function acceptChannelOrder(
     let orderId: number;
     if (appendTo !== null) {
       const mergedNote = mergeOrderNote(appendTo, composeNote(row));
-      const result = await invokeRoute(routeHandler(orderRoutes, 'post', '/:id/items'), request, {
-        method: 'post',
-        path: `/${appendTo}/items`,
-        params: { id: String(appendTo) },
-        body: {
-          items: routeItems(items),
-          ...(mergedNote !== undefined ? { special_instructions: mergedNote } : {}),
+      const result = await invokeWithFullMenu(
+        routeHandler(orderRoutes, 'post', '/:id/items'),
+        request,
+        {
+          method: 'post',
+          path: `/${appendTo}/items`,
+          params: { id: String(appendTo) },
+          body: {
+            items: routeItems(items),
+            ...(mergedNote !== undefined ? { special_instructions: mergedNote } : {}),
+          },
+          headers: key,
+          userId: invoker,
         },
-        headers: key,
-        userId: invoker,
-      });
+      );
       addedIds = new Set(expectSuccess(result, 'order_refused').added_item_ids);
       orderId = appendTo;
     } else {
-      const result = await invokeRoute(routeHandler(orderRoutes, 'post', '/'), request, {
+      const result = await invokeWithFullMenu(routeHandler(orderRoutes, 'post', '/'), request, {
         method: 'post',
         path: '/',
         body: {

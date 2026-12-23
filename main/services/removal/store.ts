@@ -7,6 +7,7 @@ import { countUsage } from '../../routes/payment-methods';
 import { notifyChannelSettingsChanged } from '../channel-orders';
 import { otherRestStationName } from '../station-routing-input';
 import { effectiveStationRoutingMode, type StationRoutingRow } from '../station-routing-mode';
+import { saveTableNameOnHistory } from '../order-table-name';
 import { revokeTableCode } from '../table-qr';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 import { discardHeldCarts } from './held-carts';
@@ -43,8 +44,6 @@ registerRemovalAdapter('table', {
     if (!table) return null;
     const orders = countRows(db, 'SELECT COUNT(*) AS n FROM orders WHERE table_id = ?', id);
     const archived = table.is_active === 0;
-    const actions: RemovalAction[] = [archived ? 'restore' : 'archive'];
-    if (orders === 0) actions.push('delete');
     return {
       name: table.number,
       state: archived ? 'archived' : 'active',
@@ -55,7 +54,10 @@ registerRemovalAdapter('table', {
           'open_orders',
           countRows(
             db,
-            `SELECT COUNT(*) AS n FROM orders WHERE table_id = ? AND ${OPEN_ORDER}`,
+            `SELECT (SELECT COUNT(*) FROM orders WHERE table_id = ? AND ${OPEN_ORDER}) +
+               (SELECT COUNT(*) FROM channel_orders
+                WHERE table_id = ? AND status = 'pending_review') AS n`,
+            id,
             id,
           ),
           ['archive', 'delete'],
@@ -73,7 +75,7 @@ registerRemovalAdapter('table', {
           ['clear_reservation'],
         ),
       ],
-      actions,
+      actions: [archived ? 'restore' : 'archive', 'delete'],
     };
   },
   resolve: {
@@ -88,6 +90,7 @@ registerRemovalAdapter('table', {
   apply: ({ db }, id, action) => {
     const table = tableRow(db, id)!;
     if (action === 'delete') {
+      saveTableNameOnHistory(db, id, table.number);
       db.prepare('DELETE FROM tables WHERE id = ?').run(id);
     } else {
       db.prepare('UPDATE tables SET is_active = ?, updated_at = ? WHERE id = ?').run(
@@ -99,7 +102,7 @@ registerRemovalAdapter('table', {
     }
     return {
       snapshot: { floor: table.floor, capacity: table.capacity },
-      afterCommit: action === 'archive' ? () => notifyChannelSettingsChanged() : undefined,
+      afterCommit: action === 'restore' ? undefined : notifyChannelSettingsChanged,
     };
   },
   listArchived: (db) =>

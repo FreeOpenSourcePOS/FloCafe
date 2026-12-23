@@ -158,6 +158,7 @@ import {
 import { recordAudit } from '../services/audit-log';
 import { birthdayCashbackMultiplier, customerWithoutProfile } from '../services/customer-profile';
 import { emitDomainEvent } from '../services/domain-events';
+import { orderTableName } from '../services/order-table-name';
 
 const router = Router();
 router.use(billRetentionRoutes);
@@ -530,15 +531,11 @@ export function getOrderWithItems(
           persistedTaxBreakdown,
           minorFactor,
         );
-  const table = order.table_id
-    ? (db.prepare('SELECT * FROM tables WHERE id = ?').get(order.table_id) as {
-        number?: string | number;
-      } | null)
-    : null;
+  const tableName = orderTableName(db, order);
   return {
     ...order,
     items: attachEffectiveAddons(db, childScopedItems.map(parseItemJson)),
-    ...(table ? { table: { name: table.number } } : {}),
+    ...(tableName ? { table: { name: tableName } } : {}),
   };
 }
 

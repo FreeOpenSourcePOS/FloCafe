@@ -797,6 +797,9 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
     '@/components/removal/RemovalDialog': { RemovalDialog: () => null },
+    '@/components/tables/BulkAddTablesDialog': { BulkAddTablesDialog: () => null },
+    '@/components/tables/TableBulkBar': { TableBulkBar: () => null },
+    '@/components/tables/ShapeSelect': { ShapeSelect: () => null },
     '@/components/drive-through/FloorWaitingStrip': { __esModule: true, default: () => null },
   };
 

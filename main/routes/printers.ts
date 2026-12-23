@@ -82,6 +82,7 @@ import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { emitDomainEvent } from '../services/domain-events';
 import { isDemoMode } from '../demo/runtime';
 import { routeItemsToStations } from '../services/station-routing';
+import { kotStationsHandler, prepareKotReprint } from '../services/kot-reprint';
 
 const router = Router();
 const PRINT_DOCUMENT_ROUTES: Readonly<Record<string, string>> = {
@@ -1407,6 +1408,8 @@ router.post(
 
 export { routeItemsToStations };
 
+router.get('/kot-stations/:orderId', requirePermission('printing.execute'), kotStationsHandler);
+
 // POST /api/printers/print-kot — print KOT via backend (desktop app).
 // Uses `sales` so the waiter terminal's "server" role can print its own orders.
 router.post(
@@ -1439,7 +1442,9 @@ router.post(
       }
 
       const orderItems: any[] = order ? getEffectiveOrderItems(db, orderId) : [];
-      const kotSourceItems = selectKotSourceItems(items, orderItems);
+      const reprint = prepareKotReprint(db, req.body, order, orderItems);
+      if (reprint?.error) return res.status(reprint.status ?? 409).json({ error: reprint.error });
+      const kotSourceItems = reprint?.items ?? selectKotSourceItems(items, orderItems);
       if (order && kotSourceItems.length === 0) {
         return res.json({ success: true, skipped: true, warnings: [] });
       }
@@ -1489,7 +1494,7 @@ router.post(
       let failedPrinter: any = printer;
       const failedStations: string[] = [];
 
-      if (stationName) {
+      if (stationName && !reprint) {
         const station = stationName || 'Kitchen';
         if (kotSourceItems.length > 0) {
           const result = await printKOTDetailed(
@@ -1508,7 +1513,9 @@ router.post(
           warnings.push(...(result.warnings || []));
         }
       } else {
-        const groups = routeItemsToStations(db, kotSourceItems).filter((g) => g.items.length > 0);
+        const groups = (reprint?.groups ?? routeItemsToStations(db, kotSourceItems)).filter(
+          (g) => g.items.length > 0,
+        );
         for (const group of groups) {
           const result = await printKOTDetailed(
             order,

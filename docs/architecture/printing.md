@@ -402,6 +402,12 @@ would put monetary data on the kitchen display.
 
 ## KOT item eligibility
 
+A first ticket prints only items still waiting for the kitchen. A reprint that staff ask for
+(`isReprint`, or `reprint: true` on `/api/printers/print-kot`) may also carry `ready` and `served`
+items they pick, never cancelled or voided ones, and prints the `receipt.reprint` label under the
+banner. `isKotItemPrintable()` in `shared/print/kot-items.ts` holds that choice for every KOT path;
+the rules below are the first-ticket rules it applies by default.
+
 `isKotItemPending()` in `shared/print/document.ts` returns false for `served` and `ready`, and
 `isKitchenItem()` in `shared/order-item-status.ts` excludes ready-made (`requires_kitchen = 0`)
 lines. Every KOT path applies these checks so an item that never goes to the kitchen or has already

@@ -1,5 +1,6 @@
 'use client';
 
+import KitchenTicketReprint from '@/components/orders/KitchenTicketReprint';
 import OrderChannelExtras from './OrderChannelExtras';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -1104,6 +1105,7 @@ export function OrderCard({
             {tOrders('printDeliverySlip')}
           </Button>
         )}
+        <KitchenTicketReprint order={order} />
       </div>
     </div>
   );

@@ -1,9 +1,9 @@
 /** Frontend bridge between raw Bill/Order rows and shared PrintDocument model. */
+import { isKotItemPrintable } from '@print/kot-items';
 import { resolveKotTicketTime } from '@print/kot-time';
 import {
   buildBillDocument,
   buildKotDocument,
-  isKotItemPending,
   type LabelResolver,
   type KotDocument,
   type KotPrintData,
@@ -347,6 +347,7 @@ export function buildFrontendKotDocument(
     language: string;
     timezone?: string;
     showLargeOrderNumber?: boolean;
+    isReprint?: boolean;
   },
 ): KotDocument {
   const orderShape = order as Order & {
@@ -385,12 +386,13 @@ export function buildFrontendKotDocument(
   const items = opts.items ?? order.items ?? [];
   const printData: KotPrintData = {
     stationName: String(opts.stationName ?? ''),
+    ...(opts.isReprint ? { isReprint: true } : {}),
     ...(typeof opts.showLargeOrderNumber === 'boolean'
       ? { showLargeOrderNumber: opts.showLargeOrderNumber }
       : {}),
     order: {
       orderNumber: String(order.order_number ?? ''),
-      createdAt: resolveKotTicketTime(order, items),
+      createdAt: resolveKotTicketTime(order, items, opts.isReprint),
       tableName: firstText(order.table?.name, orderShape.table_name, orderShape.tableName),
       orderType: String(order.type ?? '').trim(),
       customerName: firstText(
@@ -411,7 +413,7 @@ export function buildFrontendKotDocument(
       ),
     },
     items: items
-      .filter((item) => isKotItemPending(item.status))
+      .filter((item) => isKotItemPrintable(item.status, opts.isReprint))
       .map((item) => ({
         productName: formatItemHeading(String(item.product_name ?? ''), item.variant_selection),
         quantity: Number(item.quantity) || 0,

@@ -204,6 +204,11 @@ Items that no station receives use the read-only **DEFAULT > Printer Name** rout
 station list and print on the default kitchen printer. The row says when nothing prints there
 because an **Every item** or **Everything else** station covers it.
 
+To replace a lost ticket, open the order in **Orders** and choose **Reprint kitchen ticket**. Pick
+the station and the items; items sent at different times are grouped by the time they were sent. The
+ticket is marked as a reprint, and ready or served items start unselected. Cancelled orders and
+items cannot be reprinted. Anyone who can print kitchen tickets can reprint them.
+
 KOT printing can be disabled for the business. When it is disabled, neither automatic nor manual KOT
 print requests are sent.
 

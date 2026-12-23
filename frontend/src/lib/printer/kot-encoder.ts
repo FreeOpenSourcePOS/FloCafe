@@ -24,7 +24,7 @@ import {
   type PrintWarning,
 } from './warnings';
 import { printLabelResolver } from './print-document';
-import { isKotItemPending } from '@print/document';
+import { isKotItemPrintable } from '@print/kot-items';
 import { resolveKotTicketTime } from '@print/kot-time';
 import { layoutStyledUnit } from '@print/layout';
 import { formatItemHeading } from './item-heading';
@@ -47,6 +47,8 @@ export interface KotOptions {
   timezone?: string;
   /** Print the Order Number in a large bold callout banner on KOT. Default: true */
   showLargeOrderNumber?: boolean;
+  /** Staff-requested reprint: marks the ticket and lets finished items print again. */
+  isReprint?: boolean;
   /** Selected thermal text capabilities; defaults to generic ESC/POS safety. */
   capabilities?: ThermalPrinterCapabilities;
 }
@@ -158,6 +160,7 @@ export function buildKotBytes(
   // KOT Banner
   enc.align('center').bold(true);
   writeKotHeaderText(label('print.kot.banner'), 'KITCHEN ORDER TICKET', { isBanner: true });
+  if (opts.isReprint) writeKotHeaderText(label('receipt.reprint'), 'REPRINT', { isBanner: true });
   enc.width(1).height(1).bold(false);
 
   const showLargeOrderNumber = opts.showLargeOrderNumber !== false;
@@ -239,7 +242,7 @@ export function buildKotBytes(
   }
 
   enc.bold(false);
-  const ticketTime = resolveKotTicketTime(order, order.items);
+  const ticketTime = resolveKotTicketTime(order, order.items, opts.isReprint);
   const time = formatTime(
     ticketTime,
     locale,
@@ -303,7 +306,7 @@ export function buildKotBytes(
 
   for (const item of items) {
     // Skip items that are already served or ready.
-    if (!isKotItemPending(item.status)) {
+    if (!isKotItemPrintable(item.status, opts.isReprint)) {
       continue;
     }
 

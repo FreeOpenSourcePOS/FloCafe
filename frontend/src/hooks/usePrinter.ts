@@ -51,8 +51,7 @@ import {
   type PrinterTextSize,
 } from '@print/text-size';
 import { columnsForConfiguredPrinter } from '@print/width';
-import { isKotItemPending } from '@print/document';
-import { isKitchenItem } from '@shared/order-item-status';
+import { kotRequestItems, selectKotItems, type KotReprintOptions } from '@/lib/printer/kot-reprint';
 import {
   ensureReceiptSettingsLoaded,
   PrintCancelledOnTenantChangeError,
@@ -272,7 +271,7 @@ interface PrinterState {
     tenant: ReceiptTenant,
     opts?: TaxBillOptions,
   ) => Promise<PrintWarning[]>;
-  printKot: (order: Order, opts?: KotOptions & { items?: OrderItem[] }) => Promise<PrintWarning[]>;
+  printKot: (order: Order, opts?: KotOptions & KotReprintOptions) => Promise<PrintWarning[]>;
   printDeliverySlip: (
     order: Order,
     contact: DeliverySlipContact,
@@ -885,10 +884,7 @@ export const usePrinterStore = create<PrinterState>()(
         const order =
           rawOrder.type === 'drive_through' ? await withDriveThroughPrint(rawOrder) : rawOrder;
         throwIfTenantChanged();
-        const candidateItems = opts?.items ?? order.items;
-        const eligibleKotItems = Array.isArray(candidateItems)
-          ? candidateItems.filter((item) => isKitchenItem(item) && isKotItemPending(item?.status))
-          : undefined;
+        const eligibleKotItems = selectKotItems(opts?.items ?? order.items, opts?.isReprint);
         if (eligibleKotItems && eligibleKotItems.length === 0) {
           return [];
         }
@@ -900,8 +896,7 @@ export const usePrinterStore = create<PrinterState>()(
                 '/printers/print-kot',
                 {
                   orderId: order.id,
-                  items: eligibleKotItems,
-                  stationName: opts?.stationName,
+                  ...kotRequestItems(eligibleKotItems, opts),
                   useUnicode: printerUseUnicode,
                   arabicShaping: printerArabicShaping,
                   showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
@@ -1009,6 +1004,7 @@ export const usePrinterStore = create<PrinterState>()(
                     stationName: opts?.stationName ?? 'Kitchen',
                     columns: layoutColumnsForTextSize(kotColumns, rasterKotTextSize),
                     language: kotLanguage,
+                    isReprint: opts?.isReprint,
                     showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
                     ...((tenantTimezone ?? opts?.timezone)
                       ? { timezone: tenantTimezone ?? opts?.timezone }
@@ -1093,6 +1089,7 @@ export const usePrinterStore = create<PrinterState>()(
             textSize: activeTextSize,
             language: kotLanguage,
             stationName: opts?.stationName ?? 'Kitchen',
+            isReprint: opts?.isReprint,
             timezone: tenantTimezone ?? opts?.timezone,
             showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
           });

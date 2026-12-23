@@ -13,6 +13,7 @@ const ERROR_CODE_TO_DISPLAY_CODE: Readonly<Record<string, OrderCreateDisplayCode
   table_occupied: 'table_has_active_order',
   IDEMPOTENCY_KEY_REUSED: 'idempotency_key_reused',
   PRODUCT_NOT_FOUND: 'item_not_found',
+  PRODUCT_NOT_ALLOWED: 'item_not_allowed',
   PRICE_INVALID: 'price_invalid',
   PRICE_OVERRIDE_FORBIDDEN: 'price_override_forbidden',
   ADDON_QUANTITY_INVALID: 'addon_quantity_invalid',

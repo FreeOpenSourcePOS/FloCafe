@@ -4161,7 +4161,8 @@
       "ai_mcp": "Server MCP lokal",
       "partner": "Mitra pangiriman",
       "delivery_job": "Tugas pangiriman",
-      "cash_variance": "Selisih kas"
+      "cash_variance": "Selisih kas",
+      "menu_access": "Kategori menu sing diidini"
     },
     "verb": {
       "created": "Digawe",
@@ -5884,5 +5885,16 @@
     "viewReport": "Deleng laporan",
     "history": "Riwayat itungan kas",
     "saved": "Pangaturan wis disimpen"
+  },
+  "menuAccess": {
+    "title": "Kategori menu sing diidini",
+    "description": "Pilih apa sing oleh didol saben peran utawa staf. Pemilik lan manajer mesthi ngedol kabeh menu, lan kabeh wong tetep bisa ndeleng saben pesenan.",
+    "target": "Peran utawa staf",
+    "useRole": "Gunakake setelan peran",
+    "all": "Kabeh kategori",
+    "selected": "Mung kategori sing dipilih",
+    "selectedHint": "Subkategori wis kalebu. Kategori anyar ora ditambahake kanthi otomatis, lan produk tanpa kategori didhelikake.",
+    "selectOne": "Pilih paling ora siji kategori.",
+    "conflict": "Setelan iki diowahi ing sesi liya. Priksa banjur simpen maneh."
   }
 }

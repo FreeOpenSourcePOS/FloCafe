@@ -4161,7 +4161,8 @@
       "ai_mcp": "Lokaler MCP-Server",
       "partner": "Lieferpartner",
       "delivery_job": "Lieferauftrag",
-      "cash_variance": "Kassendifferenz"
+      "cash_variance": "Kassendifferenz",
+      "menu_access": "Erlaubte Menükategorien"
     },
     "verb": {
       "created": "Erstellt",
@@ -5884,5 +5885,16 @@
     "viewReport": "Bericht ansehen",
     "history": "Verlauf der Kassenzählungen",
     "saved": "Einstellungen gespeichert"
+  },
+  "menuAccess": {
+    "title": "Erlaubte Menükategorien",
+    "description": "Legen Sie fest, was jede Rolle oder Person verkaufen darf. Inhaber und Manager verkaufen immer das gesamte Menü, und alle sehen weiterhin jede Bestellung.",
+    "target": "Rolle oder Person",
+    "useRole": "Einstellung der Rolle verwenden",
+    "all": "Alle Kategorien",
+    "selected": "Nur ausgewählte Kategorien",
+    "selectedHint": "Unterkategorien sind enthalten. Neue Kategorien werden nicht automatisch hinzugefügt, und Produkte ohne Kategorie werden ausgeblendet.",
+    "selectOne": "Wählen Sie mindestens eine Kategorie aus.",
+    "conflict": "Diese Einstellungen wurden in einer anderen Sitzung geändert. Prüfen Sie sie und speichern Sie erneut."
   }
 }

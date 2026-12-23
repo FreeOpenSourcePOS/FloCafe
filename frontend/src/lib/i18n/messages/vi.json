@@ -4161,7 +4161,8 @@
       "ai_mcp": "Máy chủ MCP cục bộ",
       "partner": "Đối tác giao hàng",
       "delivery_job": "Công việc giao hàng",
-      "cash_variance": "Chênh lệch tiền mặt"
+      "cash_variance": "Chênh lệch tiền mặt",
+      "menu_access": "Danh mục thực đơn được phép"
     },
     "verb": {
       "created": "Đã tạo",
@@ -5884,5 +5885,16 @@
     "viewReport": "Xem báo cáo",
     "history": "Lịch sử đếm tiền mặt",
     "saved": "Đã lưu cài đặt"
+  },
+  "menuAccess": {
+    "title": "Danh mục thực đơn được phép",
+    "description": "Chọn những gì mỗi vai trò hoặc nhân viên được bán. Chủ cửa hàng và quản lý luôn bán toàn bộ thực đơn, và mọi người vẫn thấy tất cả đơn hàng.",
+    "target": "Vai trò hoặc nhân viên",
+    "useRole": "Dùng cài đặt của vai trò",
+    "all": "Tất cả danh mục",
+    "selected": "Chỉ các danh mục đã chọn",
+    "selectedHint": "Bao gồm danh mục con. Danh mục mới không được tự động thêm và sản phẩm không có danh mục sẽ bị ẩn.",
+    "selectOne": "Chọn ít nhất một danh mục.",
+    "conflict": "Các cài đặt này đã được thay đổi trong phiên khác. Hãy kiểm tra rồi lưu lại."
   }
 }

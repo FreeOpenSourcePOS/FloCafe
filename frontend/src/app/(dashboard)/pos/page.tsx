@@ -1917,8 +1917,8 @@ export default function POSPage() {
 
         const [isTablesRequired, catRes, prodRes, tableRes] = await Promise.all([
           settingsPromise,
-          api.get('/categories?active=1'),
-          api.get('/products?active=1'),
+          api.get('/categories?active=1&for_sale=1'),
+          api.get('/products?active=1&for_sale=1'),
           settingsPromise.then((tablesReq) =>
             !cancelled && isRestaurant && tablesReq
               ? api.get('/tables?active=1&include_items=1')
@@ -1929,11 +1929,7 @@ export default function POSPage() {
         setCategories((catRes.data.categories as Category[]) || []);
         setProducts((prodRes.data.products as Product[]) || []);
 
-        if (tableRes) {
-          setTables((tableRes.data.tables as Table[]) || []);
-        } else {
-          setTables([]);
-        }
+        setTables((tableRes?.data.tables as Table[]) || []);
 
         // 3. Fetch held orders conditionally
         if (isTablesRequired) {
@@ -1950,6 +1946,7 @@ export default function POSPage() {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     currentStoreId,
+    activeUserId,
     isRestaurant,
     setBillingType,
     setServiceModel,

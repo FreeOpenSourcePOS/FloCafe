@@ -4161,7 +4161,8 @@
       "ai_mcp": "Seva ya MCP ya ndani",
       "partner": "Mshirika wa uwasilishaji",
       "delivery_job": "Kazi ya uwasilishaji",
-      "cash_variance": "Tofauti ya pesa taslimu"
+      "cash_variance": "Tofauti ya pesa taslimu",
+      "menu_access": "Kategoria za menyu zinazoruhusiwa"
     },
     "verb": {
       "created": "Imeundwa",
@@ -5884,5 +5885,16 @@
     "viewReport": "Tazama ripoti",
     "history": "Historia ya hesabu ya pesa taslimu",
     "saved": "Mipangilio imehifadhiwa"
+  },
+  "menuAccess": {
+    "title": "Kategoria za menyu zinazoruhusiwa",
+    "description": "Chagua kile ambacho kila jukumu au mfanyakazi anaweza kuuza. Wamiliki na mameneja huuza menyu yote kila wakati, na kila mtu bado anaona kila oda.",
+    "target": "Jukumu au mfanyakazi",
+    "useRole": "Tumia mpangilio wa jukumu",
+    "all": "Kategoria zote",
+    "selected": "Kategoria zilizochaguliwa tu",
+    "selectedHint": "Kategoria ndogo zimejumuishwa. Kategoria mpya haziongezwi kiotomatiki, na bidhaa zisizo na kategoria hufichwa.",
+    "selectOne": "Chagua angalau kategoria moja.",
+    "conflict": "Mipangilio hii ilibadilishwa katika kipindi kingine. Ikague kisha uhifadhi tena."
   }
 }

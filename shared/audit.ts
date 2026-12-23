@@ -249,6 +249,7 @@ export const AUDIT_ACTIONS = {
   'master_pin.changed': action('security', 'critical'),
   'master_pin.failed': action('security', 'critical'),
   'permission.changed': action('security', 'critical'),
+  'menu_access.updated': action('security', 'critical'),
   'secure_network.updated': action('security', 'critical'),
   'database.exported': action('security', 'critical'),
   'database.imported': action('security', 'critical'),
@@ -405,7 +406,10 @@ export const AUDIT_QUICK_FILTERS: readonly AuditQuickFilter[] = [
     id: 'deletes',
     actions: AUDIT_ACTION_IDS.filter((id) => /\.(deleted|archived)$/.test(id)),
   },
-  { id: 'permission_changes', actions: ['permission.changed', 'staff.role_changed'] },
+  {
+    id: 'permission_changes',
+    actions: ['permission.changed', 'menu_access.updated', 'staff.role_changed'],
+  },
   {
     id: 'restores_exports',
     actions: [

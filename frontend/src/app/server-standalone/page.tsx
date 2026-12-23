@@ -336,8 +336,8 @@ export default function ServerStandalonePage() {
     const session = authSessionSeqRef.current;
     const token = localStorage.getItem(TOKEN_KEY);
     const [categoriesRes, productsRes, tablesRes] = await Promise.all([
-      api.get('/api/categories', { params: { active: 'true' } }),
-      api.get('/api/products', { params: { active: 'true' } }),
+      api.get('/api/categories', { params: { active: 'true', for_sale: '1' } }),
+      api.get('/api/products', { params: { active: 'true', for_sale: '1' } }),
       api.get('/api/tables', { params: { active: 'true' } }),
     ]);
     if (session !== authSessionSeqRef.current || token !== localStorage.getItem(TOKEN_KEY)) return;
@@ -581,8 +581,8 @@ export default function ServerStandalonePage() {
     if (!userId || !api) return;
     let cancelled = false;
     Promise.all([
-      api.get('/api/categories', { params: { active: 'true' } }),
-      api.get('/api/products', { params: { active: 'true' } }),
+      api.get('/api/categories', { params: { active: 'true', for_sale: '1' } }),
+      api.get('/api/products', { params: { active: 'true', for_sale: '1' } }),
       api.get('/api/tables', { params: { active: 'true' } }),
     ])
       .then(([categoriesRes, productsRes, tablesRes]) => {

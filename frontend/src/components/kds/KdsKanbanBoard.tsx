@@ -34,6 +34,8 @@ export interface KdsKanbanBoardProps {
     status: KitchenStatus,
     opts?: { silent?: boolean; expectedStatus?: KitchenStatus },
   ) => Promise<boolean>;
+  /** Absent when this user may not print. */
+  onReprint?: (orderId: number) => void;
 }
 
 interface DropData {
@@ -53,7 +55,12 @@ function statusOf(item: KdsOrderItem): KitchenStatus {
 // to preserve manager-PIN void requirements.
 type BoardStatus = Exclude<KitchenStatus, 'voided'>;
 
-export function KdsKanbanBoard({ orders, updating, updateItemStatus }: KdsKanbanBoardProps) {
+export function KdsKanbanBoard({
+  orders,
+  updating,
+  updateItemStatus,
+  onReprint,
+}: KdsKanbanBoardProps) {
   const [modalItem, setModalItem] = useState<{ item: KdsOrderItem; orderNumber: string } | null>(
     null,
   );
@@ -189,6 +196,7 @@ export function KdsKanbanBoard({ orders, updating, updateItemStatus }: KdsKanban
           orderNumber={resolvedModalItem.orderNumber}
           updating={updating === resolvedModalItem.item.id}
           onClose={() => setModalItem(null)}
+          onReprint={onReprint}
           onUpdateStatus={async (itemId, status) => {
             const updated = await updateItemStatus(itemId, status, {
               expectedStatus: statusOf(resolvedModalItem.item),

@@ -741,3 +741,26 @@ export function migration150To166(getDb: () => Database.Database): Entry[] {
     },
   ];
 }
+
+/** Migration 167: kitchen tickets that did not print, kept until they print or staff dismiss them. */
+export function kotPrintFailures(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS kot_print_failures (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      station_id TEXT,
+      station_name TEXT NOT NULL,
+      item_ids TEXT NOT NULL,
+      not_sent INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_kot_print_failures_order ON kot_print_failures(order_id);
+  `);
+}
+
+export function migration150To167(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To166(getDb),
+    { version: 167, name: 'add_kot_print_failures', up: () => kotPrintFailures(getDb()) },
+  ];
+}

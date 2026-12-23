@@ -29,7 +29,7 @@ import { detectPrintLanguageDirection } from './document-classic';
 import { displayCellWidth } from '../../shared/print/width';
 import {
   buildKotDocument,
-  isKotItemPending,
+  isKotItemPrintable,
   layoutStyledUnit,
   resolveKotTicketTime,
   type DirectionalText,
@@ -46,20 +46,22 @@ import {
 
 /** Normalize raw order/items/station rows into an authoritative KOT snapshot. */
 export function buildKotPrintData(order: any, items: any[], stationName: string): KotPrintData {
+  const isReprint = order?.is_kot_reprint === true;
   const ticketItems = Array.isArray(items)
-    ? items.filter((item: any) => isKotItemPending(item?.status))
+    ? items.filter((item: any) => isKotItemPrintable(item?.status, isReprint))
     : [];
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
   const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
   return {
     stationName: safeLine(stationName),
+    ...(isReprint ? { isReprint } : {}),
     ...(typeof order?.show_large_order_number === 'boolean'
       ? { showLargeOrderNumber: order.show_large_order_number }
       : {}),
     order: {
       orderNumber: safeLine(order?.order_number),
-      createdAt: resolveKotTicketTime(order, ticketItems),
+      createdAt: resolveKotTicketTime(order, ticketItems, isReprint),
       tableName: safeLine(order?.table?.name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
@@ -291,6 +293,28 @@ function kotHeaderLines(
   );
   sourceLines?.push(labelOf(header.banner));
   sourceControlLines?.push(lines.at(-1) ?? '');
+  if (header.reprintBanner) {
+    const reprint = thermalSafeText(
+      labelOf(header.reprintBanner),
+      'REPRINT',
+      options.language,
+      options.arabicShaping,
+      options.capabilities,
+    );
+    lines.push(
+      '{CENTER}{BOLD}{DOUBLE_HEIGHT}' +
+        truncateShapedLine(
+          reprint,
+          cols,
+          options.arabicShaping,
+          options.language,
+          options.capabilities,
+        ) +
+        '{/DOUBLE_HEIGHT}{/BOLD}{/CENTER}',
+    );
+    sourceLines?.push(labelOf(header.reprintBanner));
+    sourceControlLines?.push(lines.at(-1) ?? '');
+  }
   const showLargeOrderNumber = header.showLargeOrderNumber !== false;
   const cleanOrderNumber = header.orderNumber.text.trim().replace(/^#/, '');
   if (showLargeOrderNumber && cleanOrderNumber.length > 0) {

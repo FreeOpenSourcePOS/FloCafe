@@ -1,4 +1,4 @@
-import { isKotItemPending } from './document';
+import { isKotItemPrintable } from './kot-items';
 
 interface KotTimeItem {
   readonly status?: unknown;
@@ -19,11 +19,12 @@ function parseInstant(value: unknown): number {
 export function resolveKotTicketTime(
   order: { readonly created_at?: unknown; readonly released_at?: unknown } | null | undefined,
   items: readonly KotTimeItem[] | null | undefined,
+  isReprint = false,
 ): string {
   const orderCreatedAt = String(order?.created_at ?? '');
   let earliest: { ms: number; raw: string } | null = null;
   for (const item of items ?? []) {
-    if (!isKotItemPending(item?.status)) continue;
+    if (!isKotItemPrintable(item?.status, isReprint)) continue;
     const ms = parseInstant(item?.created_at);
     if (Number.isNaN(ms)) continue;
     if (!earliest || ms < earliest.ms) earliest = { ms, raw: String(item.created_at) };

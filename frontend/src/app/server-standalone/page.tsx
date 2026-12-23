@@ -58,6 +58,11 @@ import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import ServerWaitingCars from '@/components/drive-through/ServerWaitingCars';
 import { soundTransport } from '@/lib/sound/client';
+import { TOKEN_KEY, createApi } from '@/lib/server-app-client';
+import {
+  ServerAppMissedTickets,
+  ServerAppReprintButton,
+} from '@/components/orders/CompanionTicketReprint';
 
 type User = {
   id: string;
@@ -104,29 +109,6 @@ type ServerAppInfo = {
 };
 
 type ServerAppKey = keyof AppConfig['Messages']['serverApp'];
-
-const TOKEN_KEY = 'flocafe:server-app-token';
-
-function createApi(): AxiosInstance {
-  const api = axios.create({ baseURL: window.location.origin, timeout: 10000 });
-  api.interceptors.request.use((config) => {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (token && !config.headers.Authorization) config.headers.Authorization = `Bearer ${token}`;
-    return config;
-  });
-  api.interceptors.response.use(
-    (response) => response,
-    (error) => {
-      const sentAuth = error.config?.headers?.Authorization;
-      const currentToken = localStorage.getItem(TOKEN_KEY);
-      if (error.response?.status === 401 && currentToken && sentAuth === `Bearer ${currentToken}`) {
-        localStorage.removeItem(TOKEN_KEY);
-      }
-      return Promise.reject(error);
-    },
-  );
-  return api;
-}
 
 function itemStatusIcon(status: string, t: (key: ServerAppKey) => string) {
   if (status === 'preparing')
@@ -1311,6 +1293,7 @@ export default function ServerStandalonePage() {
 
   const activeTable = tables.find((table) => table.id === selectedTableId) || null;
   const canMoveTable = tenantCan(user as unknown as Tenant, 'tables.orders.move');
+  const canReprint = tenantCan(user as unknown as Tenant, 'printing.execute');
   const draftTotal = draft.reduce((sum, line) => {
     const addonTotal = line.addons.reduce(
       (addonSum, addon) => addonSum + Number(addon.price || 0) * (addon.quantity || 1),
@@ -1711,6 +1694,9 @@ export default function ServerStandalonePage() {
               </div>
             ))}
           </div>
+          {api && canReprint && (
+            <ServerAppReprintButton key={currentOrder.id} client={api} orderId={currentOrder.id} />
+          )}
         </div>
       )}
 
@@ -1877,6 +1863,7 @@ export default function ServerStandalonePage() {
           </button>
         </div>
       </header>
+      {api && canReprint && <ServerAppMissedTickets key={`missed-${user.id}`} client={api} />}
 
       {tablesLoaded && tables.length === 0 ? (
         <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 px-6 text-center">

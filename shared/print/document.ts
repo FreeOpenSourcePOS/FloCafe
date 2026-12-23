@@ -846,10 +846,7 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
 // KOT document variant (kitchen order ticket) — #443
 // ---------------------------------------------------------------------------
 
-/** Whether an order item belongs on a new kitchen ticket. */
-export function isKotItemPending(status: unknown): boolean {
-  return status !== 'served' && status !== 'ready';
-}
+export { isKotItemPending } from './kot-items';
 
 /** One add-on under a KOT item row; quantity is display-only kitchen truth. */
 export interface KotAddonSnapshot {
@@ -886,6 +883,7 @@ export interface KotPrintData {
   readonly order: KotOrderSnapshot;
   readonly items: readonly KotItemSnapshot[];
   readonly showLargeOrderNumber?: boolean;
+  readonly isReprint?: boolean;
 }
 
 /** Ticket header: banner, station, order number, table, type, optional customer, time. */
@@ -893,6 +891,7 @@ export interface KotHeaderBlock {
   readonly kind: 'kot-header';
   readonly direction: TextDirection;
   readonly banner: SemanticLabel;
+  readonly reprintBanner?: SemanticLabel;
   readonly stationLabel: SemanticLabel;
   readonly stationName: DirectionalText;
   readonly orderNumberLabel: SemanticLabel;
@@ -1558,6 +1557,7 @@ function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
   if (value.kind === 'kot-header') {
     return (
       isSemanticLabel(value.banner) &&
+      (value.reprintBanner === undefined || isSemanticLabel(value.reprintBanner)) &&
       isSemanticLabel(value.stationLabel) &&
       isDirectionalText(value.stationName) &&
       isSemanticLabel(value.orderNumberLabel) &&
@@ -1636,6 +1636,7 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
     kind: 'kot-header',
     direction: base,
     banner: resolveSemanticLabel(labels, 'print.kot.banner'),
+    ...(printData.isReprint && { reprintBanner: resolveSemanticLabel(labels, 'receipt.reprint') }),
     stationLabel: resolveSemanticLabel(labels, 'print.kot.station'),
     stationName: directionalText(String(printData.stationName ?? ''), base),
     orderNumberLabel: resolveSemanticLabel(labels, 'pos.orderNumber'),

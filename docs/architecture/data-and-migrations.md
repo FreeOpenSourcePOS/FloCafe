@@ -239,6 +239,11 @@ Deleting a table removes its code and first copies its name to `orders.table_nam
 `channel_orders.table_name`, which history shows once the table is gone. Archiving it replaces the
 token and switches the code off.
 
+The `add_kot_print_failures` migration adds `kot_print_failures`: kitchen tickets that did not print,
+with their station and item ids. Rows are deleted when the ticket prints, when staff dismiss it, or
+after 12 hours, and with their order. See
+[missed kitchen tickets](printing.md#missed-kitchen-tickets).
+
 ## Archived and anonymized records
 
 | Record                                               | Archived when                      |

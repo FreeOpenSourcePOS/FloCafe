@@ -402,8 +402,14 @@ would put monetary data on the kitchen display.
 
 ## KOT item eligibility
 
-`isKotItemPending()` in `shared/print/document.ts` returns false for `served` and `ready`, and
-`isKitchenItem()` in `shared/order-item-status.ts` excludes ready-made (`requires_kitchen = 0`)
+A first ticket prints only items still waiting for the kitchen. A reprint that staff ask for
+(`isReprint`, or `reprint: true` on `/api/printers/print-kot`) may also carry `ready` and `served`
+items they pick, never cancelled or voided ones, and prints the `receipt.reprint` label under the
+banner. `isKotItemPrintable()` in `shared/print/kot-items.ts` holds that choice for every KOT path;
+the rules below are the first-ticket rules it applies by default.
+
+`isKotItemPending()` in `shared/print/kot-items.ts` returns false for `served`, `ready`, cancelled,
+voided, and refunded items, and `isKitchenItem()` in `shared/order-item-status.ts` excludes ready-made (`requires_kitchen = 0`)
 lines. Every KOT path applies these checks so an item that never goes to the kitchen or has already
 left it does not print on a ticket, and orders with no pending kitchen items skip KOT printing
 without failing (`{ success: true, skipped: true, warnings: [] }` on `/api/printers/print-kot` and
@@ -421,7 +427,28 @@ earliest valid `created_at` among the items printing on that ticket, falling bac
 `created_at`, and never before the order's `released_at`. A later batch therefore shows its own time
 and a reprint of it matches; every KOT path above uses the helper. `/api/printers/print-kot` takes
 `created_at` only from stored rows: a requested item that matches none prints, but its
-client-supplied time is ignored. Bills and delivery slips keep the order's time.
+client-supplied time is ignored. An item cancelled in its stored row does not print even when the
+client sends it as pending. Bills and delivery slips keep the order's time.
+
+## Missed kitchen tickets
+
+`dispatchKitchenTicket()` in `main/services/kot-failures.ts` sends every ticket the main process
+prints: `/api/printers/print-kot`, automatic tickets, and retries. A failed ticket becomes a row in
+`kot_print_failures` with its station and item ids; printing those items at that station removes it.
+A failed staff reprint adds no row, because the person sees the result.
+
+- **What counts as not printed.** `printViaNetwork()` reads the answer to the `DLE EOT 1` it sends
+  after the job. When the printer answers offline, `testPrintCause()` asks again, and a confirmed
+  physical fault fails the ticket.
+- **What may be retried.** `notSent` is set only when no byte reached the printer: the connection was
+  never made, or a Windows queue refused the job before spooling and no direct attempt began sending.
+  `main/services/kot-retry.ts` retries only those rows, every 20 seconds for ten minutes from the first
+  failure. One attempt that may have printed, or a staff reprint of the same items, ends the retries.
+- **What staff see.** `GET /api/kitchen-tickets/unprinted` lists rows from the last 12 hours whose
+  items still wait for the kitchen on an order that is not cancelled. Printing from there marks the
+  ticket as a reprint only when part of it may have printed.
+
+WebUSB and browser prints run in the renderer, which reports their failures itself.
 
 ## Menu catalog printing
 

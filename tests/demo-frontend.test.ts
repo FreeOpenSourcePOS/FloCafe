@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '..');
 const FRONTEND_SRC = path.resolve(ROOT, 'frontend/src');
+const serverClientPath = path.resolve(FRONTEND_SRC, 'lib/server-app-client.ts');
 const Module = require('node:module') as {
   createRequire: (filename: string) => NodeRequire;
   _resolveFilename: (...args: unknown[]) => string;
@@ -1947,6 +1948,7 @@ async function testTourHostStrictModeAndCleanup(): Promise<void> {
 async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<void> {
   const serverPagePath = path.resolve(FRONTEND_SRC, 'app/server-standalone/page.tsx');
   delete require.cache[serverPagePath];
+  delete require.cache[serverClientPath];
 
   const TOKEN_KEY = 'flocafe:server-app-token';
   const serverUser = {
@@ -2239,11 +2241,13 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
     },
   );
   delete require.cache[serverPagePath];
+  delete require.cache[serverClientPath];
 }
 
 async function testServerStandaloneLogoutDuringInFlightSend(): Promise<void> {
   const serverPagePath = path.resolve(process.cwd(), 'frontend/src/app/server-standalone/page.tsx');
   delete require.cache[serverPagePath];
+  delete require.cache[serverClientPath];
 
   const TOKEN_KEY = 'flocafe:server-app-token';
   const server1 = {
@@ -2522,6 +2526,7 @@ async function testServerStandaloneLogoutDuringInFlightSend(): Promise<void> {
     },
   );
   delete require.cache[serverPagePath];
+  delete require.cache[serverClientPath];
 }
 
 run().catch((error) => {

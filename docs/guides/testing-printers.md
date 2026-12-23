@@ -119,7 +119,8 @@ message contract.
 ## Test 4: kitchen ticket routing
 
 A kitchen ticket carries no tax breakdown, and an item that has left the kitchen must not reappear
-on a reprint. `isKotItemPending()` in `shared/print/document.ts` filters out `served` and `ready`.
+unless staff pick it for a reprint. `isKotItemPending()` in `shared/print/kot-items.ts` filters out
+`served`, `ready`, and cancelled items.
 
 ### Procedure
 
@@ -127,13 +128,15 @@ on a reprint. `isKotItemPending()` in `shared/print/document.ts` filters out `se
    the scope is narrower than the full menu.
 2. Place an order containing items inside and outside the station's scope.
 3. Print the kitchen ticket.
-4. Mark one item `ready` and one `served`, then reprint the kitchen ticket.
+4. Mark one item `ready` and one `served`, then use **Reprint kitchen ticket** on the order in
+   **Orders** without changing the selection.
 5. Trigger a second kitchen ticket for the same order.
 
 ### Pass criteria
 
 - The first ticket shows only the in-scope items.
-- The reprint omits the `ready` and `served` items and still shows the untouched ones.
+- The reprint is marked `REPRINT`, omits the `ready` and `served` items, and still shows the
+  untouched ones.
 - The ticket shows no monetary totals and no tax breakdown.
 - The second ticket contains only items still in a pre-ready state.
 

@@ -14,6 +14,7 @@ import DiagnosticsPromptCard from '@/components/support/DiagnosticsPromptCard';
 import ConnectPairingPrompt from '@/components/settings/ConnectPairingPrompt';
 import GettingStartedHost from '@/components/onboarding/GettingStartedHost';
 import TrainingTourCard from '@/components/onboarding/TrainingTourCard';
+import DashboardMissedKitchenTickets from '@/components/orders/DashboardMissedKitchenTickets';
 import { usePrinterStatusSync } from '@/hooks/usePrinter';
 import { useReceiptSettingsSync } from '@/hooks/useReceiptSettingsSync';
 import { attachIdleActivityListeners } from '@/lib/idle-auto-lock';
@@ -118,6 +119,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             </div>
             {!isPos && <GlobalNotifications />}
+            {pathname !== '/kds' && <DashboardMissedKitchenTickets key={userId} />}
             <div
               data-tour="page-content"
               className={

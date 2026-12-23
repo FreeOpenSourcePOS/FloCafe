@@ -28,6 +28,8 @@ export interface KdsTabsViewProps {
     status: KitchenStatus,
     opts?: { expectedStatus?: KitchenStatus },
   ) => Promise<boolean>;
+  /** Absent when this user may not print. */
+  onReprint?: (orderId: number) => void;
 }
 
 interface ModalItem {
@@ -35,7 +37,7 @@ interface ModalItem {
   orderNumber: string;
 }
 
-export function KdsTabsView({ orders, updating, updateItemStatus }: KdsTabsViewProps) {
+export function KdsTabsView({ orders, updating, updateItemStatus, onReprint }: KdsTabsViewProps) {
   const t = useTranslations('kds');
   const tOrders = useTranslations('orders');
   const [activeTab, setActiveTab] = useState<KitchenStatus>('pending');
@@ -211,6 +213,7 @@ export function KdsTabsView({ orders, updating, updateItemStatus }: KdsTabsViewP
           orderNumber={resolvedModalItem.orderNumber}
           updating={updating === resolvedModalItem.item.id}
           onClose={() => setModalItem(null)}
+          onReprint={onReprint}
           onUpdateStatus={async (itemId, status) => {
             const updated = await updateItemStatus(itemId, status, {
               expectedStatus: normalizeKitchenStatus(resolvedModalItem.item.status),

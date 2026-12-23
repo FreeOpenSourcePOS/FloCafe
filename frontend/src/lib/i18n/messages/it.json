@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Annullare questa importazione? Ciò che ha aggiunto viene rimosso e le ricette sostituite vengono ripristinate.",
     "csvUndone": "Annullata",
     "csvUndoFailed": "Questa importazione non può essere annullata.",
-    "csvNewerImport": "Un’importazione più recente ha modificato le stesse ricette. Annulla prima quella."
+    "csvNewerImport": "Un’importazione più recente ha modificato le stesse ricette. Annulla prima quella.",
+    "consumption": "Consumo giornaliero",
+    "stockValue": "Valore delle scorte",
+    "usedInRecipes": "Usato nelle ricette",
+    "usedInNoRecipes": "Non usato in nessuna ricetta"
   },
   "kds": {
     "addonsLabel": "Extra",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Quantità attiva",
     "addonQuantityOff": "Quantità disattiva",
     "aiMenuDraftLoaded": "La bozza del menu dell'assistente è caricata. Rivedila, poi conferma l'importazione.",
-    "aiMenuDraftGone": "Quella bozza del menu non è più disponibile. Chiedila di nuovo all'assistente."
+    "aiMenuDraftGone": "Quella bozza del menu non è più disponibile. Chiedila di nuovo all'assistente.",
+    "stockChange": "Modifica scorte",
+    "stockAdd": "Aggiungi",
+    "stockRemove": "Rimuovi",
+    "stockSet": "Imposta a",
+    "stockUpdated": "Scorte aggiornate",
+    "stockTooLow": "Solo {count} in magazzino"
   },
   "productAnalytics": {
     "title": "Aiutaci a decidere cosa costruire dopo",

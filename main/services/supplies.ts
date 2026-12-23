@@ -42,8 +42,16 @@ export type SupplyMovementType =
   | 'count'
   | 'adjustment'
   | 'waste'
+  | 'consumption'
   | 'recipe_depletion'
   | 'recipe_restore';
+export const MANUAL_MOVEMENT_TYPES = [
+  'receive',
+  'count',
+  'adjustment',
+  'waste',
+  'consumption',
+] as const satisfies readonly SupplyMovementType[];
 export type SupplyServiceDiagnosticCode =
   | 'recipe_linked'
   | 'name_required'
@@ -117,7 +125,7 @@ export interface CreateSupplyInput {
 
 export interface RecordMovementInput {
   supplyId: string;
-  movementType: 'receive' | 'count' | 'adjustment' | 'waste';
+  movementType: (typeof MANUAL_MOVEMENT_TYPES)[number];
   quantity: number;
   unit?: string;
   unitCost?: number | null;
@@ -197,6 +205,38 @@ export function getSupply(db: ReturnType<typeof getDatabase>, id: string): Suppl
     | undefined;
   if (!row) throw new SupplyServiceError(404, 'Supply not found');
   return row;
+}
+
+/** One supply with the value of its stock and the products whose recipe uses it. */
+export function getSupplyDetails(db: ReturnType<typeof getDatabase>, id: string) {
+  const supply = getSupply(db, id);
+  const recipes = db
+    .prepare(`
+      SELECT p.id AS product_id, p.name AS product_name, ri.quantity, ri.unit, r.yield_quantity
+      FROM recipe_items ri
+      JOIN recipes r ON r.id = ri.recipe_id
+      JOIN products p ON p.id = r.product_id AND p.deleted_at IS NULL
+      WHERE ri.supply_id = ?
+      ORDER BY p.name COLLATE NOCASE
+    `)
+    .all(id) as {
+    product_id: string;
+    product_name: string;
+    quantity: number;
+    unit: SupplyUnit;
+    yield_quantity: number;
+  }[];
+  return {
+    supply,
+    stock_value:
+      supply.unit_cost === null
+        ? null
+        : roundCurrencyCost(
+            new Decimal(supply.stock_quantity).mul(supply.unit_cost),
+            resolveDbCurrencyFractionDigits(db),
+          ),
+    recipes,
+  };
 }
 
 export function listSupplies(
@@ -500,10 +540,11 @@ function recordSupplyMovementInTxn(
       delta = convertQuantity(quantity, unit, supply.base_unit);
       break;
     case 'waste':
+    case 'consumption':
       if (quantity <= 0)
         throw new SupplyServiceError(
           400,
-          'waste quantity must be positive',
+          `${input.movementType} quantity must be positive`,
           quantity === 0 ? 'movement_zero' : 'movement_negative',
         );
       delta = -convertQuantity(quantity, unit, supply.base_unit);
@@ -564,6 +605,15 @@ function recordSupplyMovementInTxn(
         nextUnitCost = roundUnitCost(weightedTotal.div(newStock));
       }
     }
+  }
+
+  // Daily use is valued at the current average cost and never changes it.
+  if (input.movementType === 'consumption' && oldUnitCost !== null) {
+    batchUnitCostInBase = oldUnitCost;
+    batchTotalCost = roundCurrencyCost(
+      new Decimal(delta).abs().mul(oldUnitCost),
+      resolveDbCurrencyFractionDigits(db),
+    );
   }
 
   const { movementId } = applySupplyStockChange(db, {

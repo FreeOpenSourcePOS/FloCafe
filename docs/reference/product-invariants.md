@@ -467,7 +467,8 @@ tables (`supplies`, `supply_movements`) with a signed ledger, separate from prod
    (`unit_cost` per movement unit or `total_cost` for the batch), it is normalized to `base_unit`.
    If `stock_before <= 0` or `supplies.unit_cost IS NULL`, `unit_cost` resets to the new batch cost;
    otherwise it blends by WAC (`(stock_before * old_cost + delta * batch_cost) / stock_after`).
-   Unpriced `receive` movements leave `supplies.unit_cost` unchanged. Recording a supply receive cost
+   Unpriced `receive` movements leave `supplies.unit_cost` unchanged. A `consumption` movement (daily
+   use) lowers stock at the current average cost and never changes that cost. Recording a supply receive cost
    updates inventory valuation only and never creates an `expenses` row.
 9. **Order-item ingredient cost is recipe-derived, frozen at sale time, and never understated.**
    When an order line is created, `buildRecipeSnapshot()` computes the line's ingredient cost from

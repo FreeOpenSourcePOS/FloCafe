@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Annuler cette importation ? Les éléments ajoutés sont supprimés et les recettes remplacées sont rétablies.",
     "csvUndone": "Annulée",
     "csvUndoFailed": "Impossible d’annuler cette importation.",
-    "csvNewerImport": "Une importation plus récente a modifié les mêmes recettes. Annulez-la d’abord."
+    "csvNewerImport": "Une importation plus récente a modifié les mêmes recettes. Annulez-la d’abord.",
+    "consumption": "Consommation quotidienne",
+    "stockValue": "Valeur du stock",
+    "usedInRecipes": "Utilisé dans les recettes",
+    "usedInNoRecipes": "Utilisé dans aucune recette"
   },
   "kds": {
     "addonsLabel": "Options",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Quantité activée",
     "addonQuantityOff": "Quantité désactivée",
     "aiMenuDraftLoaded": "Le brouillon de menu de l'assistant est chargé. Vérifiez-le, puis confirmez l'import.",
-    "aiMenuDraftGone": "Ce brouillon de menu n'est plus disponible. Redemandez-le à l'assistant."
+    "aiMenuDraftGone": "Ce brouillon de menu n'est plus disponible. Redemandez-le à l'assistant.",
+    "stockChange": "Modifier le stock",
+    "stockAdd": "Ajouter",
+    "stockRemove": "Retirer",
+    "stockSet": "Définir à",
+    "stockUpdated": "Stock mis à jour",
+    "stockTooLow": "Seulement {count} en stock"
   },
   "productAnalytics": {
     "title": "Aidez-nous à décider quoi construire ensuite",

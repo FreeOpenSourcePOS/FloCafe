@@ -647,7 +647,11 @@
     "csvUndoConfirm": "이 가져오기를 취소할까요? 추가된 항목은 삭제되고 교체된 레시피는 복원됩니다.",
     "csvUndone": "취소됨",
     "csvUndoFailed": "이 가져오기는 취소할 수 없습니다.",
-    "csvNewerImport": "더 최근의 가져오기가 같은 레시피를 변경했습니다. 그것을 먼저 취소하세요."
+    "csvNewerImport": "더 최근의 가져오기가 같은 레시피를 변경했습니다. 그것을 먼저 취소하세요.",
+    "consumption": "일일 사용",
+    "stockValue": "재고 금액",
+    "usedInRecipes": "사용 중인 레시피",
+    "usedInNoRecipes": "사용하는 레시피가 없습니다"
   },
   "kds": {
     "addonsLabel": "추가 메뉴",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "수량 켜짐",
     "addonQuantityOff": "수량 꺼짐",
     "aiMenuDraftLoaded": "어시스턴트의 메뉴 초안을 불러왔습니다. 검토한 뒤 가져오기를 확정하세요.",
-    "aiMenuDraftGone": "해당 메뉴 초안은 더 이상 사용할 수 없습니다. 어시스턴트에게 다시 요청하세요."
+    "aiMenuDraftGone": "해당 메뉴 초안은 더 이상 사용할 수 없습니다. 어시스턴트에게 다시 요청하세요.",
+    "stockChange": "재고 변경",
+    "stockAdd": "추가",
+    "stockRemove": "차감",
+    "stockSet": "수량 지정",
+    "stockUpdated": "재고가 업데이트되었습니다",
+    "stockTooLow": "재고가 {count}만 남아 있습니다"
   },
   "productAnalytics": {
     "title": "다음에 무엇을 만들지 함께 정해 주세요",

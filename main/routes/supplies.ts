@@ -2,10 +2,12 @@ import { Router, Request, Response } from 'express';
 import { getDatabase, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import {
+  MANUAL_MOVEMENT_TYPES,
   SupplyServiceError,
   SupplyMovementType,
   createSupply,
   getSupply,
+  getSupplyDetails,
   listSupplies,
   listSupplyMovements,
   recordSupplyMovement,
@@ -18,17 +20,8 @@ import { UnitConversionError } from '../services/units';
 import { recordAudit } from '../services/audit-log';
 
 const router = Router();
-const MANUAL_MOVEMENT_TYPES: Array<'receive' | 'count' | 'adjustment' | 'waste'> = [
-  'receive',
-  'count',
-  'adjustment',
-  'waste',
-];
 const ALL_MOVEMENT_TYPES: SupplyMovementType[] = [
-  'receive',
-  'count',
-  'adjustment',
-  'waste',
+  ...MANUAL_MOVEMENT_TYPES,
   'recipe_depletion',
   'recipe_restore',
 ];
@@ -201,6 +194,14 @@ router.get('/:id', requirePermission('supplies.manage'), (req: Request, res: Res
   }
 });
 
+router.get('/:id/details', requirePermission('supplies.manage'), (req: Request, res: Response) => {
+  try {
+    res.json(getSupplyDetails(getDatabase(), String(req.params.id)));
+  } catch (error: unknown) {
+    sendError(res, error);
+  }
+});
+
 router.put('/:id', requirePermission('supplies.manage'), (req: Request, res: Response) => {
   try {
     const body = req.body || {};
@@ -262,7 +263,7 @@ router.post(
         captureSupplyValidation('movement_type_invalid');
         return res
           .status(400)
-          .json({ error: 'movement_type must be one of: receive, count, adjustment, waste' });
+          .json({ error: `movement_type must be one of: ${MANUAL_MOVEMENT_TYPES.join(', ')}` });
       }
       const movement = withTxn(() => {
         const recorded = recordSupplyMovement(getDatabase(), {

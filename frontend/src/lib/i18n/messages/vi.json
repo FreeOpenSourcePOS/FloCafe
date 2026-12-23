@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Hoàn tác lần nhập này? Những gì đã thêm sẽ bị xóa và công thức bị thay sẽ được khôi phục.",
     "csvUndone": "Đã hoàn tác",
     "csvUndoFailed": "Không thể hoàn tác lần nhập này.",
-    "csvNewerImport": "Một lần nhập mới hơn đã thay đổi các công thức này. Hãy hoàn tác lần đó trước."
+    "csvNewerImport": "Một lần nhập mới hơn đã thay đổi các công thức này. Hãy hoàn tác lần đó trước.",
+    "consumption": "Sử dụng hằng ngày",
+    "stockValue": "Giá trị tồn kho",
+    "usedInRecipes": "Dùng trong công thức",
+    "usedInNoRecipes": "Không dùng trong công thức nào"
   },
   "kds": {
     "addonsLabel": "Tuỳ chọn",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Bật số lượng",
     "addonQuantityOff": "Tắt số lượng",
     "aiMenuDraftLoaded": "Đã tải bản nháp thực đơn của trợ lý. Hãy xem lại rồi xác nhận nhập.",
-    "aiMenuDraftGone": "Bản nháp thực đơn đó không còn nữa. Hãy nhờ trợ lý làm lại."
+    "aiMenuDraftGone": "Bản nháp thực đơn đó không còn nữa. Hãy nhờ trợ lý làm lại.",
+    "stockChange": "Thay đổi tồn kho",
+    "stockAdd": "Thêm",
+    "stockRemove": "Bớt",
+    "stockSet": "Đặt thành",
+    "stockUpdated": "Đã cập nhật tồn kho",
+    "stockTooLow": "Chỉ còn {count} trong kho"
   },
   "productAnalytics": {
     "title": "Giúp chúng tôi quyết định nên làm gì tiếp theo",

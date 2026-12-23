@@ -29,6 +29,7 @@ const {
   applySupplyStockChange,
   createSupply,
   getSupply,
+  getSupplyDetails,
   listSupplies,
   listSupplyMovements,
   recordSupplyMovement,
@@ -429,6 +430,68 @@ async function main() {
 
   // conversion helper still available
   assertEqual(convertQuantity(1, 'kg', 'g'), 1000, 'units helper re-export path works');
+
+  // ── Daily use ──
+  const oil = createSupply(db, {
+    name: 'Fryer oil',
+    baseUnit: 'l',
+    stockQuantity: 2,
+    unitCost: 3.333,
+    actorUserId: actor,
+  });
+  const use = (quantity: number, unit = 'l') =>
+    recordSupplyMovement(db, {
+      supplyId: oil.id,
+      movementType: 'consumption',
+      quantity,
+      unit,
+      actorUserId: actor,
+    });
+  const used = use(500, 'ml');
+  assertEqual(used.quantity_delta, -0.5, 'daily use lowers stock in the base unit');
+  assertEqual(used.total_cost, 1.67, 'daily use is valued at the average cost');
+  assertEqual(used.reason, null, 'daily use needs no reason');
+  assertEqual(use(4).stock_after, -2.5, 'daily use may take stock below zero');
+  assertEqual(getSupply(db, oil.id).unit_cost, 3.333, 'daily use never changes the average cost');
+  expectServiceError(() => use(0), 400, 'daily use of zero is refused');
+  expectServiceError(() => use(-1), 400, 'negative daily use is refused');
+  const unpriced = createSupply(db, { name: 'Napkins', baseUnit: 'each' });
+  assertEqual(
+    recordSupplyMovement(db, {
+      supplyId: unpriced.id,
+      movementType: 'consumption',
+      quantity: 5,
+      actorUserId: actor,
+    }).total_cost,
+    null,
+    'daily use without a known cost has no value, not zero',
+  );
+
+  // ── Details ──
+  seedCategory(db, 'cat-detail', 'Fried');
+  seedProduct(db, 'prod-fries', 'cat-detail', 'Fries', 4);
+  saveRecipe(db, {
+    productId: 'prod-fries',
+    yieldQuantity: 2,
+    items: [{ supplyId: oil.id, quantity: 100, unit: 'ml' }],
+  });
+  const details = getSupplyDetails(db, oil.id);
+  assertEqual(details.stock_value, -8.33, 'details value the stock at the average cost');
+  assertEqual(
+    JSON.stringify(details.recipes),
+    JSON.stringify([
+      {
+        product_id: 'prod-fries',
+        product_name: 'Fries',
+        quantity: 100,
+        unit: 'ml',
+        yield_quantity: 2,
+      },
+    ]),
+    'details list the recipes that use the supply',
+  );
+  assertEqual(getSupplyDetails(db, unpriced.id).stock_value, null, 'unknown cost has no value');
+  expectServiceError(() => getSupplyDetails(db, 'missing'), 404, 'details of a missing supply');
 
   console.log('='.repeat(50));
   const { passed, failed, total } = getResults();

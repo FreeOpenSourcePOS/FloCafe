@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Bu içe aktarma geri alınsın mı? Eklenenler kaldırılır ve değiştirilen tarifler geri yüklenir.",
     "csvUndone": "Geri alındı",
     "csvUndoFailed": "Bu içe aktarma geri alınamaz.",
-    "csvNewerImport": "Daha yeni bir içe aktarma aynı tarifleri değiştirdi. Önce onu geri alın."
+    "csvNewerImport": "Daha yeni bir içe aktarma aynı tarifleri değiştirdi. Önce onu geri alın.",
+    "consumption": "Günlük kullanım",
+    "stockValue": "Stok değeri",
+    "usedInRecipes": "Kullanıldığı tarifler",
+    "usedInNoRecipes": "Hiçbir tarifte kullanılmıyor"
   },
   "kds": {
     "addonsLabel": "Eklentiler",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Miktar açık",
     "addonQuantityOff": "Miktar kapalı",
     "aiMenuDraftLoaded": "Asistanın menü taslağı yüklendi. İnceleyin, ardından içe aktarmayı onaylayın.",
-    "aiMenuDraftGone": "Bu menü taslağı artık mevcut değil. Asistandan yeniden isteyin."
+    "aiMenuDraftGone": "Bu menü taslağı artık mevcut değil. Asistandan yeniden isteyin.",
+    "stockChange": "Stoğu değiştir",
+    "stockAdd": "Ekle",
+    "stockRemove": "Çıkar",
+    "stockSet": "Şuna ayarla",
+    "stockUpdated": "Stok güncellendi",
+    "stockTooLow": "Stokta yalnızca {count} var"
   },
   "productAnalytics": {
     "title": "Sırada ne yapacağımıza karar vermemize yardım edin",

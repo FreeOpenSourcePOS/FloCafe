@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
@@ -47,6 +47,8 @@ export function MenuAccessCard({ staff }: { staff: Staff[] }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
+  const targetRef = useRef<string | null>(null);
+
   const nodes = useMemo(() => flattenTree(data?.categories ?? []), [data]);
   const isUser = target.startsWith('user:');
   const id = target.slice(5);
@@ -57,6 +59,7 @@ export function MenuAccessCard({ staff }: { staff: Staff[] }) {
       ? payload.users.find((user) => user.user_id === nextId)
       : payload.roles.find((role) => role.role === nextId);
     const known = new Set(payload.categories.map((category) => category.id));
+    targetRef.current = nextTarget;
     setTarget(nextTarget);
     setMode(setting?.mode ?? 'all');
     setSelected((setting?.category_ids ?? []).filter((category) => known.has(category)));
@@ -70,7 +73,12 @@ export function MenuAccessCard({ staff }: { staff: Staff[] }) {
       .then(({ data: payload }) => {
         if (cancelled) return;
         setData(payload);
-        show(payload, 'role:cashier');
+        // Keep an edit in progress unless the person being edited is gone.
+        const current = targetRef.current;
+        const exists =
+          current?.startsWith('role:') ||
+          payload.users.some((user) => `user:${user.user_id}` === current);
+        if (!exists) show(payload, 'role:cashier');
       })
       .catch(() => {
         if (!cancelled) toast.error(tCommon('somethingWrong'));

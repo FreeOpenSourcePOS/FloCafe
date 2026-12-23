@@ -93,6 +93,18 @@ test('an owner limits a staff member, and the POS menu follows the signed-in per
   await card.getByLabel(DRINKS).check();
   await expect(card.getByLabel(`Beer ${run}`)).toBeChecked();
   await expect(card.getByLabel(`Beer ${run}`)).toBeDisabled();
+  // Saving another account reloads the staff list; the edit in progress stays.
+  await page
+    .getByRole('paragraph')
+    .filter({ hasText: names.waiter })
+    .locator('xpath=ancestor::div[.//button][1]')
+    .getByRole('button', { name: 'Edit', exact: true })
+    .click();
+  const reloaded = page.waitForResponse((r) => r.url().endsWith('/authorization/menu-access'));
+  await page.getByRole('dialog').locator('button[type="submit"]').click();
+  await (await reloaded).finished();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(card.getByLabel(DRINKS)).toBeChecked();
   await card.screenshot({ path: test.info().outputPath('card.png') });
   await card.getByRole('button', { name: 'Save' }).click();
   await expect(card.getByRole('button', { name: 'Save' })).toBeEnabled();

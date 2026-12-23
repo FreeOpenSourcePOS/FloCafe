@@ -95,7 +95,8 @@ assignment in `users.category_ids`, which only scopes kitchen display actions.
 
 [`main/services/menu-access.ts`](../../main/services/menu-access.ts) holds the rules.
 `role_menu_access` and `user_menu_access` (schema migration v166) store only non-default settings,
-are included in database export and import, and changes are audited as `menu_access.updated`.
+are included in database export and import, and changes are audited as `menu_access.updated`. An
+import applies them only when the importer has `authorization.manage`.
 
 ## Permission matrix
 

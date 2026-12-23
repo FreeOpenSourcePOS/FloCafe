@@ -331,8 +331,7 @@ export default function ServerStandalonePage() {
   }, [api]);
 
   async function loadAll(options?: { allowWhileSending?: boolean }) {
-    if (!api) return;
-    if (sendInFlightRef.current && !options?.allowWhileSending) return;
+    if (!api || (sendInFlightRef.current && !options?.allowWhileSending)) return;
     const session = authSessionSeqRef.current;
     const token = localStorage.getItem(TOKEN_KEY);
     const [categoriesRes, productsRes, tablesRes] = await Promise.all([
@@ -529,6 +528,7 @@ export default function ServerStandalonePage() {
       orderLoadedTableIdRef.current = '';
       activeUserIdRef.current = null;
       setUser(null);
+      setProducts([]);
       setEmail('');
       setPassword('');
       setDraft([]);
@@ -913,6 +913,7 @@ export default function ServerStandalonePage() {
     orderLoadedTableIdRef.current = '';
     activeUserIdRef.current = null;
     setUser(null);
+    setProducts([]);
     setEmail('');
     setPassword('');
     setDraft([]);

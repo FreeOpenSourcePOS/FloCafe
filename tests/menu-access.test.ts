@@ -1,8 +1,4 @@
-/**
- * Allowed menu categories per role and staff member: migration 166, the settings API, the selling
- * menu, refusal of restricted adds, and what must stay unrestricted.
- * Run: node tests/run-electron-node-test.cjs tests/menu-access.test.ts
- */
+/** Allowed menu categories: settings, selling menu, refused adds, and what stays unrestricted. */
 const Module = require('module');
 const originalLoad = Module._load;
 const fs = require('fs');
@@ -345,8 +341,8 @@ async function main() {
     assertEqualOrThrow(role_menu_access.length + user_menu_access.length, 2, 'exported');
     db.prepare('DELETE FROM role_menu_access').run();
     db.prepare('DELETE FROM user_menu_access').run();
-    expectStatus(
-      await call('POST', '/db/import', owner, {
+    const restore = (token: string) =>
+      call('POST', '/db/import', token, {
         overwrite: false,
         data: {
           ...exported,
@@ -359,10 +355,18 @@ async function main() {
             user_menu_access,
           },
         },
-      }),
-      200,
-      'import',
+      });
+    db.prepare(
+      `INSERT INTO user_permission_overrides (user_id, permission_id, effect, updated_by)
+       VALUES ('mgr-test-001', 'database.manage', 'allow', 'owner-test-001')`,
+    ).run();
+    expectStatus(await restore(manager), 200, 'manager import');
+    assertEqualOrThrow(
+      (await settings()).roles.every((role: any) => role.mode === 'all'),
+      true,
+      'a delegated import cannot set owner-only limits',
     );
+    expectStatus(await restore(owner), 200, 'import');
     assertEqualOrThrow(await saleProducts(bartender), 'cola,ipa,lager', 'role limit imported');
     assertEqualOrThrow(await saleProducts(barista), 'burger', 'staff limit imported');
 

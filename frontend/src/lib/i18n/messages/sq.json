@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Ta zhbëj këtë importim? Ajo që shtoi hiqet dhe recetat e zëvendësuara rikthehen.",
     "csvUndone": "U zhbë",
     "csvUndoFailed": "Ky importim nuk mund të zhbëhet.",
-    "csvNewerImport": "Një importim më i ri ndryshoi të njëjtat receta. Zhbëje atë më parë."
+    "csvNewerImport": "Një importim më i ri ndryshoi të njëjtat receta. Zhbëje atë më parë.",
+    "consumption": "Përdorimi ditor",
+    "stockValue": "Vlera e stokut",
+    "usedInRecipes": "Përdoret në receta",
+    "usedInNoRecipes": "Nuk përdoret në asnjë recetë"
   },
   "kds": {
     "addonsLabel": "Shtesat",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Sasia aktive",
     "addonQuantityOff": "Sasia joaktive",
     "aiMenuDraftLoaded": "Drafti i menusë nga asistenti u ngarkua. Shqyrtoje, pastaj konfirmo importin.",
-    "aiMenuDraftGone": "Ai draft menuje nuk është më i disponueshëm. Kërkoja përsëri asistentit."
+    "aiMenuDraftGone": "Ai draft menuje nuk është më i disponueshëm. Kërkoja përsëri asistentit.",
+    "stockChange": "Ndrysho stokun",
+    "stockAdd": "Shto",
+    "stockRemove": "Hiq",
+    "stockSet": "Cakto në",
+    "stockUpdated": "Stoku u përditësua",
+    "stockTooLow": "Vetëm {count} në stok"
   },
   "productAnalytics": {
     "title": "Na ndihmoni të vendosim çfarë të ndërtojmë më pas",

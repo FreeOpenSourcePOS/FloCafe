@@ -647,7 +647,11 @@
     "csvUndoConfirm": "このインポートを取り消しますか？追加した内容は削除され、置き換えたレシピは復元されます。",
     "csvUndone": "取り消し済み",
     "csvUndoFailed": "このインポートは取り消せません。",
-    "csvNewerImport": "新しいインポートで同じレシピが変更されています。先にそちらを取り消してください。"
+    "csvNewerImport": "新しいインポートで同じレシピが変更されています。先にそちらを取り消してください。",
+    "consumption": "日次使用",
+    "stockValue": "在庫金額",
+    "usedInRecipes": "使用しているレシピ",
+    "usedInNoRecipes": "使用しているレシピはありません"
   },
   "kds": {
     "addonsLabel": "追加項目",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "数量指定オン",
     "addonQuantityOff": "数量指定オフ",
     "aiMenuDraftLoaded": "アシスタントのメニュー下書きを読み込みました。内容を確認してから、インポートを確定してください。",
-    "aiMenuDraftGone": "そのメニュー下書きは利用できなくなりました。アシスタントにもう一度依頼してください。"
+    "aiMenuDraftGone": "そのメニュー下書きは利用できなくなりました。アシスタントにもう一度依頼してください。",
+    "stockChange": "在庫を変更",
+    "stockAdd": "追加",
+    "stockRemove": "減らす",
+    "stockSet": "数量を指定",
+    "stockUpdated": "在庫を更新しました",
+    "stockTooLow": "在庫は {count} のみです"
   },
   "productAnalytics": {
     "title": "次に何を作るか、一緒に決めてください",

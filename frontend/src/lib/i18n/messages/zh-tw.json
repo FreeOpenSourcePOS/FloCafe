@@ -647,7 +647,11 @@
     "csvUndoConfirm": "要復原這次匯入嗎？匯入新增的內容會移除，被取代的配方會還原。",
     "csvUndone": "已復原",
     "csvUndoFailed": "無法復原這次匯入。",
-    "csvNewerImport": "較新的匯入變更了相同的配方，請先復原那一次。"
+    "csvNewerImport": "較新的匯入變更了相同的配方，請先復原那一次。",
+    "consumption": "日常用量",
+    "stockValue": "庫存價值",
+    "usedInRecipes": "用於配方",
+    "usedInNoRecipes": "未用於任何配方"
   },
   "kds": {
     "addonsLabel": "加購",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "數量已開啟",
     "addonQuantityOff": "數量已關閉",
     "aiMenuDraftLoaded": "已載入助理的菜單草稿。請先檢視，再確認匯入。",
-    "aiMenuDraftGone": "該菜單草稿已無法使用。請再向助理要求一次。"
+    "aiMenuDraftGone": "該菜單草稿已無法使用。請再向助理要求一次。",
+    "stockChange": "變更庫存",
+    "stockAdd": "增加",
+    "stockRemove": "減少",
+    "stockSet": "設為",
+    "stockUpdated": "庫存已更新",
+    "stockTooLow": "庫存僅有 {count}"
   },
   "productAnalytics": {
     "title": "幫我們決定下一步要做什麼",

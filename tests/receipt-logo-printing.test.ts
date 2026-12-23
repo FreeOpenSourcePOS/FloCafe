@@ -166,19 +166,19 @@ async function run() {
     variants: { '576': { width: 576, height: 288, dataBase64: uint8ToBase64(tallPacked) } },
   });
   const tallBands = getLogoRasterBands(tallLogo, 576);
-  assertEqualOrThrow(tallBands.length, 2, 'Tall logos should be split into bounded bands');
+  assertEqualOrThrow(tallBands.length, 9, 'Tall logos should be split into bounded bands');
   assertEqualOrThrow(
     tallBands[0].heightDots,
-    200,
-    'First tall logo band should use the height limit',
+    32,
+    'First tall logo band should use the logo height limit',
   );
   assertEqualOrThrow(
-    tallBands[1].heightDots,
-    88,
-    'Second tall logo band should retain remaining rows',
+    tallBands[8].heightDots,
+    32,
+    'Last tall logo band should retain remaining rows',
   );
   assertEqualOrThrow(
-    tallBands[1].pixels.at(-1),
+    tallBands[8].pixels.at(-1),
     1,
     'Last row should be preserved in the final band',
   );

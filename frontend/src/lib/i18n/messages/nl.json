@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Deze import ongedaan maken? Wat is toegevoegd wordt verwijderd en vervangen recepten worden hersteld.",
     "csvUndone": "Ongedaan gemaakt",
     "csvUndoFailed": "Deze import kan niet ongedaan worden gemaakt.",
-    "csvNewerImport": "Een nieuwere import heeft dezelfde recepten gewijzigd. Maak die eerst ongedaan."
+    "csvNewerImport": "Een nieuwere import heeft dezelfde recepten gewijzigd. Maak die eerst ongedaan.",
+    "consumption": "Dagelijks verbruik",
+    "stockValue": "Voorraadwaarde",
+    "usedInRecipes": "Gebruikt in recepten",
+    "usedInNoRecipes": "In geen enkel recept gebruikt"
   },
   "kds": {
     "addonsLabel": "Add-ons",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Aantal aan",
     "addonQuantityOff": "Aantal uit",
     "aiMenuDraftLoaded": "Het menuconcept van de assistent is geladen. Controleer het en bevestig dan de import.",
-    "aiMenuDraftGone": "Dat menuconcept is niet meer beschikbaar. Vraag het de assistent opnieuw."
+    "aiMenuDraftGone": "Dat menuconcept is niet meer beschikbaar. Vraag het de assistent opnieuw.",
+    "stockChange": "Voorraad wijzigen",
+    "stockAdd": "Toevoegen",
+    "stockRemove": "Afhalen",
+    "stockSet": "Instellen op",
+    "stockUpdated": "Voorraad bijgewerkt",
+    "stockTooLow": "Slechts {count} op voorraad"
   },
   "productAnalytics": {
     "title": "Help ons bepalen wat we hierna bouwen",

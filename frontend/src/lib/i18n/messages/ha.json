@@ -647,7 +647,11 @@
     "csvUndoConfirm": "A janye wannan shigowar? Za a cire abin da ta ƙara, a maido da tarukan girkin da ta maye.",
     "csvUndone": "An janye",
     "csvUndoFailed": "Ba za a iya janye wannan shigowar ba.",
-    "csvNewerImport": "Wata sabuwar shigowa ta canja tarukan girkin. Fara janye waccan."
+    "csvNewerImport": "Wata sabuwar shigowa ta canja tarukan girkin. Fara janye waccan.",
+    "consumption": "Amfanin yau da kullum",
+    "stockValue": "Darajar kaya",
+    "usedInRecipes": "Ana amfani da shi a girke-girke",
+    "usedInNoRecipes": "Ba a amfani da shi a kowane girki"
   },
   "kds": {
     "addonsLabel": "Ƙarin Abubuwa",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Adadi a kunne",
     "addonQuantityOff": "Adadi a kashe",
     "aiMenuDraftLoaded": "An loda daftarin menu na mataimaki. Duba shi, sannan ka tabbatar da shigo da shi.",
-    "aiMenuDraftGone": "Wannan daftarin menu ba ya nan kuma. Sake tambayar mataimakin."
+    "aiMenuDraftGone": "Wannan daftarin menu ba ya nan kuma. Sake tambayar mataimakin.",
+    "stockChange": "Canza adadin kaya",
+    "stockAdd": "Ƙara",
+    "stockRemove": "Rage",
+    "stockSet": "Saita zuwa",
+    "stockUpdated": "An sabunta adadin kaya",
+    "stockTooLow": "{count} kawai ya rage a ajiya"
   },
   "productAnalytics": {
     "title": "Taimaka mana mu yanke shawarar abin da za mu gina na gaba",

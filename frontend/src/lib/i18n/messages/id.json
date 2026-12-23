@@ -647,7 +647,11 @@
     "csvUndoConfirm": "Urungkan impor ini? Yang ditambahkan akan dihapus dan resep yang diganti dipulihkan.",
     "csvUndone": "Diurungkan",
     "csvUndoFailed": "Impor ini tidak dapat diurungkan.",
-    "csvNewerImport": "Impor yang lebih baru mengubah resep yang sama. Urungkan impor itu dahulu."
+    "csvNewerImport": "Impor yang lebih baru mengubah resep yang sama. Urungkan impor itu dahulu.",
+    "consumption": "Pemakaian harian",
+    "stockValue": "Nilai stok",
+    "usedInRecipes": "Digunakan dalam resep",
+    "usedInNoRecipes": "Tidak digunakan dalam resep apa pun"
   },
   "kds": {
     "addonsLabel": "Tambahan",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "Jumlah aktif",
     "addonQuantityOff": "Jumlah nonaktif",
     "aiMenuDraftLoaded": "Draf menu dari asisten sudah dimuat. Tinjau, lalu konfirmasi impor.",
-    "aiMenuDraftGone": "Draf menu itu sudah tidak tersedia. Minta asisten sekali lagi."
+    "aiMenuDraftGone": "Draf menu itu sudah tidak tersedia. Minta asisten sekali lagi.",
+    "stockChange": "Ubah stok",
+    "stockAdd": "Tambah",
+    "stockRemove": "Kurangi",
+    "stockSet": "Atur menjadi",
+    "stockUpdated": "Stok diperbarui",
+    "stockTooLow": "Stok hanya {count}"
   },
   "productAnalytics": {
     "title": "Bantu kami memutuskan apa yang dibuat berikutnya",

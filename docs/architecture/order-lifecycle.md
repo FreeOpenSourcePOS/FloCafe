@@ -268,12 +268,13 @@ how much it takes off. Everything works offline.
 
 ## Manual item price overrides
 
-The owner (only) can sell one line at a price other than its menu price, including `0` for a
-complimentary item. The permission `orders.item.price_override` is owner-only and not configurable.
+Staff with `orders.item.price_override` can sell one line at a price other than its menu price,
+including `0` for a complimentary item. Only the owner holds it by default; an owner can grant it to a
+role or a person.
 
 - `PATCH /api/orders/:id/items/:itemId/price` takes `price` and a required `reason`. The same
   `price_override: { price, reason }` object is accepted on a line when an order is created or items
-  are added, and a request from any other role is a `403`.
+  are added, and a request without the permission is a `403`.
 - The line's `unit_price` becomes the override, rounded half-up to the currency's decimal places. The
   first menu price stays in `original_unit_price` across repeated overrides, and `price_overridden`,
   `price_override_reason`, `price_overridden_by`, and `price_overridden_at` record the change.
@@ -283,11 +284,11 @@ complimentary item. The permission `orders.item.price_override` is owner-only an
 - Overrides are allowed once a line has been sent to the kitchen, because only the price changes.
   They are refused (`409`) once a bill has payments, a split, or a refund, and (`400`) on completed or
   cancelled orders and cancelled or voided lines.
-- In the POS the owner sees a price control on each cart line (also when adding items to an open
+- In the POS, staff with the permission see a price control on each cart line (also when adding items to an open
   order). The normalized override is part of the line's cart identity, so it never merges into a
   menu-price line, survives holding and resuming, and is quoted by `POST /api/tax/preview` through an
-  optional per-item `price_override: { price }`. The placed order re-checks the owner permission, so a
-  held cart with an override placed by another role is refused with `403`.
+  optional per-item `price_override: { price }`. The placed order re-checks the permission, so a
+  held cart with an override placed by someone without it is refused with `403`.
 - A quantity edit keeps the override flag and menu price on the replacement line; replacing the line
   with a different product or variant starts at that product's menu price.
 - Each override records an `item_price_overridden` action in `order_audit_log`.

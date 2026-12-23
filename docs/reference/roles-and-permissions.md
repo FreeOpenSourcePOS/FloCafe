@@ -23,9 +23,8 @@ The runtime source of truth is
 executable catalog — every permission id, its area, its shipped default roles, whether it is
 owner-configurable, and its risk tier. `authorization.manage` and `staff.privileged.manage` are
 marked `configurable: false`; they are protected and always resolve to the active owner (see
-[Resolution model](#resolution-model)). `orders.item.price_override`, `bills.delete`,
-`offline-mode.manage`, `demo-mode.manage`, `audit.security.view`, `ai.manage`, and
-`ai.credits.manage` are also
+[Resolution model](#resolution-model)). `bills.delete`, `offline-mode.manage`,
+`demo-mode.manage`, `audit.security.view`, `ai.manage`, and `ai.credits.manage` are also
 `configurable: false`: no override can grant them, so they stay with the owner.
 
 For each permission, the effective value for a request resolves in this order:

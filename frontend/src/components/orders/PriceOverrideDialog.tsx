@@ -29,7 +29,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Shared price + reason form for the owner-only manual price override. */
+/** Shared price + reason form for a manual price override. */
 export function PriceOverrideDialog({
   heading,
   initialPrice,

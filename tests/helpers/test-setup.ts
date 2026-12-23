@@ -128,7 +128,7 @@ function createApp(
       next();
       return;
     }
-    if (req.path.startsWith('/api/auth') && !req.path.includes('/api/auth/me')) {
+    if (req.path.startsWith('/api/auth/') && !req.path.includes('/api/auth/me')) {
       next();
       return;
     }

@@ -7,18 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import toast from 'react-hot-toast';
-import {
-  Plus,
-  Search,
-  X,
-  Edit,
-  Trash2,
-  ArrowDownCircle,
-  ArrowUpCircle,
-  PackageMinus,
-  ClipboardList,
-  Scale,
-} from 'lucide-react';
+import { Plus, Search, X, Edit, Trash2, ArrowDownCircle } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -28,6 +17,8 @@ import { useDeclareAiPageContext, inventoryPageContext } from '@/store/ai-page-c
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
 import { InventoryHeader } from '@/components/inventory/InventoryHeader';
+import { SupplyDetailsButton } from '@/components/inventory/SupplyDetailsButton';
+import { SupplyMovementType } from '@/components/inventory/SupplyMovementType';
 import { Overlay } from '@/components/ui/overlay';
 import { usePendingAction } from '@/hooks/usePendingAction';
 
@@ -98,15 +89,6 @@ function convertUnitClient(quantity: number, from: SupplyUnit, to: SupplyUnit): 
   if (from === 'ml' && to === 'l') return quantity / 1000;
   return null;
 }
-
-const movementTypeIcons: Record<string, typeof ArrowUpCircle> = {
-  receive: ArrowUpCircle,
-  count: Scale,
-  adjustment: Edit,
-  waste: PackageMinus,
-  recipe_depletion: ArrowDownCircle,
-  recipe_restore: ArrowUpCircle,
-};
 
 export default function InventoryPage() {
   const { currentTenant } = useAuthStore();
@@ -528,7 +510,7 @@ export default function InventoryPage() {
                 {supplies.map((s) => (
                   <tr key={s.id} className="hover:bg-muted">
                     <td className="p-4 font-medium text-foreground">
-                      {s.name}
+                      <SupplyDetailsButton id={s.id} name={s.name} />
                       {s.is_low_stock === 1 && (
                         <Badge variant="destructive" className="ms-2">
                           {t('lowStock')}
@@ -826,13 +808,6 @@ export default function InventoryPage() {
               </thead>
               <tbody className="divide-y divide-border">
                 {movements.map((m) => {
-                  const Icon = movementTypeIcons[m.movement_type] || ClipboardList;
-                  const labelKey =
-                    m.movement_type === 'recipe_depletion'
-                      ? 'recipeDepletion'
-                      : m.movement_type === 'recipe_restore'
-                        ? 'recipeRestore'
-                        : m.movement_type;
                   return (
                     <tr key={m.id} className="hover:bg-muted">
                       <td className="p-4 text-sm text-muted-foreground whitespace-nowrap">
@@ -842,18 +817,7 @@ export default function InventoryPage() {
                         {m.supply_name || m.supply_id}
                       </td>
                       <td className="p-4 text-center text-sm">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Icon size={14} className="text-muted-foreground" />
-                          {t(
-                            labelKey as
-                              | 'receive'
-                              | 'count'
-                              | 'adjustment'
-                              | 'waste'
-                              | 'recipeDepletion'
-                              | 'recipeRestore',
-                          )}
-                        </span>
+                        <SupplyMovementType type={m.movement_type} />
                       </td>
                       <td
                         className={`p-4 text-end text-sm font-medium whitespace-nowrap ${Number(m.quantity_delta) < 0 ? 'text-red-600' : 'text-emerald-600'}`}
@@ -862,7 +826,7 @@ export default function InventoryPage() {
                           {Number(m.quantity_delta) > 0 ? '+' : ''}
                           {fmtNum(Number(m.quantity_delta))} {m.unit}
                         </div>
-                        {m.movement_type === 'receive' &&
+                        {['receive', 'consumption'].includes(m.movement_type) &&
                           m.total_cost !== null &&
                           m.total_cost !== undefined && (
                             <div className="text-xs text-muted-foreground">
@@ -1021,6 +985,7 @@ export default function InventoryPage() {
                 className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-card"
               >
                 <option value="receive">{t('receive')}</option>
+                <option value="consumption">{t('consumption')}</option>
                 <option value="count">{t('count')}</option>
                 <option value="adjustment">{t('adjustment')}</option>
                 <option value="waste">{t('waste')}</option>

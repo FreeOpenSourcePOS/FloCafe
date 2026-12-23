@@ -70,7 +70,7 @@ export {
 
 type CoreBillTemplate = 'classic' | 'compact';
 
-function nativeFallbackCapabilities(
+export function nativeFallbackCapabilities(
   capabilities?: ThermalPrinterCapabilities,
 ): ThermalPrinterCapabilities | undefined {
   return capabilities?.raster.enabled === true
@@ -587,6 +587,7 @@ export const usePrinterStore = create<PrinterState>()(
             capabilities: useElectronRaster
               ? nativeFallbackCapabilities(webusbCapabilities)
               : webusbCapabilities,
+            logoCapabilities: webusbCapabilities,
           };
 
           let bytes: Uint8Array;

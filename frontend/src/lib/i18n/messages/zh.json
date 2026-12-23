@@ -647,7 +647,11 @@
     "csvUndoConfirm": "要撤销此次导入吗？导入添加的内容将被删除，被替换的配方将恢复。",
     "csvUndone": "已撤销",
     "csvUndoFailed": "无法撤销此次导入。",
-    "csvNewerImport": "较新的导入修改了相同的配方，请先撤销那一次。"
+    "csvNewerImport": "较新的导入修改了相同的配方，请先撤销那一次。",
+    "consumption": "日常用量",
+    "stockValue": "库存价值",
+    "usedInRecipes": "用于配方",
+    "usedInNoRecipes": "未用于任何配方"
   },
   "kds": {
     "addonsLabel": "加购",
@@ -1897,7 +1901,13 @@
     "addonQuantityOn": "数量已开启",
     "addonQuantityOff": "数量已关闭",
     "aiMenuDraftLoaded": "已加载助手的菜单草稿。请先检查，再确认导入。",
-    "aiMenuDraftGone": "该菜单草稿已不可用。请再向助手要求一次。"
+    "aiMenuDraftGone": "该菜单草稿已不可用。请再向助手要求一次。",
+    "stockChange": "更改库存",
+    "stockAdd": "增加",
+    "stockRemove": "减少",
+    "stockSet": "设为",
+    "stockUpdated": "库存已更新",
+    "stockTooLow": "库存仅有 {count}"
   },
   "productAnalytics": {
     "title": "帮我们决定下一步做什么",

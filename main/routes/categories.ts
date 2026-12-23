@@ -7,6 +7,7 @@ import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { recordAudit } from '../services/audit-log';
 import { emitDomainEvent } from '../services/domain-events';
+import { allowedMenuCategories, staffId } from '../services/menu-access';
 import {
   CategoryInputError,
   captureCategoryValidation,
@@ -175,7 +176,14 @@ router.get('/', requirePermission('catalog.view'), (req: Request, res: Response)
 
     query += ' ORDER BY c.sort_order, c.name';
 
-    const categories = db.prepare(query).all(...params) as any[];
+    let categories = db.prepare(query).all(...params) as any[];
+    const allowed = req.query.for_sale === '1' ? allowedMenuCategories(staffId(req)) : null;
+    if (allowed) {
+      categories = categories
+        .filter((cat) => allowed.has(String(cat.id)))
+        // A subcategory allowed without its parent is shown at the top level.
+        .map((cat) => (allowed.has(String(cat.parent_id)) ? cat : { ...cat, parent_id: null }));
+    }
 
     const childRowsByParent = new Map<string, any[]>();
     if (categories.length > 0) {

@@ -4168,7 +4168,8 @@
       "ai_mcp": "Servidor MCP local",
       "partner": "Parceiro de entrega",
       "delivery_job": "Tarefa de entrega",
-      "cash_variance": "Diferença de caixa"
+      "cash_variance": "Diferença de caixa",
+      "menu_access": "Categorias do menu permitidas"
     },
     "verb": {
       "created": "Criado",
@@ -5891,5 +5892,16 @@
     "viewReport": "Ver relatório",
     "history": "Histórico de contagens de caixa",
     "saved": "Configurações salvas"
+  },
+  "menuAccess": {
+    "title": "Categorias do menu permitidas",
+    "description": "Escolha o que cada função ou membro da equipe pode vender. Proprietários e gerentes sempre vendem o menu inteiro, e todos continuam vendo todos os pedidos.",
+    "target": "Função ou membro da equipe",
+    "useRole": "Usar a configuração da função",
+    "all": "Todas as categorias",
+    "selected": "Somente as categorias selecionadas",
+    "selectedHint": "As subcategorias estão incluídas. Novas categorias não são adicionadas automaticamente, e produtos sem categoria ficam ocultos.",
+    "selectOne": "Selecione pelo menos uma categoria.",
+    "conflict": "Estas configurações foram alteradas em outra sessão. Confira e salve novamente."
   }
 }

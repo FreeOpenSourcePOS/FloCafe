@@ -21,6 +21,7 @@ export const ORDER_CREATE_DISPLAY_CODES = [
   'delivery_note_too_long',
   'expected_payment_method_invalid',
   'item_not_found',
+  'item_not_allowed',
   'price_invalid',
   'price_override_forbidden',
   'addon_quantity_invalid',

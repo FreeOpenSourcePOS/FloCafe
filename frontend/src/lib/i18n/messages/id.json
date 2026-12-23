@@ -4168,7 +4168,8 @@
       "ai_mcp": "Server MCP lokal",
       "partner": "Mitra pengiriman",
       "delivery_job": "Tugas pengiriman",
-      "cash_variance": "Selisih kas"
+      "cash_variance": "Selisih kas",
+      "menu_access": "Kategori menu yang diizinkan"
     },
     "verb": {
       "created": "Dibuat",
@@ -5891,5 +5892,16 @@
     "viewReport": "Lihat laporan",
     "history": "Riwayat hitung kas",
     "saved": "Pengaturan disimpan"
+  },
+  "menuAccess": {
+    "title": "Kategori menu yang diizinkan",
+    "description": "Pilih apa yang boleh dijual setiap peran atau staf. Pemilik dan manajer selalu menjual seluruh menu, dan semua orang tetap melihat setiap pesanan.",
+    "target": "Peran atau staf",
+    "useRole": "Gunakan pengaturan peran",
+    "all": "Semua kategori",
+    "selected": "Hanya kategori yang dipilih",
+    "selectedHint": "Subkategori sudah termasuk. Kategori baru tidak ditambahkan otomatis, dan produk tanpa kategori disembunyikan.",
+    "selectOne": "Pilih setidaknya satu kategori.",
+    "conflict": "Pengaturan ini diubah di sesi lain. Periksa lalu simpan lagi."
   }
 }

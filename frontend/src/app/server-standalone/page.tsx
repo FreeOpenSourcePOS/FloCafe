@@ -331,13 +331,12 @@ export default function ServerStandalonePage() {
   }, [api]);
 
   async function loadAll(options?: { allowWhileSending?: boolean }) {
-    if (!api) return;
-    if (sendInFlightRef.current && !options?.allowWhileSending) return;
+    if (!api || (sendInFlightRef.current && !options?.allowWhileSending)) return;
     const session = authSessionSeqRef.current;
     const token = localStorage.getItem(TOKEN_KEY);
     const [categoriesRes, productsRes, tablesRes] = await Promise.all([
-      api.get('/api/categories', { params: { active: 'true' } }),
-      api.get('/api/products', { params: { active: 'true' } }),
+      api.get('/api/categories', { params: { active: 'true', for_sale: '1' } }),
+      api.get('/api/products', { params: { active: 'true', for_sale: '1' } }),
       api.get('/api/tables', { params: { active: 'true' } }),
     ]);
     if (session !== authSessionSeqRef.current || token !== localStorage.getItem(TOKEN_KEY)) return;
@@ -529,6 +528,7 @@ export default function ServerStandalonePage() {
       orderLoadedTableIdRef.current = '';
       activeUserIdRef.current = null;
       setUser(null);
+      setProducts([]);
       setEmail('');
       setPassword('');
       setDraft([]);
@@ -581,8 +581,8 @@ export default function ServerStandalonePage() {
     if (!userId || !api) return;
     let cancelled = false;
     Promise.all([
-      api.get('/api/categories', { params: { active: 'true' } }),
-      api.get('/api/products', { params: { active: 'true' } }),
+      api.get('/api/categories', { params: { active: 'true', for_sale: '1' } }),
+      api.get('/api/products', { params: { active: 'true', for_sale: '1' } }),
       api.get('/api/tables', { params: { active: 'true' } }),
     ])
       .then(([categoriesRes, productsRes, tablesRes]) => {
@@ -913,6 +913,7 @@ export default function ServerStandalonePage() {
     orderLoadedTableIdRef.current = '';
     activeUserIdRef.current = null;
     setUser(null);
+    setProducts([]);
     setEmail('');
     setPassword('');
     setDraft([]);

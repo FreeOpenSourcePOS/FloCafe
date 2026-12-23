@@ -46,6 +46,9 @@ did what, not from hiding data between staff who already share a till and a kitc
 3. **Audit attribution.** Every order and every write is recorded against the authenticated actor
    (`user_id`, `created_by`). This serves the audit trail, not access gating.
 
+[Allowed menu categories](roles-and-permissions.md#allowed-menu-categories) limit what a person can
+add to an order, never which orders they can open, edit down, or take payment for.
+
 **Enforced by:** `main/routes/orders.ts` (order list, `GET /:id`, item append, status update, item
 cancel/void, edit, and restore), `main/routes/printers.ts` (`print-kot`). None of these compare
 `order.user_id`, or an item's creator, against the requesting user.

@@ -4168,7 +4168,8 @@
       "ai_mcp": "Serveur MCP local",
       "partner": "Partenaire de livraison",
       "delivery_job": "Course de livraison",
-      "cash_variance": "Écart de caisse"
+      "cash_variance": "Écart de caisse",
+      "menu_access": "Catégories du menu autorisées"
     },
     "verb": {
       "created": "Créé",
@@ -5891,5 +5892,16 @@
     "viewReport": "Voir le rapport",
     "history": "Historique des comptages de caisse",
     "saved": "Réglages enregistrés"
+  },
+  "menuAccess": {
+    "title": "Catégories du menu autorisées",
+    "description": "Choisissez ce que chaque rôle ou membre du personnel peut vendre. Les propriétaires et les gérants vendent toujours tout le menu, et chacun voit toujours toutes les commandes.",
+    "target": "Rôle ou membre du personnel",
+    "useRole": "Utiliser le réglage du rôle",
+    "all": "Toutes les catégories",
+    "selected": "Catégories sélectionnées uniquement",
+    "selectedHint": "Les sous-catégories sont incluses. Les nouvelles catégories ne sont pas ajoutées automatiquement et les produits sans catégorie sont masqués.",
+    "selectOne": "Sélectionnez au moins une catégorie.",
+    "conflict": "Ces réglages ont été modifiés dans une autre session. Vérifiez-les et enregistrez à nouveau."
   }
 }

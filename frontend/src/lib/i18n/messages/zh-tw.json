@@ -4168,7 +4168,8 @@
       "ai_mcp": "本機 MCP 伺服器",
       "partner": "外送合作夥伴",
       "delivery_job": "外送任務",
-      "cash_variance": "現金差異"
+      "cash_variance": "現金差異",
+      "menu_access": "允許銷售的菜單分類"
     },
     "verb": {
       "created": "已建立",
@@ -5891,5 +5892,16 @@
     "viewReport": "檢視報表",
     "history": "現金清點紀錄",
     "saved": "設定已儲存"
+  },
+  "menuAccess": {
+    "title": "允許銷售的菜單分類",
+    "description": "選擇每個角色或員工可以銷售的內容。店主和經理一律可以銷售整份菜單，所有人仍可查看全部訂單。",
+    "target": "角色或員工",
+    "useRole": "使用角色設定",
+    "all": "所有分類",
+    "selected": "僅限所選分類",
+    "selectedHint": "包含子分類。新分類不會自動加入，沒有分類的商品會隱藏。",
+    "selectOne": "請至少選擇一個分類。",
+    "conflict": "這些設定已在其他工作階段中變更。請檢查後重新儲存。"
   }
 }

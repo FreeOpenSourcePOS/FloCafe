@@ -11,6 +11,7 @@ import { useTranslations, type AppConfig } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
 import { PermissionMatrix } from '@/components/settings/PermissionMatrix';
 import { PermissionAuditLog } from '@/components/settings/PermissionAuditLog';
+import { MenuAccessCard } from '@/components/settings/MenuAccessCard';
 import { validatePassword } from '@shared/password-policy';
 import { ROLE_ACCESS, ROLE_KEYS, hasRole } from '@shared/role-permissions';
 import { ROLE_LABEL_KEYS } from '@/lib/i18n-enums';
@@ -416,6 +417,7 @@ export default function StaffPage() {
       />
 
       {canManagePermissions && <PermissionMatrix staff={staff} />}
+      {canManagePermissions && <MenuAccessCard staff={staff} />}
       {canManagePermissions && <PermissionAuditLog staff={staff} />}
 
       {showForm && (

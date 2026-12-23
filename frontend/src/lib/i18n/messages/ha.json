@@ -4168,7 +4168,8 @@
       "ai_mcp": "Sabar MCP ta gida",
       "partner": "Abokin isar da kaya",
       "delivery_job": "Aikin isar da kaya",
-      "cash_variance": "Bambancin kuɗi"
+      "cash_variance": "Bambancin kuɗi",
+      "menu_access": "Rukunin menu da aka yarda"
     },
     "verb": {
       "created": "An ƙirƙira",
@@ -5891,5 +5892,16 @@
     "viewReport": "Duba rahoto",
     "history": "Tarihin ƙidayar kuɗi",
     "saved": "An ajiye saituna"
+  },
+  "menuAccess": {
+    "title": "Rukunin menu da aka yarda",
+    "description": "Zaɓi abin da kowane matsayi ko ma'aikaci zai iya sayarwa. Masu shago da manajoji koyaushe suna sayar da dukan menu, kuma kowa yana ci gaba da ganin kowane oda.",
+    "target": "Matsayi ko ma'aikaci",
+    "useRole": "Yi amfani da saitin matsayi",
+    "all": "Duk rukunoni",
+    "selected": "Rukunonin da aka zaɓa kawai",
+    "selectedHint": "An haɗa da ƙananan rukunoni. Ba a ƙara sababbin rukunoni ta atomatik, kuma ana ɓoye kayayyakin da ba su da rukuni.",
+    "selectOne": "Zaɓi aƙalla rukuni ɗaya.",
+    "conflict": "An canza waɗannan saitunan a wani zama. Duba su sannan ka sake adanawa."
   }
 }

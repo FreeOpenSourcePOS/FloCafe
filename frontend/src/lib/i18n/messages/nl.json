@@ -4168,7 +4168,8 @@
       "ai_mcp": "Lokale MCP-server",
       "partner": "Bezorgpartner",
       "delivery_job": "Bezorgopdracht",
-      "cash_variance": "Kasverschil"
+      "cash_variance": "Kasverschil",
+      "menu_access": "Toegestane menucategorieën"
     },
     "verb": {
       "created": "Gemaakt",
@@ -5891,5 +5892,16 @@
     "viewReport": "Rapport bekijken",
     "history": "Geschiedenis van kastellingen",
     "saved": "Instellingen opgeslagen"
+  },
+  "menuAccess": {
+    "title": "Toegestane menucategorieën",
+    "description": "Kies wat elke rol of medewerker mag verkopen. Eigenaren en managers verkopen altijd het hele menu, en iedereen blijft alle bestellingen zien.",
+    "target": "Rol of medewerker",
+    "useRole": "Instelling van de rol gebruiken",
+    "all": "Alle categorieën",
+    "selected": "Alleen geselecteerde categorieën",
+    "selectedHint": "Subcategorieën zijn inbegrepen. Nieuwe categorieën worden niet automatisch toegevoegd en producten zonder categorie zijn verborgen.",
+    "selectOne": "Selecteer minstens één categorie.",
+    "conflict": "Deze instellingen zijn in een andere sessie gewijzigd. Controleer ze en sla opnieuw op."
   }
 }

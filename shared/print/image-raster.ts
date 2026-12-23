@@ -5,7 +5,7 @@
  * no Electron, no Node IO, no filesystem, no network.
  */
 
-import { type RasterBand, DEFAULT_RASTER_MAX_BAND_HEIGHT } from './raster';
+import { type RasterBand, DEFAULT_RASTER_MAX_BAND_HEIGHT, LOGO_MAX_BAND_HEIGHT } from './raster';
 
 const MAX_LOGO_RASTER_JSON_LENGTH = 250_000;
 const MAX_LOGO_WIDTH_DOTS = 576;
@@ -352,8 +352,9 @@ export function getLogoRasterBands(
     const unpacked = unpack1BitPixels(packed, variant.width, variant.height);
     const centered = centerPixels(unpacked, variant.width, variant.height, targetWidthDots);
     const bands: RasterBand[] = [];
-    for (let row = 0; row < variant.height; row += maxBandHeight) {
-      const heightDots = Math.min(maxBandHeight, variant.height - row);
+    const bandHeight = Math.min(maxBandHeight, LOGO_MAX_BAND_HEIGHT);
+    for (let row = 0; row < variant.height; row += bandHeight) {
+      const heightDots = Math.min(bandHeight, variant.height - row);
       bands.push({
         widthDots: targetWidthDots,
         heightDots,

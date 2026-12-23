@@ -116,6 +116,24 @@ export interface ReceiptOptions {
   languages?: ResolvedPrintLanguages;
   /** Selected thermal text capabilities; defaults to generic ESC/POS safety. */
   capabilities?: ThermalPrinterCapabilities;
+  /** What the printer can do with the logo; stays bitmap-capable when text falls back to native. */
+  logoCapabilities?: ThermalPrinterCapabilities;
+}
+
+function printLogo(
+  enc: ReceiptPrinterEncoder,
+  logoRaster: string | null | undefined,
+  opts: ReceiptOptions,
+  physicalCols: number,
+): void {
+  const capabilities = opts.logoCapabilities ?? opts.capabilities;
+  if (!logoRaster || (capabilities && !rasterCapabilityEnabled(capabilities))) return;
+  const widthDots = capabilities?.raster?.widthDots ?? (physicalCols <= 32 ? 384 : 576);
+  const maxBandHeight = capabilities?.raster?.maxBandHeight ?? 200;
+  const bands = getLogoRasterBands(logoRaster, widthDots, maxBandHeight);
+  if (bands.length === 0) return;
+  const rawBytes = concatBytes(bands.map((band) => encodeGsV0Band(band, maxBandHeight)));
+  enc.align('center').raw(rawBytes).newline();
 }
 
 function printReprintBanner(
@@ -618,18 +636,7 @@ export function buildClassicReceiptBytes(
   }
 
   // Business header (document block).
-  if (
-    header?.logoRaster &&
-    (opts.capabilities === undefined || rasterCapabilityEnabled(opts.capabilities))
-  ) {
-    const widthDots = opts.capabilities?.raster?.widthDots ?? (physicalCols <= 32 ? 384 : 576);
-    const maxBandHeight = opts.capabilities?.raster?.maxBandHeight ?? 200;
-    const bands = getLogoRasterBands(header.logoRaster, widthDots, maxBandHeight);
-    if (bands.length > 0) {
-      const rawBytes = concatBytes(bands.map((band) => encodeGsV0Band(band, maxBandHeight)));
-      enc.align('center').raw(rawBytes).newline();
-    }
-  }
+  printLogo(enc, header?.logoRaster, opts, physicalCols);
   if (header?.name) {
     enc.align('center').bold(true).width(2).height(2);
     safePrinterText(
@@ -1158,18 +1165,7 @@ export function buildCompactReceiptBytes(
   }
 
   // Header (document business-header block)
-  if (
-    header?.logoRaster &&
-    (opts.capabilities === undefined || rasterCapabilityEnabled(opts.capabilities))
-  ) {
-    const widthDots = opts.capabilities?.raster?.widthDots ?? (physicalCols <= 32 ? 384 : 576);
-    const maxBandHeight = opts.capabilities?.raster?.maxBandHeight ?? 200;
-    const bands = getLogoRasterBands(header.logoRaster, widthDots, maxBandHeight);
-    if (bands.length > 0) {
-      const rawBytes = concatBytes(bands.map((band) => encodeGsV0Band(band, maxBandHeight)));
-      enc.align('center').raw(rawBytes).newline();
-    }
-  }
+  printLogo(enc, header?.logoRaster, opts, physicalCols);
   if (header?.name) {
     enc.align('center').bold(true);
     safePrinterText(enc, truncate(header.name.text, cols), warnings, true, arabicShaping, cols);

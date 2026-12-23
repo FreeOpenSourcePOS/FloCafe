@@ -201,6 +201,7 @@ export async function printWebBill(
       if (settled || triggered) return;
       triggered = true;
       try {
+        await waitForImages(printWindow.document);
         if (printWindow.closed) {
           settle(new Error('Print window was closed before receipt could be printed'));
           return;
@@ -252,6 +253,20 @@ export async function printWebBill(
   }).then(() => warnings);
 }
 
+const IMAGE_DECODE_TIMEOUT_MS = 1500;
+
+/** Waits until the logo can be painted. A broken or stuck image never blocks the receipt. */
+async function waitForImages(doc: Document): Promise<void> {
+  const images = Array.from(doc.images ?? []);
+  if (images.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, IMAGE_DECODE_TIMEOUT_MS);
+  });
+  await Promise.race([Promise.allSettled(images.map((image) => image.decode())), timeout]);
+  clearTimeout(timer);
+}
+
 /** Prints through an off-screen iframe, which the popup blocker does not apply to. */
 export function printHtmlInHiddenFrame(html: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -265,6 +280,7 @@ export function printHtmlInHiddenFrame(html: string): Promise<void> {
       try {
         const frameWindow = frame.contentWindow;
         if (!frameWindow) throw new Error('Print frame is unavailable');
+        await waitForImages(frameWindow.document);
         frameWindow.addEventListener('afterprint', remove);
         frameWindow.focus();
         if (!(await captureDemoPrintAsync(frameWindow, 'Browser receipt'))) frameWindow.print();

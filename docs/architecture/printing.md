@@ -194,7 +194,9 @@ is left empty in new payloads, with `parseReceiptLogoData()` accepting both empt
 values). Browser bills center the image above the business header. When `rasterCapabilityEnabled()`
 is true, the classic and compact ESC/POS renderers and frontend receipt encoders select a raster
 variant for the paper width and emit it with `GS v 0` via `{RAW_BYTES:...}`, which the mixed-mode
-text rasterizer skips so non-Latin headers never overwrite the logo bitmap. Profiles with
+text rasterizer skips so non-Latin headers never overwrite the logo bitmap. Logo bands are at most
+`LOGO_MAX_BAND_HEIGHT` (32) rows, so each command fits a printer with a 4 KB buffer. Browser printing
+waits up to 1.5 seconds for the logo image before it opens the print dialog. Profiles with
 `raster.enabled: false` (such as `escpos-impact-76`) omit `{RAW_BYTES:...}` logo bitmaps. Whether a
 bill carries the logo is decided once by `resolveReceiptLogo()` in `shared/print/receipt-logo.ts`.
 When a logo is requested but the bitmap cannot be printed (printer without raster, or a stored logo

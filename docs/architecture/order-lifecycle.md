@@ -235,6 +235,37 @@ Common rules, enforced in the handlers:
   `order_audit_log` with the authenticated actor, discount details, and the approving manager ID
   when a manager PIN override was used (the raw PIN is never stored).
 
+## Coupons
+
+A coupon is an order discount whose terms a manager set in advance. It fills the same
+`discount_type`, `discount_value` and `discount_amount` columns and runs through the same tax and bill
+path as a manual order discount; `main/services/coupons.ts` only decides whether it may be used and
+how much it takes off. Everything works offline.
+
+- **Terms:** a percentage (with an optional maximum) or a fixed amount, an optional minimum, first and
+  last day in the store timezone, total uses, uses per customer, and an on/off switch.
+- **Codes:** a coupon has either one shared code, typed or generated, or individual codes that work
+  once. An individual code may be tied to a phone number, which need not be a customer yet, and then
+  only that customer can use it. Codes are unique across the store and ignore case. FloCafe does not
+  send them: the manager copies the code or a ready message.
+- **No double dipping:** an order carries one coupon and no manual order discount beside it. Applying
+  either over the other needs an explicit replacement. Lines with their own item discount count
+  neither toward the minimum nor toward the discount. Delivery, packaging and other charges never do.
+- **Reserved uses:** applying a coupon records a redemption in the same transaction as the limit
+  checks, so two tills cannot both take the last use. Removing the coupon, cancelling the order or
+  refunding it in full releases the use; a partial refund keeps it.
+- **Edited orders:** every order recalculation works the coupon out again. When the order drops below
+  the minimum, or its customer changes to someone not entitled, the coupon comes off, its use is
+  released and checkout tells the cashier why. It does not return by itself.
+- **Terms are kept:** switching a coupon off, changing it or passing its last day does not affect an
+  order that already has it.
+- **Split checks:** a coupon is applied before splitting, counts as one use and is shared out like any
+  order discount. A split, paid or refunded bill refuses a new one.
+- **Loyalty:** points are earned on the amount after the coupon, and points can pay for the rest.
+- **Records:** receipts name the code on the discount line. The coupon report counts paid bills; when
+  split checks are paid on different days, the use counts on the first. A
+  coupon that was ever used is archived instead of deleted.
+
 ## Manual item price overrides
 
 The owner (only) can sell one line at a price other than its menu price, including `0` for a

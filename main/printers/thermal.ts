@@ -3539,7 +3539,8 @@ function escposLineTemplateV1Lines(
   }
   if (Number(bill.discount_amount) > 0 && payload?.totals?.showDiscount !== false) {
     const label = fitTemplateLabel(
-      normalize(resolveTemplateLabel(payload?.labels, 'discount', lang)),
+      normalize(resolveTemplateLabel(payload?.labels, 'discount', lang)) +
+        (bill.coupon_code ? ` (${bill.coupon_code})` : ''),
       rowLabelWidth,
     );
     pushFinancialRow(

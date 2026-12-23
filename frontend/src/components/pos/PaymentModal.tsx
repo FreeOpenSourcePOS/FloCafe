@@ -33,6 +33,11 @@ import {
 import { resolveTaxComponents } from '@/lib/printer/tax-components';
 import { useCartStore } from '@/store/cart';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useCouponsEnabled } from '@/hooks/useCouponsEnabled';
+import { useDiscountMessages } from '@/hooks/useDiscountMessages';
+import { CheckoutTaxPanel } from '@/components/pos/CheckoutTaxPanel';
+import { DiscountApprovalFields } from '@/components/pos/DiscountApprovalFields';
+import { OrderCoupon, RemovedCouponNotice } from '@/components/pos/OrderCoupon';
 import { useTranslations, useLocale, type AppConfig } from 'use-intl';
 import { PAYMENT_METHODS, type CustomPaymentMethod } from '@/lib/payment-methods';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -226,6 +231,8 @@ export default function PaymentModal({
   const selectedCustomer = useCartStore((s) => s.customer);
   const effectiveCustomerId = bill.customer_id || cartCustomerId || null;
   const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
+  const discountMessages = useDiscountMessages();
+  const couponsEnabled = useCouponsEnabled();
   const t = useTranslations('pos');
   const tExpenses = useTranslations('expenses');
   const locale = useLocale();
@@ -521,7 +528,10 @@ export default function PaymentModal({
   const applicableCharges = chargesForOrderType(charges, bill.order?.type || '');
   const scheduledOrderEditLocked = isScheduledOrderEditLocked(bill.order, [bill]);
   const canShowDiscountPanel =
-    !bill.split_group_id && !scheduledOrderEditLocked && discountMode !== 'none';
+    !bill.split_group_id &&
+    !scheduledOrderEditLocked &&
+    (discountMode !== 'none' || couponsEnabled || Boolean(bill.coupon_code));
+  const canEnterDiscount = discountMode !== 'none' && !bill.coupon_code;
   const effectiveCol1Panel: 'items' | 'discount' | 'tax' | 'kitchen-override' =
     activeCol1Panel === 'kitchen-override' && kitchenOverrideRequired
       ? 'kitchen-override'
@@ -550,7 +560,8 @@ export default function PaymentModal({
       !attemptLocked &&
       !justPaid &&
       !billReadOnly &&
-      canShowDiscountPanel
+      canShowDiscountPanel &&
+      canEnterDiscount
     ) {
       setAmountTarget({ kind: 'discount' });
     } else if (resolved !== 'discount' && amountTarget?.kind === 'discount') {
@@ -810,7 +821,7 @@ export default function PaymentModal({
       setChargeApproverId(null);
       setActiveCol1Panel('items');
     }
-    if (bill && Number(bill.discount_amount) > 0) {
+    if (bill && Number(bill.discount_amount) > 0 && !bill.coupon_code) {
       const nextType =
         bill.discount_type === 'percentage' || bill.discount_type === 'amount'
           ? bill.discount_type
@@ -875,9 +886,9 @@ export default function PaymentModal({
     (activeCol1Panel === 'kitchen-override' && !kitchenOverrideRequired)
   ) {
     setActiveCol1Panel('items');
-    if (amountTarget?.kind === 'discount') {
-      restorePaymentTarget();
-    }
+  }
+  if (amountTarget?.kind === 'discount' && !(canShowDiscountPanel && canEnterDiscount)) {
+    restorePaymentTarget();
   }
 
   // Proportionally update payment inputs when remaining balance changes,
@@ -1510,21 +1521,9 @@ export default function PaymentModal({
         correlationId: operationId || '',
       });
       const confirmedNoChange = failure.trusted && failure.outcome === 'not_applied';
-      const displayMessages: Record<string, string> = {
-        invalid_type: t('discountInvalidType'),
-        invalid_value: t('discountInvalidValue'),
-        disabled: t('discountDisabled'),
-        type_disabled: t('discountTypeDisabled'),
-        limit_exceeded: t('discountLimitExceeded'),
-        order_not_discountable: t('orderNotDiscountable'),
-        bill_not_discountable: t('billNotDiscountable'),
-        split_check: t('splitCheckDiscountUnavailable'),
-        refunded: t('refundedDiscountUnavailable'),
-        paid: t('paidDiscountUnavailable'),
-      };
       const message = confirmedNoChange
         ? failure.displayCode
-          ? displayMessages[failure.displayCode] || t('operationNotSaved')
+          ? discountMessages[failure.displayCode] || t('operationNotSaved')
           : failure.serverError === 'Invalid manager PIN'
             ? t('kitchenDeliveryOverrideInvalid')
             : failure.serverError === 'Manager PIN required for discounts'
@@ -2877,173 +2876,148 @@ export default function PaymentModal({
                 </div>
               ) : effectiveCol1Panel === 'discount' ? (
                 <div className="space-y-2.5">
-                  <div className="flex gap-1 rounded-xl border border-border/80 bg-muted/60 p-1 dark:border-white/10 dark:bg-muted/35">
-                    {isDiscountTypeAllowed(discountMode, 'percentage') && (
-                      <button
-                        type="button"
-                        disabled={controlsDisabled}
-                        onClick={() => setDiscountType('percentage')}
-                        className={`touch-target flex-1 gap-1.5 rounded-lg text-xs font-semibold transition-colors sm:text-sm ${
-                          discountType === 'percentage'
-                            ? 'bg-brand text-white shadow-xs'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        <Percent size={14} />
-                        {t('percentage')}
-                      </button>
-                    )}
-                    {isDiscountTypeAllowed(discountMode, 'amount') && (
-                      <button
-                        type="button"
-                        disabled={controlsDisabled}
-                        onClick={() => setDiscountType('amount')}
-                        className={`touch-target flex-1 gap-1.5 rounded-lg text-xs font-semibold transition-colors sm:text-sm ${
-                          discountType === 'amount'
-                            ? 'bg-brand text-white shadow-xs'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {t('flatAmount')}
-                      </button>
-                    )}
-                  </div>
-                  <div
-                    className={`flex min-h-11 items-center rounded-xl border bg-card pe-3 transition-colors ${
-                      controlsDisabled ? 'cursor-not-allowed opacity-60' : ''
-                    } ${
-                      amountTarget?.kind === 'discount'
-                        ? 'border-brand ring-2 ring-brand/20'
-                        : 'border-border focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 dark:border-white/10'
-                    }`}
-                  >
-                    <span className="shrink-0 ps-3 pe-2 text-sm font-semibold text-brand dark:text-indigo-300">
-                      {discountType === 'percentage' ? '%' : inputCurrencyLabel}
-                    </span>
-                    <input
-                      type="number"
-                      value={discountValue}
-                      disabled={controlsDisabled}
-                      onFocus={() => setAmountTarget({ kind: 'discount' })}
-                      onChange={(e) => setDiscountValue(e.target.value)}
-                      placeholder={discountType === 'percentage' ? '0' : '0.00'}
-                      min="0"
-                      max={
-                        discountType === 'percentage' ? 100 : toDisplayUnit(Number(bill.subtotal))
-                      }
-                      step={getDiscountInputStep(unitAdapter.maxDecimals, discountType)}
-                      inputMode={discountType === 'percentage' ? 'numeric' : 'decimal'}
-                      className="min-w-0 flex-1 bg-transparent py-2 text-base font-bold tabular-nums text-foreground outline-none disabled:cursor-not-allowed"
+                  {(couponsEnabled || bill.coupon_code) && (
+                    <OrderCoupon
+                      bill={bill}
+                      disabled={controlsDisabled || applyingDiscount || Boolean(updatingChargeId)}
+                      onBillUpdate={onBillUpdate}
                     />
-                  </div>
-                  <input
-                    type="text"
-                    value={discountReason}
-                    disabled={controlsDisabled}
-                    onChange={(e) => setDiscountReason(e.target.value)}
-                    placeholder={t('discountReasonPlaceholder')}
-                    className="min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10"
-                  />
-                  {discountRequiresApproval && parseFloat(discountValue) > 0 && (
-                    <div className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/8 p-2.5 dark:border-amber-400/30 dark:bg-amber-500/10">
-                      <ApproverSelect
-                        id="paymentDiscountApprover"
-                        approvers={managerApprovers.approvers}
-                        selectedApproverId={
-                          discountApproverId ?? managerApprovers.selectedApproverId
-                        }
-                        onSelectApprover={(id) => {
-                          setDiscountApproverId(id);
-                          setDiscountPin('');
-                        }}
-                        loading={managerApprovers.loading}
-                        loadFailed={managerApprovers.loadFailed}
-                        disabled={controlsDisabled || applyingDiscount}
-                      />
-                      <input
-                        type="password"
-                        value={discountPin}
-                        disabled={controlsDisabled || applyingDiscount}
-                        onChange={(e) => setDiscountPin(e.target.value)}
-                        placeholder={t('managerPin')}
-                        maxLength={6}
-                        className="min-h-11 w-full rounded-lg border border-amber-500/40 bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                      />
-                    </div>
                   )}
-                  <Button
-                    onClick={() => handleApplyDiscount()}
-                    disabled={
-                      controlsDisabled ||
-                      applyingDiscount ||
-                      openingSplitCheck ||
-                      Boolean(updatingChargeId) ||
-                      discountValue === '' ||
-                      isNaN(parseFloat(discountValue)) ||
-                      (discountRequiresApproval &&
-                        parseFloat(discountValue) > 0 &&
-                        (!discountPin ||
-                          managerApprovers.loading ||
-                          managerApprovers.loadFailed ||
-                          managerApprovers.approvers.length === 0 ||
-                          !(discountApproverId ?? managerApprovers.selectedApproverId)))
-                    }
-                    className={`min-h-11 w-full rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
-                  >
-                    {applyingDiscount
-                      ? t('applyingDiscount')
-                      : Number(bill.discount_amount) > 0
-                        ? t('updateDiscount')
-                        : t('applyDiscount')}
-                  </Button>
-                  {Number(bill.discount_amount) > 0 && (
-                    <Button
-                      variant="outline"
-                      className="min-h-10 w-full rounded-xl"
-                      disabled={
-                        controlsDisabled ||
-                        applyingDiscount ||
-                        openingSplitCheck ||
-                        Boolean(updatingChargeId)
-                      }
-                      onClick={async () => {
-                        if (
-                          await confirm(t('removeDiscountConfirm'), {
-                            destructive: true,
-                            confirmLabel: t('remove'),
-                          })
-                        )
-                          void handleApplyDiscount(0);
-                      }}
-                    >
-                      {t('remove')}
-                    </Button>
+                  {canEnterDiscount && (
+                    <>
+                      <div className="flex gap-1 rounded-xl border border-border/80 bg-muted/60 p-1 dark:border-white/10 dark:bg-muted/35">
+                        {isDiscountTypeAllowed(discountMode, 'percentage') && (
+                          <button
+                            type="button"
+                            disabled={controlsDisabled}
+                            onClick={() => setDiscountType('percentage')}
+                            className={`touch-target flex-1 gap-1.5 rounded-lg text-xs font-semibold transition-colors sm:text-sm ${
+                              discountType === 'percentage'
+                                ? 'bg-brand text-white shadow-xs'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            <Percent size={14} />
+                            {t('percentage')}
+                          </button>
+                        )}
+                        {isDiscountTypeAllowed(discountMode, 'amount') && (
+                          <button
+                            type="button"
+                            disabled={controlsDisabled}
+                            onClick={() => setDiscountType('amount')}
+                            className={`touch-target flex-1 gap-1.5 rounded-lg text-xs font-semibold transition-colors sm:text-sm ${
+                              discountType === 'amount'
+                                ? 'bg-brand text-white shadow-xs'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            {t('flatAmount')}
+                          </button>
+                        )}
+                      </div>
+                      <div
+                        className={`flex min-h-11 items-center rounded-xl border bg-card pe-3 transition-colors ${
+                          controlsDisabled ? 'cursor-not-allowed opacity-60' : ''
+                        } ${
+                          amountTarget?.kind === 'discount'
+                            ? 'border-brand ring-2 ring-brand/20'
+                            : 'border-border focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 dark:border-white/10'
+                        }`}
+                      >
+                        <span className="shrink-0 ps-3 pe-2 text-sm font-semibold text-brand dark:text-indigo-300">
+                          {discountType === 'percentage' ? '%' : inputCurrencyLabel}
+                        </span>
+                        <input
+                          type="number"
+                          value={discountValue}
+                          disabled={controlsDisabled}
+                          onFocus={() => setAmountTarget({ kind: 'discount' })}
+                          onChange={(e) => setDiscountValue(e.target.value)}
+                          placeholder={discountType === 'percentage' ? '0' : '0.00'}
+                          min="0"
+                          max={
+                            discountType === 'percentage'
+                              ? 100
+                              : toDisplayUnit(Number(bill.subtotal))
+                          }
+                          step={getDiscountInputStep(unitAdapter.maxDecimals, discountType)}
+                          inputMode={discountType === 'percentage' ? 'numeric' : 'decimal'}
+                          className="min-w-0 flex-1 bg-transparent py-2 text-base font-bold tabular-nums text-foreground outline-none disabled:cursor-not-allowed"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={discountReason}
+                        disabled={controlsDisabled}
+                        onChange={(e) => setDiscountReason(e.target.value)}
+                        placeholder={t('discountReasonPlaceholder')}
+                        className="min-h-11 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10"
+                      />
+                      {discountRequiresApproval && parseFloat(discountValue) > 0 && (
+                        <DiscountApprovalFields
+                          id="paymentDiscountApprover"
+                          approvers={managerApprovers}
+                          approverId={discountApproverId}
+                          onApproverChange={setDiscountApproverId}
+                          pin={discountPin}
+                          onPinChange={setDiscountPin}
+                          disabled={controlsDisabled || applyingDiscount}
+                        />
+                      )}
+                      <Button
+                        onClick={() => handleApplyDiscount()}
+                        disabled={
+                          controlsDisabled ||
+                          applyingDiscount ||
+                          openingSplitCheck ||
+                          Boolean(updatingChargeId) ||
+                          discountValue === '' ||
+                          isNaN(parseFloat(discountValue)) ||
+                          (discountRequiresApproval &&
+                            parseFloat(discountValue) > 0 &&
+                            (!discountPin ||
+                              managerApprovers.loading ||
+                              managerApprovers.loadFailed ||
+                              managerApprovers.approvers.length === 0 ||
+                              !(discountApproverId ?? managerApprovers.selectedApproverId)))
+                        }
+                        className={`min-h-11 w-full rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                      >
+                        {applyingDiscount
+                          ? t('applyingDiscount')
+                          : Number(bill.discount_amount) > 0
+                            ? t('updateDiscount')
+                            : t('applyDiscount')}
+                      </Button>
+                      {Number(bill.discount_amount) > 0 && (
+                        <Button
+                          variant="outline"
+                          className="min-h-10 w-full rounded-xl"
+                          disabled={
+                            controlsDisabled ||
+                            applyingDiscount ||
+                            openingSplitCheck ||
+                            Boolean(updatingChargeId)
+                          }
+                          onClick={async () => {
+                            if (
+                              await confirm(t('removeDiscountConfirm'), {
+                                destructive: true,
+                                confirmLabel: t('remove'),
+                              })
+                            )
+                              void handleApplyDiscount(0);
+                          }}
+                        >
+                          {t('remove')}
+                        </Button>
+                      )}
+                    </>
                   )}
                 </div>
               ) : effectiveCol1Panel === 'tax' ? (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
-                    <span>{t('tax')}</span>
-                    <span className="tabular-nums">{currencyFmt(Number(bill.tax_amount))}</span>
-                  </div>
-                  {taxComponents.length > 0 && (
-                    <div className="space-y-1.5 border-t border-border pt-2 text-xs tabular-nums dark:border-white/10">
-                      {taxComponents.map((component, idx) => (
-                        <div
-                          key={`${component.title}-${idx}`}
-                          className="flex justify-between gap-2"
-                        >
-                          <span className="text-muted-foreground">
-                            {component.title} ({component.rate ?? 0}%)
-                          </span>
-                          <span className="font-medium text-foreground">
-                            {currencyFmt(component.amount)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <CheckoutTaxPanel amount={Number(bill.tax_amount)} components={taxComponents} />
               ) : (
                 <div className="space-y-2">
                   {billDetails?.id === bill.id && billDetails.failed && (
@@ -3194,11 +3168,14 @@ export default function PaymentModal({
                 <div className="flex justify-between font-semibold text-emerald-600 dark:text-emerald-400">
                   <span className="truncate">
                     {t('discount')}
-                    {bill.discount_reason ? ` - ${bill.discount_reason}` : ''}
+                    {bill.coupon_code || bill.discount_reason
+                      ? ` - ${bill.coupon_code || bill.discount_reason}`
+                      : ''}
                   </span>
                   <span className="shrink-0">− {currencyFmt(Number(bill.discount_amount))}</span>
                 </div>
               )}
+              {couponsEnabled && <RemovedCouponNotice bill={bill} />}
               <button
                 type="button"
                 onClick={() => setCol1Panel((panel) => (panel === 'tax' ? 'items' : 'tax'))}

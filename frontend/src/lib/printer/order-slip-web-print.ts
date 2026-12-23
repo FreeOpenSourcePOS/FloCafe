@@ -107,7 +107,7 @@ export function generateOrderSlipHtml(
       ${itemRows}
       <hr style="border:1px dashed #000;margin:${padding} 0;">
       <div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.subtotal)}</span><span>${escapeHtml(money(order.subtotal))}</span></div>
-      ${order.discount_amount ? `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.discount)}</span><span>-${escapeHtml(money(order.discount_amount))}</span></div>` : ''}
+      ${order.discount_amount ? `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.discount + (order.coupon_code ? ` (${order.coupon_code})` : ''))}</span><span>-${escapeHtml(money(order.discount_amount))}</span></div>` : ''}
       ${order.service_charge ? `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.serviceCharge)}</span><span>${escapeHtml(money(order.service_charge))}</span></div>` : ''}
       ${order.delivery_charge ? `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.deliveryCharge)}</span><span>${escapeHtml(money(order.delivery_charge))}</span></div>` : ''}
       ${order.packaging_charge ? `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.packagingCharge)}</span><span>${escapeHtml(money(order.packaging_charge))}</span></div>` : ''}

@@ -1,3 +1,4 @@
+import { DISCOUNT_DISPLAY_CODES } from '@shared/coupons';
 import type { AppendAttemptStorage } from './append-attempt';
 import { orderTypeFields } from './drive-through';
 import { ORDER_CREATE_DISPLAY_CODES } from '../../../shared/order-create-display-codes';
@@ -647,18 +648,6 @@ const STRUCTURED_FAILURES: Record<
   },
 };
 
-const DISCOUNT_DISPLAY_CODES = [
-  'invalid_type',
-  'invalid_value',
-  'disabled',
-  'type_disabled',
-  'limit_exceeded',
-  'order_not_discountable',
-  'bill_not_discountable',
-  'split_check',
-  'refunded',
-  'paid',
-] as const;
 const PAYMENT_DISPLAY_CODES = [
   'transaction_reference_used',
   'transaction_reference_reused',

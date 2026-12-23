@@ -127,6 +127,7 @@ interface BillDiscountRow extends ChargeBillRow {
 }
 
 interface ChargeOrderRow {
+  coupon_code?: string | null;
   status: string;
   id: number | string;
   customer_id: string | null;
@@ -156,6 +157,8 @@ import {
   resolveTenantCurrency,
 } from '../countries';
 import { recordAudit } from '../services/audit-log';
+import { clearCouponForManualDiscount } from '../services/coupons';
+import { staffId } from '../services/menu-access';
 import { birthdayCashbackMultiplier, customerWithoutProfile } from '../services/customer-profile';
 import { emitDomainEvent } from '../services/domain-events';
 import { orderTableName } from '../services/order-table-name';
@@ -924,9 +927,9 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
       const runResult = db
         .prepare(`
         INSERT INTO bills (bill_number, order_id, customer_id, subtotal, tax_amount, tax_breakdown, tax_snapshot,
-          discount_amount, discount_type, discount_value, discount_reason,
+          discount_amount, discount_type, discount_value, discount_reason, coupon_code,
           delivery_charge, packaging_charge, service_charge, charges_breakdown, round_off, total, paid_amount, balance, payment_status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)
       `)
         .run(
           billNumber,
@@ -940,6 +943,7 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
           order.discount_type,
           order.discount_value,
           order.discount_reason,
+          order.coupon_code,
           deliveryCharge,
           packagingCharge,
           serviceCharge,
@@ -1030,9 +1034,9 @@ export function createOrSyncBillForOrder(
   const runResult = db
     .prepare(`
     INSERT INTO bills (bill_number, order_id, customer_id, subtotal, tax_amount, tax_breakdown, tax_snapshot,
-      discount_amount, discount_type, discount_value, discount_reason,
+      discount_amount, discount_type, discount_value, discount_reason, coupon_code,
       delivery_charge, packaging_charge, service_charge, charges_breakdown, round_off, total, paid_amount, balance, payment_status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)
   `)
     .run(
       billNumber,
@@ -1046,6 +1050,7 @@ export function createOrSyncBillForOrder(
       order.discount_type,
       order.discount_value,
       order.discount_reason,
+      order.coupon_code,
       deliveryCharge,
       packagingCharge,
       serviceCharge,
@@ -2432,10 +2437,10 @@ router.post(
             const inserted = db
               .prepare(`
             INSERT INTO bills (bill_number, order_id, customer_id, subtotal, tax_amount, tax_breakdown, tax_snapshot,
-              discount_amount, discount_type, discount_value, discount_reason, delivery_charge, packaging_charge,
+              discount_amount, discount_type, discount_value, discount_reason, coupon_code, delivery_charge, packaging_charge,
               service_charge, charges_breakdown, round_off, total, paid_amount, balance, payment_status, split_group_id, split_label,
               created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'unpaid', ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'unpaid', ?, ?, ?, ?)
           `)
               .run(
                 generateBillNumber(),
@@ -2449,6 +2454,7 @@ router.post(
                 txnSource.discount_type,
                 txnSource.discount_value,
                 txnSource.discount_reason,
+                txnSource.coupon_code,
                 allocations.delivery_charge[index],
                 allocations.packaging_charge[index],
                 allocations.service_charge[index],
@@ -4565,14 +4571,13 @@ router.post(
         }
         assertScheduledOrderUnpaidForEdit(db, currentBill.order_id, currentOrder);
 
+        clearCouponForManualDiscount(db, currentOrder, value, req.body.replace_coupon);
         const freshTotals = calculateOrderTotals(db, currentBill.order_id);
-        let freshDiscountAmount: number;
-        if (type === 'percentage') {
-          freshDiscountAmount = (freshTotals.subtotal * value) / 100;
-        } else {
-          freshDiscountAmount = Math.min(value, freshTotals.subtotal);
-        }
-        freshDiscountAmount = Number(freshDiscountAmount.toFixed(decimals));
+        const rawDiscount =
+          type === 'percentage'
+            ? (freshTotals.subtotal * value) / 100
+            : Math.min(value, freshTotals.subtotal);
+        const freshDiscountAmount = Number(rawDiscount.toFixed(decimals));
 
         const freshCustomer = currentBill.customer_id
           ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentBill.customer_id) as
@@ -4709,9 +4714,7 @@ router.post(
         if (kitchenStatus.overridden && isNowPaid) {
           recordOrderAudit(db, {
             orderId: String(currentBill.order_id),
-            actorUserId: String(
-              (req as Request & { user?: { userId?: string } }).user?.userId || '',
-            ),
+            actorUserId: staffId(req),
             action: 'kitchen_delivery_override',
             details: {
               manager_user_id: kitchenStatus.managerUserId,

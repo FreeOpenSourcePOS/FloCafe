@@ -166,7 +166,7 @@ export function AgentRequestCard({
               />
             </label>
           ))}
-          {preview.needsPassword && (
+          {preview.confirmIdentity && (
             <label className="block space-y-1">
               <span className="font-medium">{t('agentSecret')}</span>
               <input

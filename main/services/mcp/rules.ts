@@ -57,7 +57,7 @@ export function effectiveClass(operation: Operation, request: Request): Operatio
 }
 
 /** Requests that also ask for the person's password or PIN before they run. */
-export function needsPassword(operation: Operation, request: Request): boolean {
+export function mustConfirmIdentity(operation: Operation, request: Request): boolean {
   if (/^\/api\/(authorization|staff|integrations\/(keys|settings))(\/|$)/.test(operation.path)) {
     return true;
   }

@@ -18,7 +18,7 @@ import {
   type OperationClass,
 } from './catalog';
 import { McpError } from './errors';
-import { approverFields, effectiveClass, needsPassword } from './rules';
+import { approverFields, effectiveClass, mustConfirmIdentity } from './rules';
 import { hideReplySecrets, refusedField } from './secrets';
 import type { VerifiedAiMcpAuth } from './tokens';
 
@@ -117,7 +117,7 @@ export function describeOperation(auth: VerifiedAiMcpAuth, args: Record<string, 
     query: operation.query,
     body: operation.body,
     typed_by_the_approver: approverFields(operation),
-    asks_for_password: needsPassword(operation, { path: {}, body: {} }),
+    asks_for_password: mustConfirmIdentity(operation, { path: {}, body: {} }),
     permissions: { all: operation.all, any: operation.any },
     allowed,
     ...(allowed ? {} : { missing: missing(operation, auth) }),

@@ -41,7 +41,7 @@ import {
   type OperationRequest,
 } from './operations';
 import { pageReply } from './paging';
-import { approverFields, needsPassword } from './rules';
+import { approverFields, mustConfirmIdentity } from './rules';
 import { hideReplySecrets, hideSecrets } from './secrets';
 import { requesterEnabled, resolveRequester } from './requesters';
 import type { VerifiedAiMcpAuth } from './tokens';
@@ -156,7 +156,7 @@ async function previewOf(
       request.class === 'screen'
         ? { href: href ?? '/dashboard', search: href === '/orders' ? orderNumber : null }
         : null,
-    needsPassword: request.class === 'approve' && needsPassword(operation, request),
+    confirmIdentity: request.class === 'approve' && mustConfirmIdentity(operation, request),
     approverFields: request.class === 'approve' ? approverFields(operation) : [],
     // A deletion is judged on the whole record, a change on the fields it touches.
     version: hashJson(
@@ -359,7 +359,7 @@ export async function approveRequest(
     }
     extra[field] = value;
   }
-  if (preview.needsPassword) await checkSecret(userId, input.secret);
+  if (preview.confirmIdentity) await checkSecret(userId, input.secret);
 
   // Checked last, right before the change runs, so little can change in between.
   let request: OperationRequest;

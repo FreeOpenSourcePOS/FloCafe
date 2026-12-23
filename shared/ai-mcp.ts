@@ -63,7 +63,7 @@ export type McpApprovalPreview = {
   /** The agent's own words on why; never trusted as fact. */
   reason: string | null;
   screen: { href: string; search: string | null } | null;
-  needsPassword: boolean;
+  confirmIdentity: boolean;
   approverFields: readonly string[];
   /** Fingerprint of the record, so a later change cancels the request. */
   version: string;

@@ -996,10 +996,10 @@ async function main() {
     3,
     'the replica holds the menu',
   );
-  assertEqualOrThrow(
-    gateway.hub.replica(record.id).status.accepting,
-    true,
-    'and that ordering is on',
+  // The POS sends its status in a separate message after the menu.
+  await until(
+    'the replica shows that ordering is on',
+    () => gateway.hub.replica(record.id).status.accepting === true,
   );
 
   result = await staff('GET', '/api/gateway/status?refresh=1', owner.token);

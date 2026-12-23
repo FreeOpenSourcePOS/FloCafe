@@ -37,6 +37,11 @@ import FloorWaitingStrip from '@/components/drive-through/FloorWaitingStrip';
 import { Overlay } from '@/components/ui/overlay';
 import { usePendingAction } from '@/hooks/usePendingAction';
 import ReserveModal from '@/components/tables/ReserveModal';
+import { BulkAddTablesDialog } from '@/components/tables/BulkAddTablesDialog';
+import { ShapeSelect } from '@/components/tables/ShapeSelect';
+import { TableBulkBar } from '@/components/tables/TableBulkBar';
+import { BULK_TABLES_MAX } from '@shared/bulk-tables';
+import type { TableShape } from '@shared/table-layout';
 
 const statusColors: Record<string, string> = {
   available: 'bg-green-500',
@@ -102,6 +107,7 @@ const itemStatusColors: Record<string, { bg: string; text: string; dot: string }
 export default function TablesPage() {
   const tTables = useTranslations('tables');
   const tCommon = useTranslations('common');
+  const tRemoval = useTranslations('removal');
   const router = useRouter();
   const tOrders = useTranslations('orders');
   const fmt = useFormatCurrency();
@@ -122,7 +128,15 @@ export default function TablesPage() {
   // plan editor is the second view for visual layout work.
   const [view, setView] = useState<'plan' | 'list'>('list');
   const [layoutMode, setLayoutMode] = useState(false);
-  const [form, setForm] = useState({ name: '', capacity: '4', floor: 'Ground', section: '' });
+  const [bulkAddOpen, setBulkAddOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [form, setForm] = useState({
+    name: '',
+    capacity: '4',
+    floor: 'Ground',
+    section: '',
+    shape: '' as TableShape | '',
+  });
   const [newFloorMode, setNewFloorMode] = useState(false);
   const [newFloorInput, setNewFloorInput] = useState('');
   const [floorMenuFor, setFloorMenuFor] = useState<string | null>(null);
@@ -261,7 +275,7 @@ export default function TablesPage() {
     setEditingTable(null);
     setNewFloorMode(false);
     setNewFloorInput('');
-    setForm({ name: '', capacity: '4', floor: namedFloors[0] ?? 'Ground', section: '' });
+    setForm({ name: '', capacity: '4', floor: namedFloors[0] ?? 'Ground', section: '', shape: '' });
   };
 
   const openCreate = (explicitFloor?: string) => {
@@ -269,7 +283,7 @@ export default function TablesPage() {
     setEditingTable(null);
     setNewFloorMode(false);
     setNewFloorInput('');
-    setForm({ name: '', capacity: '4', floor, section: '' });
+    setForm({ name: '', capacity: '4', floor, section: '', shape: '' });
     setShowForm(true);
   };
 
@@ -282,6 +296,7 @@ export default function TablesPage() {
       capacity: String(table.capacity),
       floor: table.floor?.trim() || '',
       section: table.section || '',
+      shape: table.shape ?? '',
     });
     setShowForm(true);
   };
@@ -312,6 +327,7 @@ export default function TablesPage() {
         capacity,
         floor: resolvedFloor || null,
         section: form.section.trim() || null,
+        shape: form.shape || null,
         ...(floorChanged ? { position_x: null, position_y: null } : {}),
       };
       if (editingTable) {
@@ -446,12 +462,15 @@ export default function TablesPage() {
     );
   }
 
-  const visibleTables =
-    floorFilter === 'all'
-      ? tables
-      : floorFilter === '__unassigned__'
-        ? tables.filter((table) => !table.floor?.trim())
-        : tables.filter((table) => table.floor?.trim() === floorFilter);
+  const visibleTables = tables
+    .filter((table) =>
+      floorFilter === 'all'
+        ? true
+        : floorFilter === '__unassigned__'
+          ? !table.floor?.trim()
+          : table.floor?.trim() === floorFilter,
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
   const baseSelectableFloors = namedFloors.length === 0 ? ['Ground'] : namedFloors;
   const selectableFloors =
@@ -554,6 +573,11 @@ export default function TablesPage() {
               />
               {tTables('showOrderDetails')}
             </label>
+          )}
+          {canManageTables && !layoutMode && (
+            <Button variant="outline" onClick={() => setBulkAddOpen(true)}>
+              {tTables('bulkAdd')}
+            </Button>
           )}
           {view === 'list' && canManageTables && (
             <Button data-tour="tables-add" onClick={() => openCreate()}>
@@ -716,6 +740,19 @@ export default function TablesPage() {
         </div>
       )}
 
+      {view === 'list' && canManageTables && visibleTables.length > 0 && (
+        <TableBulkBar
+          selected={visibleTables.filter((table) => selectedIds.includes(table.id))}
+          visible={visibleTables}
+          floors={namedFloors}
+          onSelect={setSelectedIds}
+          onDone={() => {
+            setSelectedIds([]);
+            void fetchTables();
+          }}
+        />
+      )}
+
       {view === 'list' && visibleTables.length > 0 && (
         <div className="space-y-6">
           {floorSections.map((section) => {
@@ -766,6 +803,24 @@ export default function TablesPage() {
                         {/* Zone 1: Header */}
                         <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                            {canManageTables && (
+                              <input
+                                type="checkbox"
+                                aria-label={tRemoval('selectRecord', { name: table.name })}
+                                checked={selectedIds.includes(table.id)}
+                                disabled={
+                                  selectedIds.length >= BULK_TABLES_MAX &&
+                                  !selectedIds.includes(table.id)
+                                }
+                                onChange={(event) =>
+                                  setSelectedIds((current) =>
+                                    event.target.checked
+                                      ? [...current, table.id]
+                                      : current.filter((id) => id !== table.id),
+                                  )
+                                }
+                              />
+                            )}
                             <h3 className="font-bold text-foreground truncate">{table.name}</h3>
                             <span className="text-xs text-muted-foreground whitespace-nowrap">
                               · {tTables('capacitySeats', { count: table.capacity })}
@@ -1117,6 +1172,19 @@ export default function TablesPage() {
                   )}
                 </div>
               </div>
+              <div>
+                <label
+                  htmlFor="table-form-shape"
+                  className="block text-sm font-medium text-foreground mb-1"
+                >
+                  {tTables('shape')}
+                </label>
+                <ShapeSelect
+                  id="table-form-shape"
+                  value={form.shape}
+                  onChange={(shape) => setForm({ ...form, shape: shape as TableShape | '' })}
+                />
+              </div>
               {Boolean(editingTable?.section?.trim()) && (
                 <div>
                   <label
@@ -1373,6 +1441,14 @@ export default function TablesPage() {
             fetchTables();
             fetchOrders();
           }}
+        />
+      )}
+      {bulkAddOpen && (
+        <BulkAddTablesDialog
+          floors={namedFloors}
+          initialFloor={defaultFloorForCreate()}
+          onClose={() => setBulkAddOpen(false)}
+          onCreated={() => void fetchTables()}
         />
       )}
       <RemovalDialog

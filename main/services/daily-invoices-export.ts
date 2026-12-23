@@ -639,7 +639,7 @@ export function buildDailyInvoicesExportDataset(
         b.created_at,
         o.order_number AS order_number,
         o.type AS order_type,
-        t.number AS table_number,
+        COALESCE(t.number, o.table_name) AS table_number,
         u.name AS server_name,
         c.name AS customer_name,
         c.phone AS customer_phone,

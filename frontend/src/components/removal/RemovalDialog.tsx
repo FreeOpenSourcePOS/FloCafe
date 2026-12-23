@@ -72,9 +72,11 @@ function RemovalBody({
 
   const show = (next: RemovalImpact) => {
     setImpact(next);
+    // A record that history refers to stays recoverable unless the user chooses otherwise.
+    const order: RemovalAction[] =
+      next.history.length > 0 ? ['archive', ...ACTION_ORDER] : ACTION_ORDER;
     setAction(
-      ACTION_ORDER.find((candidate) => next.actions.some((entry) => entry.action === candidate)) ??
-        null,
+      order.find((candidate) => next.actions.some((entry) => entry.action === candidate)) ?? null,
     );
     setChosen({});
     setTargetId('');
@@ -211,6 +213,9 @@ function RemovalBody({
                     </label>
                   ))}
                 </fieldset>
+              )}
+              {target.entity === 'table' && action === 'delete' && (
+                <p>{tRemoval('deleteTableHint')}</p>
               )}
               {blockers?.map((blocker) => (
                 <div

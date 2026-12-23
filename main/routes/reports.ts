@@ -1,3 +1,4 @@
+import { deletedTableStats } from '../services/order-table-name';
 import { Router, Request, Response } from 'express';
 import { orderTypeBreakdown } from '../services/order-type-report';
 import { cloudSync } from '../services/cloud-sync';
@@ -963,7 +964,7 @@ router.get('/recentOrders', requirePermission('reports.view'), (req: Request, re
 
     const recentOrders = db
       .prepare(`
-      SELECT o.*, t.number as table_name, c.name as customer_name
+      SELECT o.*, COALESCE(t.number, o.table_name) as table_name, c.name as customer_name
       FROM orders o
       LEFT JOIN tables t ON o.table_id = t.id
       LEFT JOIN customers c ON o.customer_id = c.id
@@ -1036,7 +1037,7 @@ router.get('/tables', requirePermission('reports.view'), (req: Request, res: Res
       .get();
 
     res.json({
-      tableStats,
+      tableStats: [...tableStats, ...deletedTableStats(db, start, end)],
       tableUtilization,
     });
   } catch (error: any) {

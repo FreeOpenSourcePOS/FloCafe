@@ -681,7 +681,7 @@ export default function FloorplanEditor({
     scale?: number;
     dragging?: boolean;
   }) => {
-    const { w, h, round } = shapeFor(tb.capacity, scale);
+    const { w, h, round } = shapeFor(tb.capacity, scale, tb.shape);
     const chairs = chairPoints(tb.capacity, w, h, round);
     const reservedName = tb.status === 'reserved' ? tb.reservation_customer_name : null;
     const activeOrder = activeOrderOf(tb);
@@ -1235,7 +1235,7 @@ export default function FloorplanEditor({
                   } ${edit ? 'cursor-grab touch-none' : canOpenActionSheet(tb) ? 'cursor-pointer' : 'cursor-default'} ${dragId === tb.id ? 'opacity-40' : ''}`}
                 >
                   <span
-                    className={`h-7 w-7 rounded-lg border-2 ${statusRing[tb.status]} ${tb.capacity <= 2 ? 'rounded-full' : ''}`}
+                    className={`h-7 w-7 rounded-lg border-2 ${statusRing[tb.status]} ${shapeFor(tb.capacity, 1, tb.shape).round ? 'rounded-full' : ''}`}
                   />
                   <span className="text-sm font-bold text-foreground">
                     <Ltr>{tb.name}</Ltr>

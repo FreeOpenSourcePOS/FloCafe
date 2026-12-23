@@ -689,3 +689,26 @@ export function migration150To164(getDb: () => Database.Database): Entry[] {
     { version: 164, name: 'add_kitchen_station_routing', up: () => kitchenStationRouting(getDb()) },
   ];
 }
+
+/** Migration 165: optional table shape, and the table name on orders whose table is later deleted. */
+export function tableShapeAndHistoryName(db: Database.Database): void {
+  const add = (table: string, column: string) => {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!columns.some((entry) => entry.name === column))
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  };
+  add('tables', 'shape');
+  add('orders', 'table_name');
+  add('channel_orders', 'table_name');
+}
+
+export function migration150To165(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To164(getDb),
+    {
+      version: 165,
+      name: 'add_table_shape_and_history_name',
+      up: () => tableShapeAndHistoryName(getDb()),
+    },
+  ];
+}

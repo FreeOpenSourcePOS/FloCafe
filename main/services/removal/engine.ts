@@ -153,7 +153,12 @@ export function performRemoval(
   id: string,
   request: RemovalRequest,
   actorId: string,
-  options: { skipConfirmation?: boolean; db?: Database.Database } = {},
+  options: {
+    skipConfirmation?: boolean;
+    db?: Database.Database;
+    /** Collects the follow-up instead of running it, so a batch runs each one once. */
+    followUps?: Set<() => void>;
+  } = {},
 ): { action: RemovalAction; name: string } {
   const db = options.db ?? getDatabase();
   const adapter = adapterFor(entity);
@@ -239,7 +244,8 @@ export function performRemoval(
     })
     .immediate();
 
-  afterCommit?.();
+  if (afterCommit && options.followUps) options.followUps.add(afterCommit);
+  else afterCommit?.();
   return result;
 }
 
@@ -272,7 +278,8 @@ export function performBulkRemoval(
 ): BulkRemovalResult[] {
   const adapter = adapterFor(entity);
   const resolve = request.resolve ?? [];
-  return ids.map((id) => {
+  const followUps = new Set<() => void>();
+  const removeOne = (id: string): BulkRemovalResult => {
     const assessment = adapter.assess({ db, actorId }, id);
     if (!assessment) return { id, name: null, outcome: 'skipped' as const, blockers: [] };
     const choice = bulkChoice(assessment, request.action, resolve);
@@ -289,7 +296,7 @@ export function performBulkRemoval(
         id,
         { action: choice.action, resolve, reason: request.reason },
         actorId,
-        { skipConfirmation: true, db },
+        { skipConfirmation: true, db, followUps },
       );
     } catch (error) {
       if (!(error instanceof RemovalError)) throw error;
@@ -301,7 +308,12 @@ export function performBulkRemoval(
       outcome: VERBS[choice.action] as BulkRemovalResult['outcome'],
       blockers: [],
     };
-  });
+  };
+  try {
+    return ids.map(removeOne);
+  } finally {
+    for (const followUp of followUps) followUp();
+  }
 }
 
 export function listArchivedRecords(

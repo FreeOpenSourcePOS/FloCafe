@@ -230,7 +230,8 @@ Every delete of an admin-managed record ends in one of three outcomes, decided b
 
 1. **Never used:** it can be deleted for good.
 2. **Used by history:** it can only be archived, which is reversible. Reports, receipts, and the audit
-   log keep its name. A customer with history is anonymized instead, which is not reversible.
+   log keep its name. A customer with history is anonymized instead, which is not reversible. A table
+   with history can also be deleted, because its past orders carry a copy of its name.
 3. **Held by a live dependency** (an open order, held cart, reservation, assigned table, inventory or
    recipe link, wallet balance, open shift, or the last active owner): the response names it with a
    count and offers the resolution when one exists.

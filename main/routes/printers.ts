@@ -80,6 +80,7 @@ import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { emitDomainEvent } from '../services/domain-events';
+import { orderTableName } from '../services/order-table-name';
 import { isDemoMode } from '../demo/runtime';
 import { routeItemsToStations } from '../services/station-routing';
 
@@ -1226,10 +1227,8 @@ router.post(
 
       // Fetch table info
       if (order.table_id && !order.table) {
-        const table: any = db.prepare('SELECT * FROM tables WHERE id = ?').get(order.table_id);
-        if (table) {
-          order.table = { name: table.number };
-        }
+        const name = orderTableName(db, order);
+        if (name) order.table = { name };
       }
 
       // Fetch business settings for bill template
@@ -1468,10 +1467,8 @@ router.post(
       // Fetch table/customer info if available so backend KOT metadata matches
       // the browser and WebUSB paths.
       if (order.table_id) {
-        const table: any = db.prepare('SELECT * FROM tables WHERE id = ?').get(order.table_id);
-        if (table) {
-          order.table = { name: table.number };
-        }
+        const name = orderTableName(db, order);
+        if (name) order.table = { name };
       }
       if (order.customer_id) {
         const customer = db
@@ -1771,13 +1768,7 @@ router.post(
         return res.status(404).json({ error: 'Order not found' });
       }
 
-      let tableName: string | null = null;
-      if (order.table_id) {
-        const tableRow = db
-          .prepare('SELECT number FROM tables WHERE id = ?')
-          .get(order.table_id) as { number: string } | undefined;
-        tableName = tableRow?.number ?? null;
-      }
+      const tableName = orderTableName(db, order);
 
       const rawItems = (order.items || []) as Array<{
         status?: string;
@@ -1956,10 +1947,8 @@ export async function autoPrintReleasedOrderKot(
     if (!order) return false;
 
     if (order.table_id) {
-      const table = db.prepare('SELECT number FROM tables WHERE id = ?').get(order.table_id) as
-        | { number: string }
-        | undefined;
-      if (table) order.table = { name: table.number };
+      const name = orderTableName(db, order);
+      if (name) order.table = { name };
     }
     if (order.customer_id) {
       const customer = db

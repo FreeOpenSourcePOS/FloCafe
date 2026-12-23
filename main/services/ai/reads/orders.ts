@@ -79,7 +79,7 @@ export function listOrders(_ctx: unknown, args: ToolArgs) {
   const rows = db
     .prepare(
       `SELECT o.id, o.order_number, o.type, o.status, o.total, o.created_at, o.completed_at,
-        t.number AS table_number, c.name AS customer_name,
+        COALESCE(t.number, o.table_name) AS table_number, c.name AS customer_name,
         (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id
            AND COALESCE(oi.status, 'active') NOT IN ${TERMINAL}) AS item_count
        FROM orders o
@@ -127,7 +127,7 @@ function loadOrder(db: Db, args: ToolArgs): OrderRow {
   const ref = orderRef(args);
   const order = db
     .prepare(
-      `SELECT o.*, t.number AS table_number, c.name AS customer_name
+      `SELECT o.*, COALESCE(t.number, o.table_name) AS table_number, c.name AS customer_name
        FROM orders o LEFT JOIN tables t ON t.id = o.table_id
        LEFT JOIN customers c ON c.id = o.customer_id WHERE ${ref.sql}`,
     )

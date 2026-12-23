@@ -154,6 +154,7 @@ import {
 } from '../lib/operation-failure';
 import { recordAudit } from '../services/audit-log';
 import { emitDomainEvent } from '../services/domain-events';
+import { deletedTable } from '../services/order-table-name';
 
 type PinApproverCandidate = { id: string; role: string; pin_hash: string };
 
@@ -1595,7 +1596,7 @@ function batchHydrateOrders(db: ReturnType<typeof getDatabase>, orders: any[]) {
   return parsedOrders.map((order) => {
     const itemList = itemsByOrder.get(order.id) || [];
     const tableRow = order.table_id ? tablesById.get(order.table_id) : null;
-    const table = tableRow ? { ...tableRow, name: tableRow.number } : null;
+    const table = tableRow ? { ...tableRow, name: tableRow.number } : deletedTable(order);
     const customer = order.customer_id ? customersById.get(order.customer_id) : null;
     const bills = billsByOrderId.get(order.id) || [];
     for (const billRow of bills) {

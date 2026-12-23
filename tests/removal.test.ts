@@ -479,7 +479,7 @@ async function main() {
   insert('tables', { id: 't-used', number: 'U1' });
   const tableOrder = order(owner.userId, { table_id: 't-used', status: 'pending' });
   result = await impact('table', 't-used');
-  assertEqualOrThrow(actions(result), 'archive', 'a table with orders is archived');
+  assertEqualOrThrow(actions(result), 'archive,delete', 'a table with orders can go either way');
   assertEqualOrThrow(blockers(result), 'open_orders', 'open order blocks');
   response = await act('table', 't-used', { action: 'archive' });
   assertEqualOrThrow(response.status, 409, 'blocked');

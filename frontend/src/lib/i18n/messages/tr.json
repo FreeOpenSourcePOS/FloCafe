@@ -4172,7 +4172,8 @@
       "ai_mcp": "Yerel MCP sunucusu",
       "partner": "Teslimat ortağı",
       "delivery_job": "Teslimat işi",
-      "cash_variance": "Kasa farkı"
+      "cash_variance": "Kasa farkı",
+      "menu_access": "İzin verilen menü kategorileri"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -5895,5 +5896,16 @@
     "viewReport": "Raporu görüntüle",
     "history": "Kasa sayım geçmişi",
     "saved": "Ayarlar kaydedildi"
+  },
+  "menuAccess": {
+    "title": "İzin verilen menü kategorileri",
+    "description": "Her rolün veya personelin neyi satabileceğini seçin. İşletme sahipleri ve yöneticiler her zaman menünün tamamını satar; herkes tüm siparişleri görmeye devam eder.",
+    "target": "Rol veya personel",
+    "useRole": "Rol ayarını kullan",
+    "all": "Tüm kategoriler",
+    "selected": "Yalnızca seçilen kategoriler",
+    "selectedHint": "Alt kategoriler dahildir. Yeni kategoriler otomatik olarak eklenmez ve kategorisi olmayan ürünler gizlenir.",
+    "selectOne": "En az bir kategori seçin.",
+    "conflict": "Bu ayarlar başka bir oturumda değiştirildi. Kontrol edip yeniden kaydedin."
   }
 }

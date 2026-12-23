@@ -4172,7 +4172,8 @@
       "ai_mcp": "Lokal na MCP server",
       "partner": "Kasosyo sa paghahatid",
       "delivery_job": "Trabaho sa paghahatid",
-      "cash_variance": "Kulang/sobra sa cash"
+      "cash_variance": "Kulang/sobra sa cash",
+      "menu_access": "Mga pinapayagang kategorya ng menu"
     },
     "verb": {
       "created": "Nagawa",
@@ -5895,5 +5896,16 @@
     "viewReport": "Tingnan ang ulat",
     "history": "Kasaysayan ng bilang ng cash",
     "saved": "Na-save ang mga setting"
+  },
+  "menuAccess": {
+    "title": "Mga pinapayagang kategorya ng menu",
+    "description": "Piliin kung ano ang puwedeng ibenta ng bawat tungkulin o staff. Laging naibebenta ng mga may-ari at manager ang buong menu, at nakikita pa rin ng lahat ang bawat order.",
+    "target": "Tungkulin o staff",
+    "useRole": "Gamitin ang setting ng tungkulin",
+    "all": "Lahat ng kategorya",
+    "selected": "Mga piniling kategorya lang",
+    "selectedHint": "Kasama ang mga subcategory. Hindi awtomatikong idinaragdag ang mga bagong kategorya, at nakatago ang mga produktong walang kategorya.",
+    "selectOne": "Pumili ng kahit isang kategorya.",
+    "conflict": "Binago ang mga setting na ito sa ibang session. Suriin ang mga ito at i-save muli."
   }
 }

@@ -1,6 +1,7 @@
 /** Invoke a staff route so integration writes share POS pricing, stock and audit rules. */
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { getDatabase } from '../../db';
+import { withFullMenu } from '../menu-access';
 import { IntegrationError } from './errors';
 
 type Method = 'post' | 'put' | 'patch';
@@ -90,6 +91,11 @@ export function invokeRoute(
       reject(error);
     }
   });
+}
+
+/** For orders a customer placed: the menu limits of the staff member accepting them do not apply. */
+export function invokeWithFullMenu(...args: Parameters<typeof invokeRoute>) {
+  return withFullMenu(() => invokeRoute(...args));
 }
 
 /** Runs a synchronous route handler inline so callers can share a SQLite transaction. */

@@ -39,7 +39,7 @@ import {
   withDatabaseMaintenanceLock,
 } from '../db';
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from '../middleware/security';
-import { requirePermission } from '../services/authorization';
+import { hasPermission, requirePermission } from '../services/authorization';
 import { requireMasterPin } from '../middleware/master-pin';
 import { clearJWTSecretCache } from '../security/jwt-secret';
 import * as fs from 'fs';
@@ -151,6 +151,8 @@ const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
   'webhook_deliveries',
   ...AI_ERASE_TABLES,
 ]);
+
+const OWNER_ONLY_IMPORT_TABLES = new Set(['role_menu_access', 'user_menu_access']);
 
 // Parse schema version; invalid or missing versions collapse to -1 or 0 to trigger mismatch handling.
 function parseImportSchemaVersion(value: unknown): number {
@@ -280,6 +282,7 @@ router.post(
           const importerUserId = String(
             (req as Request & { user?: { userId?: string } }).user?.userId || '',
           );
+          const mayImportMenuAccess = hasPermission(importerUserId, 'authorization.manage');
           const importBatchId = randomUUID();
           const importTimestamp = now();
           const importSchemaVersion = parseImportSchemaVersion(
@@ -498,6 +501,7 @@ router.post(
                 if (!allowedTables.has(tableName) || EXPORT_EXCLUDE_TABLES.has(tableName)) continue;
                 if (IMPORT_BLOCKED_SECURITY_TABLES.has(tableName) || tableName === 'users')
                   continue;
+                if (OWNER_ONLY_IMPORT_TABLES.has(tableName) && !mayImportMenuAccess) continue;
                 // Validate table name to prevent SQL injection
                 if (!isSafeIdentifier(tableName)) {
                   console.warn(`[DB Import] Skipping unsafe table name: ${tableName}`);

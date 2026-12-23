@@ -89,15 +89,15 @@ class FakePrinter {
 
 function checkMigration() {
   const all = MIGRATIONS.slice();
-  const migration = all.find((entry: any) => entry.version === 166);
-  assert.ok(migration, 'migration 166 is registered');
+  const migration = all.find((entry: any) => entry.version === 167);
+  assert.ok(migration, 'migration 167 is registered');
   MIGRATIONS.length = 0;
-  MIGRATIONS.push(...all.filter((entry: any) => entry.version <= 165));
+  MIGRATIONS.push(...all.filter((entry: any) => entry.version <= 166));
   initDatabase();
   const db = getDatabase();
   const table = () =>
     db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'kot_print_failures'").get();
-  assert.equal(table(), undefined, 'no missed tickets before v166');
+  assert.equal(table(), undefined, 'no missed tickets before v167');
   db.prepare("INSERT INTO orders (order_number, status) VALUES ('OLD-1', 'pending')").run();
   migration.up();
   migration.up();

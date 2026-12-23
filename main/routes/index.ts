@@ -54,6 +54,7 @@ import { whatsappRoutes } from './whatsapp';
 import { supportTicketRoutes } from './support-ticket';
 import { diagnosticsRoutes } from './diagnostics';
 import { authorizationRoutes } from './authorization';
+import { menuAccessRoutes } from './menu-access';
 import { counterRoutes } from './counters';
 import { getDatabase, getSettingValue } from '../db';
 
@@ -177,6 +178,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/whatsapp', whatsappRoutes);
   app.use('/api/support-ticket', supportTicketRoutes);
   app.use('/api/diagnostics', diagnosticsRoutes);
+  app.use('/api/authorization/menu-access', menuAccessRoutes);
   app.use('/api/authorization', authorizationRoutes);
   app.use('/api/counters', counterRoutes);
   app.use('/api/audit', auditRoutes);

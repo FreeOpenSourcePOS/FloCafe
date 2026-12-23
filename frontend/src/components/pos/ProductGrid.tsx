@@ -397,7 +397,10 @@ export default function ProductGrid({
     ? selectedCategoryObj.parent_id && categoryById.has(String(selectedCategoryObj.parent_id))
       ? String(selectedCategoryObj.parent_id)
       : String(selectedCategoryObj.id)
-    : selectedCategory;
+    : // The menu may have been reloaded for someone who cannot sell this category.
+      categories.length > 0
+      ? null
+      : selectedCategory;
   const activeSubcategoryId =
     selectedCategoryObj?.parent_id && categoryById.has(String(selectedCategoryObj.parent_id))
       ? String(selectedCategoryObj.id)
@@ -411,7 +414,7 @@ export default function ProductGrid({
     return sortCategories(children, categorySort);
   }, [categories, activeRootId, categorySort]);
 
-  const filterCategoryId = selectedCategory ? activeSubcategoryId || String(activeRootId) : null;
+  const filterCategoryId = activeRootId ? activeSubcategoryId || String(activeRootId) : null;
 
   const sortedProducts = useMemo(() => sortProducts(products, itemSort), [products, itemSort]);
 

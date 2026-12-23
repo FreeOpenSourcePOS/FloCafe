@@ -4172,7 +4172,8 @@
       "ai_mcp": "本地 MCP 服务器",
       "partner": "配送合作伙伴",
       "delivery_job": "配送任务",
-      "cash_variance": "现金差异"
+      "cash_variance": "现金差异",
+      "menu_access": "允许销售的菜单分类"
     },
     "verb": {
       "created": "已创建",
@@ -5895,5 +5896,16 @@
     "viewReport": "查看报表",
     "history": "现金清点历史",
     "saved": "设置已保存"
+  },
+  "menuAccess": {
+    "title": "允许销售的菜单分类",
+    "description": "选择每个角色或员工可以销售的内容。店主和经理始终可以销售整个菜单，所有人仍可查看全部订单。",
+    "target": "角色或员工",
+    "useRole": "使用角色设置",
+    "all": "所有分类",
+    "selected": "仅限所选分类",
+    "selectedHint": "包含子分类。新分类不会自动添加，没有分类的商品会被隐藏。",
+    "selectOne": "请至少选择一个分类。",
+    "conflict": "这些设置已在其他会话中更改。请检查后重新保存。"
   }
 }

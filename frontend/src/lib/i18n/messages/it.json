@@ -4172,7 +4172,8 @@
       "ai_mcp": "Server MCP locale",
       "partner": "Partner di consegna",
       "delivery_job": "Consegna",
-      "cash_variance": "Differenza di cassa"
+      "cash_variance": "Differenza di cassa",
+      "menu_access": "Categorie del menu consentite"
     },
     "verb": {
       "created": "Creato",
@@ -5895,5 +5896,16 @@
     "viewReport": "Vedi report",
     "history": "Storico dei conteggi di cassa",
     "saved": "Impostazioni salvate"
+  },
+  "menuAccess": {
+    "title": "Categorie del menu consentite",
+    "description": "Scegli cosa può vendere ogni ruolo o membro del personale. Titolari e responsabili vendono sempre l'intero menu e tutti continuano a vedere ogni ordine.",
+    "target": "Ruolo o membro del personale",
+    "useRole": "Usa l'impostazione del ruolo",
+    "all": "Tutte le categorie",
+    "selected": "Solo le categorie selezionate",
+    "selectedHint": "Le sottocategorie sono incluse. Le nuove categorie non vengono aggiunte automaticamente e i prodotti senza categoria sono nascosti.",
+    "selectOne": "Seleziona almeno una categoria.",
+    "conflict": "Queste impostazioni sono state modificate in un'altra sessione. Controllale e salva di nuovo."
   }
 }

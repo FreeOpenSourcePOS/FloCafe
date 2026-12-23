@@ -149,7 +149,7 @@ export default function EditOrderItemModal({
   useEffect(() => {
     if (mode !== 'replace' || products.length > 0) return;
     api
-      .get('/products?active=1')
+      .get('/products?active=1&for_sale=1')
       .then((res) => setProducts((res.data?.products ?? res.data ?? []) as Product[]))
       .catch(() => toast.error(tOrders('editItemFailed')));
   }, [mode, products.length, tOrders]);

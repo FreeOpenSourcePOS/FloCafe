@@ -828,6 +828,7 @@ async function main() {
     ...STAFF_ACTIVITY_COLUMNS.map((entry: string[]) => entry.join('.')),
     'station_users.user_id',
     'user_permission_overrides.user_id',
+    'user_menu_access.user_id',
   ]);
   assertEqualOrThrow(
     referencing.filter((column) => !covered.has(column)).join(),

@@ -74,6 +74,30 @@ history** renders below the editor.
 `role_permission_overrides`, `user_permission_overrides`, and `authorization_audit_log` were added
 in schema migration v93.
 
+## Allowed menu categories
+
+**Staff > Allowed menu categories** limits what the cashier, server, and chef roles, or one staff
+member, can sell. This is separate from the permissions above and from the kitchen category
+assignment in `users.category_ids`, which only scopes kitchen display actions.
+
+- A role is set to **All** (the default) or **Selected**. A staff member uses the role setting unless
+  they have their own **All** or **Selected** setting. Owners and managers always sell the whole menu.
+- A selected category includes its subcategories at every depth. New top-level categories are not
+  added to a selected list, and products without a category are not sold under one. If every
+  selected category is removed, nothing can be sold.
+- The POS and the Server App load the menu with `for_sale=1`, so the grid, search, and barcode scan
+  show only what the signed-in person can sell. Other product and category lists are unchanged.
+- The backend refuses a restricted product with `403` and code `PRODUCT_NOT_ALLOWED` when it creates
+  an order, adds or replaces an item, raises a quantity, or restores a cancelled item. Lowering a
+  quantity, cancelling, and taking payment are not limited, and every order stays visible.
+- Customer QR and channel orders, including those a restricted person accepts, and API-key orders
+  are not limited.
+
+[`main/services/menu-access.ts`](../../main/services/menu-access.ts) holds the rules.
+`role_menu_access` and `user_menu_access` (schema migration v166) store only non-default settings,
+are included in database export and import, and changes are audited as `menu_access.updated`. An
+import applies them only when the importer has `authorization.manage`.
+
 ## Permission matrix
 
 The table below is the **shipped default** — what each role can reach with zero overrides applied,

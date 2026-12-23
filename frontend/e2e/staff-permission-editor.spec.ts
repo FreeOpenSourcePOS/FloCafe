@@ -281,6 +281,15 @@ async function startOwnerSession(
       return;
     }
 
+    if (path === '/api/authorization/menu-access' && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ roles: [], users: [], categories: [] }),
+      });
+      return;
+    }
+
     if (path === '/api/authorization/audit' && method === 'GET') {
       await route.fulfill({
         status: 200,
@@ -328,7 +337,7 @@ test('owner can override a role permission and see it saved', async ({ page }) =
   await expect(voidRow.getByText('Allowed', { exact: true })).toBeVisible();
 
   await voidRow.locator('select').selectOption('deny');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect.poll(() => putRequests.length).toBeGreaterThan(0);
   const [{ url, body }] = putRequests;
@@ -364,7 +373,7 @@ test('owner can grant a staff-specific permission exception', async ({ page }) =
   await expect(voidRow.getByText('Not allowed', { exact: true })).toBeVisible();
 
   await voidRow.locator('select').selectOption('allow');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect.poll(() => putRequests.length).toBeGreaterThan(0);
   const [{ url, body }] = putRequests;
@@ -391,6 +400,8 @@ test('permission change history lists prior overrides', async ({ page }) => {
 });
 
 /** The matrix's role tab is the only select that offers the owner's own role. */
+const matrix = (page: Page) => page.getByRole('region', { name: 'Role permissions' });
+
 const roleSelect = (page: Page) =>
   page.locator('select').filter({ has: page.locator('option[value="owner"]') });
 const rowFor = (page: Page, permissionId: string) => page.locator('tr', { hasText: permissionId });
@@ -415,7 +426,7 @@ test('a save that would strip the actor of an administrative capability names th
   expect(putRequests).toHaveLength(0);
 
   // It is a warning, not a client-side gate: the server stays the authority.
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => putRequests.length).toBe(1);
 });
 
@@ -457,7 +468,7 @@ test('a rejected save states the invariant and the remedy instead of a bare erro
 
   await roleSelect(page).selectOption('owner');
   await rowFor(page, 'settings.manage').locator('select').selectOption('deny');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect.poll(() => putRequests.length).toBe(1);
   await expect(page.getByTestId('permission-save-refusal')).toHaveText(
@@ -467,7 +478,7 @@ test('a rejected save states the invariant and the remedy instead of a bare erro
   await expect(
     rowFor(page, 'settings.manage').getByText('Not allowed', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await expect(matrix(page).getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -488,7 +499,7 @@ test('a 428 prompts for the PIN and re-submits with it exactly once', async ({ p
 
   await roleSelect(page).selectOption('owner');
   await rowFor(page, 'settings.manage').locator('select').selectOption('deny');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -529,7 +540,7 @@ test('a 428 the PIN does not clear refuses with an explanation instead of prompt
 
   await roleSelect(page).selectOption('owner');
   await rowFor(page, 'settings.manage').locator('select').selectOption('deny');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -556,7 +567,7 @@ test('an unexpected error shape still surfaces a message instead of doing nothin
 
   await roleSelect(page).selectOption('owner');
   await rowFor(page, 'settings.manage').locator('select').selectOption('deny');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect.poll(() => putRequests.length).toBe(1);
   // A real message, localised, rather than silence.
@@ -568,7 +579,7 @@ test('an unexpected error shape still surfaces a message instead of doing nothin
   await expect(
     rowFor(page, 'settings.manage').getByText('Not allowed', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await expect(matrix(page).getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 });
 
 test('a mistyped PIN leaves the prompt available again on the next save', async ({ page }) => {
@@ -598,7 +609,7 @@ test('a mistyped PIN leaves the prompt available again on the next save', async 
   await roleSelect(page).selectOption('owner');
   await rowFor(page, 'settings.manage').locator('select').selectOption('deny');
   // 1: the unconfirmed save, 2: the mistyped PIN, 3: the retry, 4: the correct PIN.
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   await submitPin('9999');
   await expect.poll(() => putRequests.length).toBe(2);
@@ -608,7 +619,7 @@ test('a mistyped PIN leaves the prompt available again on the next save', async 
 
   // A second attempt after the mistype must offer the prompt again, not leave
   // the owner with an error banner and no way to correct it.
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
   await submitPin('1234');
 
   await expect.poll(() => putRequests.length).toBe(4);
@@ -637,7 +648,7 @@ test('an owner with no PIN is refused with an explanation instead of a dead prom
 
   await roleSelect(page).selectOption('owner');
   await rowFor(page, 'settings.manage').locator('select').selectOption('deny');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await matrix(page).getByRole('button', { name: 'Save', exact: true }).click();
 
   await expect.poll(() => putRequests.length).toBe(1);
   await expect(page.getByTestId('permission-save-refusal')).toHaveText(

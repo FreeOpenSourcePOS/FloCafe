@@ -4242,7 +4242,8 @@
       "ai_mcp": "Local MCP server",
       "partner": "Delivery partner",
       "delivery_job": "Delivery job",
-      "cash_variance": "Cash variance"
+      "cash_variance": "Cash variance",
+      "menu_access": "Allowed menu categories"
     },
     "verb": {
       "created": "Created",
@@ -5895,5 +5896,16 @@
     "viewReport": "View report",
     "history": "Cash count history",
     "saved": "Settings saved"
+  },
+  "menuAccess": {
+    "title": "Allowed menu categories",
+    "description": "Choose what each role or staff member can sell. Owners and managers always sell the whole menu, and everyone still sees every order.",
+    "target": "Role or staff member",
+    "useRole": "Use the role setting",
+    "all": "All categories",
+    "selected": "Selected categories only",
+    "selectedHint": "Subcategories are included. New categories are not added automatically, and products without a category are hidden.",
+    "selectOne": "Select at least one category.",
+    "conflict": "These settings were changed in another session. Check them and save again."
   }
 }

@@ -713,7 +713,36 @@ export function migration150To165(getDb: () => Database.Database): Entry[] {
   ];
 }
 
-/** Migration 166: kitchen tickets that did not print, kept until they print or staff dismiss them. */
+/** Migration 166: which menu categories each role, or one staff member, may sell. No row means all. */
+export function menuAccessLimits(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS role_menu_access (
+      role TEXT PRIMARY KEY,
+      mode TEXT NOT NULL CHECK (mode IN ('all', 'selected')),
+      category_ids TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(category_ids)),
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS user_menu_access (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL CHECK (mode IN ('all', 'selected')),
+      category_ids TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(category_ids)),
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+export function migration150To166(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To165(getDb),
+    {
+      version: 166,
+      name: 'add_menu_access_limits',
+      up: () => menuAccessLimits(getDb()),
+    },
+  ];
+}
+
+/** Migration 167: kitchen tickets that did not print, kept until they print or staff dismiss them. */
 export function kotPrintFailures(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS kot_print_failures (
@@ -729,9 +758,9 @@ export function kotPrintFailures(db: Database.Database): void {
   `);
 }
 
-export function migration150To166(getDb: () => Database.Database): Entry[] {
+export function migration150To167(getDb: () => Database.Database): Entry[] {
   return [
-    ...migration150To165(getDb),
-    { version: 166, name: 'add_kot_print_failures', up: () => kotPrintFailures(getDb()) },
+    ...migration150To166(getDb),
+    { version: 167, name: 'add_kot_print_failures', up: () => kotPrintFailures(getDb()) },
   ];
 }

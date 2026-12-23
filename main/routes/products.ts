@@ -24,6 +24,7 @@ import * as net from 'net';
 import { asyncHandler } from '../middleware/async-handler';
 import { ACTIVE_CATEGORIES_CTE_CLAUSES } from './categories';
 import { recordAudit } from '../services/audit-log';
+import { allowedMenuCategories, staffId } from '../services/menu-access';
 import type { DomainEventType } from '../../shared/domain-events';
 
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
@@ -1215,6 +1216,12 @@ router.get('/', requirePermission('catalog.view'), (req: Request, res: Response)
     }
     if (req.query.low_stock === 'true') {
       query += ' AND p.track_inventory = 1 AND p.stock_quantity <= p.low_stock_threshold';
+    }
+
+    const allowed = req.query.for_sale === '1' ? allowedMenuCategories(staffId(req)) : null;
+    if (allowed) {
+      query += ' AND p.category_id IN (SELECT value FROM json_each(?))';
+      params.push(JSON.stringify([...allowed]));
     }
 
     query += ' ORDER BY p.sort_order, p.name';

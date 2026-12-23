@@ -40,6 +40,7 @@ import {
   type Customer,
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
+import { assertMayAddToOrder, type SaleProductRow } from '../services/menu-access';
 import {
   calculateOrderTotals,
   completedKdsProjectionCutoff,
@@ -1096,12 +1097,8 @@ interface OrderItemInput {
     | null;
 }
 
-function assertProductAvailableForSale(product: {
-  id: string;
-  name?: string | null;
-  deleted_at?: string | null;
-  is_active?: number | boolean | null;
-}): void {
+function assertProductAvailableForSale(product: SaleProductRow, actorUserId: string): void {
+  assertMayAddToOrder(actorUserId, product);
   const label = product.name || product.id;
   if (product.deleted_at) {
     throw Object.assign(new Error(`Product "${label}" is no longer available in the catalog.`), {
@@ -1158,7 +1155,7 @@ function insertOrderItems(
       });
     }
     if (!context.preserveSelections) {
-      assertProductAvailableForSale(product);
+      assertProductAvailableForSale(product, actorUserId);
     }
     const quantity = item.quantity;
     // Item discounts are applied via dedicated discount routes, not creation;
@@ -2587,7 +2584,7 @@ router.post(
               diagnosticCode: 'PRODUCT_NOT_FOUND',
             });
           }
-          assertProductAvailableForSale(product);
+          assertProductAvailableForSale(product, idempotencyUserId);
 
           const quantity = item.quantity;
           // Item discounts are applied via dedicated discount routes, not creation.
@@ -7422,6 +7419,10 @@ router.patch(
           );
           return { updatedOrder: currentOrder, items, changed: false };
         }
+        assertMayAddToOrder(actorId, {
+          id: currentItem.product_id,
+          name: currentItem.product_name,
+        });
 
         if (!isUnreleasedOrderRow(currentOrder)) {
           // Re-deduct the inventory quantity originally consumed by the item

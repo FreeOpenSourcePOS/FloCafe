@@ -476,7 +476,9 @@ test.describe
     // 2. Owner logs in and goes to /staff
     await loginViaUi(page, 'owner@flo.local', E2E_PASSWORD);
     await page.goto(`${E2E_BASE_URL}/staff`);
-    await expect(page.getByText('Forgotten Staff')).toBeVisible();
+    await expect(
+      page.getByRole('paragraph').filter({ hasText: /^Forgotten Staff$/ }),
+    ).toBeVisible();
 
     // 3. Locate target staff and click Reset PW
     const staffCard = page.locator('.bg-card').filter({ hasText: targetEmail });

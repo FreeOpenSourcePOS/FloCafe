@@ -190,6 +190,7 @@
     "tax": "Pajak",
     "loadMore": "Muat lebih banyak",
     "clear": "Hapus",
+    "selectAll": "Pilih semua",
     "noResults": "Tidak ada hasil yang cocok",
     "aiAssistant": "Asisten AI"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Kode yang dicetak akan berhenti berfungsi.",
     "rotated": "Kode baru siap. Cetak lagi.",
     "saved": "Tersimpan",
-    "selectAll": "Pilih semua",
     "selectNone": "Batal pilih semua",
     "sheetA4": "Cetak lembar (A4)",
     "sheetLetter": "Cetak lembar (Letter)",

@@ -190,6 +190,7 @@
     "tax": "Thuế",
     "loadMore": "Tải thêm",
     "clear": "Xóa",
+    "selectAll": "Chọn tất cả",
     "noResults": "Không có kết quả phù hợp",
     "aiAssistant": "Trợ lý AI"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Mã đã in sẽ ngừng hoạt động.",
     "rotated": "Mã mới đã sẵn sàng. Hãy in lại.",
     "saved": "Đã lưu",
-    "selectAll": "Chọn tất cả",
     "selectNone": "Bỏ chọn",
     "sheetA4": "In tờ (A4)",
     "sheetLetter": "In tờ (Letter)",

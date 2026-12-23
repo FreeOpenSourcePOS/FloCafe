@@ -190,6 +190,7 @@
     "tax": "Vergi",
     "loadMore": "Daha fazla yükle",
     "clear": "Temizle",
+    "selectAll": "Tümünü seç",
     "noResults": "Eşleşen sonuç yok",
     "aiAssistant": "Yapay zekâ asistanı"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Yazdırılmış kod çalışmayı bırakacak.",
     "rotated": "Yeni kod hazır. Yeniden yazdırın.",
     "saved": "Kaydedildi",
-    "selectAll": "Tümünü seç",
     "selectNone": "Seçimi kaldır",
     "sheetA4": "Sayfa yazdır (A4)",
     "sheetLetter": "Sayfa yazdır (Letter)",

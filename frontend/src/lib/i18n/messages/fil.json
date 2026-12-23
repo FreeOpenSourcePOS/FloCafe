@@ -190,6 +190,7 @@
     "tax": "Buwis",
     "loadMore": "Mag-load pa",
     "clear": "I-clear",
+    "selectAll": "Piliin lahat",
     "noResults": "Walang tugmang resulta",
     "aiAssistant": "Katulong na AI"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Titigil gumana ang naka-print na code.",
     "rotated": "Handa na ang bagong code. I-print ito ulit.",
     "saved": "Na-save",
-    "selectAll": "Piliin lahat",
     "selectNone": "Alisin ang pagpili",
     "sheetA4": "Mag-print ng mga sheet (A4)",
     "sheetLetter": "Mag-print ng mga sheet (Letter)",

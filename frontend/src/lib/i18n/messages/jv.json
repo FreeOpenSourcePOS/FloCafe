@@ -190,6 +190,7 @@
     "tax": "Pajeg",
     "loadMore": "Muat luwih akeh",
     "clear": "Busak",
+    "selectAll": "Pilih kabeh",
     "noResults": "Ora ana kasil sing cocog",
     "aiAssistant": "Asisten AI"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Kode sing wis dicithak bakal mandheg tumindak.",
     "rotated": "Kode anyar wis siap. Cithaken maneh.",
     "saved": "Kasimpen",
-    "selectAll": "Pilih kabeh",
     "selectNone": "Aja milih apa-apa",
     "sheetA4": "Cetak lembar (A4)",
     "sheetLetter": "Cetak lembar (Letter)",

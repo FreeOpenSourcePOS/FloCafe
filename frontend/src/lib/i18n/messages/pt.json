@@ -190,6 +190,7 @@
     "back": "Voltar",
     "loadMore": "Carregar mais",
     "clear": "Limpar",
+    "selectAll": "Selecionar tudo",
     "noResults": "Nenhum resultado correspondente",
     "aiAssistant": "Assistente de IA"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "O código impresso deixará de funcionar.",
     "rotated": "Novo código pronto. Imprima novamente.",
     "saved": "Salvo",
-    "selectAll": "Selecionar tudo",
     "selectNone": "Limpar seleção",
     "sheetA4": "Imprimir folhas (A4)",
     "sheetLetter": "Imprimir folhas (Carta)",

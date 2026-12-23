@@ -190,6 +190,7 @@
     "tax": "Tax",
     "loadMore": "Load more",
     "clear": "Clear",
+    "selectAll": "Select all",
     "noResults": "No matching results",
     "aiAssistant": "AI assistant"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "The printed code will stop working.",
     "rotated": "New code ready. Print it again.",
     "saved": "Saved",
-    "selectAll": "Select all",
     "selectNone": "Select none",
     "sheetA4": "Print sheets (A4)",
     "sheetLetter": "Print sheets (Letter)",

@@ -190,6 +190,7 @@
     "back": "Indietro",
     "loadMore": "Carica altro",
     "clear": "Cancella",
+    "selectAll": "Seleziona tutto",
     "noResults": "Nessun risultato corrispondente",
     "aiAssistant": "Assistente IA"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Il codice stampato smetterà di funzionare.",
     "rotated": "Nuovo codice pronto. Stampalo di nuovo.",
     "saved": "Salvato",
-    "selectAll": "Seleziona tutto",
     "selectNone": "Deseleziona tutto",
     "sheetA4": "Stampa fogli (A4)",
     "sheetLetter": "Stampa fogli (Letter)",

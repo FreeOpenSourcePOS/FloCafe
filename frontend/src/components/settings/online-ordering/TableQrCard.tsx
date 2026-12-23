@@ -373,7 +373,7 @@ export function TableQrCard({
             variant="outline"
             onClick={() => setSelected(new Set(selected.size ? [] : codes.map((code) => code.id)))}
           >
-            {selected.size ? t('selectNone') : t('selectAll')}
+            {selected.size ? t('selectNone') : tCommon('selectAll')}
           </Button>
           {confirming === 'all' ? (
             <>

@@ -190,6 +190,7 @@
     "back": "Mbrapa",
     "loadMore": "Ngarko më shumë",
     "clear": "Pastro",
+    "selectAll": "Zgjidh të gjitha",
     "noResults": "Nuk ka rezultate përputhëse",
     "aiAssistant": "Asistenti AI"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Kodi i printuar do të pushojë së punuari.",
     "rotated": "Kodi i ri është gati. Printoje përsëri.",
     "saved": "U ruajt",
-    "selectAll": "Zgjidh të gjitha",
     "selectNone": "Hiq zgjedhjen",
     "sheetA4": "Printo fletë (A4)",
     "sheetLetter": "Printo fletë (Letter)",

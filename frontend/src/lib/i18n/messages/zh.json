@@ -190,6 +190,7 @@
     "back": "返回",
     "loadMore": "加载更多",
     "clear": "清除",
+    "selectAll": "全选",
     "noResults": "没有匹配的结果",
     "aiAssistant": "AI 助手"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "已打印的二维码将失效。",
     "rotated": "新二维码已就绪，请重新打印。",
     "saved": "已保存",
-    "selectAll": "全选",
     "selectNone": "取消全选",
     "sheetA4": "打印整张（A4）",
     "sheetLetter": "打印整张（Letter）",

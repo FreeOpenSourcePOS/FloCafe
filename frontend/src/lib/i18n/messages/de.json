@@ -190,6 +190,7 @@
     "back": "Zurück",
     "loadMore": "Mehr laden",
     "clear": "Leeren",
+    "selectAll": "Alle auswählen",
     "noResults": "Keine passenden Ergebnisse",
     "aiAssistant": "KI-Assistent"
   },
@@ -4801,7 +4802,6 @@
     "rotateConfirm": "Der gedruckte Code funktioniert danach nicht mehr.",
     "rotated": "Neuer Code bereit. Bitte erneut drucken.",
     "saved": "Gespeichert",
-    "selectAll": "Alle auswählen",
     "selectNone": "Auswahl aufheben",
     "sheetA4": "Bögen drucken (A4)",
     "sheetLetter": "Bögen drucken (Letter)",

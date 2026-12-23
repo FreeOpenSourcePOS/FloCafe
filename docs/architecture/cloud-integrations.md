@@ -792,7 +792,8 @@ refused by CORS.
 time. It is not a staff token and reaches no staff route. Each key names one external system, which
 marks its orders and mappings. A key acts with the authority of the active staff member accountable
 for it: a scope that person no longer holds is dropped, and deactivating that staff account revokes
-the key rather than escalating it to an owner.
+the key rather than escalating it to an owner. "Select all" in the key form leaves out
+`SENSITIVE_SCOPES` (`payments:record`), which the owner ticks separately.
 
 **Writes** run the same handlers as the POS, so prices, tax, stock and the prepayment rules have one
 implementation. The audit log and domain events name the key as actor. Where a record must name a

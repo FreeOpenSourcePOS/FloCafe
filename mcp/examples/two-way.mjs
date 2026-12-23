@@ -5,13 +5,25 @@
  *   FloCafe to website: a signed webhook, then a read, keeps `orders` up to date.
  *
  * Environment: FLOCAFE_URL (ends in /api/integrations/v1), FLOCAFE_API_KEY,
- * FLOCAFE_WEBHOOK_SECRET, PORT (8787). Put the receiver behind public https.
- * This sample keeps its data in memory and leaves out your own sign-in on /orders.
+ * FLOCAFE_WEBHOOK_SECRET, WEBSITE_ORDER_TOKEN, PORT (8787). Put it behind public https.
+ * Your website sends WEBSITE_ORDER_TOKEN as a bearer token, so visitors cannot order directly.
+ * This sample keeps its data in memory.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 
-const { FLOCAFE_URL, FLOCAFE_API_KEY, FLOCAFE_WEBHOOK_SECRET, PORT = '8787' } = process.env;
+const {
+  FLOCAFE_URL,
+  FLOCAFE_API_KEY,
+  FLOCAFE_WEBHOOK_SECRET,
+  WEBSITE_ORDER_TOKEN,
+  PORT = '8787',
+} = process.env;
+if (!FLOCAFE_URL || !FLOCAFE_API_KEY || !FLOCAFE_WEBHOOK_SECRET || !WEBSITE_ORDER_TOKEN) {
+  console.error('Set FLOCAFE_URL, FLOCAFE_API_KEY, FLOCAFE_WEBHOOK_SECRET and WEBSITE_ORDER_TOKEN');
+  process.exit(1);
+}
+const MAX_BODY_BYTES = 256 * 1024;
 const REPLAY_WINDOW_SECONDS = 300;
 
 /** Website order id to what the store last said about it. */
@@ -35,14 +47,19 @@ async function flocafe(method, path, { body, repeatKey } = {}) {
   return reply;
 }
 
+function same(given, expected) {
+  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const isFromWebsite = (headers) =>
+  same(String(headers.authorization ?? ''), `Bearer ${WEBSITE_ORDER_TOKEN}`);
+
 function isFromStore(headers, rawBody) {
   const time = String(headers['x-flo-timestamp'] ?? '');
   if (!(Math.abs(Date.now() / 1000 - Number(time)) < REPLAY_WINDOW_SECONDS)) return false;
-  const expected = Buffer.from(
-    `v1=${createHmac('sha256', FLOCAFE_WEBHOOK_SECRET).update(`${time}.${rawBody}`).digest('hex')}`,
-  );
-  const given = Buffer.from(String(headers['x-flo-signature'] ?? ''));
-  return given.length === expected.length && timingSafeEqual(given, expected);
+  const hmac = createHmac('sha256', FLOCAFE_WEBHOOK_SECRET).update(`${time}.${rawBody}`);
+  return same(String(headers['x-flo-signature'] ?? ''), `v1=${hmac.digest('hex')}`);
 }
 
 async function refresh(storeOrderId) {
@@ -75,7 +92,12 @@ async function catchUp() {
 
 async function readBody(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(chunk);
+  }
   return Buffer.concat(chunks).toString('utf8');
 }
 
@@ -83,7 +105,10 @@ const server = createServer(async (req, res) => {
   const answer = (status, body) =>
     res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body ?? {}));
   try {
+    const isOrder = req.url === '/orders' || req.url?.startsWith('/orders/');
+    if (isOrder && !isFromWebsite(req.headers)) return answer(401);
     const raw = await readBody(req);
+    if (raw === null) return res.writeHead(413, { Connection: 'close' }).end();
     if (req.method === 'POST' && req.url === '/flocafe') {
       if (!isFromStore(req.headers, raw)) return answer(401);
       // Answer first: the store waits 10 seconds and retries later.

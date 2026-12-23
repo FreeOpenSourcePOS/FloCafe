@@ -27,6 +27,10 @@ export function hideSecrets(value: unknown, hideLinks = false): unknown {
   );
 }
 
+/** Table links open an order page, so the replies of those routes hide them too. */
+export const hideReplySecrets = (path: string, body: unknown): unknown =>
+  hideSecrets(body, path.startsWith('/api/table-qr'));
+
 // Who approved something, or a code that proves it, is never an agent's to say.
 const APPROVER = /^(override_?pin|(approver|manager|actor|approved_by)_?(user_?)?id|approved_by)$/i;
 

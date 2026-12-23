@@ -1,7 +1,6 @@
 /**
- * Runs one catalog operation through the store's own API, so every permission
- * check, limit and rule a screen meets also applies here. A one-time header made
- * in this process stands in for a sign-in; it is worth nothing after one request.
+ * Runs one catalog operation through the store's own API, so its checks and limits apply.
+ * A one-time header made in this process stands in for a sign-in.
  */
 import { randomBytes } from 'node:crypto';
 import type { Request } from 'express';

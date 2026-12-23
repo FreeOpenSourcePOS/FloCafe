@@ -282,19 +282,31 @@ export function updateMcpToken(actorId: string, id: string, input: McpTokenInput
   });
 }
 
+/** Ends every token of a staff member who is archived, so a restore brings none back. */
+export function revokeMcpTokensOfUser(userId: string): void {
+  const rows = getDatabase()
+    .prepare('SELECT id, label FROM ai_mcp_tokens WHERE user_id = ?')
+    .all(userId) as Pick<TokenRow, 'id' | 'label'>[];
+  for (const row of rows) endToken(row);
+}
+
+function endToken(row: Pick<TokenRow, 'id' | 'label'>, actorId?: string): void {
+  getDatabase().prepare('DELETE FROM ai_mcp_tokens WHERE id = ?').run(row.id);
+  cancelPendingForMcpToken(row.id);
+  recordAudit({
+    action: 'ai_mcp_token.revoked',
+    entityId: row.id,
+    entityName: row.label,
+    ...(actorId ? { actor: { type: 'staff' as const, id: actorId } } : {}),
+    events: null,
+  });
+}
+
 export function revokeMcpToken(actorId: string, id: string): void {
   withTxn(() => {
     const row = rowById(id);
     if (!row) throw new AiError(404, 'Token not found');
-    getDatabase().prepare('DELETE FROM ai_mcp_tokens WHERE id = ?').run(id);
-    cancelPendingForMcpToken(id);
-    recordAudit({
-      action: 'ai_mcp_token.revoked',
-      entityId: id,
-      entityName: row.label,
-      actor: { type: 'staff', id: actorId },
-      events: null,
-    });
+    endToken(row, actorId);
   });
 }
 

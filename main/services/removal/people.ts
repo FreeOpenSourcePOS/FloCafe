@@ -16,6 +16,7 @@ import { canModifyTargetStaff, syncRegisteredOwnerEmail } from '../../routes/sta
 import { assertAdministrationReachable } from '../authorization';
 import { cloudSync } from '../cloud-sync';
 import { revokeApiKeysByCreator } from '../integrations/keys';
+import { revokeMcpTokensOfUser } from '../mcp/tokens';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 
 const OPEN_ORDER = "status NOT IN ('completed', 'cancelled')";
@@ -327,6 +328,7 @@ registerRemovalAdapter('staff', {
         'UPDATE users SET is_active = 0, tokens_valid_after = ?, updated_at = ? WHERE id = ?',
       ).run(nextTokensValidAfterTimestamp(), now(), id);
       revokeApiKeysByCreator(id, db);
+      revokeMcpTokensOfUser(id);
     } else {
       db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(now(), id);
     }

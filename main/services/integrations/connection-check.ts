@@ -1,7 +1,6 @@
 /**
  * Proves an integration works both ways: a signed test event carries a one-time
- * code, and the outside system sends that code back with its API key. Nothing in
- * the store changes, and an unfinished check is forgotten on restart.
+ * code, and the outside system sends it back with its key. Kept in memory only.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseAdmissionReservation } from '../../db';
@@ -9,7 +8,7 @@ import { IntegrationError } from './errors';
 import { getWebhook, sendTestEvent } from './webhooks';
 
 const CHECK_TTL_MS = 5 * 60_000;
-const MAX_CHECKS = 50;
+const MAX_CHECKS_PER_WEBHOOK = 5;
 
 type Check = {
   id: string;
@@ -26,9 +25,12 @@ const checks = new Map<string, Check>();
 
 const open = (check: Check) => Date.now() - check.startedAt < CHECK_TTL_MS;
 
-function prune(): void {
-  for (const [id, check] of checks) {
-    if (!open(check) || checks.size >= MAX_CHECKS) checks.delete(id);
+/** Drops ended checks and this webhook's oldest; the checks of other webhooks stay. */
+function prune(webhookId: string): void {
+  for (const [id, check] of checks) if (!open(check)) checks.delete(id);
+  const own = [...checks.values()].filter((check) => check.webhookId === webhookId);
+  for (const check of own.slice(0, Math.max(0, own.length - MAX_CHECKS_PER_WEBHOOK + 1))) {
+    checks.delete(check.id);
   }
 }
 
@@ -69,7 +71,7 @@ export async function startConnectionCheck(
   keyId: string | null,
   options?: { admission?: DatabaseAdmissionReservation },
 ): Promise<ConnectionCheck> {
-  prune();
+  prune(webhookId);
   const check: Check = {
     id: randomUUID(),
     code: randomBytes(16).toString('hex'),

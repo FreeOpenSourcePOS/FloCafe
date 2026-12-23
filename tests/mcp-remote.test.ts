@@ -147,6 +147,7 @@ async function main() {
     FLOCAFE_URL: `${base}/api/integrations/v1`,
     FLOCAFE_API_KEY: website.secret,
     FLOCAFE_WEBHOOK_SECRET: hook.secret,
+    WEBSITE_ORDER_TOKEN: 'website-token',
     PORT: String(port),
   });
   let log = '';
@@ -155,7 +156,12 @@ async function main() {
   await until(async () => (log.includes('Listening') ? true : null), `sample start: ${log}`);
 
   const site = (method: string, url: string, body?: unknown) =>
-    store.request(method, `http://127.0.0.1:${port}${url}`, {}, body);
+    store.request(
+      method,
+      `http://127.0.0.1:${port}${url}`,
+      { Authorization: 'Bearer website-token' },
+      body,
+    );
   const { check } = await staff('POST', `/webhooks/${hook.webhook.id}/check`);
   const passed = await until(async () => {
     const reply = await staff('GET', `/checks/${check.id}`);
@@ -164,6 +170,13 @@ async function main() {
   assert.equal(passed.status, 'passed', JSON.stringify(passed));
 
   const wanted = { website_order_id: 'web-1', items: [{ product_id: 'p1', quantity: 2 }] };
+  const stranger = await store.request('POST', `http://127.0.0.1:${port}/orders`, {}, wanted);
+  assert.equal(stranger.status, 401);
+  const huge = await store
+    .request('POST', `http://127.0.0.1:${port}/flocafe`, {}, 'x'.repeat(5_000_000))
+    .catch(() => ({ status: 413 }));
+  assert.equal(huge.status, 413, 'an oversized body is refused before it is kept');
+  assert.equal(db.prepare('SELECT COUNT(*) FROM orders').pluck().get(), 0);
   const order = await site('POST', '/orders', wanted);
   assert.equal(order.status, 201, `${JSON.stringify(order.body)} ${log}`);
   assert.equal((await site('POST', '/orders', wanted)).body.id, order.body.id);

@@ -20,6 +20,21 @@ const PRICE_FIELDS = new Set([
   'discount_percentage',
 ]);
 
+const CHARGE_FIELDS = [
+  'waived_charge_ids',
+  'waivedChargeIds',
+  'packaging_charge',
+  'delivery_charge',
+  'service_charge',
+];
+
+/** An agent may leave charges to the store, but not waive one or name its amount. */
+const changesCharges = (body: Record<string, unknown>): boolean =>
+  CHARGE_FIELDS.some((name) => {
+    const value = body[name];
+    return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null;
+  });
+
 /** How far this exact request may go. */
 export function effectiveClass(operation: Operation, request: Request): OperationClass {
   const { id } = operation;
@@ -34,7 +49,7 @@ export function effectiveClass(operation: Operation, request: Request): Operatio
   }
   if (
     ['POST /api/orders', 'POST /api/orders/:id/items', 'POST /api/held-orders'].includes(id) &&
-    carries(request.body.items, PRICE_FIELDS)
+    (carries(request.body.items, PRICE_FIELDS) || changesCharges(request.body))
   ) {
     return 'screen';
   }

@@ -65,13 +65,15 @@ orders to FloCafe and follows their status.
 2. Put the program behind a public `https` address. A webhook cannot be sent to a private address.
 3. Add a webhook for `https://<your address>/flocafe` with the events `order.created` and
    `order.status_changed`, linked to the key.
-4. Start the program with the key and the webhook secret in its environment:
+4. Make a long random `WEBSITE_ORDER_TOKEN`. Your website sends it as `Authorization: Bearer` with
+   every order, so a visitor cannot send orders to the program directly.
+5. Start the program with these values in its environment:
 
    ```sh
-   FLOCAFE_URL=https://<store>/api/integrations/v1 FLOCAFE_API_KEY=... FLOCAFE_WEBHOOK_SECRET=... node mcp/examples/two-way.mjs
+   FLOCAFE_URL=https://<store>/api/integrations/v1 FLOCAFE_API_KEY=... FLOCAFE_WEBHOOK_SECRET=... WEBSITE_ORDER_TOKEN=... node mcp/examples/two-way.mjs
    ```
 
-5. Ask the agent to run `integration_check`. It reports `passed` when the signed event arrived and the
+6. Ask the agent to run `integration_check`. It reports `passed` when the signed event arrived and the
    program answered with its key. Otherwise it names the step that failed.
 
 What the sample shows:

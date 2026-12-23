@@ -1,7 +1,6 @@
 /**
- * Requests an outside agent prepares and a person decides in the app. The agent
- * only ever learns the outcome; nothing here runs without the person whose
- * token asked, and everything is checked again at the moment they agree.
+ * Requests an agent prepares and the person whose token asked decides in the app.
+ * Everything is checked again at the moment they agree.
  */
 import bcrypt from 'bcryptjs';
 import {
@@ -43,7 +42,7 @@ import {
 } from './operations';
 import { pageReply } from './paging';
 import { approverFields, needsPassword } from './rules';
-import { hideSecrets } from './secrets';
+import { hideReplySecrets, hideSecrets } from './secrets';
 import { requesterEnabled, resolveRequester } from './requesters';
 import type { VerifiedAiMcpAuth } from './tokens';
 
@@ -199,6 +198,9 @@ function agentView(row: ConfirmationRow) {
     subject: preview.subject,
     expires_at: expiresAt,
     ...(next[status] ? { next: next[status] } : {}),
+    ...(row.error_code === 'outcome_unknown'
+      ? { next: 'The change may have been saved. Read the record before you prepare it again.' }
+      : {}),
     ...(error ? { error } : {}),
     ...(row.result_json ? { result: JSON.parse(row.result_json) as unknown } : {}),
   };
@@ -348,6 +350,18 @@ export async function approveRequest(
   }
 
   const args = JSON.parse(row.args_json) as StoredArgs;
+  const typed = isRecord(input.fields) ? input.fields : {};
+  const extra: Record<string, string> = {};
+  for (const field of preview.approverFields) {
+    const value = typed[field];
+    if (typeof value !== 'string' || !value) {
+      throw new ApprovalError(400, 'field_needed', `Enter the ${field}`);
+    }
+    extra[field] = value;
+  }
+  if (preview.needsPassword) await checkSecret(userId, input.secret);
+
+  // Checked last, right before the change runs, so little can change in between.
   let request: OperationRequest;
   try {
     request = checkRequest(auth, args);
@@ -361,17 +375,6 @@ export async function approveRequest(
     closePending(id, 'expired', refusal.code, refusal.message);
     throw new ApprovalError(409, refusal.code, refusal.message);
   }
-
-  const typed = isRecord(input.fields) ? input.fields : {};
-  const extra: Record<string, string> = {};
-  for (const field of preview.approverFields) {
-    const value = typed[field];
-    if (typeof value !== 'string' || !value) {
-      throw new ApprovalError(400, 'field_needed', `Enter the ${field}`);
-    }
-    extra[field] = value;
-  }
-  if (preview.needsPassword) await checkSecret(userId, input.secret);
   if (!claimConfirmation(id, userId)) {
     throw new ApprovalError(409, 'used', 'This request was already decided');
   }
@@ -394,13 +397,20 @@ export async function approveRequest(
   }
   const done = reply.status < 400;
   if (done) {
-    const { data, page } = pageReply(hideSecrets(reply.body), 0, RESULT_BYTES);
+    const { data, page } = pageReply(
+      hideReplySecrets(request.operation.path, reply.body),
+      0,
+      RESULT_BYTES,
+    );
     finishConfirmation(id, {
       ok: true,
       result: { status: reply.status, body: page ? { ...(data as object), page } : data },
     });
   } else {
-    const { code, message } = failed({ ...reply, body: hideSecrets(reply.body) });
+    const { code, message } = failed({
+      ...reply,
+      body: hideReplySecrets(request.operation.path, reply.body),
+    });
     finishConfirmation(id, { ok: false, code, message });
   }
   recordDecision(row, 'approved', done ? 'success' : 'failure');

@@ -37,7 +37,12 @@ import { createServer } from 'node:http';
 const { FLOCAFE_URL, FLOCAFE_KEY, FLOCAFE_WEBHOOK_SECRET } = process.env;
 createServer(async (req, res) => {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 262144) return res.writeHead(413, { Connection: 'close' }).end();
+    chunks.push(chunk);
+  }
   const body = Buffer.concat(chunks).toString('utf8');
   const time = req.headers['x-flo-timestamp'];
   const expected = 'v1=' + createHmac('sha256', FLOCAFE_WEBHOOK_SECRET).update(time + '.' + body).digest('hex');

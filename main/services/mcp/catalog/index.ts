@@ -107,7 +107,10 @@ const known = [...byId.keys(), ...NOT_OFFERED_REASONS.keys()].map((id) => {
     id,
     method,
     literals: literalCount(pattern),
-    match: new RegExp(`^${pattern.replace(/[.]/g, '\\.').replace(/:\w+/g, '[^/]+')}/?$`, 'i'),
+    match: new RegExp(
+      `^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+')}/?$`,
+      'i',
+    ),
   };
 });
 

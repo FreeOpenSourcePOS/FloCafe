@@ -30,6 +30,13 @@ async function startReceiver(code: string, port: number, env: Record<string, str
   throw new Error('The sample receiver did not start');
 }
 
+const staffHook = (store: any, session: string, port: number) =>
+  store.app(session, 'POST', '/api/integrations/webhooks', {
+    label: 'Other',
+    url: `http://127.0.0.1:${port}/other`,
+    event_types: ['table.created'],
+  });
+
 async function main() {
   electronApp.isPackaged = false;
   const store = await openStore();
@@ -222,6 +229,15 @@ async function main() {
   assert.equal(passed.check.answer.key, 'Website');
   const own = await v1(website.secret, 'POST', `/webhooks/${webhookId}/check`);
   assert.equal(own.body.check.event.ok, true, JSON.stringify(own.body));
+  const checks = require('../main/services/integrations/connection-check');
+  await staffHook(store, session, port);
+  const otherHook = db
+    .prepare("SELECT id FROM webhook_endpoints WHERE label = 'Other'")
+    .pluck()
+    .get();
+  for (let i = 0; i < 7; i += 1) await checks.startConnectionCheck(otherHook, null);
+  assert.equal(checks.readConnectionCheck(own.body.check.id).id, own.body.check.id);
+  await store.app(session, 'DELETE', `/api/integrations/webhooks/${otherHook}`);
   const stranger = await newKey('Stranger', ['webhooks:manage']);
   for (const url of [
     `/webhooks/${webhookId}/deliveries`,

@@ -67,6 +67,31 @@ async function main() {
   assert.equal((await decide(id, 'approve')).status, 409, 'a request runs once');
   assert.equal((await state(id)).status, 'executed');
 
+  // Charges an agent waives or names are finished on screen; plain orders are not.
+  const cart = { type: 'takeaway', items: [{ product_id: 'p1', quantity: 1 }] };
+  for (const extra of [{ waived_charge_ids: ['c1'] }, { delivery_charge: 0 }]) {
+    const refused = await store.tool(agent.token, 'operations_write', {
+      operation: 'POST /api/orders',
+      body: { ...cart, ...extra },
+      idempotency_key: `charge-${Object.keys(extra)[0]}`,
+    });
+    assert.equal(refused.code, 'approval_needed', JSON.stringify(refused));
+  }
+  const { effectiveClass } = require('../main/services/mcp/rules');
+  const { operationById } = require('../main/services/mcp/catalog');
+  const kind = (id: string, body: object) => effectiveClass(operationById(id), { path: {}, body });
+  assert.equal(kind('POST /api/orders', { ...cart, waived_charge_ids: [] }), 'write');
+  assert.equal(kind('POST /api/held-orders', { waivedChargeIds: ['c1'] }), 'screen');
+
+  // Rotated table links stay out of the agent's copy of the reply.
+  const { hideReplySecrets } = require('../main/services/mcp/secrets');
+  const linked = { codes: [{ id: 'q1', token: 'abc', link: 'https://shop.example.com/t/abc' }] };
+  assert.ok(!JSON.stringify(hideReplySecrets('/api/table-qr/rotate', linked)).includes('abc'));
+  const rotate = await prepare({ operation: 'POST /api/table-qr/rotate', body: { target: 'all' } });
+  assert.equal(rotate.ok, true, JSON.stringify(rotate));
+  assert.equal((await decide(rotate.data.request_id, 'approve')).status, 200);
+  assert.ok(!/https?:\/\//.test(JSON.stringify((await state(rotate.data.request_id)).result)));
+
   // The audit log holds who asked and who agreed.
   const audit = (action: string) =>
     db.prepare('SELECT * FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT 1').get(action);
@@ -210,6 +235,15 @@ async function main() {
   // The in-app assistant's list does not show agent requests, and cannot run them.
   const chat = await store.app(session, 'GET', '/api/ai/confirmations');
   assert.ok(!JSON.stringify(chat.body).includes('mcp.operation'));
+
+  // Archiving a person ends their tokens for good.
+  const theirs = store.token('o2', 'write', everything);
+  assert.equal((await store.rpc(theirs.token, 'tools/list')).status, 200);
+  for (const action of ['archive', 'restore']) {
+    const done = await store.app(session, 'POST', '/api/removal/staff/o2', { action });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+  }
+  assert.equal((await store.rpc(theirs.token, 'tools/list')).status, 401);
 
   await store.close();
   console.log('MCP approvals: all checks passed');

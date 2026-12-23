@@ -159,7 +159,7 @@ const PAGE_DEFINITIONS: readonly PageDefinition[] = [
     navKey: 'agentRequests',
     icon: 'dashboard',
     keywords: ['mcp', 'ai', 'agent', 'approve', 'approvals', 'requests'],
-    isVisible: (ctx) => tenantCan(ctx.tenant, 'ai.manage'),
+    isVisible: (ctx) => tenantCan(ctx.tenant, 'ai.use'),
   },
   {
     id: 'page-channel-orders',

@@ -19,7 +19,7 @@ import {
 } from './catalog';
 import { McpError } from './errors';
 import { approverFields, effectiveClass, needsPassword } from './rules';
-import { hideSecrets, refusedField } from './secrets';
+import { hideReplySecrets, refusedField } from './secrets';
 import type { VerifiedAiMcpAuth } from './tokens';
 
 const SEARCH_LIMIT = 40;
@@ -209,7 +209,7 @@ export async function runRequest(
   );
   return {
     status: reply.status,
-    body: hideSecrets(reply.body, operation.path.startsWith('/api/table-qr')),
+    body: hideReplySecrets(operation.path, reply.body),
   };
 }
 

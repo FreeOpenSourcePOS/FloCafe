@@ -633,6 +633,22 @@
   ],
   "fixes": [
     {
+      "id": "refused-order-reason",
+      "title": "No clear reason when an order was refused",
+      "summary": "Some refused orders and added items showed only a general error. More of them now say what is wrong, such as an unavailable product, table or customer.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/order-refusal-message.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1855"]
+    },
+    {
+      "id": "stuck-added-items",
+      "title": "Added items stuck without a clear result",
+      "summary": "If the app could not confirm that items were added, it blocked adding more. Staff can now open the order to check, try again, or discard the waiting items.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/pending-append.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1855"]
+    },
+    {
       "id": "partner-auto-accept-delivery",
       "title": "Automatically accepted partner orders lost who delivers",
       "summary": "With automatic acceptance, the order could be saved without who delivers it, and the automatically printed kitchen ticket left out the delivery partner details.",

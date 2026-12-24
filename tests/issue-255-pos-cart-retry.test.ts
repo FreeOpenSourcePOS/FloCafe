@@ -45,6 +45,31 @@ function addon(id: number | string, overrides: Record<string, unknown> = {}) {
 }
 
 function main() {
+  // A discarded attempt is not reused: the very same items get a new key, names or not.
+  {
+    const storage = new MemoryStorage();
+    const items = [{ product_id: 'discard-item', quantity: 1 }];
+    let keys = 0;
+    const options = {
+      userId: 'discarding-cashier',
+      orderId: '7',
+      fingerprint: buildAppendItemsFingerprint('7', items),
+      createKey: () => `discard-key-${++keys}`,
+      items,
+      now: 100,
+    };
+    const stuck = getOrCreateAppendAttempt(storage, options);
+    assert.equal(stuck.itemNames, undefined);
+    assert.equal(clearAppendAttempt(storage, stuck), true);
+    const next = getOrCreateAppendAttempt(storage, { ...options, itemNames: ['Tea'] });
+    assert.notEqual(next.idempotencyKey, stuck.idempotencyKey);
+    assert.equal(next.fingerprint, stuck.fingerprint);
+    assert.deepEqual(
+      readAppendAttempt(storage, { userId: 'discarding-cashier', now: 101 })?.itemNames,
+      ['Tea'],
+    );
+  }
+
   // The old delimiter-joined identity made these two different configurations
   // produce the same string: "burger-a-b-c".
   const delimiterFirst = generateCartItemId('burger-a', null, [], 'b-c');

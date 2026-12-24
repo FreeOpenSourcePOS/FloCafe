@@ -3111,7 +3111,7 @@
     "terms": "Termini e condizioni",
     "termsAnd": "e",
     "termsIntro": "Accetto il FloPOS",
-    "timezoneHint": "Precompilato dal tuo paese. I negozio in paesi con più fusi orari possono scegliere il loro fuso orario locale effettivo.",
+    "timezoneHint": "Precompilato dal tuo paese o da questo computer. Controlla che sia il fuso orario locale del tuo negozio.",
     "timezoneLabel": "Fuso orario",
     "welcome": "Benvenuto in FloCafe",
     "hybridLabel": "Servizio rapido + ristorazione",

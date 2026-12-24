@@ -3111,7 +3111,7 @@
     "terms": "Nutzungsbedingungen",
     "termsAnd": "und",
     "termsIntro": "Ich stimme den Nutzungsbedingungen von FloPOS zu",
-    "timezoneHint": "Aus Ihrem Land vorausgefüllt. Geschäfte in Ländern mit mehreren Zeitzonen können ihre tatsächliche lokale Zeitzone auswählen.",
+    "timezoneHint": "Aus Ihrem Land oder von diesem Computer vorausgefüllt. Prüfen Sie, ob es die lokale Zeitzone Ihres Geschäfts ist.",
     "timezoneLabel": "Zeitzone",
     "welcome": "Willkommen",
     "hybridLabel": "Schnellservice + gehobene Gastronomie",

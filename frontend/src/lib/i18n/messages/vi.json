@@ -3111,7 +3111,7 @@
     "terms": "Điều khoản và điều kiện",
     "termsAnd": "và",
     "termsIntro": "Tôi đồng ý với FloPOS",
-    "timezoneHint": "Tự động điền theo quốc gia. Cửa hàng tại quốc gia có nhiều múi giờ có thể chọn múi giờ địa phương thực tế.",
+    "timezoneHint": "Được điền sẵn theo quốc gia hoặc máy tính này. Hãy kiểm tra đó là múi giờ địa phương của cửa hàng.",
     "timezoneLabel": "Múi giờ",
     "welcome": "Chào mừng đến với FloCafe",
     "hybridLabel": "Phục vụ nhanh + nhà hàng cao cấp",

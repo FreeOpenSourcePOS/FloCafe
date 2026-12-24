@@ -3111,7 +3111,7 @@
     "terms": "FloCafe'yi kullanarak yerel veri saklama ilkelerini kabul etmiş olursunuz.",
     "termsAnd": "ve",
     "termsIntro": "FloPOS kullanım koşullarını kabul ediyorum",
-    "timezoneHint": "Ülkenize göre otomatik seçildi. Birden çok saat dilimi olan ülkelerde yerel saat diliminizi belirleyebilirsiniz.",
+    "timezoneHint": "Ülkenize veya bu bilgisayara göre dolduruldu. İşletmenizin yerel saat dilimi olduğunu kontrol edin.",
     "timezoneLabel": "Saat Dilimi",
     "welcome": "FloCafe'ye Hoş Geldiniz",
     "hybridLabel": "Hızlı servis + fine dining",

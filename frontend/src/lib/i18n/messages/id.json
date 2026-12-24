@@ -3111,7 +3111,7 @@
     "terms": "Syarat dan Ketentuan",
     "termsAnd": "dan",
     "termsIntro": "Saya menyetujui FloPOS",
-    "timezoneHint": "Terisi awal dari negara Anda. Toko di negara dengan lebih dari satu zona waktu dapat memilih zona waktu setempat yang sebenarnya.",
+    "timezoneHint": "Terisi awal dari negara Anda atau komputer ini. Pastikan ini zona waktu setempat toko Anda.",
     "timezoneLabel": "Zona waktu",
     "welcome": "Selamat Datang di FloCafe",
     "hybridLabel": "Layanan cepat + fine dining",

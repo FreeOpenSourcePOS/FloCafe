@@ -38,8 +38,11 @@ export function suggestedTimeZone(
     timeZones?: string[];
   };
   const zones = region.getTimeZones?.() ?? region.timeZones ?? [];
-  // A one-zone country keeps its own id; the computer may report an older alias of it.
-  return zones.length > 1 && zones.includes(hostZone) ? hostZone : country.timezone;
+  if (zones.length < 2 || !zones.includes(hostZone)) return country.timezone;
+  // The computer may report an older name of the country's own zone; keep the country's.
+  const canonical = (timeZone: string) =>
+    new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
+  return canonical(hostZone) === canonical(country.timezone) ? country.timezone : hostZone;
 }
 
 const localizedDisplayNamesCache = new Map<string, Intl.DisplayNames>();

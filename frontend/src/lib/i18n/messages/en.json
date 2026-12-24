@@ -3111,7 +3111,7 @@
     "terms": "Terms and Conditions",
     "termsAnd": "and",
     "termsIntro": "I agree to the FloPOS",
-    "timezoneHint": "Pre-filled from your country. Stores in multi-timezone countries can choose their actual local timezone.",
+    "timezoneHint": "Pre-filled from your country or this computer. Check that it is your store's local timezone.",
     "timezoneLabel": "Timezone",
     "welcome": "Welcome to FloCafe",
     "hybridLabel": "Quick service + fine dining",

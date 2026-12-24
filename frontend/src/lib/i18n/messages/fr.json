@@ -3111,7 +3111,7 @@
     "terms": "Conditions générales",
     "termsAnd": "et",
     "termsIntro": "J’accepte les documents FloPOS suivants :",
-    "timezoneHint": "Prérempli à partir de votre pays. Les établissements situés dans un pays couvrant plusieurs fuseaux horaires peuvent choisir leur fuseau local réel.",
+    "timezoneHint": "Prérempli à partir de votre pays ou de cet ordinateur. Vérifiez qu’il s’agit du fuseau horaire de votre établissement.",
     "timezoneLabel": "Fuseau horaire",
     "welcome": "Bienvenue dans FloCafe",
     "hybridLabel": "Service rapide + restauration gastronomique",

@@ -3111,7 +3111,7 @@
     "terms": "條款和條件",
     "termsAnd": "和",
     "termsIntro": "我同意 FloPOS 的",
-    "timezoneHint": "根據您的國家/地區預填。多時區國家/地區的店家可選擇實際本機時區。",
+    "timezoneHint": "根據您的國家/地區或本機設定預填。請確認這是店家的當地時區。",
     "timezoneLabel": "時區",
     "welcome": "歡迎使用 FloCafe",
     "hybridLabel": "快速服務＋精緻餐飲",

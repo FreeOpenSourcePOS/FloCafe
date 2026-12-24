@@ -3111,7 +3111,7 @@
     "terms": "Kushtet dhe rregullat",
     "termsAnd": "dhe",
     "termsIntro": "Jam dakord me FloPOS",
-    "timezoneHint": "E mbushur paraprakisht nga vendi juaj. Dyqanet në vendet me shumë zona kohore mund të zgjedhin zonën e tyre aktuale lokale kohore.",
+    "timezoneHint": "E mbushur paraprakisht nga vendi juaj ose ky kompjuter. Kontrolloni që të jetë zona kohore lokale e dyqanit tuaj.",
     "timezoneLabel": "Zona kohore",
     "welcome": "Mirë se vini në FloCafe",
     "hybridLabel": "Shërbim i shpejtë + restorant",

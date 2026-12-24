@@ -16,6 +16,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const PURE_UNIT_BATCH_FILES = Object.freeze([
   'tests/addon-inventory-pos-surface.test.ts',
   'tests/cash-session-failure.test.ts',
+  'tests/community-knowledge.test.ts',
   'tests/customer-display-config.test.ts',
   'tests/dashboard-business-date.test.ts',
   'tests/desktop-trailing-slash-routing.test.ts',

@@ -646,7 +646,10 @@
       "summary": "Setup picked one time zone per country. It now suggests the computer's zone, and Settings can save a zone that was shown but never stored.",
       "version": "unreleased",
       "code": ["frontend/src/lib/countries.ts", "frontend/src/app/(dashboard)/settings/page.tsx"],
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1717"]
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1867",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1717"
+      ]
     },
     {
       "id": "receipt-logo",

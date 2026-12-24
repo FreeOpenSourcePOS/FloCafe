@@ -426,7 +426,13 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
       return res.status(400).json({ error: 'Positions array is required' });
     }
 
-    const updates: Array<{ id: string; position_x: number | null; position_y: number | null }> = [];
+    const updates: Array<{
+      id: string;
+      position_x: number | null;
+      position_y: number | null;
+      // Absent keeps the table's current floor.
+      floor?: string | null;
+    }> = [];
     for (const item of raw) {
       if (!item || typeof item.id !== 'string' || !item.id.trim()) {
         return res.status(400).json({ error: 'Invalid table ID in positions payload' });
@@ -438,7 +444,19 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
           .status(400)
           .json({ error: 'Coordinates must be numbers between 0 and 100, or null' });
       }
-      updates.push({ id: item.id.trim(), position_x: x, position_y: y });
+      const floor = item.floor === undefined ? undefined : normalizeOptionalTableLabel(item.floor);
+      if (item.floor !== undefined && floor === undefined) {
+        return res.status(400).json({
+          code: 'TABLE_LOCATION_INVALID',
+          error: 'Floor must be a text value',
+        });
+      }
+      updates.push({
+        id: item.id.trim(),
+        position_x: x,
+        position_y: y,
+        floor,
+      });
     }
 
     const db = getDatabase();
@@ -461,13 +479,21 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
         WHERE id = ?
       `);
       const currentTime = now();
+      const floorStmt = db.prepare('UPDATE tables SET floor = ? WHERE id = ?');
       for (const u of updates) {
         stmt.run(u.position_x, u.position_y, currentTime, u.id);
+        if (u.floor !== undefined) floorStmt.run(u.floor, u.id);
       }
       if (updates.length > 0) {
         recordAudit({
           action: 'table.moved',
-          details: { table_ids: updates.map((u) => u.id), table_count: updates.length },
+          details: {
+            table_ids: updates.map((u) => u.id),
+            table_count: updates.length,
+            floor_changes: updates
+              .filter((u) => u.floor !== undefined)
+              .map((u) => ({ id: u.id, floor: u.floor })),
+          },
         });
       }
     });

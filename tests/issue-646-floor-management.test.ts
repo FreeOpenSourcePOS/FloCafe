@@ -324,6 +324,53 @@ async function main() {
       'numbers inside table names sort by value',
     );
 
+    console.log('\n─── PATCH /positions moves a table between floors ───');
+    db.prepare(
+      `INSERT INTO tables (id, number, capacity, floor, status, created_at, updated_at)
+       VALUES ('tbl-move', 'MV1', 4, NULL, 'occupied', ?, ?)`,
+    ).run(now(), now());
+    db.prepare(
+      "INSERT INTO orders (order_number, table_id, status) VALUES ('MV-O1', 'tbl-move', 'pending')",
+    ).run();
+    const orderBefore = db.prepare("SELECT * FROM orders WHERE order_number = 'MV-O1'").get();
+    const patchPositions = (position: Record<string, unknown>, headers = ownerAuth) =>
+      api(baseUrl, '/api/tables/positions', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          positions: [{ id: 'tbl-move', position_x: 20, position_y: 30, ...position }],
+        }),
+      });
+    const movedRow = () =>
+      db
+        .prepare("SELECT floor, position_x, position_y, status FROM tables WHERE id = 'tbl-move'")
+        .get() as Record<string, unknown>;
+
+    const badFloor = await patchPositions({ floor: 7 });
+    assertEqualOrThrow(badFloor.status, 400, 'a non-text floor is rejected');
+    assertEqualOrThrow(movedRow().position_x, null, 'a rejected move writes nothing');
+    const denied = await patchPositions(
+      { floor: 'Patio' },
+      { Authorization: `Bearer ${cashierToken}` },
+    );
+    assertEqualOrThrow(denied.status, 403, 'cashier cannot move tables');
+
+    const onto = await patchPositions({ floor: '  Patio ' });
+    assertEqualOrThrow(onto.status, 200, 'the move is saved');
+    assertEqualOrThrow(movedRow().floor, 'Patio', 'floor is trimmed and saved');
+    assertEqualOrThrow(movedRow().position_x, 20, 'position is saved with the floor');
+    assertEqualOrThrow(movedRow().status, 'occupied', 'status is untouched');
+    assertEqualOrThrow(
+      JSON.stringify(db.prepare("SELECT * FROM orders WHERE order_number = 'MV-O1'").get()),
+      JSON.stringify(orderBefore),
+      'the active order is untouched',
+    );
+
+    await patchPositions({ position_x: 40 });
+    assertEqualOrThrow(movedRow().floor, 'Patio', 'omitting floor keeps it');
+    await patchPositions({ floor: null });
+    assertEqualOrThrow(movedRow().floor, null, 'null clears the floor');
+
     console.log('\n✅ All floor management scenarios passed');
   } catch (error: any) {
     console.error('\n✗ Test failed:', error?.message || error);

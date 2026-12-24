@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "features": [
     {
       "id": "install",
@@ -82,7 +82,7 @@
       "id": "floor-plan",
       "title": "Tables and floor plan",
       "status": "shipped",
-      "summary": "Draw several floors, see which tables are open, occupied or reserved, and move an order to another table.",
+      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, and move an order to another table.",
       "keywords": ["transfer table", "reservation"],
       "code": ["main/routes/tables.ts"],
       "links": [

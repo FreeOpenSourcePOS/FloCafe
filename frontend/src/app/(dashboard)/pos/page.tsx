@@ -32,6 +32,7 @@ import CustomerSearch from '@/components/pos/CustomerSearch';
 import TablePickerModal, { posTableStatus } from '@/components/pos/TablePickerModal';
 import TableCheckoutModal from '@/components/pos/TableCheckoutModal';
 import TableFloorView from '@/components/pos/TableFloorView';
+import { PosTableLink } from '@/components/pos/PosTableLink';
 import {
   decideInitialPosView,
   evaluateFloorTargetTransition,
@@ -4922,6 +4923,13 @@ export default function POSPage() {
       <CashDrawerMovementModal model={cashDrawer} />
       <ShiftOpenModal model={shift} />
       <ShiftCloseModal model={shift} />
+      <PosTableLink
+        ready={homeSettingsLoadedFor === homeStoreKey && isRestaurant && tablesRequired}
+        tables={tables}
+        onFree={handleFloorSelectFree}
+        onOccupied={handleSelectOccupiedTable}
+        onHeld={handleFloorSelectHeld}
+      />
       {isRestaurant && showTablePicker && (
         <TablePickerModal
           tables={tables}

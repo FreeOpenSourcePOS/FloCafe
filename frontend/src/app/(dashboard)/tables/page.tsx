@@ -42,6 +42,8 @@ import { ShapeSelect } from '@/components/tables/ShapeSelect';
 import { TableBulkBar } from '@/components/tables/TableBulkBar';
 import { BULK_TABLES_MAX } from '@shared/bulk-tables';
 import type { TableShape } from '@shared/table-layout';
+import { usePosSettingsStore } from '@/store/pos-settings';
+import { posTableStatus } from '@/lib/pos-home-view';
 
 const statusColors: Record<string, string> = {
   available: 'bg-green-500',
@@ -115,6 +117,13 @@ export default function TablesPage() {
   const canManageTables = tenantCan(currentTenant, 'tables.manage');
   const canReadOrders = tenantCan(currentTenant, 'orders.read');
   const canMoveTable = tenantCan(currentTenant, 'tables.orders.move');
+  const tablesRequired = usePosSettingsStore((s) => s.tablesRequired);
+  const canStartOrder =
+    tenantCan(currentTenant, 'orders.create') &&
+    tenantCan(currentTenant, 'pos.use') &&
+    tablesRequired &&
+    (currentTenant?.business_type ?? 'restaurant') === 'restaurant';
+  const startOrder = (table: Table) => router.push(`/pos?table=${encodeURIComponent(table.id)}`);
   const [tables, setTables] = useState<Table[]>([]);
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -604,6 +613,7 @@ export default function TablesPage() {
               : undefined
           }
           onMoveTable={canMoveTable ? (tb) => setMovingTable(tb) : undefined}
+          onStartOrder={canStartOrder ? startOrder : undefined}
         />
       </div>
 
@@ -789,8 +799,16 @@ export default function TablesPage() {
                         table.status === 'cleaning');
                     const canReserveTable =
                       canManageTables && Boolean(table.is_active) && table.status === 'available';
+                    const canStartHere =
+                      canStartOrder &&
+                      Boolean(table.is_active) &&
+                      ['available', 'reserved'].includes(posTableStatus(table));
                     const showFooter =
-                      canViewTableOrder || canMoveThisTable || canMarkAvailable || canReserveTable;
+                      canStartHere ||
+                      canViewTableOrder ||
+                      canMoveThisTable ||
+                      canMarkAvailable ||
+                      canReserveTable;
 
                     return (
                       <div
@@ -987,6 +1005,15 @@ export default function TablesPage() {
                         {/* Zone 3: Footer */}
                         {showFooter && (
                           <div className="px-4 py-2.5 border-t border-border flex flex-wrap items-center gap-2">
+                            {canStartHere && (
+                              <Button
+                                size="sm"
+                                className="min-h-11"
+                                onClick={() => startOrder(table)}
+                              >
+                                <Plus size={14} className="me-1" /> {tTables('startOrder')}
+                              </Button>
+                            )}
                             {canViewTableOrder && (
                               <button
                                 type="button"

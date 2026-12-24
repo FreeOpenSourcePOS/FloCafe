@@ -31,14 +31,19 @@ import {
   VIRTUAL_WIDTH,
   chairPoints,
   computeCanvasAspect,
+  findNextFreePosition,
   shapeFor,
   statusDot,
   statusRing,
   statusText,
 } from '@/components/tables/floorplan-geometry';
 import { Overlay } from '@/components/ui/overlay';
+import { TableActionSheet, type TableAction } from '@/components/tables/TableActionSheet';
+import { FloorplanTray } from '@/components/tables/FloorplanTray';
+import { posTableStatus } from '@/lib/pos-home-view';
 
-type XY = { x: number; y: number } | null;
+/** A pending placement; `floor` is set only when it moves the table to another floor. */
+type XY = { x: number; y: number; floor?: string } | null;
 
 const ALL_FLOORS = '__all__';
 
@@ -54,6 +59,9 @@ interface DragCtx {
   startX: number;
   startY: number;
   moved: boolean;
+  fromTray: boolean;
+  /** The pending edit before this drag, restored if a tray drag ends off the canvas. */
+  before: XY | undefined;
 }
 
 interface TableForm {
@@ -64,41 +72,6 @@ interface TableForm {
 }
 
 const EMPTY_FORM: TableForm = { name: '', capacity: '4', floor: '', section: '' };
-
-// Approximate table radius in canvas-percent units by seat count
-// used for grid overlap detection.
-function tableRadius(capacity: number): number {
-  if (capacity <= 2) return 7;
-  if (capacity <= 4) return 9;
-  if (capacity <= 6) return 11;
-  if (capacity <= 8) return 14;
-  return 17;
-}
-
-// Find the first empty grid cell (5% step) starting top-left so newly added
-// tables drop into a free corner and never overlap existing ones.
-function findNextFreePosition(
-  capacity: number,
-  others: Array<{ x: number; y: number; capacity: number }>,
-  gridStep = 5,
-): { x: number; y: number } {
-  const margin = 8; // keep tables inside the visible canvas area
-  const r = tableRadius(capacity);
-  for (let y = margin; y <= 100 - margin; y += gridStep) {
-    for (let x = margin; x <= 100 - margin; x += gridStep) {
-      let ok = true;
-      for (const o of others) {
-        const or = tableRadius(o.capacity);
-        if (Math.abs(x - o.x) < r + or && Math.abs(y - o.y) < r + or) {
-          ok = false;
-          break;
-        }
-      }
-      if (ok) return { x, y };
-    }
-  }
-  return { x: 50, y: 50 }; // canvas full — drop near the centre as a last resort
-}
 
 // Persist the per-floor canvas size so the user's room dimensions survive a
 // reload. Floor key: "__unassigned__" for the null-floor bucket.
@@ -144,6 +117,7 @@ export default function FloorplanEditor({
   onReserve,
   onViewOrder,
   onMoveTable,
+  onStartOrder,
 }: {
   mode: 'edit' | 'service';
   canManage?: boolean;
@@ -153,6 +127,7 @@ export default function FloorplanEditor({
   onReserve?: (tb: Table) => void;
   onViewOrder?: (tb: Table) => void;
   onMoveTable?: (tb: Table) => void;
+  onStartOrder?: (tb: Table) => void;
 }) {
   const edit = mode === 'edit' && canManage;
   const t = useTranslations('tables');
@@ -164,6 +139,8 @@ export default function FloorplanEditor({
   const [isOverTray, setIsOverTray] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
+  // Keeps the dragged tray chip mounted, so it keeps receiving the pointer (touch included).
+  const [trayDragId, setTrayDragId] = useState<string | null>(null);
   const [activeFloor, setActiveFloor] = useState<string>('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -237,6 +214,11 @@ export default function FloorplanEditor({
           changed = true;
           continue;
         }
+        // The target floor was renamed or deleted meanwhile.
+        if (p?.floor && !tables.some((x) => x.floor === p.floor)) {
+          changed = true;
+          continue;
+        }
         if (p === null) {
           if (tb.position_x == null && tb.position_y == null) {
             changed = true;
@@ -244,6 +226,7 @@ export default function FloorplanEditor({
           }
         } else {
           const converged =
+            (p.floor === undefined || p.floor === (tb.floor || '')) &&
             tb.position_x != null &&
             tb.position_y != null &&
             Math.abs(tb.position_x - p.x) < 0.005 &&
@@ -294,12 +277,24 @@ export default function FloorplanEditor({
     return null;
   };
 
-  const floorTables = tables.filter((tb) => (tb.floor || '') === floor);
+  const floorOf = (tb: Table): string => edits[tb.id]?.floor ?? (tb.floor || '');
+  const floorTables = tables.filter((tb) => floorOf(tb) === floor);
   const placed = floorTables.filter((tb) => posOf(tb) !== null);
-  const unplaced = floorTables.filter((tb) => posOf(tb) === null);
+  const unplaced = floorTables.filter(
+    (tb) => (tb.floor || '') === floor && (posOf(tb) === null || tb.id === trayDragId),
+  );
+  // While editing a named floor, tables on other floors (or none) can be brought onto it.
+  const elsewhere = new Map<string, Table[]>();
+  for (const tb of edit && floor ? tables : []) {
+    if (floorOf(tb) === floor && !(tb.id === trayDragId && (tb.floor || '') !== floor)) continue;
+    const from = floorOf(tb) === floor ? tb.floor || '' : floorOf(tb);
+    elsewhere.set(from, [...(elsewhere.get(from) ?? []), tb]);
+  }
   // Saved positions only (no pending edits) → canvas size is stable while
   // dragging; resizes to fit on the next render after Save.
-  const placedSaved = floorTables.filter((tb) => tb.position_x != null && tb.position_y != null);
+  const placedSaved = tables.filter(
+    (tb) => (tb.floor || '') === floor && tb.position_x != null && tb.position_y != null,
+  );
   const fitAspect = computeCanvasAspect(placedSaved);
   const safeW = Math.max(1, Math.min(100, canvasW));
   const safeH = Math.max(1, Math.min(100, canvasH));
@@ -380,17 +375,48 @@ export default function FloorplanEditor({
   const clamp = (id: string, x: number, y: number, halfX: number, halfY: number) => {
     const cx = Math.min(100 - halfX, Math.max(halfX, x));
     const cy = Math.min(100 - halfY, Math.max(halfY, y));
-    setEdits((p) => ({
-      ...p,
-      [id]: {
-        x: round2(Math.round(cx / GRID_STEP) * GRID_STEP),
-        y: round2(Math.round(cy / GRID_STEP) * GRID_STEP),
-      },
-    }));
+    setSpot(id, {
+      x: round2(Math.round(cx / GRID_STEP) * GRID_STEP),
+      y: round2(Math.round(cy / GRID_STEP) * GRID_STEP),
+    });
+  };
+
+  const setSpot = (id: string, spot: { x: number; y: number }) => {
+    const moved = (byId(id)?.floor || '') !== floor;
+    setEdits((p) => ({ ...p, [id]: moved ? { ...spot, floor } : spot }));
+  };
+
+  const restoreEdit = (id: string, before: XY | undefined) =>
+    setEdits((p) => {
+      const next = { ...p };
+      if (before === undefined) delete next[id];
+      else next[id] = before;
+      return next;
+    });
+
+  // A table only moved here in this edit goes back where it was; others become unplaced.
+  const unplace = (id: string) =>
+    setEdits((p) => {
+      const next = { ...p, [id]: null };
+      if (p[id]?.floor !== undefined) delete (next as Record<string, XY>)[id];
+      return next;
+    });
+
+  const placeOnFloor = (tb: Table) => {
+    const others = floorTables.flatMap((other) => {
+      const p = other.id === tb.id ? null : posOf(other);
+      return p ? [{ x: p.x, y: p.y, capacity: other.capacity }] : [];
+    });
+    setSpot(tb.id, findNextFreePosition(tb.capacity, others));
+    requestAnimationFrame(() => {
+      canvasRef.current
+        ?.querySelector<HTMLElement>(`[data-testid="floorplan-chip-${CSS.escape(tb.name)}"]`)
+        ?.focus();
+    });
   };
 
   const startDrag =
-    (tb: Table, centerOnPointer = false) =>
+    (tb: Table, fromTray = false) =>
     (e: React.PointerEvent<HTMLElement>) => {
       if (!edit) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -403,15 +429,18 @@ export default function FloorplanEditor({
       dragRef.current = {
         id: tb.id,
         rect,
-        offX: centerOnPointer ? chip.width / 2 : e.clientX - chip.left,
-        offY: centerOnPointer ? chip.height / 2 : e.clientY - chip.top,
+        offX: fromTray ? chip.width / 2 : e.clientX - chip.left,
+        offY: fromTray ? chip.height / 2 : e.clientY - chip.top,
         halfX: (chip.width / 2 / rect.width) * 100,
         halfY: (chip.height / 2 / rect.height) * 100,
         startX: e.clientX,
         startY: e.clientY,
         moved: false,
+        fromTray,
+        before: edits[tb.id],
       };
       setDragId(tb.id);
+      if (fromTray) setTrayDragId(tb.id);
     };
 
   const onDragMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -421,8 +450,15 @@ export default function FloorplanEditor({
       if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 5) return;
       d.moved = true;
     }
+    if (d.fromTray) {
+      const { left, right, top, bottom } = d.rect;
+      if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) {
+        restoreEdit(d.id, d.before);
+        return;
+      }
+    }
     const tray = trayRef.current;
-    if (tray) {
+    if (tray && !d.fromTray) {
       const tr = tray.getBoundingClientRect();
       const over =
         e.clientX >= tr.left &&
@@ -436,25 +472,37 @@ export default function FloorplanEditor({
     clamp(d.id, x, y, d.halfX, d.halfY);
   };
 
-  const endDrag = () => {
+  const endDrag = (e: React.PointerEvent<HTMLElement>) => {
     const d = dragRef.current;
     dragRef.current = null;
     setDragId(null);
+    setTrayDragId(null);
     setIsOverTray(false);
-    if (isOverTray) {
-      if (d) setEdits((p) => ({ ...p, [d.id]: null }));
+    if (!d) return;
+    if (e.type === 'pointercancel') {
+      restoreEdit(d.id, d.before);
       return;
     }
-    if (edit && d && !d.moved) {
+    if (isOverTray) {
+      unplace(d.id);
+      return;
+    }
+    if (edit && !d.moved) {
       const tb = byId(d.id);
-      if (tb) openEdit(tb);
+      if (tb) (d.fromTray ? placeOnFloor : openEdit)(tb);
     }
   };
 
+  const canStartOrder = (tb: Table) =>
+    !!onStartOrder && !!tb.is_active && ['available', 'reserved'].includes(posTableStatus(tb));
   const canOpenActionSheet = (tb: Table) =>
-    canManage || (tb.status === 'occupied' && (!!onViewOrder || !!onMoveTable));
+    canManage ||
+    canStartOrder(tb) ||
+    (tb.status === 'occupied' && (!!onViewOrder || !!onMoveTable));
   const openActionSheet = (tb: Table) => {
-    if (canOpenActionSheet(tb)) setActionTable(tb);
+    // Without table management, starting the order is the only choice, so skip the sheet.
+    if (!canManage && canStartOrder(tb)) onStartOrder?.(tb);
+    else if (canOpenActionSheet(tb)) setActionTable(tb);
   };
 
   const onChipKeyDown = (tb: Table, fromTray: boolean) => (e: React.KeyboardEvent<HTMLElement>) => {
@@ -463,15 +511,7 @@ export default function FloorplanEditor({
       if (!edit) {
         openActionSheet(tb);
       } else if (fromTray) {
-        const canvas = canvasRef.current;
-        if (canvas) {
-          clamp(tb.id, 50, 50, 0, 0);
-          requestAnimationFrame(() => {
-            canvas
-              .querySelector<HTMLElement>(`[data-testid="floorplan-chip-${CSS.escape(tb.name)}"]`)
-              ?.focus();
-          });
-        }
+        placeOnFloor(tb);
       } else {
         openEdit(tb);
       }
@@ -480,7 +520,7 @@ export default function FloorplanEditor({
     if (fromTray || !edit) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      setEdits((p) => ({ ...p, [tb.id]: null }));
+      unplace(tb.id);
       return;
     }
     const arrows: Record<string, [number, number]> = {
@@ -660,13 +700,6 @@ export default function FloorplanEditor({
   const tablesOnFloor = (floorName: string): number =>
     tables.filter((tb) => (tb.floor || '') === floorName).length;
 
-  const seats = (capacity: number) => (
-    <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-      <Users size={10} className="text-muted-foreground" />
-      {t('capacitySeats', { count: capacity })}
-    </span>
-  );
-
   const activeOrderOf = (tb: Table): Order | null => {
     const list = ordersByTable?.get(tb.id);
     return list && list.length > 0 ? list[0] : null;
@@ -752,7 +785,18 @@ export default function FloorplanEditor({
   };
 
   const sheetActionsFor = (tb: Table) => {
-    const actions: Array<{ label: string; icon: React.ReactNode; run: () => void }> = [];
+    const actions: TableAction[] = [];
+    if (canStartOrder(tb)) {
+      actions.push({
+        label: t('startOrder'),
+        icon: <Plus size={15} />,
+        primary: true,
+        run: () => {
+          setActionTable(null);
+          onStartOrder?.(tb);
+        },
+      });
+    }
     if (tb.status === 'occupied' && onViewOrder) {
       actions.push({
         label: t('viewOrder'),
@@ -810,7 +854,7 @@ export default function FloorplanEditor({
           icon: <Trash2 size={15} />,
           run: () => {
             setActionTable(null);
-            setEdits((p) => ({ ...p, [tb.id]: null }));
+            unplace(tb.id);
           },
         });
       }
@@ -1087,9 +1131,11 @@ export default function FloorplanEditor({
       {overview ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {floors.map((f) => {
-            const ft = tables.filter((tb) => (tb.floor || '') === f);
+            const ft = tables.filter((tb) => floorOf(tb) === f);
             const ftPlaced = ft.filter((tb) => posOf(tb) !== null);
-            const ftPlacedSaved = ft.filter((tb) => tb.position_x != null && tb.position_y != null);
+            const ftPlacedSaved = tables.filter(
+              (tb) => (tb.floor || '') === f && tb.position_x != null && tb.position_y != null,
+            );
             return (
               <div
                 key={f || 'unassigned'}
@@ -1194,110 +1240,29 @@ export default function FloorplanEditor({
       </div>
 
       {!overview && (edit || unplaced.length > 0) && (
-        <div
-          ref={trayRef}
-          data-testid="floorplan-tray"
-          className={`mt-5 rounded-2xl border-2 border-dashed p-3 transition-colors ${
-            isOverTray ? 'border-brand bg-brand/10 ring-2 ring-brand' : 'border-border bg-card/60'
-          }`}
-        >
-          <div className="mb-2 flex items-center justify-between px-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {t('floorplanUnplaced')} ({unplaced.length})
-            </p>
-            {edit && (
-              <span className="text-[11px] text-muted-foreground">{t('floorplanEmptyCanvas')}</span>
-            )}
-          </div>
-          {unplaced.length === 0 ? (
-            <div className="py-4 text-center text-xs text-muted-foreground">
-              {t('floorplanEmptyCanvas')}
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {unplaced.map((tb) => (
-                <div
-                  key={tb.id}
-                  role={edit || canOpenActionSheet(tb) ? 'button' : undefined}
-                  tabIndex={edit || canOpenActionSheet(tb) ? 0 : undefined}
-                  data-testid={`floorplan-tray-${tb.name}`}
-                  aria-label={`${tb.name} — ${t('floorplanUnplaced')}. ${t('floorplanAriaHint')}`}
-                  aria-keyshortcuts={edit || canOpenActionSheet(tb) ? 'Enter' : undefined}
-                  title={edit || canOpenActionSheet(tb) ? t('floorplanEditHint') : undefined}
-                  onPointerDown={startDrag(tb, true)}
-                  onPointerMove={onDragMove}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
-                  onClick={!edit && canOpenActionSheet(tb) ? () => openActionSheet(tb) : undefined}
-                  onKeyDown={edit || canOpenActionSheet(tb) ? onChipKeyDown(tb, true) : undefined}
-                  className={`flex select-none items-center gap-2.5 rounded-xl border-2 bg-card px-3 py-2 shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                    statusRing[tb.status]
-                  } ${edit ? 'cursor-grab touch-none' : canOpenActionSheet(tb) ? 'cursor-pointer' : 'cursor-default'} ${dragId === tb.id ? 'opacity-40' : ''}`}
-                >
-                  <span
-                    className={`h-7 w-7 rounded-lg border-2 ${statusRing[tb.status]} ${shapeFor(tb.capacity, 1, tb.shape).round ? 'rounded-full' : ''}`}
-                  />
-                  <span className="text-sm font-bold text-foreground">
-                    <Ltr>{tb.name}</Ltr>
-                  </span>
-                  {seats(tb.capacity)}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <FloorplanTray
+          trayRef={trayRef}
+          isOverTray={isOverTray}
+          edit={edit}
+          unplaced={unplaced}
+          elsewhere={[...elsewhere]}
+          dragId={dragId}
+          interactive={canOpenActionSheet}
+          onPointerDown={(tb) => startDrag(tb, true)}
+          onPointerMove={onDragMove}
+          onPointerUp={endDrag}
+          onKeyDown={(tb) => onChipKeyDown(tb, true)}
+          onOpen={openActionSheet}
+        />
       )}
 
       {actionTable && !edit && (
-        <Overlay
-          onEscape={() => setActionTable(null)}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
-          onClick={() => setActionTable(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-t-2xl bg-card p-5 shadow-2xl sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label={actionTable.name}
-          >
-            <div className="mb-4 flex items-center gap-3">
-              <span className={`h-3 w-3 rounded-full ${statusDot[actionTable.status]}`} />
-              <div>
-                <p className="text-base font-bold text-foreground">
-                  <Ltr>{actionTable.name}</Ltr>
-                </p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <p
-                    className={`text-xs font-semibold uppercase tracking-wide ${statusText[actionTable.status]}`}
-                  >
-                    {t(TABLE_STATUS_LABEL_KEYS[actionTable.status])} · {seats(actionTable.capacity)}
-                  </p>
-                  {actionTable.status === 'occupied' &&
-                    (actionTable.seated_at || activeOrderOf(actionTable)?.created_at) && (
-                      <TableTurnoverBadge
-                        seatedAt={
-                          (actionTable.seated_at || activeOrderOf(actionTable)?.created_at)!
-                        }
-                      />
-                    )}
-                </div>
-              </div>
-            </div>
-            <div className="space-y-2">
-              {sheetActionsFor(actionTable).map((a) => (
-                <button
-                  key={a.label}
-                  onClick={() => a.run()}
-                  className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground"
-                >
-                  {a.icon}
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Overlay>
+        <TableActionSheet
+          table={actionTable}
+          seatedAt={actionTable.seated_at || activeOrderOf(actionTable)?.created_at}
+          actions={sheetActionsFor(actionTable)}
+          onClose={() => setActionTable(null)}
+        />
       )}
 
       {formOpen && (
@@ -1648,6 +1613,7 @@ export default function FloorplanEditor({
           id,
           position_x: p ? p.x : null,
           position_y: p ? p.y : null,
+          ...(p?.floor !== undefined ? { floor: p.floor } : {}),
         })),
       });
       // Keep edits until refetch lands so dirty badge accurately reflects

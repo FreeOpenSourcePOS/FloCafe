@@ -638,7 +638,7 @@
       "summary": "With automatic acceptance, the order could be saved without who delivers it, and the automatically printed kitchen ticket left out the delivery partner details.",
       "version": "unreleased",
       "code": ["main/services/partners/inbound.ts"],
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1775"]
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1857"]
     },
     {
       "id": "receipt-logo",

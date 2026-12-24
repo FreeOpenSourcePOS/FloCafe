@@ -807,6 +807,29 @@ cash or a customer wallet, and the amount must equal the total the POS calculate
 the order waits unreleased, and the payment can be sent again. A cancel request succeeds only for an
 order the same system created and only where staff would not need a manager's approval.
 
+**Orders from outside platforms.** Two routes put an order in the
+[order inbox](order-lifecycle.md#channel-orders). Both need a key with `orders:write`, and the owner's
+acceptance setting decides whether staff accept the order.
+
+|                        | `POST /channel-orders`                            | `POST /partners/custom-api/orders`                                                            |
+| ---------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Needs                  | the Integration API                               | also the [Custom API partner](../reference/api.md#custom-api-partner) with `inboundOrders` on |
+| Items named by         | FloCafe `product_id`, `variant_id` and add-on ids | the sender's own `external_id` codes                                                          |
+| Unknown item           | the order is refused                              | the order is held until staff match the item                                                  |
+| Order types            | `dine_in`, `takeaway`, `delivery`                 | `takeaway`, `delivery`                                                                        |
+| A resend is matched by | `gateway_order_id`                                | `external_order_id`                                                                           |
+
+Each route has its own idea of a link. `PUT /mappings` and menu sync write `integration_mappings`.
+The held-order screen and partner menu pushes write `partner_menu_mappings`, which the Custom API
+route reads. A link made in one is not used by the other.
+
+Neither route takes a delivery address or the platform's prices: FloCafe prices the items from its own
+catalogue. The Integration API has no call to list, change or cancel an inbox order; the sender
+follows `channel_order.*` events.
+
+Menu sync goes one way, from the outside system into FloCafe. The Custom API partner does not publish
+the FloCafe menu to a delivery platform.
+
 **Menu sync.** The POS is authoritative. The owner allows website writes per field group: prices,
 availability, names and descriptions, images. All are off by default.
 

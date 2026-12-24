@@ -20,6 +20,8 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 const { assertEqualOrThrow, assertOrThrow } = require('./helpers/test-setup');
 const { scrubPostHogEvent } = require('../shared/posthog-scrub');
 
+const { withRejectedRequest } = require('../frontend/src/lib/posthog-client');
+
 const on = { telemetryEnabled: true, accountLinked: true, allowExceptions: true };
 
 function scrubException(properties: Record<string, unknown>, options = on) {
@@ -93,6 +95,39 @@ function run() {
     null,
     'a screen does not make an exception leave with diagnostics off',
   );
+
+  // An autocaptured axios rejection has only node_modules frames: the request is the clue.
+  const event = { event: '$exception', properties: { $exception_list: [{ type: 'AxiosError' }] } };
+  const reason = {
+    isAxiosError: true,
+    config: { method: 'get', url: 'http://192.168.1.20:3001/customers/Ada/4471?phone=5550100' },
+    response: { status: 503 },
+  };
+  const rejected = scrubPostHogEvent(withRejectedRequest(event, { reason }), {
+    ...on,
+    defaultCapturePoint: 'renderer-autocapture',
+  });
+  assertEqualOrThrow(rejected.properties.http_method, 'GET', 'the method is kept');
+  assertEqualOrThrow(rejected.properties.http_route, '/customers/*', 'one segment only');
+  assertEqualOrThrow(rejected.properties.http_status, 503, 'the status is kept');
+  for (const leak of ['Ada', '4471', '5550100', '192.168', '?']) {
+    assertOrThrow(!JSON.stringify(rejected).includes(leak), `no ${leak} leaves the machine`);
+  }
+  assertEqualOrThrow(
+    scrubPostHogEvent(withRejectedRequest(event, { reason }), {
+      ...on,
+      allowExceptions: false,
+      defaultCapturePoint: 'renderer-autocapture',
+    }),
+    null,
+    'the request does not leave with diagnostics off',
+  );
+
+  // Only an autocaptured exception takes the request of the event being handled.
+  const boundary = { event: '$exception', properties: { capture_point: 'react-error-boundary' } };
+  assertEqualOrThrow(withRejectedRequest(boundary, { reason }), boundary, 'own capture untouched');
+  const pageview = { event: '$pageview', properties: {} };
+  assertEqualOrThrow(withRejectedRequest(pageview, { reason }), pageview, 'pageview untouched');
 
   console.log('✅ Exception screen checks passed');
 }

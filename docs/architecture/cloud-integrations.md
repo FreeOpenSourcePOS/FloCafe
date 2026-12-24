@@ -513,12 +513,10 @@ scrubbed the same way: no host, no query, and an all-digit segment is `:id`; Pos
 in the window's current path for an exception that arrives without one. A main-process crash has
 no path to read, so it carries no `screen`. A local API 5xx has no URL, so its
 `screen` is the route pattern it failed on (`/api/orders/:id`), and none when no route matched. An error
-captured through `capturePostHogBoundaryError` whose failure came from axios also carries
+captured through `capturePostHogBoundaryError`, or a rejection `posthog-js` autocaptures, from axios carries
 `http_method`, `http_route`, and `http_status`, because its frames are all inside
 `node_modules/axios`; `http_route` keeps only the first path segment followed by `/*`, because a
-call can put a customer name, phone number, or search term in the next one. Errors and rejections
-that `posthog-js` autocaptures are sent without those three fields; in the renderer only that
-boundary path adds them. Request
+call can put a customer name, phone number, or search term in the next one. Request
 params, query, body, digest, log tail, and any order or customer field are dropped. Release builds
 upload source maps when PostHog credentials are configured; see
 [PostHog release builds](../maintainers/releases.md#posthog-release-builds).

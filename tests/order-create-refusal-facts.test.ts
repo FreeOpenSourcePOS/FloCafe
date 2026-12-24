@@ -38,6 +38,7 @@ const {
   classifyOrderRequestFailure,
   sanitizeServerError,
 } = require('../frontend/src/lib/order-attempt');
+const t = (key: string) => key;
 
 async function main() {
   resetCounters();
@@ -290,6 +291,8 @@ async function main() {
       'the client trusts a malformed body refusal instead of reporting an unconfirmed attempt',
     );
 
+    const { orderRefusalMessage } = require('../frontend/src/lib/order-refusal-message');
+
     // Every unavailable-resource refusal keeps its server message for the cashier.
     db.prepare(
       `INSERT INTO tables (id, number, capacity, status, is_active, created_at, updated_at)
@@ -299,16 +302,18 @@ async function main() {
     db.prepare("UPDATE products SET deleted_at = ? WHERE id = 'refusal-gone'").run(now());
     seedProduct(db, 'refusal-off', 'cat-refusal', 'Off Burger', 100);
     db.prepare("UPDATE products SET is_active = 0 WHERE id = 'refusal-off'").run();
-    const unavailableRefusals: Array<[string, Record<string, unknown>, string]> = [
+    const unavailableRefusals: Array<[string, Record<string, unknown>, string, string]> = [
       [
         'PRODUCT_UNAVAILABLE',
         { type: 'takeaway', items: [{ product_id: 'refusal-gone', quantity: 1 }] },
         'Product "Gone Burger" is no longer available in the catalog.',
+        'product_unavailable',
       ],
       [
         'PRODUCT_INACTIVE',
         { type: 'takeaway', items: [{ product_id: 'refusal-off', quantity: 1 }] },
         'Product "Off Burger" is currently inactive.',
+        'product_inactive',
       ],
       [
         'table_unavailable',
@@ -319,6 +324,7 @@ async function main() {
           items: [{ product_id: 'refusal-burger', quantity: 1 }],
         },
         'Selected table is no longer available',
+        'table_unavailable',
       ],
       [
         'customer_unavailable',
@@ -328,9 +334,10 @@ async function main() {
           items: [{ product_id: 'refusal-burger', quantity: 1 }],
         },
         'Selected customer is no longer available',
+        'customer_unavailable',
       ],
     ];
-    for (const [code, body, message] of unavailableRefusals) {
+    for (const [code, body, message, displayCode] of unavailableRefusals) {
       const refused = await api(baseUrl, '/api/orders', {
         method: 'POST',
         headers: owner.authHeader,
@@ -344,6 +351,96 @@ async function main() {
       );
       assertEqualOrThrow(classified.trusted, true, `${code} is a trusted refusal`);
       assertEqualOrThrow(classified.detail, message, `${code} shows the server message`);
+      assertEqualOrThrow(refused.data.display_code, displayCode, `${code} has a display code`);
+      assertEqualOrThrow(classified.displayCode, displayCode, `${code} is accepted by the POS`);
+      // Product refusals keep the message that names it; table and customer name nothing.
+      assertEqualOrThrow(
+        orderRefusalMessage({ response: { data: refused.data } }, classified, t),
+        displayCode === 'table_unavailable'
+          ? 'orderRefusedTableUnavailable'
+          : displayCode === 'customer_unavailable'
+            ? 'orderRefusedCustomerUnavailable'
+            : message,
+        `${code}: the cashier message`,
+      );
+    }
+
+    // A product name that reads like SQL hides the server message; the cashier still learns why.
+    seedProduct(db, 'water-off', 'cat-refusal', 'Table Water', 100);
+    db.prepare("UPDATE products SET is_active = 0 WHERE id = 'water-off'").run();
+    seedProduct(db, 'water-gone', 'cat-refusal', 'Table Water', 100);
+    db.prepare("UPDATE products SET deleted_at = ? WHERE id = 'water-gone'").run(now());
+    seedProduct(db, 'water-price', 'cat-refusal', 'Table Water', 100);
+    db.prepare("UPDATE products SET price = -5 WHERE id = 'water-price'").run();
+    db.prepare(
+      `INSERT INTO addons (id, addon_group_id, name, price, max_quantity, is_active, created_at, updated_at)
+       VALUES ('addon-salt', 'grp-opt', 'Table Salt', 1, 1, 1, ?, ?)`,
+    ).run(now(), now());
+    const salted = (quantity: number) => ({
+      product_id: 'refusal-burger',
+      quantity: 1,
+      addons: [{ id: 'addon-salt', quantity }],
+    });
+    for (const [item, key] of [
+      [{ product_id: 'water-off', quantity: 1 }, 'orderRefusedProductUnavailable'],
+      [{ product_id: 'water-gone', quantity: 1 }, 'orderRefusedProductUnavailable'],
+      [{ product_id: 'water-price', quantity: 1 }, 'orderRefusedPrice'],
+      [salted(0), 'orderRefusedAddonQuantity'],
+      [salted(2), 'orderRefusedAddonQuantity'],
+    ] as Array<[Record<string, unknown>, string]>) {
+      const refused = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: owner.authHeader,
+        body: { type: 'takeaway', items: [item] },
+      });
+      const classified = classifyOrderRequestFailure(
+        { response: { status: refused.status, data: refused.data } },
+        { operation: 'order.create', correlationId: refused.data.correlation_id },
+      );
+      assertEqualOrThrow(classified.serverError, null, `${key}: the server message is hidden`);
+      assertEqualOrThrow(
+        orderRefusalMessage({ response: { data: refused.data } }, classified, t),
+        key,
+        `${key}: the cashier still sees the reason`,
+      );
+    }
+
+    // Add-on refusals have their own reason codes; a hidden one must not read as unconfirmed.
+    db.prepare(
+      `INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at)
+       VALUES ('addon-off', 'grp-opt', 'Table Pepper', 1, 0, ?, ?)`,
+    ).run(now(), now());
+    seedProduct(db, 'refusal-required', 'cat-refusal', 'Required Burger', 100);
+    db.prepare(
+      `INSERT INTO addon_groups (id, name, min_selection, max_selection, allow_multiple_quantities, is_required, is_active, created_at, updated_at)
+       VALUES ('grp-req', 'Table Sauce', 1, 1, 0, 1, 1, ?, ?)`,
+    ).run(now(), now());
+    db.prepare(
+      `INSERT INTO addon_group_product (product_id, addon_group_id) VALUES ('refusal-required', 'grp-req')`,
+    ).run();
+    for (const [item, reasonCode] of [
+      [
+        { product_id: 'refusal-burger', quantity: 1, addons: [{ id: 'addon-off' }] },
+        'order.addon_unavailable',
+      ],
+      [{ product_id: 'refusal-required', quantity: 1 }, 'order.addon_selection_required'],
+    ] as Array<[Record<string, unknown>, string]>) {
+      const refused = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: owner.authHeader,
+        body: { type: 'takeaway', items: [item] },
+      });
+      const classified = classifyOrderRequestFailure(
+        { response: { status: refused.status, data: refused.data } },
+        { operation: 'order.create', correlationId: refused.data.correlation_id },
+      );
+      assertEqualOrThrow(classified.reasonCode, reasonCode, `${reasonCode}: refused`);
+      assertEqualOrThrow(classified.serverError, null, `${reasonCode}: the message is hidden`);
+      assertEqualOrThrow(
+        orderRefusalMessage({ response: { data: refused.data } }, classified, t),
+        'orderRefusedAddons',
+        `${reasonCode}: the cashier still sees the reason`,
+      );
     }
 
     // The relaxed table pattern must not expose SQLite or schema text.

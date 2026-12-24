@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {
   AppendAttemptPendingError,
   buildAppendItemsFingerprint,
+  createSafeAppendAttemptStorage,
+  getAppendAttemptStorageKey,
   getOrCreateAppendAttempt,
   readAppendAttempt,
 } = require('../frontend/src/lib/append-attempt');
@@ -14,6 +16,13 @@ const {
   loadResentKitchenOrder,
   resolvePendingAppend,
 } = require('../frontend/src/lib/append-recovery');
+const {
+  describePendingAppend,
+  discardPendingAppend,
+  findPendingAppend,
+  retryPendingAppend,
+} = require('../frontend/src/lib/pending-append');
+const { classifyOrderRequestFailure } = require('../frontend/src/lib/order-attempt');
 
 class MemoryStorage {
   values = new Map<string, string>();
@@ -97,6 +106,180 @@ function assertBlocked(storage: MemoryStorage, userId: string, label: string) {
 }
 
 async function main() {
+  // An untrusted reply keeps the attempt, blocks other adds, and says why in the ticket detail.
+  {
+    const storage = new MemoryStorage();
+    const attempt = startAppend(storage, 'u1', 'done-order', 1, OP_A);
+    const error = { response: { status: 400, data: { error: 'Some reason' } } };
+    const failure = classifyOrderRequestFailure(error, {
+      operation: 'order.append',
+      correlationId: OP_A,
+    });
+    assert.equal(failure.trusted, false);
+    assert.equal(failure.outcome, 'unknown');
+    assert.equal(failure.serverError, null, 'untrusted text is never a trusted refusal reason');
+    assert.equal(clearRefusedAppendAttempt(storage, attempt, error), false);
+    assertBlocked(storage, 'u1', 'untrusted 400 keeps blocking');
+    assert.equal(
+      failure.detail,
+      'The local server response did not confirm the result (HTTP 400, no_structured_body): Some reason',
+    );
+  }
+
+  // Each way a reply can be untrusted is named, and never counts as not applied.
+  {
+    const base = (refusal(OP_A).response.data as Record<string, unknown>) || {};
+    const cases: [string, unknown, string?][] = [
+      ['no_structured_body', '<html>Bad request</html>'],
+      ['no_structured_body', { ...base, reason_code: undefined }],
+      ['operation_mismatch', { ...base, operation: 'order.create' }],
+      ['unknown_reason', { ...base, reason_code: 'order.mystery' }],
+      ['unknown_reason', { ...base, outcome: 'applied' }],
+      ['unexpected_facts', { ...base, facts: { extra: 1 } }],
+      ['correlation_mismatch', { ...base, correlation_id: OP_B }],
+      ['unexpected_display_code', { ...base, display_code: 'surprise' }],
+      ['missing_operation_id', base, ''],
+    ];
+    for (const [reason, data, correlationId = OP_A] of cases) {
+      const failure = classifyOrderRequestFailure(
+        { response: { status: 400, data } },
+        { operation: 'order.append', correlationId },
+      );
+      assert.equal(failure.untrustedReason, reason);
+      assert.ok(failure.detail.includes(`(HTTP 400, ${reason})`), failure.detail);
+      assert.equal(failure.trusted, false, reason);
+      assert.equal(failure.outcome, 'unknown', reason);
+      assert.equal(failure.serverError, null, reason);
+    }
+    assert.equal(classifyOrderRequestFailure(networkError).untrustedReason, undefined);
+  }
+
+  // SQL, secrets and token-shaped text never reach the ticket detail.
+  for (const secret of [
+    'SQLITE_ERROR: no such table: orders',
+    'Bearer abc.def.ghi',
+    'bad password hunter2',
+    'rejected eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.sig',
+  ]) {
+    const failure = classifyOrderRequestFailure(
+      { response: { status: 400, data: { error: secret } } },
+      { operation: 'order.append', correlationId: OP_A },
+    );
+    assert.equal(
+      failure.detail,
+      'The local server response did not confirm the result (HTTP 400, no_structured_body)',
+      secret,
+    );
+  }
+
+  // Try again resends the same key and operation id, once at a time.
+  {
+    const storage = new MemoryStorage();
+    const attempt = startAppend(storage, 'u1', 'done-order', 1, OP_A);
+    const sent: { idempotencyKey: string; operationId?: string }[] = [];
+    let finish: (value: { data: Record<string, unknown> }) => void = () => {};
+    const send = (a: { idempotencyKey: string; operationId?: string }) => {
+      sent.push(a);
+      return new Promise<{ data: Record<string, unknown> }>((resolve) => (finish = resolve));
+    };
+    const first = retryPendingAppend(storage, attempt, send);
+    assert.equal((await retryPendingAppend(storage, attempt, send)).kind, 'busy');
+    assert.equal(discardPendingAppend(storage, attempt), false, 'no discard mid-send');
+    finish({ data: {} });
+    assert.equal((await first).kind, 'applied');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].idempotencyKey, attempt.idempotencyKey);
+    assert.equal(sent[0].operationId, OP_A);
+    assert.equal((await retryPendingAppend(storage, attempt, send)).kind, 'gone');
+    assert.equal(sent.length, 1, 'a resolved attempt is never resent');
+  }
+
+  // Retry outcomes: a trusted refusal clears, an untrusted reply keeps.
+  {
+    const storage = new MemoryStorage();
+    const attempt = startAppend(storage, 'u1', 'done-order', 1, OP_A);
+    const unknown = await retryPendingAppend(storage, attempt, async () => {
+      throw untrusted409;
+    });
+    assert.equal(unknown.kind, 'unknown');
+    assert.ok(findPendingAppend(storage, attempt));
+    const refused = await retryPendingAppend(storage, attempt, async () => {
+      throw refusal(OP_A);
+    });
+    assert.equal(refused.kind, 'refused');
+    assert.equal(findPendingAppend(storage, attempt), null);
+  }
+
+  // Discard drops only that user's attempt; the same items then get a new key.
+  {
+    const storage = new MemoryStorage();
+    const mine = startAppend(storage, 'u1', 'done-order', 1, OP_A);
+    const theirs = startAppend(storage, 'u2', 'done-order', 1, OP_B);
+    assert.equal(discardPendingAppend(storage, mine), true);
+    assert.equal(readAppendAttempt(storage, { userId: 'u1' }), null);
+    assert.equal(
+      readAppendAttempt(storage, { userId: 'u2' })?.idempotencyKey,
+      theirs.idempotencyKey,
+    );
+    const again = startAppend(storage, 'u1', 'done-order', 1, OP_A);
+    assert.notEqual(again.idempotencyKey, mine.idempotencyKey);
+    assert.equal(discardPendingAppend(storage, mine), true, 'a stale discard');
+    assert.ok(findPendingAppend(storage, again), 'leaves the newer attempt alone');
+  }
+
+  // A discard that cannot be persisted keeps the attempt and keeps blocking.
+  {
+    const durable = new MemoryStorage();
+    let broken = false;
+    const guard = () => {
+      if (broken) throw new Error('storage refused');
+    };
+    const storage = createSafeAppendAttemptStorage({
+      getItem: (key: string) => durable.getItem(key),
+      setItem: (key: string, value: string) => {
+        guard();
+        durable.setItem(key, value);
+      },
+      removeItem: (key: string) => {
+        guard();
+        durable.removeItem(key);
+      },
+    });
+    const attempt = startAppend(storage, 'u1', 'done-order', 1, OP_A);
+    broken = true;
+    assert.equal(discardPendingAppend(storage, attempt), false);
+    broken = false;
+    assert.ok(durable.getItem(getAppendAttemptStorageKey('u1')), 'still stored');
+  }
+
+  // Names are display only; attempts stored without them still read and describe.
+  {
+    const storage = new MemoryStorage();
+    const items = [
+      { product_id: 'p-9', quantity: 2, addons: [{ name: 'Oat' }], special_instructions: 'hot' },
+    ];
+    const options = {
+      userId: 'u1',
+      orderId: 'o-1',
+      fingerprint: buildAppendItemsFingerprint('o-1', items, undefined),
+      createKey: () => `key-names-${++keySeq}`,
+      items,
+    };
+    const unnamed = getOrCreateAppendAttempt(storage, options);
+    assert.deepEqual(describePendingAppend(unnamed), [
+      { quantity: 2, name: '#p-9', details: 'Oat, hot' },
+    ]);
+    const reused = getOrCreateAppendAttempt(storage, { ...options, itemNames: ['Latte'] });
+    assert.equal(reused.idempotencyKey, unnamed.idempotencyKey);
+    discardPendingAppend(storage, unnamed);
+    const named = getOrCreateAppendAttempt(storage, { ...options, itemNames: ['Latte'] });
+    assert.equal(named.fingerprint, unnamed.fingerprint);
+    assert.equal(
+      describePendingAppend(readAppendAttempt(storage, { userId: 'u1' }))[0].name,
+      'Latte',
+    );
+  }
+
   // A refusal for a completed order drops the attempt, so a different append proceeds.
   {
     const storage = new MemoryStorage();
@@ -291,11 +474,27 @@ async function main() {
   // The cashier-facing reason comes only from a trusted not-applied refusal.
   {
     const attempt = startAppend(new MemoryStorage(), 'u1', 'order-r', 1, OP_A);
-    assert.equal(appendRefusalReason(refusal(OP_A), attempt), REFUSAL_MESSAGE);
-    assert.equal(appendRefusalReason(untrusted409, attempt), null);
-    assert.equal(appendRefusalReason(networkError, attempt), null);
-    assert.equal(appendRefusalReason(refusal(OP_B), attempt), null);
-    assert.equal(appendRefusalReason(undefined, attempt), null);
+    assert.equal(appendRefusalReason(refusal(OP_A), attempt, String), REFUSAL_MESSAGE);
+    assert.equal(appendRefusalReason(untrusted409, attempt, String), null);
+    assert.equal(appendRefusalReason(networkError, attempt, String), null);
+    assert.equal(appendRefusalReason(refusal(OP_B), attempt, String), null);
+    assert.equal(appendRefusalReason(undefined, attempt, String), null);
+  }
+
+  // An attempt stored without an operation id takes the caller's, so a refusal is trusted.
+  {
+    const storage = new MemoryStorage();
+    const stored = startAppend(storage, 'legacy-op', 'order-l', 1, undefined as never);
+    assert.equal(stored.operationId, undefined);
+    const result = await retryPendingAppend(
+      storage,
+      { ...stored, operationId: OP_A },
+      async (a: { operationId?: string }) => {
+        throw refusal(a.operationId as string);
+      },
+    );
+    assert.equal(result.kind, 'refused');
+    assert.equal(readAppendAttempt(storage, { userId: 'legacy-op' }), null);
   }
 
   console.log('append recovery tests passed');

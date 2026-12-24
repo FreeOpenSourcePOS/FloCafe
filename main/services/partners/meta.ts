@@ -12,3 +12,14 @@ export function partnerOrderMetaFor(db: Database.Database, orderId: number) {
       .get(orderId) as Record<string, unknown> | undefined) ?? null
   );
 }
+/** `partnerOrderMetaFor` for many orders in one query. */
+export function partnerOrderMetaByOrder(db: Database.Database, orderIds: number[]) {
+  const rows = db
+    .prepare(
+      `SELECT c.order_id, m.fulfilled_by, m.pickup_code, m.payment
+       FROM partner_order_meta m JOIN channel_orders c ON c.id = m.channel_order_id
+       WHERE c.order_id IN (SELECT value FROM json_each(?))`,
+    )
+    .all(JSON.stringify(orderIds)) as Array<Record<string, unknown> & { order_id: number }>;
+  return new Map(rows.map((row) => [row.order_id, row]));
+}

@@ -192,6 +192,40 @@ async function mainTest(): Promise<void> {
   )[0].stacktrace.frames as Array<Record<string, unknown>>;
   assert.equal(ownFrames[0].platform, 'js', 'a frame with its own platform keeps it');
 
+  // PostHog rejects the whole event when one frame has no `function`. Names that are absent or
+  // not identifiers (anonymous, async, or carrying free text) become the SDK's own `?`.
+  const names = [undefined, '?', 'async handler', 'Customer Ada [as pay]', 'Object.<anonymous>'];
+  const unnamed = scrubPostHogEvent(
+    {
+      event: '$exception',
+      properties: {
+        capture_point: 'uncaughtException',
+        $exception_list: [
+          {
+            type: 'TypeError',
+            stacktrace: {
+              type: 'raw',
+              frames: names.map((name) => ({
+                filename: 'main/db.ts',
+                lineno: 1,
+                function: name,
+              })),
+            },
+          },
+        ],
+      },
+    },
+    main,
+  );
+  const unnamedFrames = (
+    unnamed?.properties?.$exception_list as Array<{ stacktrace: { frames: unknown[] } }>
+  )[0].stacktrace.frames as Array<Record<string, unknown>>;
+  assert.deepEqual(
+    unnamedFrames.map((frame) => frame.function),
+    ['?', '?', '?', '?', 'Object.<anonymous>'],
+    'every frame carries a function name, and no free text rides in it',
+  );
+
   // Values the event already carries are never overwritten by the defaults.
   const carried = scrubPostHogEvent(
     {

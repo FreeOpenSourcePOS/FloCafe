@@ -607,6 +607,12 @@ export default function AddonModal({
                 type="text"
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value.slice(0, 100))}
+                onKeyDown={(e) => {
+                  // 229: Enter that only confirms IME text.
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  e.preventDefault();
+                  handleAdd();
+                }}
                 placeholder={t('specialInstructionsPlaceholder')}
                 maxLength={100}
                 className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-brand"

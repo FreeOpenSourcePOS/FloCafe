@@ -481,6 +481,7 @@ async function main() {
       filename: '_next/static/chunks/app/(dashboard)/orders/page-0a1b.js',
       lineno: 1,
       colno: 48211,
+      function: '?',
       platform: 'web:javascript',
       chunk_id: 'f00d-1',
     },

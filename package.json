@@ -31,6 +31,8 @@
     "format:check": "npm run format:check:backend && npm --prefix frontend run format:check",
     "format:check:backend": "oxfmt --check \"main/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}\" \"shared/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}\" \"scripts/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}\" \"tests/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}\" \"dev-server.js\" \"kill-ports.js\" \"lint-staged.config.mjs\" \".husky/install.mjs\"",
     "format:check:changed": "node scripts/ci/check-changed-format.cjs",
+    "knowledge:check": "node scripts/ci/check-knowledge.cjs",
+    "knowledge:release": "node scripts/ci/check-knowledge.cjs --release",
     "docs:check": "npm run docs:check:structure && npm run docs:check:policy",
     "docs:check:structure": "markdownlint-cli2 && node scripts/docs/check-docs.cjs --links --index --agents-budget && npm run check:payment-providers",
     "docs:check:policy": "node scripts/docs/check-docs.cjs --policy",

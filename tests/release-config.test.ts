@@ -1332,6 +1332,7 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
     'workflow-config-checks',
     'e2e-playwright',
     'windows-uninstaller',
+    'community-knowledge',
   ]);
   assert.equal(
     requiredGateJob.if,
@@ -1340,12 +1341,17 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   );
   const requiredGateStep = findStep(requiredGateJob, 'Verify no required job actually failed');
   assertShellStep(requiredGateJob, 'Verify no required job actually failed');
-  const gateExpressions = (changesResult: string, results: [string, string, string, string]) => ({
+  const gateExpressions = (
+    changesResult: string,
+    results: [string, string, string, string],
+    knowledgeResult = 'skipped',
+  ) => ({
     'needs.changes.result': changesResult,
     'needs.linux-baseline.result': results[0],
     'needs.workflow-config-checks.result': results[1],
     'needs.e2e-playwright.result': results[2],
     'needs.windows-uninstaller.result': results[3],
+    'needs.community-knowledge.result': knowledgeResult,
   });
   const gatePassesAllSkipped = executeWorkflowStep(requiredGateStep, {
     expressions: gateExpressions('success', ['skipped', 'skipped', 'skipped', 'skipped']),
@@ -1390,6 +1396,18 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
     gateFailsOnMixedWorkflowFailure.status,
     0,
     'a failed workflow-config-checks job on a mixed workflow+app PR must fail the required checks gate',
+  );
+  const gateFailsWithoutKnowledge = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions(
+      'success',
+      ['success', 'skipped', 'success', 'skipped'],
+      'failure',
+    ),
+  });
+  assert.notEqual(
+    gateFailsWithoutKnowledge.status,
+    0,
+    'a feat: or fix: PR that leaves community/knowledge.json unchanged must fail the gate',
   );
   const gateFailsWhenChangesFails = executeWorkflowStep(requiredGateStep, {
     expressions: gateExpressions('failure', ['skipped', 'skipped', 'skipped', 'skipped']),

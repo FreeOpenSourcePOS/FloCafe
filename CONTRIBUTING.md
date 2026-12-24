@@ -158,6 +158,21 @@ Create a branch from `main` with a descriptive prefix:
 
 Use clear commit messages following Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `ci:`, `chore:`). Release notes and `CHANGELOG.md` are automated via `git-cliff` (`npm run changelog`).
 
+### Community knowledge
+
+The FloPOS community bot answers questions from [`community/knowledge.json`](community/knowledge.json),
+so every `feat:` and `fix:` pull request updates it. CI fails otherwise.
+
+- Add or edit the entry people would ask about, in plain words. Use `"version": "unreleased"` for new
+  work; the release pull request fills in the number with `npm run knowledge:release`.
+- `status` is `shipped`, `partial` (say what is missing) or `planned` (not built; link the open issue
+  and promise no date).
+- `code` names the files that prove the entry. Do not claim anything you have not confirmed there.
+- `known_issues` holds open problems people run into. Move an entry to `fixes` when you fix it.
+- If users will not notice the change, use another prefix, such as `test:`, `ci:` or `refactor:`.
+
+Check the file with `npm run knowledge:check`.
+
 ### Scope discipline
 
 - **Keep PRs focused:** Do not bundle unrelated cleanup, formatting overhauls, dependency updates, or opportunistic refactors into the same pull request.

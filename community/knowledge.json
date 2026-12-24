@@ -1,0 +1,820 @@
+{
+  "schema": 1,
+  "updated": "2026-12-24",
+  "features": [
+    {
+      "id": "install",
+      "title": "Windows, macOS and Linux app",
+      "status": "shipped",
+      "summary": "FloCafe is a free, open-source desktop app for Windows, macOS and Linux. It runs on one main computer; other devices on the same network open it in a browser.",
+      "keywords": ["download", "install", "price", "cost", "free", "tablet", "license"],
+      "code": ["main/index.ts"],
+      "links": ["https://flopos.com/documentation/getting-started/installation"]
+    },
+    {
+      "id": "offline",
+      "title": "Works without internet",
+      "status": "shipped",
+      "summary": "Orders, bills, kitchen screens and printing work with no internet. Data is stored on your own computer. An owner can also switch off every optional online connection.",
+      "keywords": ["offline", "cloud", "connection"],
+      "code": ["main/services/offline-mode.ts"],
+      "links": ["https://flopos.com/documentation/getting-started/overview"]
+    },
+    {
+      "id": "counter-pos",
+      "title": "Counter checkout",
+      "status": "shipped",
+      "summary": "Touch and keyboard checkout for dine-in, takeaway, delivery and online orders, with held carts, product search and USB barcode scanning.",
+      "keywords": ["billing", "barcode", "scanner", "order types"],
+      "code": ["main/routes/orders.ts"],
+      "links": ["https://flopos.com/documentation/pos/pos-basics"]
+    },
+    {
+      "id": "split-payments",
+      "title": "Split bills and mixed payments",
+      "status": "shipped",
+      "summary": "Split a bill equally or by items, and combine cash, card, your own payment methods and loyalty points on one order.",
+      "keywords": ["divide", "tender"],
+      "code": ["main/routes/bills.ts"],
+      "links": ["https://flopos.com/documentation/pos/payments-checkout"]
+    },
+    {
+      "id": "variants-addons",
+      "title": "Variants and add-ons",
+      "status": "shipped",
+      "summary": "Products can have sizes, required or optional add-on groups, add-on quantities and kitchen notes.",
+      "keywords": ["modifiers", "toppings", "sizes"],
+      "code": ["main/services/product-variants.ts", "main/routes/addon-groups.ts"],
+      "links": [
+        "https://flopos.com/documentation/products/variants",
+        "https://flopos.com/documentation/products/addon-groups"
+      ]
+    },
+    {
+      "id": "menu-csv",
+      "title": "Menu import and export",
+      "status": "shipped",
+      "summary": "Import and export the menu as CSV. The app checks the file first and shows the row and column with a problem.",
+      "keywords": ["excel", "spreadsheet", "bulk"],
+      "code": ["main/routes/menu-csv.ts"],
+      "links": ["https://flopos.com/documentation/products/menu-import-export"]
+    },
+    {
+      "id": "kds",
+      "title": "Kitchen display",
+      "status": "shipped",
+      "summary": "A kitchen screen for any device on your network. Tickets move from waiting to preparing to ready, by station or category, with timers and sounds.",
+      "keywords": ["kitchen screen", "kds", "chef"],
+      "code": ["main/kds-server.ts", "main/services/kds.ts"],
+      "links": ["https://flopos.com/documentation/kitchen/kds-setup"]
+    },
+    {
+      "id": "station-routing",
+      "title": "Several kitchens and printers",
+      "status": "shipped",
+      "summary": "Each kitchen station prints every item, only the categories or items you pick, or everything else. One category can print at several stations.",
+      "keywords": ["bar printer", "kot", "multiple stations"],
+      "version": "3.19.5",
+      "code": ["main/services/station-routing.ts"],
+      "links": ["https://flopos.com/documentation/kitchen/station-routing"]
+    },
+    {
+      "id": "floor-plan",
+      "title": "Tables and floor plan",
+      "status": "shipped",
+      "summary": "Draw several floors, see which tables are open, occupied or reserved, and move an order to another table.",
+      "keywords": ["transfer table", "reservation"],
+      "code": ["main/routes/tables.ts"],
+      "links": [
+        "https://flopos.com/documentation/tables/floor-plan",
+        "https://flopos.com/documentation/tables/moving-tables"
+      ]
+    },
+    {
+      "id": "server-app",
+      "title": "Waiter app",
+      "status": "shipped",
+      "summary": "Waiters take orders at the table from a phone or tablet browser on the same network, with variants, add-ons and kitchen notes.",
+      "keywords": ["phone", "tablet", "handheld", "mobile"],
+      "code": ["main/server-app.ts"],
+      "links": ["https://flopos.com/documentation/server-app/server-app-setup"]
+    },
+    {
+      "id": "order-board",
+      "title": "Order status screen for customers",
+      "status": "shipped",
+      "summary": "A second screen on your network shows which order numbers are being prepared and which are ready. It does not show the cart or total.",
+      "keywords": ["customer display", "pickup", "token"],
+      "code": ["main/routes/customer-display-feed.ts"],
+      "links": ["https://flopos.com/documentation/customer-display/customer-display-setup"]
+    },
+    {
+      "id": "qr-ordering",
+      "title": "QR code and online ordering",
+      "status": "shipped",
+      "summary": "Customers order from a table QR code or your own web address through the ordering gateway. Staff accept each order in the POS. This needs internet.",
+      "keywords": ["qr menu", "self order", "website", "online orders"],
+      "version": "3.15.6",
+      "code": ["main/services/gateway", "main/routes/channel-orders.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/guides/hosting-the-gateway.md"
+      ]
+    },
+    {
+      "id": "online-payments",
+      "title": "Online payments",
+      "status": "partial",
+      "summary": "Customers can pay by payment link or instructions that staff confirm by hand. Automatic checkout with providers such as Stripe or Razorpay is built but not yet verified with them.",
+      "keywords": ["stripe", "razorpay", "paypal", "upi", "pix", "gateway"],
+      "code": ["main/services/online-payments"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/payment-providers.md"
+      ]
+    },
+    {
+      "id": "delivery-partners",
+      "title": "Delivery partners",
+      "status": "partial",
+      "summary": "The screens for partner orders, item matching and rider dispatch exist, but no real delivery company is connected yet.",
+      "keywords": ["zomato", "swiggy", "uber eats", "aggregator"],
+      "code": ["main/services/partners"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1775"]
+    },
+    {
+      "id": "receipt-printing",
+      "title": "Receipt and kitchen printing",
+      "status": "shipped",
+      "summary": "Prints on 58mm, 76mm and 80mm ESC/POS printers over USB, network or the system print queue, including logos and scripts such as Arabic and Hindi.",
+      "keywords": ["thermal printer", "epson", "xprinter", "bluetooth", "lan"],
+      "code": ["main/printers"],
+      "links": [
+        "https://flopos.com/documentation/printers/printer-setup",
+        "https://flopos.com/documentation/printers/network-printers"
+      ]
+    },
+    {
+      "id": "receipt-options",
+      "title": "Receipt text and layout",
+      "status": "shipped",
+      "summary": "Choose the logo, header, footer, extra lines and what appears on bills. Identical items can print as one line.",
+      "keywords": ["logo", "footer", "bill format"],
+      "code": ["main/services/receipt-extra-lines.ts"],
+      "links": ["https://flopos.com/documentation/printers/receipt-customization"]
+    },
+    {
+      "id": "cash-drawer",
+      "title": "Cash drawer and cash movements",
+      "status": "shipped",
+      "summary": "Opens a drawer connected to the receipt printer, and records cash added or taken out during a shift.",
+      "code": ["main/services/cash-drawer-movements.ts"],
+      "links": [
+        "https://flopos.com/documentation/printers/cash-drawer",
+        "https://flopos.com/documentation/cash/cash-drawer-actions"
+      ]
+    },
+    {
+      "id": "shifts",
+      "title": "Shifts, day close and Z-reports",
+      "status": "shipped",
+      "summary": "Open and close shifts per person, compare counted with expected cash, and print or export X and Z reports.",
+      "keywords": ["register", "closing", "cash count"],
+      "code": ["main/routes/cash-sessions.ts", "main/routes/cash-closures.ts"],
+      "links": [
+        "https://flopos.com/documentation/cash/cash-shifts",
+        "https://flopos.com/documentation/cash/shift-close"
+      ]
+    },
+    {
+      "id": "reports",
+      "title": "Sales dashboard and exports",
+      "status": "shipped",
+      "summary": "Sales by day, month or any range, top products, payment methods and staff reports, with Excel, CSV and PDF exports.",
+      "keywords": ["accounting", "xlsx", "analytics"],
+      "code": ["main/routes/reports.ts"],
+      "links": [
+        "https://flopos.com/documentation/reports/sales-dashboard",
+        "https://flopos.com/documentation/reports/financial-exports"
+      ]
+    },
+    {
+      "id": "expenses",
+      "title": "Expenses",
+      "status": "shipped",
+      "summary": "Record store expenses and see them in reports.",
+      "code": ["main/routes/expenses.ts"],
+      "links": ["https://flopos.com/documentation/reports/expenses"]
+    },
+    {
+      "id": "inventory",
+      "title": "Supplies, recipes and stock",
+      "status": "shipped",
+      "summary": "Track supplies with low-stock alerts, link recipes so stock goes down with each sale, and record deliveries, waste and corrections.",
+      "keywords": ["ingredients", "stock"],
+      "code": ["main/routes/supplies.ts", "main/routes/recipes.ts"],
+      "links": [
+        "https://flopos.com/documentation/inventory/supplies",
+        "https://flopos.com/documentation/inventory/recipes"
+      ]
+    },
+    {
+      "id": "inventory-csv",
+      "title": "Import and export supplies and recipes",
+      "status": "shipped",
+      "summary": "Supplies and recipes can be imported and exported as CSV from the Inventory page.",
+      "version": "3.19.0",
+      "code": ["main/routes/inventory-csv.ts"],
+      "links": ["https://flopos.com/documentation/inventory/supplies"]
+    },
+    {
+      "id": "discounts",
+      "title": "Discounts",
+      "status": "shipped",
+      "summary": "Give a percentage or fixed discount on an item or the whole bill.",
+      "code": ["main/services/order-discount.ts"],
+      "links": ["https://flopos.com/documentation/pos/discounts"]
+    },
+    {
+      "id": "charges",
+      "title": "Service charges and other fees",
+      "status": "shipped",
+      "summary": "Add a service charge, delivery or packaging charge and your own named surcharges to orders.",
+      "keywords": ["service charge", "packaging", "delivery fee"],
+      "code": ["main/services/charges.ts"],
+      "links": ["https://flopos.com/documentation/pos/order-types"]
+    },
+    {
+      "id": "coupons",
+      "title": "Coupons",
+      "status": "shipped",
+      "summary": "Managers create coupon offers and give out codes, shared or single-use, optionally tied to a phone number. The cashier redeems one coupon per order.",
+      "version": "unreleased",
+      "keywords": ["voucher", "promo code"],
+      "code": ["main/services/coupons.ts", "main/routes/coupons.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1849"]
+    },
+    {
+      "id": "loyalty",
+      "title": "Customers and loyalty points",
+      "status": "shipped",
+      "summary": "Keep customer details and order history, give points on sales and let customers spend them at checkout.",
+      "keywords": ["crm", "points", "birthday"],
+      "code": ["main/routes/customers.ts", "main/services/customer-profile.ts"],
+      "links": [
+        "https://flopos.com/documentation/customers/customer-management",
+        "https://flopos.com/documentation/customers/loyalty-program"
+      ]
+    },
+    {
+      "id": "refunds",
+      "title": "Refunds and cancellations",
+      "status": "shipped",
+      "summary": "Refund all or part of an order. Owners decide whether managers can approve refunds and for how long after the sale.",
+      "keywords": ["void", "cancel"],
+      "code": ["main/services/refund.ts"],
+      "links": ["https://flopos.com/documentation/pos/refunds-voids"]
+    },
+    {
+      "id": "scheduled-orders",
+      "title": "Scheduled orders",
+      "status": "shipped",
+      "summary": "Take an order now for a later time. It goes to the kitchen when it is due.",
+      "keywords": ["pre-order", "advance order"],
+      "code": ["main/services/scheduled-orders.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/order-lifecycle.md"
+      ]
+    },
+    {
+      "id": "drive-through",
+      "title": "Drive-through",
+      "status": "shipped",
+      "summary": "An order type for lanes and cars, with a waiting-car screen and the car number on tickets, bills and the kitchen screen.",
+      "keywords": ["car", "lane", "plate"],
+      "version": "3.17.5",
+      "code": ["main/services/drive-through.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1834"]
+    },
+    {
+      "id": "roles",
+      "title": "Staff roles and permissions",
+      "status": "shipped",
+      "summary": "Owner, manager, cashier, server and chef roles. Owners can change what each role or person may do, and staff sign in with a password or PIN.",
+      "keywords": ["users", "pin", "access"],
+      "code": ["shared/permissions.ts", "main/services/authorization.ts"],
+      "links": [
+        "https://flopos.com/documentation/staff/staff-roles",
+        "https://flopos.com/documentation/staff/security-pins"
+      ]
+    },
+    {
+      "id": "menu-access",
+      "title": "Limit what each person can sell",
+      "status": "shipped",
+      "summary": "Owners can limit which menu categories a cashier, server or chef can sell, by role or by person. Everyone still sees every order.",
+      "version": "unreleased",
+      "keywords": ["counter", "bar", "restrict menu"],
+      "code": ["main/services/menu-access.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1846"]
+    },
+    {
+      "id": "price-override",
+      "title": "Let staff change an item price",
+      "status": "shipped",
+      "summary": "Owners can now let a role or person change an item price on an order. A reason is still required. In released versions only owners can do this.",
+      "version": "unreleased",
+      "keywords": ["custom price"],
+      "code": ["main/services/item-price-override.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1851",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1815"
+      ]
+    },
+    {
+      "id": "quick-stock",
+      "title": "Change stock from the Products page",
+      "status": "shipped",
+      "summary": "Tap the stock number on the Products page to add, remove or set stock.",
+      "version": "unreleased",
+      "code": ["main/routes/products.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1851",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1723"
+      ]
+    },
+    {
+      "id": "daily-use",
+      "title": "Record daily use of supplies",
+      "status": "shipped",
+      "summary": "Record what the kitchen used each day, and open a supply to see its value, recipes and history.",
+      "version": "unreleased",
+      "keywords": ["consumption"],
+      "code": ["main/routes/supplies.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1851",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1444"
+      ]
+    },
+    {
+      "id": "bulk-tables",
+      "title": "Add and edit many tables at once",
+      "status": "shipped",
+      "summary": "Add tables by number range, change or delete several together, and choose a table shape.",
+      "version": "unreleased",
+      "code": ["main/services/bulk-tables.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1845"]
+    },
+    {
+      "id": "kitchen-reprint",
+      "title": "Reprint kitchen tickets",
+      "status": "shipped",
+      "summary": "Reprint a kitchen ticket from Orders, the waiter app or the kitchen display. Tickets that fail to print show a warning and can be sent again.",
+      "version": "unreleased",
+      "keywords": ["kot", "lost ticket"],
+      "code": ["main/services/kot-reprint.ts", "main/services/kot-retry.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1844"]
+    },
+    {
+      "id": "audit-log",
+      "title": "Activity history",
+      "status": "shipped",
+      "summary": "A searchable history of who changed what, including orders, refunds, settings and staff.",
+      "keywords": ["audit", "log"],
+      "code": ["main/services/audit-log.ts"],
+      "links": ["https://flopos.com/documentation/staff/staff-roles"]
+    },
+    {
+      "id": "taxes",
+      "title": "Taxes and country tax packs",
+      "status": "shipped",
+      "summary": "Prices with or without tax, several rates per bill, and ready tax packs for a number of countries. You can also set up tax rules by hand.",
+      "keywords": ["gst", "vat", "iva", "invoice"],
+      "code": ["main/services/tax-engine.ts", "main/tax-packs"],
+      "links": ["https://flopos.com/documentation/settings/tax-configuration"]
+    },
+    {
+      "id": "languages",
+      "title": "Languages and regions",
+      "status": "shipped",
+      "summary": "The app is available in 32 languages, including right-to-left ones, with country settings for currency, time zone and dates.",
+      "keywords": ["translation", "currency", "arabic", "hindi"],
+      "code": ["frontend/src/lib/i18n/languages.ts"],
+      "links": ["https://flopos.com/documentation/settings/interface-language"]
+    },
+    {
+      "id": "whatsapp",
+      "title": "WhatsApp receipts",
+      "status": "shipped",
+      "summary": "Send digital bills, a daily report to the owner and customer follow-ups over WhatsApp. It needs internet and is off until you connect a number.",
+      "keywords": ["message", "digital bill"],
+      "code": ["main/services/whatsapp.ts"],
+      "links": ["https://flopos.com/documentation/settings/whatsapp-notifications"]
+    },
+    {
+      "id": "backups",
+      "title": "Backups",
+      "status": "shipped",
+      "summary": "Automatic local copies and optional scheduled backups to Google Drive or Dropbox. A backup can be restored on another computer.",
+      "keywords": ["restore", "move computer", "data loss"],
+      "code": ["main/services/local-backup.ts", "main/services/cloud-backup.ts"],
+      "links": [
+        "https://flopos.com/documentation/backups/local-backups",
+        "https://flopos.com/documentation/backups/google-drive-backup"
+      ]
+    },
+    {
+      "id": "mobile-reports",
+      "title": "Live reports on your phone",
+      "status": "shipped",
+      "summary": "Pair the RevFlo phone app by QR code to see live sales. Reports are encrypted between the POS and the phone.",
+      "keywords": ["revflo", "floconnect", "remote", "owner app"],
+      "version": "3.16.0",
+      "code": ["main/services/connect"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/connect-protocol.md"
+      ]
+    },
+    {
+      "id": "lan-https",
+      "title": "Secure connections for browser devices",
+      "status": "shipped",
+      "summary": "Tablets and other computers can use a secure address on your network, which browsers need for direct USB printing.",
+      "keywords": ["https", "certificate", "webusb"],
+      "version": "3.14.10",
+      "code": ["main/services/secure-network-wiring.ts"],
+      "links": ["https://flopos.com/documentation/printers/printer-setup"]
+    },
+    {
+      "id": "demo-mode",
+      "title": "Demo mode and guided tour",
+      "status": "shipped",
+      "summary": "Practise on a separate copy with sample or copied data. Nothing prints or goes online, and your real data is not touched.",
+      "keywords": ["training", "test"],
+      "version": "3.17.0",
+      "code": ["main/demo"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/demo-mode.md"
+      ]
+    },
+    {
+      "id": "store-doctor",
+      "title": "Store check-up",
+      "status": "shipped",
+      "summary": "Checks before service that printers, screens, backups and network services are ready, and offers safe fixes.",
+      "keywords": ["health", "diagnose"],
+      "version": "3.17.5",
+      "code": ["main/services/store-doctor.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1759"]
+    },
+    {
+      "id": "ai-assistant",
+      "title": "AI assistant",
+      "status": "shipped",
+      "summary": "Optional and off by default. With a provider you choose, it answers questions about sales, menu and stock and drafts changes for you to approve. It cannot take payments or give refunds.",
+      "keywords": ["chatgpt", "copilot", "openrouter"],
+      "version": "3.16.0",
+      "code": ["main/services/ai"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/ai-assistant.md"
+      ]
+    },
+    {
+      "id": "ai-cloudflare",
+      "title": "Cloudflare Workers AI for the assistant",
+      "status": "shipped",
+      "summary": "Use your own Cloudflare account as the AI assistant’s provider. Slow replies are no longer cut off.",
+      "version": "unreleased",
+      "code": ["main/services/ai/deadline.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1842"]
+    },
+    {
+      "id": "integration-api",
+      "title": "Integration API and webhooks",
+      "status": "shipped",
+      "summary": "Other systems can read the store, sync menus and receive signed events with keys you control.",
+      "keywords": ["api", "developer", "webhook", "connect"],
+      "code": ["main/routes/integration-api.ts", "main/services/integrations"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
+    },
+    {
+      "id": "agent-access",
+      "title": "Connect an AI agent to the store",
+      "status": "shipped",
+      "summary": "Agents such as Claude Code can look up data and do everyday work through a local connection. Sensitive changes wait for a person, and money actions are finished on the normal screen.",
+      "version": "unreleased",
+      "keywords": ["mcp", "claude"],
+      "code": ["main/services/mcp"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/guides/connecting-an-agent.md",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1852"
+      ]
+    },
+    {
+      "id": "kiosk",
+      "title": "Self-service kiosk",
+      "status": "planned",
+      "summary": "A screen where guests order for themselves. It is not built yet and has no date.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/367"]
+    },
+    {
+      "id": "tipping",
+      "title": "Tips at checkout",
+      "status": "planned",
+      "summary": "Adding a tip at checkout is not built yet and has no date.",
+      "keywords": ["gratuity"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/364"]
+    },
+    {
+      "id": "gift-cards",
+      "title": "Gift cards",
+      "status": "planned",
+      "summary": "Gift cards are not built yet and have no date.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/363"]
+    },
+    {
+      "id": "combos",
+      "title": "Combos and meal deals",
+      "status": "planned",
+      "summary": "Real combos with parts to choose from are not built yet. A combo can be sold as a normal product with add-ons.",
+      "keywords": ["bundle"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/366"]
+    },
+    {
+      "id": "cart-display",
+      "title": "Second screen with the cart and total",
+      "status": "planned",
+      "summary": "Showing the cart and total to the customer on a second monitor is not built yet. The order status screen is a separate feature that exists.",
+      "keywords": ["customer facing display", "dual screen"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/362"]
+    },
+    {
+      "id": "item-transfer",
+      "title": "Move one item to another table",
+      "status": "planned",
+      "summary": "Moving a single item between tables is not built yet. Moving the whole order works today.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1722"]
+    },
+    {
+      "id": "table-tabs",
+      "title": "Several open bills on one table",
+      "status": "planned",
+      "summary": "Separate open orders on one table are not built yet. Splitting the bill works today.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1445"]
+    },
+    {
+      "id": "order-label",
+      "title": "Quick label on any order",
+      "status": "planned",
+      "summary": "A free label such as a buzzer number on any order is not built yet. Drive-through orders can carry a car number.",
+      "keywords": ["buzzer", "pager"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1720"]
+    },
+    {
+      "id": "upi-qr-bill",
+      "title": "UPI payment QR on the printed bill",
+      "status": "planned",
+      "summary": "Printing a UPI QR with the amount on the bill is not built yet and has no date.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1449"]
+    },
+    {
+      "id": "customer-credit",
+      "title": "Customer credit and supplier accounts",
+      "status": "planned",
+      "summary": "Selling on credit and tracking what is owed to suppliers are not built yet.",
+      "keywords": ["tab", "khata", "pay later"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1448"]
+    },
+    {
+      "id": "driver-assignment",
+      "title": "Your own delivery drivers",
+      "status": "planned",
+      "summary": "Assigning your own drivers and settling their cash at the end of the day is not built yet.",
+      "keywords": ["rider"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1447"]
+    },
+    {
+      "id": "scheduled-offers",
+      "title": "Happy hour and timed offers",
+      "status": "planned",
+      "summary": "Offers that start and stop by time or weekday are not built yet.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/632"]
+    },
+    {
+      "id": "cash-counter",
+      "title": "Count notes and coins at closing",
+      "status": "planned",
+      "summary": "A note and coin counter in the closing screens is not built yet. You can enter the total.",
+      "keywords": ["denomination"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1658"]
+    },
+    {
+      "id": "attendance",
+      "title": "Staff attendance",
+      "status": "planned",
+      "summary": "Clocking in and out is not built yet.",
+      "keywords": ["clock in", "timesheet"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/428"]
+    },
+    {
+      "id": "dual-currency",
+      "title": "Show prices in two currencies",
+      "status": "planned",
+      "summary": "Showing a second currency at your own rate is not built yet.",
+      "keywords": ["exchange rate"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1342"]
+    },
+    {
+      "id": "card-fees",
+      "title": "Automatic fee for a payment method",
+      "status": "planned",
+      "summary": "A fee that applies only when the customer pays by card, for example, is not built yet. General surcharges exist.",
+      "keywords": ["card surcharge"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1666"]
+    }
+  ],
+  "fixes": [
+    {
+      "id": "receipt-logo",
+      "title": "Receipt logo sometimes missing",
+      "summary": "The logo could be dropped on USB receipts, on small printers and in browser printing.",
+      "version": "unreleased",
+      "code": ["main/printers"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1851",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1716"
+      ]
+    },
+    {
+      "id": "cancelled-items-print",
+      "title": "Cancelled items printed on a kitchen ticket",
+      "summary": "A kitchen ticket could still list items that had been cancelled.",
+      "version": "unreleased",
+      "code": ["main/services/kot-reprint.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1844"]
+    },
+    {
+      "id": "merged-tax",
+      "title": "Wrong tax split when identical items merge",
+      "summary": "The tax per rate on the printed bill was wrong when identical items were combined. The total was right.",
+      "version": "3.19.5",
+      "code": ["main/printers"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1826"]
+    },
+    {
+      "id": "add-item-refused",
+      "title": "Adding an item to an order kept failing",
+      "summary": "After one refused item, no more items could be added to an order.",
+      "version": "3.19.5",
+      "code": ["frontend/src/lib/append-recovery.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1835"]
+    },
+    {
+      "id": "image-printing-stuck",
+      "title": "Image printing stopped working",
+      "summary": "After one slow start, printing receipts as an image kept failing until a restart.",
+      "version": "3.19.5",
+      "code": ["main/printers/raster-renderer.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1835"]
+    },
+    {
+      "id": "kitchen-ticket-time",
+      "title": "Kitchen ticket showed the wrong time",
+      "summary": "Tickets for items added later printed the time the order was opened.",
+      "version": "3.19.5",
+      "code": ["shared/print/kot-time.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1835"]
+    },
+    {
+      "id": "station-screen-items",
+      "title": "Items missing on a kitchen station screen",
+      "summary": "A station that printed an item for another station did not show it on its screen.",
+      "version": "3.19.5",
+      "code": ["main/services/kds-station-scope.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1836"]
+    },
+    {
+      "id": "invoice-time",
+      "title": "Wrong time on invoices",
+      "summary": "Invoices could print the wrong time until the time zone was switched away and back in Settings.",
+      "version": "3.18.0",
+      "code": ["main/routes/printers.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1776",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1717"
+      ]
+    },
+    {
+      "id": "lan-address",
+      "title": "Kitchen and waiter app links stop after the network address changes",
+      "summary": "The address flo.local did not work, and links broke when the router gave the computer a new address.",
+      "version": "3.18.0",
+      "code": ["main/services/mdns-ip-watch.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1778",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1718"
+      ]
+    },
+    {
+      "id": "backup-shifts",
+      "title": "Some tables skipped by database checks",
+      "summary": "Tables with “fts” in the name, such as shifts, were left out when the app listed database tables.",
+      "version": "3.19.0",
+      "code": ["main/db.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1818",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1802"
+      ]
+    },
+    {
+      "id": "served-items",
+      "title": "Staff could not remove served items",
+      "summary": "Served lines can now be removed from a placed order.",
+      "version": "3.18.0",
+      "code": ["main/services/order-item-removal.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1798"]
+    },
+    {
+      "id": "menu-import-errors",
+      "title": "Menu import failed without a reason",
+      "summary": "The app now explains why a menu file failed and lists the skipped rows.",
+      "version": "3.18.0",
+      "code": ["main/routes/menu-csv.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1781",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1797"
+      ]
+    },
+    {
+      "id": "kds-reload",
+      "title": "Kitchen display stuck when reloading",
+      "summary": "Reloading the kitchen display now works, and the endless loading sign after signing out is gone.",
+      "version": "3.17.5",
+      "code": ["main/kds-server.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1765"]
+    },
+    {
+      "id": "receipt-addons",
+      "title": "Add-on quantities missing from receipt prices",
+      "summary": "Some receipt templates and order slips left out the add-on quantity when working out prices.",
+      "version": "3.17.0",
+      "code": ["main/printers/thermal.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1724"]
+    },
+    {
+      "id": "windows-usb-status",
+      "title": "Windows USB printer wrongly refused or shown offline",
+      "summary": "Some USB printers on Windows were refused or shown as offline although they could print.",
+      "version": "3.14.12",
+      "code": ["main/printers"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1630"]
+    },
+    {
+      "id": "installed-kds",
+      "title": "Installed kitchen and waiter apps could not reach the server",
+      "summary": "The kitchen display and waiter app opened the wrong page when installed as an app.",
+      "version": "3.14.12",
+      "code": ["main/kds-server.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1630"]
+    },
+    {
+      "id": "login-lockout",
+      "title": "Still locked out after recovering an account",
+      "summary": "Recovering an account now also removes the sign-in lock.",
+      "version": "3.14.14",
+      "code": ["main/routes/auth.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1648"]
+    },
+    {
+      "id": "auto-print-bill",
+      "title": "Auto-print setting ignored",
+      "summary": "Paying first now follows the Auto-print Bill setting.",
+      "version": "3.14.14",
+      "code": ["frontend/src/components"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1635"]
+    },
+    {
+      "id": "argentina-vat",
+      "title": "Missing VAT rates for Argentina",
+      "summary": "The Argentina tax pack now has the 10.5%, 27% and exempt categories.",
+      "version": "3.19.0",
+      "code": ["main/tax-packs/community-argentina.json"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1819",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1656"
+      ]
+    }
+  ],
+  "known_issues": [
+    {
+      "id": "android-pairing",
+      "title": "RevFlo on Android does not accept the QR code",
+      "summary": "Reported with version 3.16 on Windows: the phone app does not accept the pairing QR code. The report is still open.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1711"]
+    },
+    {
+      "id": "native-digits",
+      "title": "Numbers always in local digits for some countries",
+      "summary": "In some countries, for example Saudi Arabia, Egypt or Nepal, numbers can show in local digits even with the app in English.",
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1657"]
+    }
+  ]
+}

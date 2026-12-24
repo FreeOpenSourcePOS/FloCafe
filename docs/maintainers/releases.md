@@ -239,7 +239,8 @@ move.
 
 1. Complete the manual pre-release QA checklist above before tagging.
 2. Bump only the root `package.json` and `package-lock.json` with
-   `npm version X.Y.Z --no-git-tag-version`, land the change on protected `main` via a merged pull
+   `npm version X.Y.Z --no-git-tag-version`, run `npm run knowledge:release` to put the version on
+   the `unreleased` entries in `community/knowledge.json`, land the change on protected `main` via a merged pull
    request (`chore(release): prepare X.Y.Z`), and optionally pre-create a draft GitHub Release
    (`gh release create X.Y.Z --draft`) with curated release notes.
 3. From that `main` commit, create and push an annotated signed bare SemVer tag with no `v` prefix:

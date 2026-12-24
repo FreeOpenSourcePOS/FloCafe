@@ -586,7 +586,32 @@ jobs:
       - name: Report documentation policy findings
         run: npm run docs:check:policy
 
-  # 8. Required Checks Gate
+  # 8. Community Knowledge
+  # The community bot answers from community/knowledge.json, so feat: and fix: pull requests
+  # update it. The title is read from the API so a re-run sees an edited one.
+  community-knowledge:
+    name: Community Knowledge
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Check community/knowledge.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PR_TITLE="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json title --jq .title)"
+          export PR_TITLE
+          node scripts/ci/check-knowledge.cjs --base HEAD^1
+
+  # 9. Required Checks Gate
   # Always report a conclusion so path-filtered skips can satisfy the ruleset's
   # required check without hiding actual job failures. A newer push cancels the
   # in-flight run of an older push on the same ref, so this gate also sees
@@ -596,7 +621,7 @@ jobs:
   # required checks.
   required-checks-gate:
     name: Required Checks Gate
-    needs: [changes, linux-baseline, workflow-config-checks, e2e-playwright, windows-uninstaller]
+    needs: [changes, linux-baseline, workflow-config-checks, e2e-playwright, windows-uninstaller, community-knowledge]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -618,7 +643,7 @@ jobs:
           if [ "$changes_result" != "success" ]; then
             offenders="$changes_result"
           fi
-          for result in "${{ needs.linux-baseline.result }}" "${{ needs.workflow-config-checks.result }}" "${{ needs.e2e-playwright.result }}" "${{ needs.windows-uninstaller.result }}"; do
+          for result in "${{ needs.linux-baseline.result }}" "${{ needs.workflow-config-checks.result }}" "${{ needs.e2e-playwright.result }}" "${{ needs.windows-uninstaller.result }}" "${{ needs.community-knowledge.result }}"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
               offenders="$offenders $result"
             fi

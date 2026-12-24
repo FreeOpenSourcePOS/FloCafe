@@ -1,4 +1,4 @@
-import api, { operationHeaders } from './api';
+import api, { operationHeaders } from '@/lib/api';
 import type { AppendAttempt } from './append-attempt';
 
 /** Sends a stored add-items attempt under its own key; the key covers any split check choice. */

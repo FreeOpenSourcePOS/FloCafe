@@ -62,7 +62,6 @@ import {
   type PostHogUsageEvent,
   type ScrubbableEvent,
 } from '../../shared/posthog-scrub';
-import { isDemoMode } from '../demo/runtime';
 
 type PostHogClient = Pick<PostHogSdk, 'capture' | 'captureException' | 'alias' | 'shutdown'> &
   Partial<Pick<PostHogSdk, 'disable' | 'on'>>;
@@ -641,7 +640,7 @@ export async function stopPostHog(options?: { flush?: boolean }): Promise<void> 
   clearUpdateWait();
   clearTimeout(setupCheck);
   // Quitting is the last chance for a short session; a discarding stop must mark nothing sent.
-  if (options?.flush !== false && !isDemoMode()) checkPostHogMilestones();
+  if (options?.flush !== false) checkPostHogMilestones();
   invalidatePostHogConsentCache();
   const current = client;
   const currentAbort = clientAbort;

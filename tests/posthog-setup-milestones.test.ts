@@ -63,6 +63,8 @@ const {
   stopPostHog,
 } = require('../main/services/posthog');
 const setupChecks: Array<() => void> = [];
+const setupTimers: unknown[] = [];
+const { activateDemoRuntime, deactivateDemoRuntime } = require('../main/demo/runtime');
 
 const HOUR_MS = 60 * 60_000;
 const RealDate = Date;
@@ -139,8 +141,12 @@ async function main() {
 
     const realSetTimeout = globalThis.setTimeout;
     (globalThis as any).setTimeout = (callback: () => void, ms?: number) => {
-      if (ms === 5 * 60_000) setupChecks.push(callback);
-      return realSetTimeout(callback, ms);
+      const timer = realSetTimeout(callback, ms);
+      if (ms === 5 * 60_000) {
+        setupChecks.push(callback);
+        setupTimers.push(timer);
+      }
+      return timer;
     };
     const status = await runSetup();
     globalThis.setTimeout = realSetTimeout;
@@ -205,13 +211,26 @@ async function main() {
     setupChecks[0]();
     expectSent(1, 'the check scheduled by setup');
     forget();
+    const realClearTimeout = globalThis.clearTimeout;
+    const cleared = new Set<unknown>();
+    (globalThis as any).clearTimeout = (timer: any) => {
+      cleared.add(timer);
+      realClearTimeout(timer);
+    };
     await stopPostHog({ flush: false });
+    globalThis.clearTimeout = realClearTimeout;
+    if (!cleared.has(setupTimers[0])) throw new Error('a stop cancels the scheduled check');
     expectSent(0, 'a stop that discards the queue');
+    activateDemoRuntime(testDir);
+    await stopPostHog();
+    deactivateDemoRuntime();
+    expectSent(0, 'quitting Demo mode');
     await stopPostHog();
     expectSent(1, 'quitting');
 
     console.log('  ✓ setup schedules a milestone check');
-    console.log('  ✓ quitting checks the milestones');
+    console.log('  ✓ quitting checks the milestones, except in Demo mode');
+    console.log('  ✓ a stop cancels the scheduled check');
     console.log('  ✓ setup with usage off writes no stamp');
     console.log('  ✓ setup records when the install started');
     console.log('  ✓ a fact from setup is not backfilled');

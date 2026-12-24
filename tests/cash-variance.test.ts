@@ -398,13 +398,13 @@ async function main() {
       return orderId;
     };
     const today = new Date();
-    const stamp = (offsetMin: number) =>
-      new Date(today.getTime() + offsetMin * 60000).toISOString();
-    const orderX = lineAt(stamp(-5), 'u-c1', 200, null);
-    lineAt(stamp(-4), 'u-c2', 50, null);
+    // Seed at this instant: an earlier time can fall on the previous store business day.
+    const seededAt = today.toISOString();
+    const orderX = lineAt(seededAt, 'u-c1', 200, null);
+    lineAt(seededAt, 'u-c2', 50, null);
     db.prepare(
       `INSERT INTO order_audit_log (order_id, actor_user_id, action, details_json, created_at) VALUES (?, 'u-c1', 'item_voided', '{}', ?), (?, 'u-c1', 'item_discount_applied', '{}', ?)`,
-    ).run(orderX, ts(stamp(-3)), orderX, ts(stamp(-3)));
+    ).run(orderX, ts(seededAt), orderX, ts(seededAt));
 
     const yesterday = new Date(today.getTime() - 5 * 86400000).toISOString().slice(0, 10);
     const tomorrow = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);

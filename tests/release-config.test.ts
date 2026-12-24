@@ -1329,6 +1329,7 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   assert.deepEqual(requiredGateJob.needs, [
     'changes',
     'linux-baseline',
+    'linux-tests',
     'workflow-config-checks',
     'e2e-playwright',
     'windows-uninstaller',
@@ -1345,9 +1346,11 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
     changesResult: string,
     results: [string, string, string, string],
     knowledgeResult = 'skipped',
+    coreTestsResult = results[0],
   ) => ({
     'needs.changes.result': changesResult,
     'needs.linux-baseline.result': results[0],
+    'needs.linux-tests.result': coreTestsResult,
     'needs.workflow-config-checks.result': results[1],
     'needs.e2e-playwright.result': results[2],
     'needs.windows-uninstaller.result': results[3],
@@ -1380,6 +1383,19 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
     gateFailsOnRealFailure.status,
     0,
     'the gate must not mask an actual job failure as passing',
+  );
+  const gateFailsOnCoreTestsFailure = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions(
+      'success',
+      ['success', 'skipped', 'success', 'skipped'],
+      'success',
+      'failure',
+    ),
+  });
+  assert.notEqual(
+    gateFailsOnCoreTestsFailure.status,
+    0,
+    'a failed core test shard must fail the required checks gate',
   );
   const gateFailsOnWorkflowChecksFailure = executeWorkflowStep(requiredGateStep, {
     expressions: gateExpressions('success', ['skipped', 'failure', 'skipped', 'skipped']),

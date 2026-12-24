@@ -61,6 +61,8 @@ import {
   type AppendAttemptStorage,
 } from '@/lib/append-attempt';
 import { appendRefusalReason } from '@/lib/append-recovery';
+import { OrdersPendingAppendDialog } from '@/components/orders/OrdersPendingAppendDialog';
+import { appendItemNames, findPendingAppend, readPendingAppend } from '@/lib/pending-append';
 import { preferChildScopedBill } from '@/lib/printer/tax-components';
 import { fetchLoadedOrderPages } from '@/lib/orders-search';
 import { tenantCan } from '@/lib/permissions';
@@ -368,6 +370,7 @@ export default function OrdersPage() {
   const [addingItems, setAddingItems] = useState(false);
   const [applyingDiscount, guardDiscount] = usePendingAction();
   const [appendOutcomeUnknown, setAppendOutcomeUnknown] = useState(false);
+  const [pendingAppend, setPendingAppend] = useState<AppendAttempt | null>(null);
   const [addonPickerProduct, setAddonPickerProduct] = useState<Product | null>(null);
   const addItemsAttemptRef = useRef<AppendAttempt | null>(null);
   const appendAttemptStorageRef = useRef<AppendAttemptStorage | null>(null);
@@ -975,6 +978,7 @@ export default function OrdersPage() {
       return;
     }
     if (!pendingAttempt) return;
+    pendingAttempt.operationId ||= createOperationReference() || undefined;
     appendRecoveryStartedUsersRef.current.add(activeUserId);
     addItemsAttemptRef.current = pendingAttempt;
     api
@@ -1028,10 +1032,11 @@ export default function OrdersPage() {
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
           toast.error(
-            `${appendRefusalReason(error, pendingAttempt!) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
+            `${appendRefusalReason(error, pendingAttempt!, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
           );
         } else {
           setAppendOutcomeUnknown(true);
+          setPendingAppend(findPendingAppend(getAppendAttemptStorage(), pendingAttempt!));
           toast.error(
             failure.trusted && failure.outcome === 'applied'
               ? `${tPos('operationMayHaveCompleted')} ${tPos('appendCompleteCheckOrders')}`
@@ -1995,7 +2000,11 @@ export default function OrdersPage() {
   };
 
   const handleSubmitAddItems = async () => {
-    if (!addItemsOrder || selectedItems.length === 0 || appendOutcomeUnknown) return;
+    if (!addItemsOrder || selectedItems.length === 0) return;
+    const stuck = appendOutcomeUnknown
+      ? readPendingAppend(getAppendAttemptStorage(), activeUserId || '')
+      : null;
+    if (stuck) return setPendingAppend(stuck);
     setAddingItems(true);
     const operationId = createOperationReference();
     let attempt: AppendAttempt | null = null;
@@ -2014,6 +2023,7 @@ export default function OrdersPage() {
             : `items-${Date.now()}-${Math.random().toString(36).slice(2)}`,
         items,
         orderNumber: addItemsOrder.order_number,
+        itemNames: appendItemNames(selectedItems),
         operationId: operationId || undefined,
       });
       addItemsAttemptRef.current = attempt;
@@ -2058,10 +2068,11 @@ export default function OrdersPage() {
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
           toast.error(
-            `${appendRefusalReason(error, attempt) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
+            `${appendRefusalReason(error, attempt, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
           );
         } else {
           setAppendOutcomeUnknown(true);
+          setPendingAppend(findPendingAppend(getAppendAttemptStorage(), attempt));
           toast.error(
             failure.trusted && failure.outcome === 'applied'
               ? `${tPos('operationMayHaveCompleted')} ${tPos('appendCompleteCheckOrders')}`
@@ -2083,6 +2094,7 @@ export default function OrdersPage() {
           });
         }
         setAppendOutcomeUnknown(false);
+        if (error instanceof AppendAttemptPendingError) setPendingAppend(error.attempt);
         toast.error(
           error instanceof AppendAttemptPendingError
             ? `${tPos('appendOutcomeUnknown')} ${tPos('appendCompleteCheckOrders')}`
@@ -3302,7 +3314,7 @@ export default function OrdersPage() {
               <Button
                 size="sm"
                 onClick={handleSubmitAddItems}
-                disabled={selectedItems.length === 0 || addingItems || appendOutcomeUnknown}
+                disabled={selectedItems.length === 0 || addingItems}
                 className="bg-green-600 hover:bg-green-700 text-white"
               >
                 <Plus size={14} className="me-1.5" />
@@ -3313,6 +3325,19 @@ export default function OrdersPage() {
             </div>
           </div>
         </Overlay>
+      )}
+      {pendingAppend && pendingAppend.userId === activeUserId && (
+        <OrdersPendingAppendDialog
+          key={pendingAppend.idempotencyKey}
+          attempt={pendingAppend}
+          getStorage={getAppendAttemptStorage}
+          attemptRef={addItemsAttemptRef}
+          setOutcomeUnknown={setAppendOutcomeUnknown}
+          printKitchenItems={printAppendedItemsKotIfEnabled}
+          refreshOrders={() => fetchOrders(undefined, { refreshLoadedPages: true })}
+          onClose={() => setPendingAppend(null)}
+          onOpenOrder={() => openAddItemsModal(null)}
+        />
       )}
       {addonPickerProduct && (
         <AddonModal

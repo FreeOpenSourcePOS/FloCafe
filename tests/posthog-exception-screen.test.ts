@@ -132,9 +132,70 @@ function run() {
   console.log('✅ Exception screen checks passed');
 }
 
-try {
-  run();
-} finally {
-  Module._load = originalLoad;
-  fs.rmSync(testDir, { recursive: true, force: true });
+/** Boots the real component with a stub SDK, then asks its `before_send` about a rejection. */
+async function bootstrapSendsTheRejectedRequest() {
+  let beforeSend: ((event: unknown) => any) | undefined;
+  const stubs: Record<string, unknown> = {
+    react: {
+      useEffect: (effect: () => unknown) => effect(),
+      useRef: (current: unknown) => ({ current }),
+      useState: (value: unknown) => [value, () => {}],
+    },
+    'next/navigation': { usePathname: () => null, useSearchParams: () => new URLSearchParams() },
+    '@/store/auth': { useAuthStore: () => undefined },
+    'posthog-js': {
+      __esModule: true,
+      default: {
+        init: (_token: string, config: { before_send: typeof beforeSend }) => {
+          beforeSend = config.before_send;
+        },
+        register: () => {},
+        unregister: () => {},
+      },
+    },
+    'posthog-js/dist/exception-autocapture': {},
+  };
+  Module._load = function (request: string, parent: unknown, isMain: boolean) {
+    // The dynamic imports arrive as resolved paths, the static ones as written.
+    const stub = /posthog-js.*exception-autocapture/.test(request)
+      ? 'posthog-js/dist/exception-autocapture'
+      : /[\\/]posthog-js[\\/]/.test(request)
+        ? 'posthog-js'
+        : request;
+    return stub in stubs ? stubs[stub] : originalLoad.apply(this, arguments as any);
+  };
+  const bootstrap = { enabled: true, diagnosticsEnabled: true, distinctId: '', token: 'phc_test' };
+  (globalThis as any).window = {
+    electronAPI: { getPostHogBootstrap: async () => bootstrap },
+    location: { pathname: '/pos' },
+    setInterval: () => 0,
+    addEventListener: () => {},
+    event: { reason: { isAxiosError: true, config: { method: 'get', url: '/orders/4471' } } },
+  };
+  const { PostHogBootstrap } = require('../frontend/src/components/analytics/PostHogBootstrap');
+  PostHogBootstrap();
+  for (let turn = 0; turn < 50 && !beforeSend; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assertOrThrow(beforeSend, 'the component starts posthog-js');
+  const sent = beforeSend!({
+    event: '$exception',
+    properties: { $exception_list: [{ type: 'AxiosError' }] },
+  });
+  assertEqualOrThrow(sent.properties.http_route, '/orders/*', 'before_send adds the request');
 }
+
+async function main() {
+  try {
+    run();
+    await bootstrapSendsTheRejectedRequest();
+  } finally {
+    Module._load = originalLoad;
+    fs.rmSync(testDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

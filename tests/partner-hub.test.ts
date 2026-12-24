@@ -10,6 +10,7 @@ const originalLoad = Module._load;
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const net = require('net');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-partners-'));
 const scramble = (b: Buffer) =>
   Buffer.from(b.toString('utf8').split('').reverse().join('') + '~enc');
@@ -29,7 +30,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 };
 process.env.JWT_SECRET = 'test-secret-partners';
 
-const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
+const { initDatabase, getDatabase, closeDatabase, now, upsertSettings } = require('../main/db');
 const { seedOwnerUser, assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const hub = require('../main/services/partners/connections');
 const inbound = require('../main/services/partners/inbound');
@@ -387,6 +388,53 @@ async function main() {
     409,
     'only delivery orders are dispatched',
   );
+
+  // Automatic acceptance prints and notifies before the intake returns, so the facts must be kept first
+  const tickets: Buffer[] = [];
+  const printer = net.createServer((socket: any) =>
+    socket.on('data', (d: Buffer) => tickets.push(d)),
+  );
+  await new Promise<void>((r) => printer.listen(0, '127.0.0.1', r));
+  db.prepare(
+    "INSERT INTO printers (id, name, connection_type, ip_address, port, is_default, paper_width) VALUES ('kot', 'Kitchen', 'network', '127.0.0.1', ?, 1, '80mm')",
+  ).run(printer.address().port);
+  upsertSettings({
+    auto_print_kot: 'true',
+    channel_acceptance_mode: 'auto',
+    channel_auto_accept_types: '["delivery"]',
+  });
+  // The payment is fixed because it changes where the partner line wraps
+  const sentAuto = { ...mock.nextMockOrder(true), payment: 'prepaid' };
+  const auto = await inbound.ingestPartnerOrder('mock', sentAuto);
+  dispatchPendingEvents(db);
+  await new Promise((r) => setTimeout(r, 100));
+  const autoOrder = db
+    .prepare(
+      'SELECT o.fulfilled_by FROM orders o JOIN channel_orders c ON c.order_id = o.id WHERE c.id = ?',
+    )
+    .get(auto.channel_order_id);
+  assertEqualOrThrow(autoOrder.fulfilled_by, 'platform', 'auto accept keeps who delivers');
+  // The words from the partner line only, since a narrow ticket wraps it
+  assertOrThrow(
+    Buffer.concat(tickets).toString('latin1').includes('partner rider'),
+    'the auto printed kitchen ticket says who delivers',
+  );
+  printer.close();
+
+  const factsOf = () =>
+    db
+      .prepare(
+        'SELECT fulfilled_by, pickup_code, payment FROM partner_order_meta WHERE channel_order_id = ?',
+      )
+      .get(auto.channel_order_id);
+  assertEqualOrThrow(factsOf()?.pickup_code, sentAuto.pickup_code, 'the pickup code is stored');
+  // An order left without its facts gets them when the partner resends it
+  db.prepare('DELETE FROM partner_order_meta WHERE channel_order_id = ?').run(
+    auto.channel_order_id,
+  );
+  const resent = await inbound.ingestPartnerOrder('mock', sentAuto);
+  assertEqualOrThrow(resent.duplicate, true, 'the resent order is a duplicate');
+  assertEqualOrThrow(factsOf()?.pickup_code, sentAuto.pickup_code, 'missing facts are restored');
 
   hub.disconnectPartner(db, 'mock');
   assertEqualOrThrow(

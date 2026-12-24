@@ -657,6 +657,17 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1857"]
     },
     {
+      "id": "setup-time-zone",
+      "title": "Wrong time zone in countries with several",
+      "summary": "Setup picked one time zone per country. It now suggests the computer's zone, and Settings can save a zone that was shown but never stored.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/countries.ts", "frontend/src/app/(dashboard)/settings/page.tsx"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1867",
+        "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1717"
+      ]
+    },
+    {
       "id": "kitchen-screen-slow",
       "title": "Kitchen screen slowing down the till",
       "summary": "With many paid orders still on the kitchen screen, every update ran one database query per order, which could slow taking payments.",
@@ -833,6 +844,14 @@
         "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1819",
         "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1656"
       ]
+    },
+    {
+      "id": "item-note-enter",
+      "title": "Enter did nothing in the item note",
+      "summary": "Pressing Enter in the special instructions field, for example on a touch keyboard, did nothing. It now adds or saves the item, like the button.",
+      "version": "unreleased",
+      "code": ["frontend/src/components/pos/AddonModal.tsx"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1866"]
     },
     {
       "id": "held-partner-order-contacts",

@@ -31,6 +31,7 @@ import {
   getLocalizedCountryName,
   countryMatchesQuery,
   sortCountriesByLocalizedName,
+  suggestedTimeZone,
   type Country,
 } from '@/lib/countries';
 import { TimeZoneSelect } from '@/components/TimeZoneSelect';
@@ -118,8 +119,7 @@ export default function SetupPage() {
   const [country, setCountry] = useState<string>('');
   const [currency, setCurrency] = useState<string>('');
   const [countryQuery, setCountryQuery] = useState<string>('');
-  // The country profile timezone is only a suggested default, set once a
-  // country is chosen below; the owner can override it for multi-timezone countries.
+  // Only a suggestion, set once a country is chosen below; the owner can override it.
   const [timezone, setTimezone] = useState<string>('');
   const [form, setForm] = useState({
     name: '',
@@ -543,8 +543,8 @@ export default function SetupPage() {
                             setCurrency(c.currency);
                           }
                           // Update default timezone when switching countries unless user has manually customized it.
-                          if (!previousCountry || timezone === previousCountry.timezone) {
-                            setTimezone(c.timezone || timezone);
+                          if (!previousCountry || timezone === suggestedTimeZone(previousCountry)) {
+                            setTimezone(suggestedTimeZone(c) || timezone);
                           }
                         }}
                         className={`p-3 rounded-xl border-2 text-start transition-all flex items-center justify-between ${

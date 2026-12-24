@@ -169,18 +169,13 @@ async function main() {
   for (const f of ['birthday', 'dietary_note', 'marketing_consent', 'nickname'])
     assertEqualOrThrow(f in shown, false, `bill customer hides ${f}`);
   check('bill customer hides profile-only fields');
-  const kds = require('../main/services/drive-through').dtKds({
-    id: orderId,
-    type: 'drive_through',
-  }).drive_through;
+  const ticket = (type: string) =>
+    require('../main/services/drive-through').dtKds(db, [{ id: orderId, type }])(orderId)
+      .drive_through;
+  const kds = ticket('drive_through');
   assertEqualOrThrow(kds.vehicle, 'Red Honda Civic', 'kds car description');
   assertEqualOrThrow('vehicle_plate' in kds, false, 'plate never sent to kds');
-  assertEqualOrThrow(
-    require('../main/services/drive-through').dtKds({ id: orderId, type: 'takeaway' })
-      .drive_through,
-    null,
-    'null for other types',
-  );
+  assertEqualOrThrow(ticket('takeaway'), null, 'null for other types');
   check('kitchen-safe chip');
   const putConfig = (value: unknown) =>
     db
@@ -211,7 +206,7 @@ async function main() {
   );
   assertOrThrow(stored.show_plate === true && stored.print_plate === true, 'stored normalised');
 
-  const kdsOn = dt.dtKds({ id: orderId, type: 'drive_through' }).drive_through;
+  const kdsOn = ticket('drive_through');
   assertEqualOrThrow(kdsOn.plate, 'AB12 CDE', 'kds plate when shown');
   const waitingId = Number(
     db
@@ -234,7 +229,7 @@ async function main() {
     'bill plate line',
   );
   dt.saveDriveThroughConfig(db, { show_plate: false });
-  const kdsOff = dt.dtKds({ id: orderId, type: 'drive_through' }).drive_through;
+  const kdsOff = ticket('drive_through');
   assertEqualOrThrow(kdsOff.plate, null, 'kds plate null when off');
   const queueOff = dt.driveThroughQueue(db).cars.find((c: any) => c.order_id === waitingId);
   assertEqualOrThrow(queueOff.plate, null, 'queue plate null when off');

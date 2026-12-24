@@ -419,7 +419,7 @@ onto another terminal brings its seed, so both terminals share a device id.
   to a minute for the startup check; with automatic checks off, it does not wait.
   `store-managed`, `linux-managed`, and `dev-mode` are permanent states, not failures. `setup_completed` records the setup
   profile, service model, and business type. Five milestones are sent once per installation with
-  `hours_since_setup`, read hourly from the database: `first_order_created`, `first_bill_paid`,
+  `hours_since_setup`, read from the database at start, hourly, five minutes after setup, and on quit: `first_order_created`, `first_bill_paid`,
   `first_product_created` (`products.created_at`), `first_receipt_printed`
   (`print_logs.printed_at`), and `first_day_closed` (`cash_closures` with `scope = 'day'`). Every
   milestone carries `setup_profile`, so seeded installs (`express`, `demo`), which create products
@@ -513,12 +513,11 @@ scrubbed the same way: no host, no query, and an all-digit segment is `:id`; Pos
 in the window's current path for an exception that arrives without one. A main-process crash has
 no path to read, so it carries no `screen`. A local API 5xx has no URL, so its
 `screen` is the route pattern it failed on (`/api/orders/:id`), and none when no route matched. An error
-captured through `capturePostHogBoundaryError` whose failure came from axios also carries
+captured through `capturePostHogBoundaryError`, or a rejection `posthog-js` autocaptures, from axios carries
 `http_method`, `http_route`, and `http_status`, because its frames are all inside
 `node_modules/axios`; `http_route` keeps only the first path segment followed by `/*`, because a
-call can put a customer name, phone number, or search term in the next one. Errors and rejections
-that `posthog-js` autocaptures are sent without those three fields; in the renderer only that
-boundary path adds them. Request
+call can put a customer name, phone number, or search term in the next one. An error that
+`posthog-js` autocaptures from a synchronous throw is sent without those three fields. Request
 params, query, body, digest, log tail, and any order or customer field are dropped. Release builds
 upload source maps when PostHog credentials are configured; see
 [PostHog release builds](../maintainers/releases.md#posthog-release-builds).

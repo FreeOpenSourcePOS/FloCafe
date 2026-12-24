@@ -621,7 +621,7 @@ jobs:
   # required checks.
   required-checks-gate:
     name: Required Checks Gate
-    needs: [changes, linux-baseline, workflow-config-checks, e2e-playwright, windows-uninstaller, community-knowledge]
+    needs: [changes, linux-baseline, linux-tests, workflow-config-checks, e2e-playwright, windows-uninstaller, community-knowledge]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -643,7 +643,7 @@ jobs:
           if [ "$changes_result" != "success" ]; then
             offenders="$changes_result"
           fi
-          for result in "${{ needs.linux-baseline.result }}" "${{ needs.workflow-config-checks.result }}" "${{ needs.e2e-playwright.result }}" "${{ needs.windows-uninstaller.result }}" "${{ needs.community-knowledge.result }}"; do
+          for result in "${{ needs.linux-baseline.result }}" "${{ needs.linux-tests.result }}" "${{ needs.workflow-config-checks.result }}" "${{ needs.e2e-playwright.result }}" "${{ needs.windows-uninstaller.result }}" "${{ needs.community-knowledge.result }}"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
               offenders="$offenders $result"
             fi

@@ -13,9 +13,9 @@ db.exec(`
   INSERT INTO partner_order_meta VALUES (1, 'p', 'x1', 'platform', 'K7Q2', 'cod');
 `);
 
-assert.deepEqual(partnerKds(db as never, { id: 10 }), {
+const partner = partnerKds(db as never, [10, 99]);
+assert.deepEqual(partner(10), {
   partner: { fulfilled_by: 'platform', pickup_code: 'K7Q2', payment: 'cod' },
 });
-assert.deepEqual(partnerKds(db as never, { id: 99 }), { partner: null });
-assert.deepEqual(partnerKds(db as never, {}), { partner: null });
+assert.deepEqual(partner(99), { partner: null });
 console.log('kds partner snapshot tests passed');

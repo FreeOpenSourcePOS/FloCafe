@@ -641,6 +641,14 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1857"]
     },
     {
+      "id": "kitchen-screen-slow",
+      "title": "Kitchen screen slowing down the till",
+      "summary": "With many paid orders still on the kitchen screen, every update ran one database query per order, which could slow taking payments.",
+      "version": "unreleased",
+      "code": ["main/services/kds.ts", "main/services/kds-order-extras.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/main/services/kds.ts"]
+    },
+    {
       "id": "receipt-logo",
       "title": "Receipt logo sometimes missing",
       "summary": "The logo could be dropped on USB receipts, on small printers and in browser printing.",

@@ -835,6 +835,14 @@
       ]
     },
     {
+      "id": "item-note-enter",
+      "title": "Enter did nothing in the item note",
+      "summary": "Pressing Enter in the special instructions field, for example on a touch keyboard, did nothing. It now adds or saves the item, like the button.",
+      "version": "unreleased",
+      "code": ["frontend/src/components/pos/AddonModal.tsx"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1866"]
+    },
+    {
       "id": "held-partner-order-contacts",
       "title": "Customer details kept on held partner orders",
       "summary": "A partner order waiting for its items to be matched kept the customer name and phone for good. They are now erased after 14 days.",

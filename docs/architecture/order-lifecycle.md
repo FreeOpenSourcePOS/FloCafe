@@ -199,11 +199,11 @@ or combined stations:
 Three surfaces apply discounts, all gated by the discount permission for their scope and by the same
 settings:
 
-| Surface    | Endpoint                                       | Notes                                                                                                                                                                                          |
-| ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surface    | Endpoint                                       | Notes                                                                                                                                                                                                 |
+| ---------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Order      | `PATCH /api/orders/:id/discount`               | Percentage or flat amount against the item subtotal; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders return `400`.               |
 | Order item | `PATCH /api/orders/:id/items/:itemId/discount` | One line; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders or cancelled, voided, void-adjustment, or refunded items return `400`. |
-| Bill       | `POST /api/bills/:id/applyDiscount`            | Recomputes the bill and order; paid bills return `400`, split or refunded bills, completed or cancelled orders, and discounts below collected payments return `409`.                           |
+| Bill       | `POST /api/bills/:id/applyDiscount`            | Recomputes the bill and order; paid bills return `400`, split or refunded bills, completed or cancelled orders, and discounts below collected payments return `409`.                                  |
 
 Common rules, enforced in the handlers:
 
@@ -530,7 +530,8 @@ first. The service is
   failure leaves the order waiting with the reason shown.
 - **Expiry.** An order unanswered for `channel_expiry_minutes` (15 by default) expires. A background
   sweep expires orders every 30 seconds and erases the customer name and phone of decided orders after
-  14 days.
+  14 days. A partner order held until its items are matched loses the same two fields 14 days after it
+  arrived, or 14 days after it was released; the rest of the held order stays.
 - **Gateway orders.** An order that arrives through the
   [ordering gateway](cloud-integrations.md#ordering-gateway) is marked `via_gateway`, and its status
   (received, accepted, preparing, ready, completed, rejected, expired or cancelled) is sent back as it

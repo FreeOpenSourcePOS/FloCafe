@@ -170,6 +170,56 @@ async function main() {
   assertOrThrow(String(row.note).includes('Pickup code'), 'pickup code reaches staff');
   assertEqualOrThrow(inbound.listPendingMappings(db).length, 0, 'nothing left to fix');
 
+  // Held orders follow the inbox rule: name and phone are erased after 14 days, the order stays
+  const sent = {
+    order_type: 'delivery' as const,
+    customer: { name: 'Held Customer', phone: '+2348000000000' },
+    note: 'Ring twice',
+    payment: 'cod' as const,
+    fulfilled_by: 'platform' as const,
+    pickup_code: '77',
+    items: [{ external_id: 'never-mapped', name: 'Mystery', quantity: 1 }],
+  };
+  const hold = async (externalId: string, days: number, releasedDays?: number) => {
+    const result = await inbound.ingestPartnerOrder('mock', {
+      ...sent,
+      external_order_id: externalId,
+    });
+    const ago = (n: number) => `-${n} days`;
+    db.prepare(
+      "UPDATE partner_pending_orders SET created_at = datetime('now', ?) WHERE id = ?",
+    ).run(ago(days), result.pending_id);
+    if (releasedDays !== undefined) {
+      db.prepare(
+        "UPDATE partner_pending_orders SET status = 'released', released_at = datetime('now', ?) WHERE id = ?",
+      ).run(ago(releasedDays), result.pending_id);
+    }
+    return result.pending_id;
+  };
+  const payloadOf = (id: string) =>
+    JSON.parse(
+      db.prepare('SELECT payload_json FROM partner_pending_orders WHERE id = ?').get(id)
+        .payload_json,
+    );
+  const old = await hold('OLD-1', 15);
+  const recent = await hold('NEW-1', 13);
+  const releasedOld = await hold('REL-1', 30, 15);
+  const releasedRecent = await hold('REL-2', 30, 13);
+  channel.sweepChannelOrders();
+  const { customer: _erased, ...kept } = { ...sent, external_order_id: 'OLD-1' };
+  assertEqualOrThrow(
+    JSON.stringify(payloadOf(old)),
+    JSON.stringify(kept),
+    'only the customer is erased from an old held order',
+  );
+  assertOrThrow(!payloadOf(releasedOld).customer, 'erased 14 days after release');
+  assertEqualOrThrow(payloadOf(recent).customer.name, 'Held Customer', 'kept for 14 days');
+  assertEqualOrThrow(
+    payloadOf(releasedRecent).customer.phone,
+    '+2348000000000',
+    'kept for 14 days after release',
+  );
+
   // The mapping is remembered, and a repeat is a duplicate
   const next = mock.nextMockOrder(true);
   const again = await inbound.ingestPartnerOrder('mock', next);

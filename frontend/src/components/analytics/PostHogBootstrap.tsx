@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import type { CaptureResult, PostHog } from 'posthog-js';
 import { scrubPostHogEvent, scrubPathname, type ScrubbableEvent } from '@shared/posthog-scrub';
 import { createScreenViewThrottle, screenKey } from '@shared/posthog-screen-views';
-import { setPostHogClient } from '@/lib/posthog-client';
+import { setPostHogClient, withRejectedRequest } from '@/lib/posthog-client';
 import { useAuthStore } from '@/store/auth';
 import { PRIVACY_CHANGED_EVENT } from '@/lib/privacy-events';
 
@@ -123,12 +123,17 @@ async function bootPostHog() {
     capture_exceptions: { capture_unhandled_errors: true, capture_unhandled_rejections: true },
     before_send: (event: CaptureResult | null): CaptureResult | null =>
       event &&
-      (scrubPostHogEvent(withCurrentIdentity(withScreenPath(event as unknown as ScrubbableEvent)), {
-        telemetryEnabled: consent.telemetry,
-        accountLinked: consent.account,
-        allowExceptions: consent.diagnostics,
-        defaultCapturePoint: 'renderer-autocapture',
-      }) as unknown as CaptureResult | null),
+      (scrubPostHogEvent(
+        withCurrentIdentity(
+          withScreenPath(withRejectedRequest(event as unknown as ScrubbableEvent)),
+        ),
+        {
+          telemetryEnabled: consent.telemetry,
+          accountLinked: consent.account,
+          allowExceptions: consent.diagnostics,
+          defaultCapturePoint: 'renderer-autocapture',
+        },
+      ) as unknown as CaptureResult | null),
   });
   client = posthog;
   applyBootstrap(bootstrap);

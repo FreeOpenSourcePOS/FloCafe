@@ -878,7 +878,7 @@ export function buildActiveOrdersSnapshot(
       items = items.map((item: any) => projectKdsItem(item, restrictedPayload));
 
       const table = order.table_name ? { name: order.table_name } : null;
-      return withKdsExtras({ ...projectKdsOrder(order, restrictedPayload), items, table }, order);
+      return { ...projectKdsOrder(order, restrictedPayload), items, table };
     })
     .filter((order: any) => order.items.length > 0);
 
@@ -921,7 +921,7 @@ export function buildActiveOrdersSnapshot(
 
   return JSON.stringify({
     type: 'initial_data',
-    orders: ordersWithItems,
+    orders: withKdsExtras(ordersWithItems),
     counts: countMap,
   });
 }

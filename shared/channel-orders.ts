@@ -46,7 +46,7 @@ export const CHANNEL_LIMITS = {
   /** Open orders the inbox holds in all. */
   pendingTotal: 100,
   expiryMinutes: { min: 1, max: 240, default: 15 },
-  /** Customer name and phone are erased this long after a decision. */
+  /** Name and phone are erased this long after a decision; held partner orders: arrival or release. */
   contactRetentionDays: 14,
 } as const;
 

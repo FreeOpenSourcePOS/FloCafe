@@ -633,6 +633,22 @@
   ],
   "fixes": [
     {
+      "id": "refused-order-reason",
+      "title": "No clear reason when an order was refused",
+      "summary": "Some refused orders and added items showed only a general error. More of them now say what is wrong, such as an unavailable product, table or customer.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/order-refusal-message.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1855"]
+    },
+    {
+      "id": "stuck-added-items",
+      "title": "Added items stuck without a clear result",
+      "summary": "If the app could not confirm that items were added, it blocked adding more. Staff can now open the order to check, try again, or discard the waiting items.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/pending-append.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1855"]
+    },
+    {
       "id": "partner-auto-accept-delivery",
       "title": "Automatically accepted partner orders lost who delivers",
       "summary": "With automatic acceptance, the order could be saved without who delivers it, and the automatically printed kitchen ticket left out the delivery partner details.",
@@ -650,6 +666,14 @@
         "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1867",
         "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1717"
       ]
+    },
+    {
+      "id": "kitchen-screen-slow",
+      "title": "Kitchen screen slowing down the till",
+      "summary": "With many paid orders still on the kitchen screen, every update ran one database query per order, which could slow taking payments.",
+      "version": "unreleased",
+      "code": ["main/services/kds.ts", "main/services/kds-order-extras.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1865"]
     },
     {
       "id": "receipt-logo",
@@ -820,6 +844,22 @@
         "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1819",
         "https://github.com/FreeOpenSourcePOS/FloCafe/issues/1656"
       ]
+    },
+    {
+      "id": "item-note-enter",
+      "title": "Enter did nothing in the item note",
+      "summary": "Pressing Enter in the special instructions field, for example on a touch keyboard, did nothing. It now adds or saves the item, like the button.",
+      "version": "unreleased",
+      "code": ["frontend/src/components/pos/AddonModal.tsx"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1866"]
+    },
+    {
+      "id": "held-partner-order-contacts",
+      "title": "Customer details kept on held partner orders",
+      "summary": "A partner order waiting for its items to be matched kept the customer name and phone for good. They are now erased after 14 days.",
+      "version": "unreleased",
+      "code": ["main/services/contact-retention.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1858"]
     }
   ],
   "known_issues": [

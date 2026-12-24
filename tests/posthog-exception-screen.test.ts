@@ -20,6 +20,8 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 const { assertEqualOrThrow, assertOrThrow } = require('./helpers/test-setup');
 const { scrubPostHogEvent } = require('../shared/posthog-scrub');
 
+const { withRejectedRequest } = require('../frontend/src/lib/posthog-client');
+
 const on = { telemetryEnabled: true, accountLinked: true, allowExceptions: true };
 
 function scrubException(properties: Record<string, unknown>, options = on) {
@@ -94,12 +96,116 @@ function run() {
     'a screen does not make an exception leave with diagnostics off',
   );
 
+  // An autocaptured axios rejection has only node_modules frames: the request is the clue.
+  const event = { event: '$exception', properties: { $exception_list: [{ type: 'AxiosError' }] } };
+  const reason = {
+    isAxiosError: true,
+    config: { method: 'get', url: 'http://192.168.1.20:3001/customers/Ada/4471?phone=5550100' },
+    response: { status: 503 },
+  };
+  const rejected = scrubPostHogEvent(withRejectedRequest(event, { reason }), {
+    ...on,
+    defaultCapturePoint: 'renderer-autocapture',
+  });
+  assertEqualOrThrow(rejected.properties.http_method, 'GET', 'the method is kept');
+  assertEqualOrThrow(rejected.properties.http_route, '/customers/*', 'one segment only');
+  assertEqualOrThrow(rejected.properties.http_status, 503, 'the status is kept');
+  for (const leak of ['Ada', '4471', '5550100', '192.168', '?']) {
+    assertOrThrow(!JSON.stringify(rejected).includes(leak), `no ${leak} leaves the machine`);
+  }
+  assertEqualOrThrow(
+    scrubPostHogEvent(withRejectedRequest(event, { reason }), {
+      ...on,
+      allowExceptions: false,
+      defaultCapturePoint: 'renderer-autocapture',
+    }),
+    null,
+    'the request does not leave with diagnostics off',
+  );
+
+  // Only an autocaptured exception takes the request of the event being handled.
+  const boundary = { event: '$exception', properties: { capture_point: 'react-error-boundary' } };
+  assertEqualOrThrow(withRejectedRequest(boundary, { reason }), boundary, 'own capture untouched');
+  const pageview = { event: '$pageview', properties: {} };
+  assertEqualOrThrow(withRejectedRequest(pageview, { reason }), pageview, 'pageview untouched');
+
   console.log('✅ Exception screen checks passed');
 }
 
-try {
-  run();
-} finally {
-  Module._load = originalLoad;
-  fs.rmSync(testDir, { recursive: true, force: true });
+/** Boots the real component with a stub SDK, then asks its `before_send` about a rejection. */
+async function bootstrapSendsTheRejectedRequest() {
+  let beforeSend: ((event: unknown) => any) | undefined;
+  const stubs: Record<string, unknown> = {
+    react: {
+      useEffect: (effect: () => unknown) => effect(),
+      useRef: (current: unknown) => ({ current }),
+      useState: (value: unknown) => [value, () => {}],
+    },
+    'next/navigation': { usePathname: () => null, useSearchParams: () => new URLSearchParams() },
+    '@/store/auth': { useAuthStore: () => undefined },
+    'posthog-js': {
+      __esModule: true,
+      default: {
+        init: (_token: string, config: { before_send: typeof beforeSend }) => {
+          beforeSend = config.before_send;
+        },
+        register: () => {},
+        unregister: () => {},
+      },
+    },
+    'posthog-js/dist/exception-autocapture': {},
+  };
+  Module._load = function (request: string, parent: unknown, isMain: boolean) {
+    // The dynamic imports arrive as resolved paths, the static ones as written.
+    const stub = /posthog-js.*exception-autocapture/.test(request)
+      ? 'posthog-js/dist/exception-autocapture'
+      : /[\\/]posthog-js[\\/]/.test(request)
+        ? 'posthog-js'
+        : request;
+    return stub in stubs ? stubs[stub] : originalLoad.apply(this, arguments as any);
+  };
+  const bootstrap = { enabled: true, diagnosticsEnabled: true, distinctId: '', token: 'phc_test' };
+  let refocus = () => {};
+  (globalThis as any).window = {
+    electronAPI: { getPostHogBootstrap: async () => bootstrap },
+    location: { pathname: '/pos' },
+    setInterval: () => 0,
+    addEventListener: (name: string, listener: () => void) => {
+      if (name === 'focus') refocus = listener;
+    },
+    event: { reason: { isAxiosError: true, config: { method: 'get', url: '/orders/4471' } } },
+  };
+  const { PostHogBootstrap } = require('../frontend/src/components/analytics/PostHogBootstrap');
+  PostHogBootstrap();
+  for (let turn = 0; turn < 50 && !beforeSend; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assertOrThrow(beforeSend, 'the component starts posthog-js');
+  const rejection = () => ({
+    event: '$exception',
+    properties: { $exception_list: [{ type: 'AxiosError' }] },
+  });
+  const sent = beforeSend!(rejection());
+  assertEqualOrThrow(sent.properties.http_route, '/orders/*', 'before_send adds the request');
+
+  // The component reads consent again on focus, and its own setting must reach the scrubber.
+  bootstrap.diagnosticsEnabled = false;
+  refocus();
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqualOrThrow(beforeSend!(rejection()), null, 'nothing leaves with diagnostics off');
 }
+
+async function main() {
+  try {
+    run();
+    await bootstrapSendsTheRejectedRequest();
+  } finally {
+    Module._load = originalLoad;
+    fs.rmSync(testDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

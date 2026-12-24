@@ -421,9 +421,9 @@ function scrubFrame(
   const next: Record<string, unknown> = { filename, lineno };
   const colno = positiveInteger(item.colno);
   if (colno !== null) next.colno = colno;
-  if (typeof item.function === 'string' && IDENTIFIER.test(item.function)) {
-    next.function = item.function;
-  }
+  // PostHog rejects the whole event when a frame has no `function`; `?` is the SDK's own unknown.
+  next.function =
+    typeof item.function === 'string' && IDENTIFIER.test(item.function) ? item.function : '?';
   if (typeof item.in_app === 'boolean') next.in_app = item.in_app;
   if (typeof item.platform === 'string' && /^[\w:]{1,40}$/.test(item.platform)) {
     next.platform = item.platform;

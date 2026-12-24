@@ -633,6 +633,14 @@
   ],
   "fixes": [
     {
+      "id": "partner-auto-accept-delivery",
+      "title": "Automatically accepted partner orders lost who delivers",
+      "summary": "With automatic acceptance, the order could be saved without who delivers it, and the automatically printed kitchen ticket left out the delivery partner details.",
+      "version": "unreleased",
+      "code": ["main/services/partners/inbound.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1857"]
+    },
+    {
       "id": "receipt-logo",
       "title": "Receipt logo sometimes missing",
       "summary": "The logo could be dropped on USB receipts, on small printers and in browser printing.",

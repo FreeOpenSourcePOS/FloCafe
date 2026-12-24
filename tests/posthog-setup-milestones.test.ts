@@ -57,7 +57,12 @@ const {
   now,
 } = require('../main/db');
 const { authRoutes } = require('../main/routes/auth');
-const { capturePostHogUsage, checkPostHogMilestones } = require('../main/services/posthog');
+const {
+  capturePostHogUsage,
+  checkPostHogMilestones,
+  stopPostHog,
+} = require('../main/services/posthog');
+const setupChecks: Array<() => void> = [];
 
 const HOUR_MS = 60 * 60_000;
 const RealDate = Date;
@@ -132,7 +137,13 @@ async function main() {
     }
     upsertSettings({ telemetry_enabled: 'true' });
 
+    const realSetTimeout = globalThis.setTimeout;
+    (globalThis as any).setTimeout = (callback: () => void, ms?: number) => {
+      if (ms === 5 * 60_000) setupChecks.push(callback);
+      return realSetTimeout(callback, ms);
+    };
     const status = await runSetup();
+    globalThis.setTimeout = realSetTimeout;
     if (status !== 200) throw new Error(`setup failed with status ${status}`);
     if (!getSettingValue('posthog_milestones_since')) {
       throw new Error('setup records when this install started');
@@ -180,6 +191,27 @@ async function main() {
       throw new Error('an install with no stamp backfills a fact from before the first check');
     }
 
+    // A session shorter than the hourly check: setup schedules one check, and quitting runs another.
+    const forget = () => {
+      getDatabase().prepare("DELETE FROM settings WHERE key = 'posthog_milestones_sent'").run();
+      clearEvents();
+    };
+    const expectSent = (count: number, when: string) => {
+      const sent = milestoneEvents('first_product_created').length;
+      if (sent !== count) throw new Error(`${when} sends ${count} milestone(s), sent ${sent}`);
+    };
+    if (setupChecks.length !== 1) throw new Error('setup schedules one milestone check');
+    forget();
+    setupChecks[0]();
+    expectSent(1, 'the check scheduled by setup');
+    forget();
+    await stopPostHog({ flush: false });
+    expectSent(0, 'a stop that discards the queue');
+    await stopPostHog();
+    expectSent(1, 'quitting');
+
+    console.log('  ✓ setup schedules a milestone check');
+    console.log('  ✓ quitting checks the milestones');
     console.log('  ✓ setup with usage off writes no stamp');
     console.log('  ✓ setup records when the install started');
     console.log('  ✓ a fact from setup is not backfilled');

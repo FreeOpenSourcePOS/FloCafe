@@ -419,7 +419,7 @@ onto another terminal brings its seed, so both terminals share a device id.
   to a minute for the startup check; with automatic checks off, it does not wait.
   `store-managed`, `linux-managed`, and `dev-mode` are permanent states, not failures. `setup_completed` records the setup
   profile, service model, and business type. Five milestones are sent once per installation with
-  `hours_since_setup`, read hourly from the database: `first_order_created`, `first_bill_paid`,
+  `hours_since_setup`, read from the database at start, hourly, five minutes after setup, and on quit: `first_order_created`, `first_bill_paid`,
   `first_product_created` (`products.created_at`), `first_receipt_printed`
   (`print_logs.printed_at`), and `first_day_closed` (`cash_closures` with `scope = 'day'`). Every
   milestone carries `setup_profile`, so seeded installs (`express`, `demo`), which create products

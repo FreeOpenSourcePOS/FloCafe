@@ -53,6 +53,7 @@ import {
   canCheckoutOrder,
   getRefundEligibleBills,
   isOrderCustomerEditLocked,
+  isOrderAddItemsLocked,
   isOrderItemEditLocked,
   orderHasCollectedFunds,
   resolveOrderPaymentStatus,
@@ -320,7 +321,7 @@ export function OrderCard({
   const customerEditLocked = isOrderCustomerEditLocked(order);
   const itemEditLocked = isOrderItemEditLocked(order);
   const canCheckout = canCheckoutOrder(order);
-  const canAddItems = !isPaid && !itemEditLocked;
+  const canAddItems = !isOrderAddItemsLocked(order);
   const canSendWhatsAppReceipt =
     (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
   const cancelRequiresPin =

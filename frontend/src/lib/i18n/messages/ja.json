@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "残りは 1 人です。残額は通常どおり受け取ってください。",
     "equalShareBadge": "均等な分",
     "splitCheckFailed": "会計を分割できませんでした",
+    "splitCheckChoiceTitle": "どの会計ですか？",
+    "splitCheckChoiceHelp": "新しい商品を追加する会計を選んでください。",
     "undoSplit": "分割を取り消す",
     "undoSplitConfirm": "これらの伝票を1つの会計に戻しますか？印刷済みの伝票は無効になります。",
     "undoSplitFailed": "分割を取り消せませんでした",

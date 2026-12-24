@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "결제 인원이 한 명 남았습니다. 남은 잔액은 평소대로 받으세요.",
     "equalShareBadge": "균등한 몫",
     "splitCheckFailed": "청구서를 분할하지 못했습니다",
+    "splitCheckChoiceTitle": "어느 계산서인가요?",
+    "splitCheckChoiceHelp": "새 항목을 추가할 계산서를 선택하세요.",
     "undoSplit": "분할 취소",
     "undoSplitConfirm": "이 청구서들을 다시 하나로 합칠까요? 이미 인쇄한 청구서는 더 이상 유효하지 않습니다.",
     "undoSplitFailed": "분할을 취소하지 못했습니다",

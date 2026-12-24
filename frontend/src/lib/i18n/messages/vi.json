@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Còn một người trả; thu số dư còn lại như bình thường.",
     "equalShareBadge": "Phần bằng nhau",
     "splitCheckFailed": "Không thể tách hóa đơn",
+    "splitCheckChoiceTitle": "Hóa đơn nào?",
+    "splitCheckChoiceHelp": "Chọn hóa đơn sẽ nhận các món mới.",
     "undoSplit": "Hoàn tác tách hóa đơn",
     "undoSplitConfirm": "Gộp các hóa đơn này lại thành một? Các hóa đơn đã in sẽ không còn đúng nữa.",
     "undoSplitFailed": "Không thể hoàn tác tách hóa đơn",

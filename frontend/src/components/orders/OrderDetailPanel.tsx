@@ -1,5 +1,6 @@
 'use client';
 
+import { AddItemsButton } from '@/components/orders/AddItemsButton';
 import KitchenTicketReprint from '@/components/orders/KitchenTicketReprint';
 import OrderChannelExtras from './OrderChannelExtras';
 import { useState } from 'react';
@@ -252,7 +253,6 @@ function OrderDetailContent({
   const customerEditLocked = isOrderCustomerEditLocked(order);
   const itemEditLocked = isOrderItemEditLocked(order);
   const canCheckout = canCheckoutOrder(order);
-  const canAddItems = !isPaid && !itemEditLocked;
   const canSendWhatsAppReceipt =
     (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
   const cancelRequiresPin =
@@ -967,6 +967,7 @@ function OrderDetailContent({
                 </div>
               ))}
             </div>
+            <AddItemsButton order={order} onAddItems={onAddItems} className="shrink-0 w-full" />
             <UndoSplitButton
               splitBills={splitBills}
               onUndone={() => void onItemEditResolved?.(order.id)}
@@ -1050,16 +1051,7 @@ function OrderDetailContent({
               <CreditCard size={15} className="me-1.5" />
               {checkoutButtonLabel}
             </Button>
-            {canAddItems && (
-              <Button
-                variant="outline"
-                onClick={() => onAddItems(order)}
-                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/40 dark:hover:text-green-300 font-semibold text-xs"
-              >
-                <Plus size={15} className="me-1.5" />
-                {tOrders('addItem')}
-              </Button>
-            )}
+            <AddItemsButton order={order} onAddItems={onAddItems} className="flex-1 min-w-[7rem]" />
             {canRefund && hasEligibleRefund && (
               <Button
                 variant="outline"

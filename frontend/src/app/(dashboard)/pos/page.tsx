@@ -23,6 +23,7 @@ import type {
 } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useSplitCheckChoice } from '@/hooks/use-split-check-choice';
 import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
 import ProductGrid from '@/components/pos/ProductGrid';
 import CartPanel from '@/components/pos/CartPanel';
@@ -373,6 +374,7 @@ export default function POSPage() {
   const tSupport = useTranslations('support');
   const currencyFmt = useFormatCurrency();
   const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
+  const { withSplitCheck, SplitCheckDialog, isSplitCheckOpen } = useSplitCheckChoice(currencyFmt);
   const cashDrawer = useCashDrawerMovements();
   const shift = useCashSession();
   // Shift actions use the backend's owner/manager/cashier group; this only hides the entry.
@@ -1563,10 +1565,18 @@ export default function POSPage() {
     }
   };
 
-  const sendAppendAttempt = (a: AppendAttempt, origin: SupportErrorContextSnapshot) =>
+  const sendAppendAttempt = (
+    a: AppendAttempt,
+    origin: SupportErrorContextSnapshot,
+    splitBillId?: number,
+  ) =>
     api.post(
       `/orders/${a.orderId}/items`,
-      { items: a.items, special_instructions: a.specialInstructions },
+      {
+        items: a.items,
+        special_instructions: a.specialInstructions,
+        ...(splitBillId ? { split_bill_id: splitBillId } : {}),
+      },
       {
         headers: {
           ...liveAuthHeadersFor(origin),
@@ -2245,7 +2255,8 @@ export default function POSPage() {
     showTicketModal ||
     !!refundModalTarget ||
     actionsMenuOpen ||
-    Boolean(isConfirmOpen);
+    Boolean(isConfirmOpen) ||
+    isSplitCheckOpen;
   const anyOtherModalOpen = anyOtherModalOpenExcludingPaymentQueue || showPaymentQueue;
   const anyModalOpen = showTablePicker || anyOtherModalOpen;
   const anyModalOpenExcludingPaymentQueue = Boolean(
@@ -2456,7 +2467,9 @@ export default function POSPage() {
         }
         failureStage = 'append_items';
         sentAppendAttempt = itemAttempt;
-        const { data } = await sendAppendAttempt(itemAttempt, originContext);
+        const { data } = await withSplitCheck((id) =>
+          sendAppendAttempt(itemAttempt, originContext, id),
+        );
         if (!isSessionCurrent()) {
           // Item append succeeded on server while session changed. Stop before mutating state.
           if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
@@ -3976,7 +3989,9 @@ export default function POSPage() {
       if (originUserId === activeUserId) {
         addItemsAttemptRef.current = itemAttempt;
       }
-      const { data } = await sendAppendAttempt(itemAttempt, originContext);
+      const { data } = await withSplitCheck((id) =>
+        sendAppendAttempt(itemAttempt, originContext, id),
+      );
       if (!isSessionCurrent()) {
         // Items append succeeded on server while session changed. Stop before mutating state.
         if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
@@ -5130,6 +5145,7 @@ export default function POSPage() {
       )}
 
       {ConfirmDialog}
+      {SplitCheckDialog}
 
       <PrintMenuModal open={showPrintMenuModal} onOpenChange={setShowPrintMenuModal} />
 

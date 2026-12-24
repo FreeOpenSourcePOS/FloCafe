@@ -20,7 +20,7 @@ import { useOrderItemRemoval } from '@/hooks/use-order-item-removal';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
 import {
   canCheckoutOrder,
-  isOrderItemEditLocked,
+  isOrderAddItemsLocked,
   isOrderSettledPaid,
 } from '@/lib/order-payment-state';
 import {
@@ -396,8 +396,7 @@ export default function TableCheckoutModal({
   const splitBills = (order.bills || []).filter((bill) => Boolean(bill.split_group_id));
   const canCheckout = canCheckoutOrder(order);
   const isPaidOrder = isOrderSettledPaid(order);
-  const itemEditLocked = isOrderItemEditLocked(order);
-  const canAddItems = canCheckout && !itemEditLocked;
+  const canAddItems = canCheckout && !isOrderAddItemsLocked(order);
   const canCloseTable = isPaidOrder && canUpdateOrderStatus;
   const showPrintBillButton = splitBills.length === 0 && (Boolean(order.bill) || canGenerateBill);
   const printBillButton = showPrintBillButton ? (
@@ -780,6 +779,15 @@ export default function TableCheckoutModal({
                   {generating ? t('generating') : t('checkout')}
                 </Button>
               </div>
+            ) : canAddItems ? (
+              <Button
+                variant="outline"
+                className="w-full rounded-xl bg-card dark:border-white/10"
+                onClick={() => onAddItems(table, order)}
+                disabled={generating || printingBill || closingTable}
+              >
+                {t('addItems')}
+              </Button>
             ) : null}
           </div>
         </div>

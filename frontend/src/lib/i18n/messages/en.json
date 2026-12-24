@@ -1215,6 +1215,8 @@
     "equalShareLastPayer": "One payer remains; collect the remaining balance as a normal payment.",
     "equalShareBadge": "Equal share",
     "splitCheckFailed": "Could not split the check",
+    "splitCheckChoiceTitle": "Which check?",
+    "splitCheckChoiceHelp": "Choose the check that gets the new items.",
     "undoSplit": "Undo split",
     "undoSplitConfirm": "Merge these checks back into one bill? Any check already printed will be out of date.",
     "undoSplitFailed": "Could not undo the split",

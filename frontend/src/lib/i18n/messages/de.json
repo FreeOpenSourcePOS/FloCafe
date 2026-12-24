@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Ein Zahler ist übrig; ziehe den Restbetrag wie gewohnt ein.",
     "equalShareBadge": "Gleicher Anteil",
     "splitCheckFailed": "Rechnung konnte nicht geteilt werden",
+    "splitCheckChoiceTitle": "Welche Rechnung?",
+    "splitCheckChoiceHelp": "Wählen Sie die Rechnung, auf die die neuen Artikel gebucht werden.",
     "undoSplit": "Teilung aufheben",
     "undoSplitConfirm": "Diese Teilrechnungen wieder zu einer Rechnung zusammenführen? Bereits gedruckte Teilrechnungen sind dann nicht mehr gültig.",
     "undoSplitFailed": "Teilung konnte nicht aufgehoben werden",

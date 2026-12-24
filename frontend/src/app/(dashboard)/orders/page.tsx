@@ -17,6 +17,7 @@ import AddonModal from '@/components/pos/AddonModal';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useSplitCheckChoice } from '@/hooks/use-split-check-choice';
 import { useDiscountMessages } from '@/hooks/useDiscountMessages';
 import { extractApiErrorMessage } from '@/lib/api-error';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
@@ -70,7 +71,7 @@ import {
   getCancelOrderFailureKind,
   getOrderBills,
   isBillPayableForCheckout,
-  isOrderItemEditLocked,
+  isOrderAddItemsLocked,
   isScheduledEditLockedError,
   isScheduledOrder,
   orderHasCollectedFunds,
@@ -524,6 +525,7 @@ export default function OrdersPage() {
       ? normalizeFixedDiscountValue(discountModal.value, unitAdapter.maxDecimals)
       : (discountModal?.value ?? 0);
   const fmt = useFormatCurrency();
+  const { withSplitCheck, SplitCheckDialog } = useSplitCheckChoice(fmt);
   const { layout: ordersLayout } = useOrdersLayoutPreference();
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const selectedOrderIdRef = useRef<number | null>(selectedOrderId);
@@ -1912,7 +1914,7 @@ export default function OrdersPage() {
   };
 
   const openAddItemsModal = (order: Order | null) => {
-    if (order && isOrderItemEditLocked(order)) {
+    if (order && isOrderAddItemsLocked(order)) {
       toast.error(tPos('scheduledEditLockedPaid'));
       return;
     }
@@ -2018,17 +2020,18 @@ export default function OrdersPage() {
       });
       addItemsAttemptRef.current = attempt;
       requestSubmitted = true;
-      const { data } = await api.post(
-        `/orders/${addItemsOrder.id}/items`,
-        {
-          items,
-        },
-        {
-          headers: {
-            'Idempotency-Key': attempt.idempotencyKey,
-            ...operationHeaders(attempt.operationId),
+      const sentAttempt = attempt;
+      const { data } = await withSplitCheck((splitBillId) =>
+        api.post(
+          `/orders/${addItemsOrder.id}/items`,
+          { items, ...(splitBillId ? { split_bill_id: splitBillId } : {}) },
+          {
+            headers: {
+              'Idempotency-Key': sentAttempt.idempotencyKey,
+              ...operationHeaders(sentAttempt.operationId),
+            },
           },
-        },
+        ),
       );
       const cleared = clearAppendAttempt(storage, attempt);
       addItemsAttemptRef.current = null;
@@ -3339,6 +3342,7 @@ export default function OrdersPage() {
         />
       )}
       {ConfirmDialog}
+      {SplitCheckDialog}
     </div>
   );
 }

@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "एक भुक्तानीकर्ता बाँकी छ; बाँकी रकम सामान्य तरिकाले लिनुहोस्।",
     "equalShareBadge": "समान हिस्सा",
     "splitCheckFailed": "चेक विभाजित गर्न सकिएन",
+    "splitCheckChoiceTitle": "कुन बिल?",
+    "splitCheckChoiceHelp": "नयाँ आइटमहरू थप्ने बिल छान्नुहोस्।",
     "undoSplit": "विभाजन रद्द गर्नुहोस्",
     "undoSplitConfirm": "यी बिलहरूलाई फेरि एउटै बिलमा गाभ्ने? पहिले नै छापिएका बिलहरू मान्य रहने छैनन्।",
     "undoSplitFailed": "विभाजन रद्द गर्न सकिएन",

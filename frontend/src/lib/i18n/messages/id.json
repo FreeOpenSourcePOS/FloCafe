@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Tersisa satu pembayar; tagih sisa saldo seperti biasa.",
     "equalShareBadge": "Bagian merata",
     "splitCheckFailed": "Tidak dapat membagi tagihan",
+    "splitCheckChoiceTitle": "Tagihan yang mana?",
+    "splitCheckChoiceHelp": "Pilih tagihan yang akan menerima item baru.",
     "undoSplit": "Batalkan pemisahan",
     "undoSplitConfirm": "Gabungkan kembali tagihan ini menjadi satu? Tagihan yang sudah dicetak tidak akan berlaku lagi.",
     "undoSplitFailed": "Tidak dapat membatalkan pemisahan",

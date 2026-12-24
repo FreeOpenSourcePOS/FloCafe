@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Mbeti një pagues; arkëto bilancin e mbetur si zakonisht.",
     "equalShareBadge": "Pjesë e barabartë",
     "splitCheckFailed": "Çeku nuk mund të ndahej",
+    "splitCheckChoiceTitle": "Cila faturë?",
+    "splitCheckChoiceHelp": "Zgjidhni faturën ku do të shtohen artikujt e rinj.",
     "undoSplit": "Zhbëj ndarjen",
     "undoSplitConfirm": "Të bashkohen këto fatura sërish në një të vetme? Faturat e printuara më parë nuk do të jenë më të vlefshme.",
     "undoSplitFailed": "Ndarja nuk mund të zhbëhej",

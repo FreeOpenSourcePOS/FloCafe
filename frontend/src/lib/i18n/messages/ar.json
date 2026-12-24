@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "بقي دافع واحد؛ حصّل الرصيد المتبقي بالطريقة المعتادة.",
     "equalShareBadge": "حصة متساوية",
     "splitCheckFailed": "تعذر تقسيم الفاتورة",
+    "splitCheckChoiceTitle": "أي فاتورة؟",
+    "splitCheckChoiceHelp": "اختر الفاتورة التي ستُضاف إليها الأصناف الجديدة.",
     "undoSplit": "إلغاء التقسيم",
     "undoSplitConfirm": "هل تريد دمج هذه الفواتير في فاتورة واحدة؟ لن تعود أي فاتورة مطبوعة مسبقًا صالحة.",
     "undoSplitFailed": "تعذر إلغاء التقسيم",

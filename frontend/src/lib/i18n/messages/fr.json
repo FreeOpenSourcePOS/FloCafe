@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Il reste un payeur ; encaissez le solde restant normalement.",
     "equalShareBadge": "Part égale",
     "splitCheckFailed": "Impossible de diviser l’addition",
+    "splitCheckChoiceTitle": "Quelle addition ?",
+    "splitCheckChoiceHelp": "Choisissez l'addition à laquelle ajouter les nouveaux articles.",
     "undoSplit": "Annuler la division",
     "undoSplitConfirm": "Regrouper ces additions en une seule ? Les additions déjà imprimées ne seront plus valables.",
     "undoSplitFailed": "Impossible d’annuler la division",

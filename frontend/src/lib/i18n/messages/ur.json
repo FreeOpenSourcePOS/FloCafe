@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "ایک ادائیگی کرنے والا باقی ہے؛ باقی رقم معمول کے مطابق وصول کریں۔",
     "equalShareBadge": "برابر حصہ",
     "splitCheckFailed": "بل تقسیم نہیں ہو سکی",
+    "splitCheckChoiceTitle": "کون سا بل؟",
+    "splitCheckChoiceHelp": "وہ بل منتخب کریں جس میں نئی اشیاء شامل ہوں گی۔",
     "undoSplit": "تقسیم واپس لیں",
     "undoSplitConfirm": "کیا ان بلوں کو دوبارہ ایک بل میں ملا دیا جائے؟ پہلے سے پرنٹ شدہ بل درست نہیں رہیں گے۔",
     "undoSplitFailed": "تقسیم واپس نہیں لی جا سکی",

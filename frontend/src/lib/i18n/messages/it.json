@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Resta un pagante; incassa il saldo residuo come al solito.",
     "equalShareBadge": "Parte uguale",
     "splitCheckFailed": "Impossibile dividere il conto",
+    "splitCheckChoiceTitle": "Quale conto?",
+    "splitCheckChoiceHelp": "Scegli il conto a cui aggiungere i nuovi articoli.",
     "undoSplit": "Annulla divisione",
     "undoSplitConfirm": "Riunire questi conti in uno solo? I conti già stampati non saranno più validi.",
     "undoSplitFailed": "Impossibile annullare la divisione",

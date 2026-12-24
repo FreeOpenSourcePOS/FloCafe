@@ -147,27 +147,35 @@ export async function ingestPartnerOrder(
     }
     return { state: 'needs_mapping', pending_id: id, unmapped };
   }
-  const { order: channel, duplicate } = await receiveChannelOrder({
-    gateway_order_id: order.external_order_id,
-    source: `partner:${provider}`,
-    order_type: order.order_type,
-    customer: order.customer ?? null,
-    note: handoffNote(order),
-    items: lines,
-  });
-  db.prepare(
-    `INSERT OR IGNORE INTO partner_order_meta
-       (channel_order_id, provider, external_order_id, fulfilled_by, pickup_code, payment, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    channel.id,
-    provider,
-    order.external_order_id,
-    order.fulfilled_by,
-    order.pickup_code ?? null,
-    order.payment,
-    now(),
+  const keepFacts = (channelOrderId: string) =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO partner_order_meta
+           (channel_order_id, provider, external_order_id, fulfilled_by, pickup_code, payment, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        channelOrderId,
+        provider,
+        order.external_order_id,
+        order.fulfilled_by,
+        order.pickup_code ?? null,
+        order.payment,
+        now(),
+      );
+  // Automatic acceptance prints and notifies inside this call, so the facts are kept before it.
+  const { order: channel, duplicate } = await receiveChannelOrder(
+    {
+      gateway_order_id: order.external_order_id,
+      source: `partner:${provider}`,
+      order_type: order.order_type,
+      customer: order.customer ?? null,
+      note: handoffNote(order),
+      items: lines,
+    },
+    { onStored: keepFacts },
   );
+  keepFacts(channel.id);
   return { state: 'received', channel_order_id: channel.id, duplicate };
 }
 

@@ -493,15 +493,13 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
   }
 }
 
-/**
- * Takes an order into the inbox. The same `(source, gateway_order_id)` returns
- * the order already held, so a resent submission never makes a second one.
- */
+/** Takes an order in; a resent `(source, gateway_order_id)` returns the one already held. */
 export async function receiveChannelOrder(
   input: unknown,
   options: {
     viaGateway?: boolean;
     checkNewOrder?: (submission: ChannelOrderSubmission) => void;
+    onStored?: (channelOrderId: string) => void;
   } = {},
 ): Promise<{ order: ChannelOrder; duplicate: boolean }> {
   const submission = parseSubmission(input);
@@ -590,6 +588,7 @@ export async function receiveChannelOrder(
       details: { ...eventData, item_count: submission.items.length },
       eventData,
     });
+    options.onStored?.(id);
     return load(id);
   });
 

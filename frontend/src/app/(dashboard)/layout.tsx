@@ -135,6 +135,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <GettingStartedHost />
             <TrainingTourCard />
             <WhatsNewCard />
+            <DiagnosticsPromptCard />
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>
@@ -146,7 +147,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <SupportFloCafeHost />
         <ReviewPromptHost />
         {!isPos && <ProductAnalyticsDialog />}
-        <DiagnosticsPromptCard />
         <ConnectPairingPrompt />
         <CommandPalette />
         <StoreDoctorDialog key={userId ?? 'anon'} />

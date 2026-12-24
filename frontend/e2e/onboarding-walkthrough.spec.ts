@@ -1050,7 +1050,7 @@ test('DiagnosticsPromptCard keeps non-POS guide collapsed by default but allows 
   const promptBox = await diagnosticsPrompt.boundingBox();
   expect(collapseBox).not.toBeNull();
   expect(promptBox).not.toBeNull();
-  expect(collapseBox!.x + collapseBox!.width).toBeLessThanOrEqual(promptBox!.x + 1);
+  expect(collapseBox!.y + collapseBox!.height).toBeLessThanOrEqual(promptBox!.y + 1);
 
   await page.getByTestId('onboarding-skip-btn').click();
   await expect(card).toHaveCount(0);

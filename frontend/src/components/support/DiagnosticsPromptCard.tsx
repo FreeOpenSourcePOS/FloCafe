@@ -130,7 +130,7 @@ export default function DiagnosticsPromptCard() {
         role="region"
         aria-labelledby="diagnostics-prompt-body"
         data-testid="diagnostics-prompt"
-        className="fixed bottom-12 end-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border bg-background p-4 text-sm shadow-lg"
+        className="mb-2 me-14 flex w-80 max-w-[calc(100%-4.5rem)] shrink-0 flex-col gap-3 self-end rounded-xl border border-border bg-background p-4 text-sm shadow-lg"
       >
         <p className="flex items-start gap-2 text-foreground">
           <Bug size={16} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />

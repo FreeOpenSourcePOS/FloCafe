@@ -860,6 +860,14 @@
       "version": "unreleased",
       "code": ["main/services/contact-retention.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1858"]
+    },
+    {
+      "id": "error-report-card-overlap",
+      "title": "The error report prompt covered settings and other controls",
+      "summary": "The prompt that asks to send error reports floated over the bottom corner of the screen, so a control at the end of a page could not be clicked until the prompt was closed. It now sits below the page.",
+      "version": "unreleased",
+      "code": ["frontend/src/components/support/DiagnosticsPromptCard.tsx"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1549"]
     }
   ],
   "known_issues": [

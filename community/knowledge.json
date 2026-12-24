@@ -646,7 +646,7 @@
       "summary": "With many paid orders still on the kitchen screen, every update ran one database query per order, which could slow taking payments.",
       "version": "unreleased",
       "code": ["main/services/kds.ts", "main/services/kds-order-extras.ts"],
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/main/services/kds.ts"]
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1865"]
     },
     {
       "id": "receipt-logo",

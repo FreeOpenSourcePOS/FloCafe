@@ -205,6 +205,11 @@ async function main() {
   const recent = await hold('NEW-1', 13);
   const releasedOld = await hold('REL-1', 30, 15);
   const releasedRecent = await hold('REL-2', 30, 13);
+  // A broken row must not stop the sweep
+  const broken = await hold('BAD-1', 15);
+  db.prepare(
+    "UPDATE partner_pending_orders SET payload_json = '{', status = 'discarded' WHERE id = ?",
+  ).run(broken);
   channel.sweepChannelOrders();
   const { customer: _erased, ...kept } = { ...sent, external_order_id: 'OLD-1' };
   assertEqualOrThrow(

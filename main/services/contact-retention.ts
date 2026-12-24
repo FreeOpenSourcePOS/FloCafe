@@ -12,7 +12,7 @@ export function eraseOldOrderContacts(db: ReturnType<typeof getDatabase>): void 
   // A held order has no decision yet, so its age counts from when it arrived.
   db.prepare(
     `UPDATE partner_pending_orders SET payload_json = json_remove(payload_json, '$.customer')
-     WHERE json_type(payload_json, '$.customer') IS NOT NULL
+     WHERE CASE WHEN json_valid(payload_json) THEN json_type(payload_json, '$.customer') END IS NOT NULL
        AND COALESCE(released_at, created_at) < datetime('now', ?)`,
   ).run(age);
 }

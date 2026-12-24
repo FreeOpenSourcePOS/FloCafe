@@ -199,11 +199,11 @@ or combined stations:
 Three surfaces apply discounts, all gated by the discount permission for their scope and by the same
 settings:
 
-| Surface    | Endpoint                                       | Notes                                                                                                                                                                                                 |
-| ---------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surface    | Endpoint                                       | Notes                                                                                                                                                                                          |
+| ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Order      | `PATCH /api/orders/:id/discount`               | Percentage or flat amount against the item subtotal; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders return `400`.               |
 | Order item | `PATCH /api/orders/:id/items/:itemId/discount` | One line; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders or cancelled, voided, void-adjustment, or refunded items return `400`. |
-| Bill       | `POST /api/bills/:id/applyDiscount`            | Recomputes the bill and order; paid bills return `400`, split or refunded bills, completed or cancelled orders, and discounts below collected payments return `409`.                                  |
+| Bill       | `POST /api/bills/:id/applyDiscount`            | Recomputes the bill and order; paid bills return `400`, split or refunded bills, completed or cancelled orders, and discounts below collected payments return `409`.                           |
 
 Common rules, enforced in the handlers:
 

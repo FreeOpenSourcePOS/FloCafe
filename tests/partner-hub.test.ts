@@ -341,14 +341,16 @@ async function main() {
   );
   await new Promise<void>((r) => printer.listen(0, '127.0.0.1', r));
   db.prepare(
-    "INSERT INTO printers (id, name, connection_type, ip_address, port, is_default) VALUES ('kot', 'Kitchen', 'network', '127.0.0.1', ?, 1)",
+    "INSERT INTO printers (id, name, connection_type, ip_address, port, is_default, paper_width) VALUES ('kot', 'Kitchen', 'network', '127.0.0.1', ?, 1, '80mm')",
   ).run(printer.address().port);
   upsertSettings({
     auto_print_kot: 'true',
     channel_acceptance_mode: 'auto',
     channel_auto_accept_types: '["delivery"]',
   });
-  const auto = await inbound.ingestPartnerOrder('mock', mock.nextMockOrder(true));
+  // The payment is fixed because it changes where the partner line wraps
+  const sentAuto = { ...mock.nextMockOrder(true), payment: 'prepaid' };
+  const auto = await inbound.ingestPartnerOrder('mock', sentAuto);
   dispatchPendingEvents(db);
   await new Promise((r) => setTimeout(r, 100));
   const autoOrder = db
@@ -363,6 +365,21 @@ async function main() {
     'the auto printed kitchen ticket says who delivers',
   );
   printer.close();
+
+  const factsOf = () =>
+    db
+      .prepare(
+        'SELECT fulfilled_by, pickup_code, payment FROM partner_order_meta WHERE channel_order_id = ?',
+      )
+      .get(auto.channel_order_id);
+  assertEqualOrThrow(factsOf()?.pickup_code, sentAuto.pickup_code, 'the pickup code is stored');
+  // An order left without its facts gets them when the partner resends it
+  db.prepare('DELETE FROM partner_order_meta WHERE channel_order_id = ?').run(
+    auto.channel_order_id,
+  );
+  const resent = await inbound.ingestPartnerOrder('mock', sentAuto);
+  assertEqualOrThrow(resent.duplicate, true, 'the resent order is a duplicate');
+  assertEqualOrThrow(factsOf()?.pickup_code, sentAuto.pickup_code, 'missing facts are restored');
 
   hub.disconnectPartner(db, 'mock');
   assertEqualOrThrow(

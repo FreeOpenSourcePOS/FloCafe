@@ -144,7 +144,7 @@
       "id": "receipt-printing",
       "title": "Receipt and kitchen printing",
       "status": "shipped",
-      "summary": "Prints on 58mm, 76mm and 80mm ESC/POS printers over USB, network or the system print queue, including logos and scripts such as Arabic and Hindi.",
+      "summary": "Prints on 58mm, 76mm and 80mm ESC/POS printers over USB, network or the system print queue. Logos do not print on 76mm impact printers, and scripts such as Arabic or Hindi need a printer that supports them.",
       "keywords": ["thermal printer", "epson", "xprinter", "bluetooth", "lan"],
       "code": ["main/printers"],
       "links": [

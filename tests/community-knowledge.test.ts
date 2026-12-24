@@ -106,4 +106,26 @@ assert.equal(released.updated, '2026-12-30');
 assert.equal(released.features[0].version, undefined);
 assert.throws(() => stamp('{}', '3.20.0-beta.1', '2026-12-30'), /not a stable release/);
 
+// A released entry must carry the version it ships in, not another valid one.
+const wrong = file({ fixes: [{ ...fix, version: '3.19.5' }] });
+assert.match(
+  pull('chore: x', { version: '3.20.0', data: wrong }).join(),
+  /ship in 3\.20\.0 but say something else: fixes\[logo\]/,
+);
+
+// A feature that is new to the file, or no longer just planned, says which version has it.
+const added = (entry: object) => ({ data: file({ features: [feature, planned, entry] }) });
+assert.match(
+  pull('feat: x', added({ ...feature, id: 'new' })).join(),
+  /features\[new\].*"version"/,
+);
+assert.deepEqual(pull('feat: x', added({ ...feature, id: 'new', version: 'unreleased' })), []);
+assert.deepEqual(pull('docs: x', added({ ...feature, id: 'old', version: '3.17.0' })), []);
+assert.deepEqual(pull('feat: x', added({ ...planned, id: 'idea' })), []);
+const built = file({ features: [feature, { ...feature, id: 'kiosk' }] });
+assert.match(pull('feat: x', { data: built }).join(), /features\[kiosk\].*"version"/);
+
+const spaced = '{"updated" : "2026-12-24", "fixes": [{"version" : "unreleased"}]}';
+assert.equal(JSON.parse(stamp(spaced, '3.20.0', '2026-12-30')).fixes[0].version, '3.20.0');
+
 console.log('community knowledge checks passed');

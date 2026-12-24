@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-// Validates community/knowledge.json, which the community bot answers from.
-//   node scripts/ci/check-knowledge.cjs                  validate the file
-//   node scripts/ci/check-knowledge.cjs --base <ref>     also apply the pull request rules (title in PR_TITLE)
-//   node scripts/ci/check-knowledge.cjs --release        write the package.json version into unreleased entries
+// Validates community/knowledge.json, which the community bot answers from. --base <ref> adds the
+// pull request rules (title in PR_TITLE); --release puts the package version on unreleased entries.
 'use strict';
 
 const { execFileSync } = require('node:child_process');
@@ -101,12 +99,36 @@ function pullRequestErrors({ title, base, data, baseVersion, version }) {
         'If users will not notice the change, use a title such as test:, ci:, refactor: or chore: and re-run this job.',
     );
   }
+  const versions = (file) =>
+    new Map(
+      (file?.features ?? []).filter((e) => e.status !== 'planned').map((e) => [e.id, e.version]),
+    );
+  const before = versions(base);
+  for (const [id, since] of versions(base && data)) {
+    if (!before.has(id) && since === undefined) {
+      errors.push(
+        `features[${id}] is new here, so it needs a "version": "unreleased", or the release that has it`,
+      );
+    }
+  }
   if (version !== baseVersion && STABLE_VERSION.test(version)) {
     const left = unreleased(data);
-    if (left.length)
+    if (left.length) {
       errors.push(
         `run "npm run knowledge:release": these entries ship in ${version} but still say "unreleased": ${left.join(', ')}`,
       );
+    }
+    const waiting = new Set(base ? unreleased(base) : []);
+    const wrong = ['features', 'fixes'].flatMap((section) =>
+      data[section]
+        .filter(
+          (e) => waiting.has(`${section}[${e.id}]`) && ![version, 'unreleased'].includes(e.version),
+        )
+        .map((e) => `${section}[${e.id}]`),
+    );
+    if (wrong.length) {
+      errors.push(`these entries ship in ${version} but say something else: ${wrong.join(', ')}`);
+    }
   }
   return errors;
 }
@@ -117,8 +139,8 @@ function stamp(text, version, today) {
     throw new Error(`${version} is not a stable release, so entries stay "unreleased"`);
   }
   return text
-    .replace(/("version":\s*)"unreleased"/g, `$1"${version}"`)
-    .replace(/("updated":\s*)"[^"]*"/, `$1"${today}"`);
+    .replace(/("version"\s*:\s*)"unreleased"/g, `$1"${version}"`)
+    .replace(/("updated"\s*:\s*)"[^"]*"/, `$1"${today}"`);
 }
 
 function main(args) {

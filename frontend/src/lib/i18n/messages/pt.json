@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "Oculta .00 no fim dos valores em comprovantes impressos. Valores com centavos continuam mostrando decimais.",
     "unicode": "Unicode",
     "unsavedChanges": "Você tem alterações não salvas",
+    "timezoneNotSaved": "O fuso horário exibido ainda não foi salvo",
     "unsavedChangesPrompt": "Você tem alterações não salvas. Tem certeza de que deseja sair?",
     "upToDate": "Você está usando a versão mais recente!",
     "updateLatestAvailable": "Mais recente disponível:",

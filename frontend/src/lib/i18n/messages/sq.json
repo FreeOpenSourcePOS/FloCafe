@@ -2786,6 +2786,7 @@
     "trimDecimalsHint": "Fshih pasardhjen 0,00 në dëftesat e printuara. Vlerat me cent ende shtypin numra dhjetorë.",
     "unicode": "Unicode",
     "unsavedChanges": "Ju keni ndryshime të paruajtura",
+    "timezoneNotSaved": "Zona orare e shfaqur nuk është ruajtur ende",
     "unsavedChangesPrompt": "Ju keni ndryshime të paruajtura. Je i sigurt që dëshiron të largohesh?",
     "upToDate": "Ju jeni duke ekzekutuar versionin më të fundit!",
     "updateLatestAvailable": "Më të fundit të disponueshme:",

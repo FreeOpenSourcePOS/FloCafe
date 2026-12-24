@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "Nascondi i .00 finali sulle ricevute stampate. I valori con centesimi stampano ancora i decimali.",
     "unicode": "Unicode",
     "unsavedChanges": "Hai modifiche non salvate",
+    "timezoneNotSaved": "Il fuso orario mostrato non è ancora salvato",
     "unsavedChangesPrompt": "Hai modifiche non salvate. Sei sicuro di voler uscire?",
     "upToDate": "Stai eseguendo l'ultima versione!",
     "updateLatestAvailable": "Ultima disponibile:",

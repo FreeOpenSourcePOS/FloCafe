@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "印刷レシートの末尾の.00を非表示にします。端数がある値は小数を印刷します。",
     "unicode": "Unicode",
     "unsavedChanges": "保存されていない変更があります",
+    "timezoneNotSaved": "表示されているタイムゾーンはまだ保存されていません",
     "unsavedChangesPrompt": "保存されていない変更があります。移動してもよいですか？",
     "upToDate": "最新バージョンを実行中です！",
     "updateLatestAvailable": "利用可能な最新バージョン:",

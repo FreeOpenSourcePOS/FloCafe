@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "Verberg de achterliggende .00 op afgedrukte bonnen. Waarden met centen worden nog steeds met decimalen afgedrukt.",
     "unicode": "Unicode",
     "unsavedChanges": "U heeft niet-opgeslagen wijzigingen",
+    "timezoneNotSaved": "De weergegeven tijdzone is nog niet opgeslagen",
     "unsavedChangesPrompt": "U heeft niet-opgeslagen wijzigingen. Weet u zeker dat u weg wilt?",
     "upToDate": "U gebruikt de nieuwste versie!",
     "updateLatestAvailable": "Nieuwste beschikbaar:",

@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "Hide trailing .00 on printed receipts. Values with cents still print decimals.",
     "unicode": "Unicode",
     "unsavedChanges": "You have unsaved changes",
+    "timezoneNotSaved": "The time zone shown is not saved yet",
     "unsavedChangesPrompt": "You have unsaved changes. Are you sure you want to leave?",
     "upToDate": "You're running the latest version!",
     "updateLatestAvailable": "Latest Available:",

@@ -2786,6 +2786,7 @@
     "trimDecimalsHint": "Itago ang .00 sa mga naka-print na resibo. Ang mga halagang may sentimo ay may decimal pa rin.",
     "unicode": "Unicode",
     "unsavedChanges": "Mayroon kang mga hindi nai-save na pagbabago",
+    "timezoneNotSaved": "Hindi pa na-save ang ipinapakitang time zone",
     "unsavedChangesPrompt": "Mayroon kang mga hindi nai-save na pagbabago. Sigurado ka bang gusto mong umalis?",
     "upToDate": "Ginagamit mo ang pinakabagong bersyon!",
     "updateLatestAvailable": "Pinakabagong Bersyon",

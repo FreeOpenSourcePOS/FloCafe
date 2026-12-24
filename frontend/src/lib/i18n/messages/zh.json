@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "隐藏打印小票末尾的 .00。含分的数值仍会打印小数。",
     "unicode": "Unicode",
     "unsavedChanges": "您有未保存的更改",
+    "timezoneNotSaved": "当前显示的时区尚未保存",
     "unsavedChangesPrompt": "您有未保存的更改。确定要离开吗？",
     "upToDate": "您正在运行最新版本！",
     "updateLatestAvailable": "最新可用：",

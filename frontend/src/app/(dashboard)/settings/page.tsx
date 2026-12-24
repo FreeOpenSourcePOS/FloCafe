@@ -4040,7 +4040,7 @@ export default function SettingsPage() {
     canManageCloud && JSON.stringify(cloudSettings) !== JSON.stringify(savedCloudSettings);
   const hasSaveableDirtyChanges = adminDirty || printingDirty || cloudDirty;
   // Not a pending edit: it offers Save without blocking navigation.
-  const showSaveBar = hasSaveableDirtyChanges || (isAdmin && timezoneUnsaved);
+  const showSaveBar = hasSaveableDirtyChanges || (isAdmin && timezoneUnsaved && !!form.timezone);
 
   useEffect(() => {
     if (!hasSaveableDirtyChanges) return;
@@ -4990,7 +4990,9 @@ export default function SettingsPage() {
           <div
             className={`bg-gray-900 text-white dark:bg-popover dark:text-popover-foreground dark:border dark:border-border px-6 py-4 rounded-full shadow-2xl flex items-center gap-6 pointer-events-auto ${shakeSaveBar ? 'animate-shake' : ''}`}
           >
-            <span className="text-sm font-medium">{t('unsavedChanges')}</span>
+            <span className="text-sm font-medium">
+              {t(hasSaveableDirtyChanges ? 'unsavedChanges' : 'timezoneNotSaved')}
+            </span>
             <div className="flex items-center gap-2">
               {hasSaveableDirtyChanges && (
                 <button

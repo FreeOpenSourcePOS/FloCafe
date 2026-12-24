@@ -283,7 +283,7 @@ function businessShape(s: Record<string, string>) {
     timezone: isValidTimeZone(s.timezone)
       ? s.timezone
       : getCountryByCode(s.country)?.timezone || '',
-    timezone_saved: isValidTimeZone(s.timezone),
+    timezone_saved: isValidTimeZone(s.timezone), // Never throw here: Settings must load.
     business_day_start_time: s.business_day_start_time || '00:00',
     currency: s.currency || '',
     country: s.country || '',

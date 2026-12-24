@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "Masquer les zéros décimaux finaux sur les reçus imprimés. Les valeurs comportant des centimes conservent leurs décimales.",
     "unicode": "Unicode",
     "unsavedChanges": "Vous avez des modifications non enregistrées",
+    "timezoneNotSaved": "Le fuseau horaire affiché n’est pas encore enregistré",
     "unsavedChangesPrompt": "Vous avez des modifications non enregistrées. Voulez-vous vraiment quitter ?",
     "upToDate": "Vous utilisez la version la plus récente !",
     "updateLatestAvailable": "Dernière version disponible :",

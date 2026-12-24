@@ -2786,6 +2786,7 @@
     "trimDecimalsHint": "Sembunyikan .00 di akhir struk cetak. Nilai dengan sen tetap mencetak desimal.",
     "unicode": "Unicode",
     "unsavedChanges": "Anda memiliki perubahan yang belum disimpan",
+    "timezoneNotSaved": "Zona waktu yang ditampilkan belum disimpan",
     "unsavedChangesPrompt": "Anda memiliki perubahan yang belum disimpan. Yakin ingin pergi?",
     "upToDate": "Anda menjalankan versi terbaru!",
     "updateLatestAvailable": "Terbaru Tersedia:",

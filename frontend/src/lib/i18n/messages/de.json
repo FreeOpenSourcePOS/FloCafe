@@ -2776,6 +2776,7 @@
     "trimDecimalsHint": "Nachgestellte .00 auf gedruckten Belegen ausblenden. Werte mit Centbeträgen werden weiterhin mit Dezimalstellen gedruckt.",
     "unicode": "Unicode",
     "unsavedChanges": "Sie haben ungespeicherte Änderungen",
+    "timezoneNotSaved": "Die angezeigte Zeitzone ist noch nicht gespeichert",
     "unsavedChangesPrompt": "Sie haben ungespeicherte Änderungen. Möchten Sie die Seite wirklich verlassen?",
     "upToDate": "Sie nutzen die neueste Version!",
     "updateLatestAvailable": "Neueste verfügbare Version:",

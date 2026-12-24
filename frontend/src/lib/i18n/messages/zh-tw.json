@@ -2775,6 +2775,7 @@
     "trimDecimalsHint": "隱藏列印收據末尾的 .00。含分的數值仍會列印小數。",
     "unicode": "Unicode",
     "unsavedChanges": "您有未儲存的變更",
+    "timezoneNotSaved": "目前顯示的時區尚未儲存",
     "unsavedChangesPrompt": "您有未儲存的變更。確定要離開嗎？",
     "upToDate": "您正在執行最新版本！",
     "updateLatestAvailable": "最新可用：",

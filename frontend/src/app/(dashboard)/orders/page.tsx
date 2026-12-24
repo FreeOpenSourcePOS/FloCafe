@@ -14,6 +14,7 @@ import toast from 'react-hot-toast';
 import PaymentModal from '@/components/pos/PaymentModal';
 import CreateCustomerModal from '@/components/pos/CreateCustomerModal';
 import AddonModal from '@/components/pos/AddonModal';
+import { OrderSelectionNote } from '@/components/orders/OrderSelectionNote';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -3260,15 +3261,9 @@ export default function OrdersPage() {
                           {item.addons.map((a) => a.name).join(', ')}
                         </span>
                       )}
-                      <input
-                        type="text"
-                        placeholder={tOrders('notesOptional')}
-                        value={item.special_instructions}
-                        maxLength={100}
-                        onChange={(e) =>
-                          handleUpdateSelectionNotes(item.key, e.target.value.slice(0, 100))
-                        }
-                        className="w-full text-xs text-muted-foreground bg-transparent border-0 p-0 focus:outline-none placeholder:text-muted-foreground/60"
+                      <OrderSelectionNote
+                        item={item}
+                        onChange={(note) => handleUpdateSelectionNotes(item.key, note)}
                       />
                     </div>
                     <div className="flex items-center gap-1">

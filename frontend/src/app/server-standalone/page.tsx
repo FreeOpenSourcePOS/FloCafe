@@ -40,7 +40,6 @@ import { generateCartItemId } from '@/lib/cart-identity';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
 import AddonModal from '@/components/pos/AddonModal';
 import ProductGrid from '@/components/pos/ProductGrid';
-import type { PosCategorySort, PosItemSort } from '@/lib/pos-sort';
 import MoveTableModal from '@/components/tables/MoveTableModal';
 import { useSplitCheckChoice } from '@/hooks/use-split-check-choice';
 import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
@@ -59,7 +58,7 @@ import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import ServerWaitingCars from '@/components/drive-through/ServerWaitingCars';
 import { soundTransport } from '@/lib/sound/client';
-import { TOKEN_KEY, createApi } from '@/lib/server-app-client';
+import { TOKEN_KEY, createApi, type ServerAppInfo } from '@/lib/server-app-client';
 import {
   ServerAppMissedTickets,
   ServerAppReprintButton,
@@ -99,16 +98,6 @@ type Order = {
   customer?: { id: string; name: string; phone?: string } | null;
 };
 type DraftLine = CartItem;
-type ServerAppInfo = {
-  country: string;
-  currency: string;
-  currency_symbol: string;
-  currency_position: 'prefix' | 'suffix';
-  currency_fraction_digits: number;
-  category_sort?: PosCategorySort;
-  item_sort?: PosItemSort;
-};
-
 type ServerAppKey = keyof AppConfig['Messages']['serverApp'];
 
 function itemStatusIcon(status: string, t: (key: ServerAppKey) => string) {
@@ -1978,6 +1967,7 @@ export default function ServerStandalonePage() {
           product={addonModalProduct}
           currency={regional?.currency || ''}
           country={regional?.country}
+          itemNoteMode={regional?.item_note_mode ?? 'always'}
           initialQuantity={addonModalQuantity}
           initialVariant={addonModalVariant}
           onAdd={(addedProduct, quantity, addons, instructions, variant) => {
@@ -1999,6 +1989,7 @@ export default function ServerStandalonePage() {
           product={editingDraftLine.product}
           currency={regional?.currency || ''}
           country={regional?.country}
+          itemNoteMode={regional?.item_note_mode ?? 'always'}
           mode="edit"
           initialQuantity={editingDraftLine.quantity}
           initialAddons={editingDraftLine.addons}

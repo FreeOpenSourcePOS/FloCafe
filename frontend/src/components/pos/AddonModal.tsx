@@ -11,6 +11,8 @@ import { fractionalQuantityStep, roundToQuantityPrecision } from '@/lib/utils';
 import { addonStockCeiling, isAddonLowStock, isAddonSoldOut } from '@/lib/addon-inventory';
 import { activeVariants, isVariantSoldOut, selectDefaultVariant } from '@/lib/product-variants';
 import { cartVariantUnitPrice } from '@/lib/cart-price';
+import { showItemNoteInput, type ItemNoteMode } from '@/lib/item-note';
+import { useItemNoteMode } from '@/hooks/useItemNoteMode';
 import type { Product, Addon, AddonGroup, ProductVariant } from '@/lib/types';
 import { Overlay } from '@/components/ui/overlay';
 
@@ -34,6 +36,8 @@ interface Props {
   mode?: 'add' | 'edit';
   /** Quote the variant's online platform price, matching the order this line becomes. */
   onlinePlatformSelected?: boolean;
+  /** Supplied by standalone pages, which cannot read the setting with the dashboard client. */
+  itemNoteMode?: ItemNoteMode;
 }
 
 function RepeatButton({
@@ -150,6 +154,7 @@ export default function AddonModal({
   initialVariant = null,
   mode = 'add',
   onlinePlatformSelected = false,
+  itemNoteMode,
 }: Props) {
   const t = useTranslations('pos');
   const tenantFmt = useFormatCurrency();
@@ -160,6 +165,9 @@ export default function AddonModal({
   const [quantity, setQuantity] = useState(initialQuantity);
   const [qtyDraft, setQtyDraft] = useState(() => String(initialQuantity));
   const [instructions, setInstructions] = useState(initialInstructions);
+  const noteMode = useItemNoteMode(itemNoteMode);
+  // Typed text also keeps the field, in case the setting arrives after typing starts.
+  const showNote = showItemNoteInput(noteMode, product, initialInstructions || instructions);
 
   const variants = activeVariants(product.variants);
   const defaultVariant = selectDefaultVariant(variants, initialVariant?.id);
@@ -590,22 +598,24 @@ export default function AddonModal({
             );
           })}
 
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">
-              {t('specialInstructions')}
-            </label>
-            <input
-              type="text"
-              value={instructions}
-              onChange={(e) => setInstructions(e.target.value.slice(0, 100))}
-              placeholder={t('specialInstructionsPlaceholder')}
-              maxLength={100}
-              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-brand"
-            />
-            <p className="text-xs text-muted-foreground text-end mt-0.5">
-              {instructions.length}/100
-            </p>
-          </div>
+          {showNote && (
+            <div>
+              <label className="block text-sm font-medium text-foreground mb-1">
+                {t('specialInstructions')}
+              </label>
+              <input
+                type="text"
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value.slice(0, 100))}
+                placeholder={t('specialInstructionsPlaceholder')}
+                maxLength={100}
+                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-brand"
+              />
+              <p className="text-xs text-muted-foreground text-end mt-0.5">
+                {instructions.length}/100
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="p-5 border-t border-border">

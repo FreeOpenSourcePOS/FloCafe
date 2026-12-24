@@ -19,7 +19,8 @@ interface CapturedEvent {
   properties?: Record<string, unknown>;
 }
 
-const clients: Array<{ events: CapturedEvent[] }> = [];
+/** `flushed` is what a shutdown would still send; an event on an abandoned client never leaves. */
+const clients: Array<{ events: CapturedEvent[]; flushed: CapturedEvent[] }> = [];
 
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
@@ -29,6 +30,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
     return {
       PostHog: class {
         events: CapturedEvent[] = [];
+        flushed: CapturedEvent[] = [];
         constructor() {
           clients.push(this);
         }
@@ -37,7 +39,9 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
         }
         captureException() {}
         alias() {}
-        async shutdown() {}
+        async shutdown() {
+          this.flushed.push(...this.events);
+        }
       },
     };
   }
@@ -61,6 +65,7 @@ const {
   capturePostHogUsage,
   checkPostHogMilestones,
   stopPostHog,
+  syncPostHogIdentity,
 } = require('../main/services/posthog');
 const setupChecks: Array<() => void> = [];
 const setupTimers: unknown[] = [];
@@ -207,6 +212,21 @@ async function main() {
       if (sent !== count) throw new Error(`${when} sends ${count} milestone(s), sent ${sent}`);
     };
     if (setupChecks.length !== 1) throw new Error('setup schedules one milestone check');
+    if ((setupTimers[0] as { hasRef: () => boolean }).hasRef()) {
+      throw new Error('the scheduled check does not keep the app running');
+    }
+
+    // Usage off with diagnostics on: a client exists, and no milestone is sent or marked sent.
+    forget();
+    upsertSettings({ telemetry_enabled: 'false', diagnostics_transmission_enabled: 'true' });
+    syncPostHogIdentity();
+    setupChecks[0]();
+    await stopPostHog();
+    expectSent(0, 'sharing off');
+    if (getSettingValue('posthog_milestones_sent')) {
+      throw new Error('sharing off marks no milestone as sent');
+    }
+    upsertSettings({ telemetry_enabled: 'true' });
     forget();
     setupChecks[0]();
     expectSent(1, 'the check scheduled by setup');
@@ -225,12 +245,19 @@ async function main() {
     await stopPostHog();
     deactivateDemoRuntime();
     expectSent(0, 'quitting Demo mode');
+    syncPostHogIdentity();
     await stopPostHog();
     expectSent(1, 'quitting');
+    const flushed = clients.flatMap((c) => c.flushed);
+    if (!flushed.some((item) => item.event === 'first_product_created')) {
+      throw new Error('the quit milestone is on the client that gets flushed');
+    }
 
     console.log('  ✓ setup schedules a milestone check');
     console.log('  ✓ quitting checks the milestones, except in Demo mode');
     console.log('  ✓ a stop cancels the scheduled check');
+    console.log('  ✓ the scheduled check does not keep the app running');
+    console.log('  ✓ sharing off sends and marks nothing');
     console.log('  ✓ setup with usage off writes no stamp');
     console.log('  ✓ setup records when the install started');
     console.log('  ✓ a fact from setup is not backfilled');

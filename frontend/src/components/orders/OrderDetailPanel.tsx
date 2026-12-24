@@ -73,6 +73,7 @@ import {
   whatsappReceiptStatusBadge,
   ORDER_TYPE_KEYS,
 } from './OrderCard';
+import UndoSplitButton from '@/components/pos/UndoSplitButton';
 import { HistoryButton } from '@/components/audit/EntityHistory';
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
@@ -966,6 +967,10 @@ function OrderDetailContent({
                 </div>
               ))}
             </div>
+            <UndoSplitButton
+              splitBills={splitBills}
+              onUndone={() => void onItemEditResolved?.(order.id)}
+            />
             {canRefund && hasEligibleRefund && (
               <Button
                 variant="outline"

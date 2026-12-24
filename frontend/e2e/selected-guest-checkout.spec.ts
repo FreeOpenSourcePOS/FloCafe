@@ -398,6 +398,19 @@ test('cancelling the guest payment screen keeps the split unpaid', async ({ page
   );
   await page.getByRole('button', { name: 'Confirm Print' }).click();
   await printedRead;
+
+  // With nothing paid, the split can be undone into the original bill.
+  await page.goto(`${BASE}/orders`);
+  await page
+    .getByRole('button')
+    .filter({ hasText: `#${order.order_number}` })
+    .click();
+  await page.getByRole('button', { name: 'Undo split' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByRole('button', { name: 'Undo split' })).toHaveCount(0);
+  const merged = await readOrderBills(request, order.id);
+  expect(merged).toHaveLength(1);
+  expect(merged[0].id).toBe(Math.min(...bills.map((bill) => bill.id)));
   expect(bills.every((bill) => bill.payment_status === 'unpaid')).toBe(true);
   expect(bills.every((bill) => Number(bill.paid_amount) === 0)).toBe(true);
   expect(paymentRequests).toEqual([]);

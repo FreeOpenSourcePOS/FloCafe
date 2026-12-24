@@ -325,7 +325,7 @@ function main() {
   // 6. Local persistence failures stay distinguishable from backend rejections,
   //    and neither classification carries order or customer payloads.
   const rejected = classifyOrderRequestFailure({
-    response: { status: 400, data: { error: 'customer secret' } },
+    response: { status: 400, data: { error: 'Some reason', customer: 'customer secret' } },
   });
   assert.equal(
     rejected.code,
@@ -333,9 +333,10 @@ function main() {
     'a backend rejection is classified as a rejection',
   );
   assert.equal(rejected.status, 400, 'the rejection status is preserved for support');
-  assert.ok(
-    !rejected.detail.includes('secret'),
-    'the rejection detail never echoes the response payload',
+  assert.equal(
+    rejected.detail,
+    'The local server response did not confirm the result (HTTP 400, missing_operation_id): Some reason',
+    'the rejection detail quotes only the sanitized server message, never the response payload',
   );
   const unreachable = classifyOrderRequestFailure({ isAxiosError: true, message: 'Network Error' });
   assert.equal(
@@ -444,8 +445,8 @@ function main() {
   assert.equal(mismatchedOp.reasonCode, null, 'a reason for another operation is not trusted');
   assert.equal(
     mismatchedOp.detail,
-    'The local server response did not confirm the result (HTTP 400)',
-    'untrusted failure retains safe fallback detail without server text',
+    'The local server response did not confirm the result (HTTP 400, operation_mismatch): secret',
+    'untrusted failure names why and quotes the sanitized server text in support detail',
   );
   assert.equal(
     classifyOrder({

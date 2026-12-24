@@ -32,6 +32,8 @@ export function getSplitCheckOptions(error: unknown): SplitCheckOption[] | null 
   return checks.length > 0 ? checks : null;
 }
 
+export type SplitCheckSender = <T>(send: (splitBillId?: number) => Promise<T>) => Promise<T>;
+
 /**
  * Sends once; when the server asks which split check gets the new items, asks the cashier and
  * sends again with that choice. Cancelling rethrows the original error so "not saved" handling runs.

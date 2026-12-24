@@ -97,7 +97,12 @@ import {
   clearRefusedAppendAttempt,
   loadResentKitchenOrder,
   resolvePendingAppend,
+  appendRefusalReason,
 } from '@/lib/append-recovery';
+import { postAppendAttempt } from '@/lib/append-request';
+import { isTableTakenError, orderRefusalMessage } from '@/lib/order-refusal-message';
+import { PendingAppendDialog } from '@/components/orders/PendingAppendDialog';
+import { appendItemNames, findPendingAppend } from '@/lib/pending-append';
 import {
   AppendAttemptPendingError,
   buildAppendItemsFingerprint,
@@ -703,6 +708,7 @@ export default function POSPage() {
   const postpaidAttemptKeyRef = useRef<string | null>(null);
   const postpaidAttemptWasLegacyRef = useRef(false);
   const addItemsAttemptRef = useRef<AppendAttempt | null>(null);
+  const [pendingAppend, setPendingAppend] = useState<AppendAttempt | null>(null);
   const appendRecoveryStartedUsersRef = useRef<Set<string>>(new Set());
   const appendAttemptStorageRef = useRef<AppendAttemptStorage | null>(null);
 
@@ -1237,7 +1243,9 @@ export default function POSPage() {
     const reasonMessages: Record<string, string> = {
       'order.quantity_invalid': t('orderQuantityInvalid'),
       'order.stock_insufficient': t('orderStockInsufficient'),
-      'validation.rejected': t('orderValidationRejected'),
+      'validation.rejected': t(
+        operation === 'order.append' ? 'operationNotSaved' : 'orderValidationRejected',
+      ),
       'bill.order_unavailable': t('operationNotSaved'),
       'payment.invalid': t('paymentValidationRejected'),
       'discount.rejected': t('operationCorrectAndRetry'),
@@ -1293,13 +1301,14 @@ export default function POSPage() {
       failure.reasonCode === 'order.stock_insufficient' ||
       failure.reasonCode === 'validation.rejected';
     const rejectionMessage =
-      isAddonOrGeneralValidation && failure.serverError
+      orderRefusalMessage(error, failure, t) ??
+      (isAddonOrGeneralValidation && failure.serverError
         ? failure.serverError
         : failure.reasonCode
           ? reasonMessages[failure.reasonCode] ||
             failure.serverError ||
             t('operationOutcomeUnknown')
-          : t('operationOutcomeUnknown');
+          : t('operationOutcomeUnknown'));
     reportOrderFailure({
       code: failure.code,
       title,
@@ -1563,29 +1572,17 @@ export default function POSPage() {
   const dropRefusedAppend = (attempt: AppendAttempt | null, error: unknown) => {
     if (attempt && clearRefusedAppendAttempt(getAppendAttemptStorage(), attempt, error)) {
       releaseAppendRef(attempt);
-    }
+    } else if (attempt) showPendingAppend(attempt);
   };
 
-  const sendAppendAttempt = (
-    a: AppendAttempt,
-    origin: SupportErrorContextSnapshot,
-    splitBillId?: number,
-  ) =>
-    api.post(
-      `/orders/${a.orderId}/items`,
-      {
-        items: a.items,
-        special_instructions: a.specialInstructions,
-        ...(splitBillId ? { split_bill_id: splitBillId } : {}),
-      },
-      {
-        headers: {
-          ...liveAuthHeadersFor(origin),
-          'Idempotency-Key': a.idempotencyKey,
-          ...operationHeaders(a.operationId),
-        },
-      },
-    );
+  const showPendingAppend = (attempt: AppendAttempt) => {
+    const stored = findPendingAppend(getAppendAttemptStorage(), attempt);
+    if (stored) setPendingAppend(stored);
+  };
+
+  /** On a split order the server may ask which check gets the items; the cashier then chooses. */
+  const sendAppendAttempt = (a: AppendAttempt, origin: SupportErrorContextSnapshot) =>
+    withSplitCheck((id) => postAppendAttempt(a, id, liveAuthHeadersFor(origin)));
 
   const reportAppendState = (
     kind: Parameters<typeof appendFailureEntry>[0],
@@ -1626,17 +1623,15 @@ export default function POSPage() {
     const refused = result.kind === 'refused';
     if (refused) releaseAppendRef(attempt);
     if (!checkSessionCurrent(origin)) return;
-    if (refused && result.cleared)
-      toast.error(`${t('operationNotSaved')} ${t('operationNotSavedNextStep')}`);
-    else reportAppendState(refused ? 'refused' : 'pending', attempt, origin);
+    if (result.kind === 'refused' && result.cleared) {
+      const reason = appendRefusalReason(result.error, attempt, t) ?? t('operationNotSaved');
+      toast.error(`${reason} ${t('operationNotSavedNextStep')}`);
+    } else reportAppendState(refused ? 'refused' : 'pending', attempt, origin);
+    if (!refused) showPendingAppend(attempt);
   };
 
   const refreshTablesIfTableTaken = (error: unknown) => {
-    const data = (error as { response?: { data?: { display_code?: unknown; code?: unknown } } })
-      ?.response?.data;
-    if (data?.display_code === 'table_has_active_order' || data?.code === 'table_occupied') {
-      void refreshTables();
-    }
+    if (isTableTakenError(error)) void refreshTables();
   };
 
   const terminalHomeOverride = useMemo(
@@ -1827,7 +1822,7 @@ export default function POSPage() {
     appendRecoveryStartedUsersRef.current.add(activeUserId);
     addItemsAttemptRef.current = pendingAttempt;
     resolvePendingAppend(getAppendAttemptStorage(), pendingAttempt, (a) =>
-      sendAppendAttempt(a, originContext),
+      postAppendAttempt(a, undefined, liveAuthHeadersFor(originContext)),
     ).then((result) => {
       if (result.kind === 'applied') {
         if (addItemsAttemptRef.current?.idempotencyKey !== pendingAttempt!.idempotencyKey) return;
@@ -1841,6 +1836,7 @@ export default function POSPage() {
       const reference = pendingAttempt!.operationId || null;
       const title = t('addItemsFailed');
       const { error } = result;
+      if (result.kind === 'unknown') showPendingAppend(pendingAttempt!);
       reportOrderRequestFailure(error, title, 'order.append', 'recovery', reference, originContext);
     });
     // Runs once per user session to recover persisted append state.
@@ -2446,6 +2442,7 @@ export default function POSPage() {
           items: newItems,
           specialInstructions,
           orderNumber: pendingOrder.order_number,
+          itemNames: appendItemNames(cart.items),
           operationId: candidateOperationId,
         });
         if (!itemAttempt.operationId) {
@@ -2468,9 +2465,7 @@ export default function POSPage() {
         }
         failureStage = 'append_items';
         sentAppendAttempt = itemAttempt;
-        const { data } = await withSplitCheck((id) =>
-          sendAppendAttempt(itemAttempt, originContext, id),
-        );
+        const { data } = await sendAppendAttempt(itemAttempt, originContext);
         if (!isSessionCurrent()) {
           // Item append succeeded on server while session changed. Stop before mutating state.
           if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
@@ -3984,15 +3979,14 @@ export default function POSPage() {
         items,
         specialInstructions,
         orderNumber: order.order_number,
+        itemNames: appendItemNames(cart.items),
         operationId: operationId || undefined,
       });
       sentAttempt = itemAttempt;
       if (originUserId === activeUserId) {
         addItemsAttemptRef.current = itemAttempt;
       }
-      const { data } = await withSplitCheck((id) =>
-        sendAppendAttempt(itemAttempt, originContext, id),
-      );
+      const { data } = await sendAppendAttempt(itemAttempt, originContext);
       if (!isSessionCurrent()) {
         // Items append succeeded on server while session changed. Stop before mutating state.
         if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
@@ -4940,6 +4934,20 @@ export default function POSPage() {
           onPlaceOrder={handlePlaceOrder}
           onHoldTable={handleHoldTable}
           onClose={() => setShowTablePicker(false)}
+        />
+      )}
+
+      {pendingAppend && pendingAppend.userId === activeUserId && (
+        <PendingAppendDialog
+          key={pendingAppend.idempotencyKey}
+          attempt={pendingAppend}
+          getStorage={getAppendAttemptStorage}
+          send={(a) => sendAppendAttempt(a, readLiveSupportContext())}
+          onApplied={(a, cleared, data) =>
+            void finishResentAppend(a, cleared, readLiveSupportContext(), data)
+          }
+          onDropped={(a) => releaseAppendRef(a)}
+          onClose={() => setPendingAppend(null)}
         />
       )}
 

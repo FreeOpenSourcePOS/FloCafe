@@ -516,7 +516,8 @@ no path to read, so it carries no `screen`. A local API 5xx has no URL, so its
 captured through `capturePostHogBoundaryError`, or a rejection `posthog-js` autocaptures, from axios carries
 `http_method`, `http_route`, and `http_status`, because its frames are all inside
 `node_modules/axios`; `http_route` keeps only the first path segment followed by `/*`, because a
-call can put a customer name, phone number, or search term in the next one. Request
+call can put a customer name, phone number, or search term in the next one. An error that
+`posthog-js` autocaptures from a synchronous throw is sent without those three fields. Request
 params, query, body, digest, log tail, and any order or customer field are dropped. Release builds
 upload source maps when PostHog credentials are configured; see
 [PostHog release builds](../maintainers/releases.md#posthog-release-builds).

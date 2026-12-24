@@ -165,11 +165,14 @@ async function bootstrapSendsTheRejectedRequest() {
     return stub in stubs ? stubs[stub] : originalLoad.apply(this, arguments as any);
   };
   const bootstrap = { enabled: true, diagnosticsEnabled: true, distinctId: '', token: 'phc_test' };
+  let refocus = () => {};
   (globalThis as any).window = {
     electronAPI: { getPostHogBootstrap: async () => bootstrap },
     location: { pathname: '/pos' },
     setInterval: () => 0,
-    addEventListener: () => {},
+    addEventListener: (name: string, listener: () => void) => {
+      if (name === 'focus') refocus = listener;
+    },
     event: { reason: { isAxiosError: true, config: { method: 'get', url: '/orders/4471' } } },
   };
   const { PostHogBootstrap } = require('../frontend/src/components/analytics/PostHogBootstrap');
@@ -178,11 +181,18 @@ async function bootstrapSendsTheRejectedRequest() {
     await new Promise((resolve) => setImmediate(resolve));
   }
   assertOrThrow(beforeSend, 'the component starts posthog-js');
-  const sent = beforeSend!({
+  const rejection = () => ({
     event: '$exception',
     properties: { $exception_list: [{ type: 'AxiosError' }] },
   });
+  const sent = beforeSend!(rejection());
   assertEqualOrThrow(sent.properties.http_route, '/orders/*', 'before_send adds the request');
+
+  // The component reads consent again on focus, and its own setting must reach the scrubber.
+  bootstrap.diagnosticsEnabled = false;
+  refocus();
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqualOrThrow(beforeSend!(rejection()), null, 'nothing leaves with diagnostics off');
 }
 
 async function main() {

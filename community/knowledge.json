@@ -808,7 +808,7 @@
       "summary": "A partner order waiting for its items to be matched kept the customer name and phone for good. They are now erased after 14 days.",
       "version": "unreleased",
       "code": ["main/services/contact-retention.ts"],
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1775"]
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1858"]
     }
   ],
   "known_issues": [

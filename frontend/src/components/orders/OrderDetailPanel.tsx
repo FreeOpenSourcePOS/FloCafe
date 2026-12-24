@@ -967,21 +967,28 @@ function OrderDetailContent({
                 </div>
               ))}
             </div>
-            <AddItemsButton order={order} onAddItems={onAddItems} className="shrink-0 w-full" />
-            <UndoSplitButton
-              splitBills={splitBills}
-              onUndone={() => void onItemEditResolved?.(order.id)}
-            />
-            {canRefund && hasEligibleRefund && (
-              <Button
-                variant="outline"
-                onClick={() => onRefund(order, paidBills)}
-                className="shrink-0 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
-              >
-                <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
-                {tOrders('refundButton')}
-              </Button>
-            )}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <AddItemsButton
+                order={order}
+                onAddItems={onAddItems}
+                className="touch-target flex-1 min-w-[7rem]"
+              />
+              <UndoSplitButton
+                splitBills={splitBills}
+                onUndone={() => void onItemEditResolved?.(order.id)}
+                className="flex-1 min-w-[7rem] h-auto whitespace-normal rounded-md text-xs"
+              />
+              {canRefund && hasEligibleRefund && (
+                <Button
+                  variant="outline"
+                  onClick={() => onRefund(order, paidBills)}
+                  className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
+                >
+                  <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
+                  {tOrders('refundButton')}
+                </Button>
+              )}
+            </div>
           </div>
         ) : !canCheckout ? (
           <div className="flex flex-wrap items-center gap-2">

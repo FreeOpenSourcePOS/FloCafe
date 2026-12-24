@@ -9,6 +9,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import api from '@/lib/api';
 import { tenantCan } from '@/lib/permissions';
 import type { Bill } from '@/lib/types';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { isSettledCheck } from '../../../../shared/split-check';
 
@@ -17,10 +18,12 @@ export default function UndoSplitButton({
   splitBills,
   onUndone,
   disabled = false,
+  className,
 }: {
   splitBills: Bill[];
   onUndone: () => void;
   disabled?: boolean;
+  className?: string;
 }) {
   const t = useTranslations('pos');
   const currentTenant = useAuthStore((state) => state.currentTenant);
@@ -54,7 +57,10 @@ export default function UndoSplitButton({
         variant="outline"
         onClick={handleUndo}
         disabled={disabled || undoing}
-        className="touch-target w-full shrink-0 rounded-xl bg-card dark:border-white/10"
+        className={cn(
+          'touch-target w-full shrink-0 rounded-xl bg-card dark:border-white/10',
+          className,
+        )}
       >
         {undoing ? (
           <Loader2 size={15} className="me-2 animate-spin" />

@@ -66,6 +66,10 @@ propagates the error.
 within the resolved country; it cannot substitute a country or a currency. An invalid or unparseable
 value is ignored in favour of the country profile's zone.
 
+First-run setup suggests the computer's zone when the chosen country has several and that zone is one
+of them, and the country profile's zone otherwise. `GET /api/settings/business` reports
+`timezone_saved: false` while no valid zone is stored, and Settings then offers to save the one shown.
+
 A currency cannot be changed after setup. The only path is the owner-only, Master-PIN-gated reset
 at `POST /api/db-tools/currency-reset`, which is destructive by design; see
 [product invariants](../reference/product-invariants.md). Ordinary settings writes reject a currency

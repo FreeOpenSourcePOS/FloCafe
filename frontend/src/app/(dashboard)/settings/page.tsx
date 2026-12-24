@@ -1643,6 +1643,8 @@ export default function SettingsPage() {
   const [form, setForm] = useState<BusinessForm>(savedBusiness);
   const businessFormRef = useRef(form);
   const [savingBusiness, setSavingBusiness] = useState(false);
+  // The zone on screen is the country default and was never stored, so saving it is still open.
+  const [timezoneUnsaved, setTimezoneUnsaved] = useState(false);
   // Server-resolved tax format from country tax pack or static fallback;
   // drives immediate warning feedback below the field.
   const [taxIdFormat, setTaxIdFormat] = useState<{ pattern: string; description: string } | null>(
@@ -1966,6 +1968,7 @@ export default function SettingsPage() {
               : 'locale',
       };
       setSavedBusiness(loaded);
+      setTimezoneUnsaved(d.timezone_saved === false);
       setForm(loaded);
       pendingLogoAutoEnableRef.current = false;
       logoVisibilityOverriddenRef.current = false;
@@ -2311,6 +2314,7 @@ export default function SettingsPage() {
           hydrationTouchSnapshot,
         );
         setSavedBusiness(loaded);
+        setTimezoneUnsaved(d.timezone_saved === false);
         setForm(mergedBusiness);
         setTaxIdFormat(d.tax_id_format || null);
         setTaxIdFormatCountryCode(loaded.countryCode);
@@ -3836,6 +3840,7 @@ export default function SettingsPage() {
         tablesRequired: resolvedTablesRequired,
       };
       setSavedBusiness(updatedForm);
+      setTimezoneUnsaved(false);
       setForm(updatedForm);
       setTaxIdFormat(resolvedTaxIdFormat);
       setTaxIdFormatCountryCode(form.countryCode);
@@ -4034,6 +4039,8 @@ export default function SettingsPage() {
   const cloudDirty =
     canManageCloud && JSON.stringify(cloudSettings) !== JSON.stringify(savedCloudSettings);
   const hasSaveableDirtyChanges = adminDirty || printingDirty || cloudDirty;
+  // Not a pending edit: it offers Save without blocking navigation.
+  const showSaveBar = hasSaveableDirtyChanges || (isAdmin && timezoneUnsaved && !!form.timezone);
 
   useEffect(() => {
     if (!hasSaveableDirtyChanges) return;
@@ -4458,7 +4465,7 @@ export default function SettingsPage() {
         </div>
 
         <div
-          className={`flex-1 min-w-0 md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain pb-8 md:pb-12 ${hasSaveableDirtyChanges ? 'pb-32 md:pb-32' : ''}`}
+          className={`flex-1 min-w-0 md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain pb-8 md:pb-12 ${showSaveBar ? 'pb-32 md:pb-32' : ''}`}
         >
           {!isAdmin && (
             <p
@@ -4973,7 +4980,7 @@ export default function SettingsPage() {
           }}
         />
       )}
-      {hasSaveableDirtyChanges && (
+      {showSaveBar && (
         <div
           role="status"
           aria-live="polite"
@@ -4983,23 +4990,27 @@ export default function SettingsPage() {
           <div
             className={`bg-gray-900 text-white dark:bg-popover dark:text-popover-foreground dark:border dark:border-border px-6 py-4 rounded-full shadow-2xl flex items-center gap-6 pointer-events-auto ${shakeSaveBar ? 'animate-shake' : ''}`}
           >
-            <span className="text-sm font-medium">{t('unsavedChanges')}</span>
+            <span className="text-sm font-medium">
+              {t(hasSaveableDirtyChanges ? 'unsavedChanges' : 'timezoneNotSaved')}
+            </span>
             <div className="flex items-center gap-2">
-              <button
-                onClick={resetAllSettings}
-                disabled={
-                  savingBusiness ||
-                  savingLoyalty ||
-                  savingDiscount ||
-                  savingCloud ||
-                  savingOrderNumbering ||
-                  savingPrinting ||
-                  savingAllSettings
-                }
-                className="px-4 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 dark:bg-secondary dark:hover:bg-accent dark:text-secondary-foreground rounded-full transition-colors disabled:opacity-50 text-white"
-              >
-                {t('discard')}
-              </button>
+              {hasSaveableDirtyChanges && (
+                <button
+                  onClick={resetAllSettings}
+                  disabled={
+                    savingBusiness ||
+                    savingLoyalty ||
+                    savingDiscount ||
+                    savingCloud ||
+                    savingOrderNumbering ||
+                    savingPrinting ||
+                    savingAllSettings
+                  }
+                  className="px-4 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 dark:bg-secondary dark:hover:bg-accent dark:text-secondary-foreground rounded-full transition-colors disabled:opacity-50 text-white"
+                >
+                  {t('discard')}
+                </button>
+              )}
               <button
                 onClick={saveAllSettings}
                 disabled={

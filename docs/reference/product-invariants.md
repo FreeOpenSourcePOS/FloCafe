@@ -362,8 +362,9 @@ tier boundaries, or store-credit accounting needs explicit confirmation.
 **Rule:** The country selected during first-run setup, and the ISO 4217 currency selected alongside
 it, are the only source of a store's regional identity. The country's currency is recommended, but
 the owner may choose another supported currency. Currency symbol, symbol position, fraction digits,
-number separators, and the default timezone are **derived** from those two values through
-international conventions (CLDR via `Intl`, ISO 4217, IANA time zones).
+number separators, and the fallback timezone are **derived** from those two values through
+international conventions (CLDR via `Intl`, ISO 4217, IANA time zones). In a country with several
+time zones, first-run setup suggests the computer's zone when it is one of them.
 
 There is no default country, no hard-coded currency symbol, and no per-store override of a derived
 value. When regional settings are missing, code fails loudly with `RegionalNotConfiguredError` and

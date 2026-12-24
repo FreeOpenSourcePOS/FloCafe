@@ -39,7 +39,11 @@ async function seedTableOrder(page: Page) {
     Authorization: `Bearer ${getE2eToken('e2e-manager', 'manager@flo.local', 'manager')}`,
   };
   const number = `E2E-PEND-${Date.now()}`;
-  const table = await page.request.post(`${BASE}/api/tables`, { headers, data: { number } });
+  // A table without a floor would change which floor the shared floor plan opens on.
+  const table = await page.request.post(`${BASE}/api/tables`, {
+    headers,
+    data: { number, floor: 'Ground' },
+  });
   expect(table.ok()).toBeTruthy();
   const order = await page.request.post(`${BASE}/api/orders`, {
     headers,

@@ -57,6 +57,7 @@ import {
   manualPaymentSummary,
   sweepManualPayments,
 } from './online-payments/manual';
+import { eraseOldOrderContacts } from './contact-retention';
 
 export class ChannelOrderError extends Error {
   constructor(
@@ -493,15 +494,13 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
   }
 }
 
-/**
- * Takes an order into the inbox. The same `(source, gateway_order_id)` returns
- * the order already held, so a resent submission never makes a second one.
- */
+/** Takes an order in; a resent `(source, gateway_order_id)` returns the one already held. */
 export async function receiveChannelOrder(
   input: unknown,
   options: {
     viaGateway?: boolean;
     checkNewOrder?: (submission: ChannelOrderSubmission) => void;
+    onStored?: (channelOrderId: string) => void;
   } = {},
 ): Promise<{ order: ChannelOrder; duplicate: boolean }> {
   const submission = parseSubmission(input);
@@ -590,6 +589,7 @@ export async function receiveChannelOrder(
       details: { ...eventData, item_count: submission.items.length },
       eventData,
     });
+    options.onStored?.(id);
     return load(id);
   });
 
@@ -989,11 +989,7 @@ export function sweepChannelOrders(): number {
   for (const entry of due)
     runAsChannel(entry.source, 'Order inbox', () => expireChannelOrder(entry.id));
   sweepManualPayments();
-  db.prepare(
-    `UPDATE channel_orders SET customer_name = NULL, customer_phone = NULL
-     WHERE status != 'pending_review' AND (customer_name IS NOT NULL OR customer_phone IS NOT NULL)
-       AND decided_at < datetime('now', ?)`,
-  ).run(`-${CHANNEL_LIMITS.contactRetentionDays} days`);
+  eraseOldOrderContacts(db);
   // A customer's request for the waiter that nobody answered in a day is closed.
   db.prepare(
     `UPDATE table_assists SET resolved_at = ?, resolved_by = NULL

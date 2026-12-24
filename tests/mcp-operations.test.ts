@@ -2,6 +2,49 @@
 import { openStore } from './helpers/mcp-store';
 
 const assert = require('node:assert/strict');
+const net = require('node:net');
+
+// The test never reaches the internet: GitHub releases is answered here, everything else is refused.
+const RELEASES =
+  'https://api.github.com/repos/FreeOpenSourcePOS/FloCafe-Plugins/releases?per_page=100&page=1';
+const CATALOG =
+  'https://github.com/FreeOpenSourcePOS/FloCafe-Plugins/releases/download/tax-pack-in-v1.0.0/catalog.json';
+const replies: Record<string, unknown> = {
+  [RELEASES]: [
+    {
+      tag_name: 'tax-pack-in-v1.0.0',
+      assets: [{ name: 'catalog.json', browser_download_url: CATALOG }],
+    },
+  ],
+  [CATALOG]: { schemaVersion: 1, generatedAt: '2026-01-01T00:00:00Z', packs: [] },
+};
+const loopback = (host: string) => /^(127\.0\.0\.1|localhost|::1|\[::1\])$/.test(host);
+const refused: string[] = [];
+function refuse(host: string) {
+  refused.push(host);
+  return new Error(`Unexpected outbound request to ${host}`);
+}
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (loopback(url.hostname)) return realFetch(input, init);
+  if (url.href in replies) return Response.json(replies[url.href]);
+  throw refuse(url.hostname);
+};
+// Catches clients that do not go through fetch.
+const realConnect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function (...args: any[]) {
+  // net.connect() passes its arguments already normalized, as one array.
+  const [first, second] = Array.isArray(args[0]) ? args[0] : args;
+  const host =
+    typeof first === 'object' ? first.host : typeof second === 'string' ? second : undefined;
+  if (!host || loopback(host)) return realConnect.apply(this, args);
+  const error = refuse(host);
+  // Deferred so the client has attached its error listener.
+  setImmediate(() => this.destroy(error));
+  return this;
+};
 
 async function main() {
   const store = await openStore();
@@ -60,6 +103,7 @@ async function main() {
       reply.ok || (reply.details?.status ?? 500) < 500,
       `${operation.id}: ${JSON.stringify(reply).slice(0, 300)}`,
     );
+    assert.deepEqual(refused, [], `${operation.id} made an unexpected outbound request`);
   }
   if (process.env.SHOW_HIDDEN) console.log([...hidden]);
 
@@ -243,6 +287,7 @@ async function main() {
   assert.equal((await store.rpc(full, 'tools/list')).status, 401);
 
   await store.close();
+  assert.deepEqual(refused, [], 'unexpected outbound requests');
   console.log('MCP operations: all checks passed');
   process.exit(0);
 }

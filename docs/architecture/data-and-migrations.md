@@ -222,7 +222,8 @@ stored answers and deliveries, and keep webhooks switched off without a secret.
 
 The `add_channel_orders` migration adds `channel_orders` for the incoming channel-order inbox
 (`pending_review`, `accepted`, `rejected`, `expired`), keyed by unique `(source, gateway_order_id)`
-and included in JSON exports. Customer contact fields on decided orders are scrubbed after retention.
+and included in JSON exports. Customer contact fields on decided orders and held partner orders are
+scrubbed after retention.
 
 The `add_channel_order_gateway_tracking` migration adds `via_gateway` (default `0`) and
 `gateway_synced_status`, the status the [ordering gateway](cloud-integrations.md#ordering-gateway)

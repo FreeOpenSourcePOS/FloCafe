@@ -1,6 +1,8 @@
 import { DISCOUNT_DISPLAY_CODES } from '@shared/coupons';
 import type { AppendAttemptStorage } from './append-attempt';
 import { orderTypeFields } from './drive-through';
+import { CHARGE_DISPLAY_CODES, PAYMENT_DISPLAY_CODES } from './failure-display-codes';
+import { untrustedReplyDetail, type UntrustedReason } from './untrusted-reply';
 import { ORDER_CREATE_DISPLAY_CODES } from '../../../shared/order-create-display-codes';
 import {
   cartItemToOrderItem,
@@ -398,6 +400,7 @@ export type OperationFailureMetadata = {
   stockRefusal: { stock_scope: string; stock_shortfall: string } | null;
   serverError: string | null;
   trusted: boolean;
+  untrustedReason?: UntrustedReason;
 };
 
 export type OperationName =
@@ -648,41 +651,6 @@ const STRUCTURED_FAILURES: Record<
   },
 };
 
-const PAYMENT_DISPLAY_CODES = [
-  'transaction_reference_used',
-  'transaction_reference_reused',
-  'bill_refunded',
-  'bill_already_paid',
-  'payment_exceeds_balance',
-  'customer_mismatch',
-  'customer_unavailable',
-  'wallet_customer_required',
-  'amount_required',
-  'non_cash_exceeds_balance',
-  'cash_reference_zero_applied',
-  'wallet_insufficient',
-  'kitchen_undelivered',
-  'idempotency_conflict',
-  'payment_method_unavailable',
-  'payment_input_invalid',
-  'cash_session_required',
-  'card_transaction_id_required',
-] as const;
-const CHARGE_DISPLAY_CODES = [
-  'charge_required',
-  'bill_not_found',
-  'split_check',
-  'bill_paid',
-  'bill_refunded',
-  'order_not_found',
-  'order_cancelled',
-  'charge_unavailable',
-  'order_type_unsupported',
-  'change_required',
-  'invalid_change_type',
-  'charge_not_waivable',
-  'charge_always_applied',
-] as const;
 const STOCK_SCOPES = ['product', 'variant', 'addon'] as const;
 const STOCK_SHORTFALLS = ['out_of_stock', 'partial'] as const;
 const PERSISTENCE_FAILURE_CLASSES = [
@@ -798,14 +766,23 @@ export function classifyOrderRequestFailure(
     trusted: false,
   };
 
-  if (!UUID_V4.test(expected.correlationId) || !plainRecord(response?.data)) return fallback;
+  const distrust = (untrustedReason: UntrustedReason) => {
+    if (status === null) return fallback;
+    const message = plainRecord(response?.data) ? sanitizeServerError(response.data.error) : null;
+    const detail = untrustedReplyDetail(fallback.detail, untrustedReason, message);
+    return { ...fallback, detail, untrustedReason };
+  };
+  if (!UUID_V4.test(expected.correlationId)) return distrust('missing_operation_id');
+  if (!plainRecord(response?.data)) return distrust('no_structured_body');
   const payload = response.data;
+  if (payload.operation !== undefined && payload.operation !== expected.operation)
+    return distrust('operation_mismatch');
   if (
-    payload.operation !== expected.operation ||
+    payload.operation === undefined ||
     typeof payload.reason_code !== 'string' ||
     typeof payload.stage !== 'string'
   )
-    return fallback;
+    return distrust('no_structured_body');
   const allowsPersistenceFailureClass =
     payload.reason_code === 'persistence.failed' &&
     payload.stage === 'persistence' &&
@@ -817,7 +794,7 @@ export function classifyOrderRequestFailure(
   let failureClass: string | null = null;
   let stockRefusal: OperationFailureMetadata['stockRefusal'] = null;
   if (payload.facts !== undefined) {
-    if (!plainRecord(payload.facts)) return fallback;
+    if (!plainRecord(payload.facts)) return distrust('unexpected_facts');
     const factKeys = Object.keys(payload.facts);
     if (factKeys.length > 0) {
       if (allowsStockRefusal) {
@@ -829,7 +806,7 @@ export function classifyOrderRequestFailure(
           !(STOCK_SCOPES as readonly string[]).includes(scope) ||
           !(STOCK_SHORTFALLS as readonly string[]).includes(shortfall)
         ) {
-          return fallback;
+          return distrust('unexpected_facts');
         }
         stockRefusal = { stock_scope: scope, stock_shortfall: shortfall };
       } else {
@@ -840,16 +817,18 @@ export function classifyOrderRequestFailure(
           typeof payload.facts.failure_class !== 'string' ||
           !(PERSISTENCE_FAILURE_CLASSES as readonly string[]).includes(payload.facts.failure_class)
         ) {
-          return fallback;
+          return distrust('unexpected_facts');
         }
         failureClass = payload.facts.failure_class;
       }
     }
   }
   const operationDefinitions = STRUCTURED_FAILURES[expected.operation];
-  if (!Object.prototype.hasOwnProperty.call(operationDefinitions, payload.stage)) return fallback;
+  if (!Object.prototype.hasOwnProperty.call(operationDefinitions, payload.stage))
+    return distrust('unknown_reason');
   const stageDefinitions = operationDefinitions[payload.stage];
-  if (!Object.prototype.hasOwnProperty.call(stageDefinitions, payload.reason_code)) return fallback;
+  if (!Object.prototype.hasOwnProperty.call(stageDefinitions, payload.reason_code))
+    return distrust('unknown_reason');
   const definition = stageDefinitions[payload.reason_code];
   const displayCode = payload.display_code;
   const isDiscountRejection =
@@ -877,12 +856,15 @@ export function classifyOrderRequestFailure(
     typeof payload.outcome !== 'string' ||
     !definition.outcomes.includes(
       payload.outcome as NonNullable<OperationFailureMetadata['outcome']>,
-    ) ||
-    payload.correlation_id !== expected.correlationId ||
-    (displayCode !== undefined &&
-      (typeof displayCode !== 'string' || !allowedDisplayCodes.includes(displayCode)))
+    )
   )
-    return fallback;
+    return distrust('unknown_reason');
+  if (payload.correlation_id !== expected.correlationId) return distrust('correlation_mismatch');
+  if (
+    displayCode !== undefined &&
+    (typeof displayCode !== 'string' || !allowedDisplayCodes.includes(displayCode))
+  )
+    return distrust('unexpected_display_code');
 
   const serverError = sanitizeServerError(payload.error);
   const detail = serverError ?? fallback.detail;

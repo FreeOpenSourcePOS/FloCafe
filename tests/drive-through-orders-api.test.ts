@@ -100,7 +100,7 @@ async function main() {
     'type',
   );
   assertEqualOrThrow(
-    dtKds({ id, type: 'drive_through' }).drive_through.vehicle,
+    dtKds(db, [{ id, type: 'drive_through' }])(id).drive_through.vehicle,
     'Blue',
     'kds chip',
   );
@@ -139,10 +139,10 @@ async function main() {
     'plate on its own labelled line',
   );
   assertOrThrow(!withPlate.split('\n').some((l: string) => /Lane 1.*XY 99/.test(l)), 'not inline');
-  const kdsOn = dtKds({ id, type: 'drive_through' }).drive_through;
+  const kdsOn = dtKds(db, [{ id, type: 'drive_through' }])(id).drive_through;
   assertEqualOrThrow(kdsOn.plate, 'XY 99', 'kds plate when on');
   kotText(false);
-  const kdsOff = dtKds({ id, type: 'drive_through' }).drive_through;
+  const kdsOff = dtKds(db, [{ id, type: 'drive_through' }])(id).drive_through;
   assertEqualOrThrow(kdsOff.plate, null, 'kds plate null when off');
   assertOrThrow(!JSON.stringify(kdsOff).includes('XY 99'), 'kds payload has no plate when off');
   check('kitchen ticket lines');

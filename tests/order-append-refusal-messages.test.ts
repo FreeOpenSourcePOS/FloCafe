@@ -28,11 +28,16 @@ const {
   seedProduct,
   api,
   assertEqualOrThrow,
+  assertOrThrow,
   getResults,
   resetCounters,
 } = require('./helpers/test-setup');
 const { registerRoutes } = require('../main/routes/index');
 const { classifyOrderRequestFailure } = require('../frontend/src/lib/order-attempt');
+const { appendRefusalReason } = require('../frontend/src/lib/append-recovery');
+const jwt = require('jsonwebtoken');
+const { getJWTSecret } = require('../main/routes/auth');
+const t = (key: string) => key;
 
 async function main() {
   resetCounters();
@@ -44,6 +49,7 @@ async function main() {
   ).run(now());
   const owner = seedOwnerUser(db);
   seedCategory(db, 'cat-append', 'Menu');
+  seedCategory(db, 'cat-denied', 'Denied');
   seedProduct(db, 'append-ok', 'cat-append', 'Ok Burger', 100);
   seedProduct(db, 'append-off', 'cat-append', 'Off Burger', 100);
   seedProduct(db, 'append-gone', 'cat-append', 'Gone Burger', 100);
@@ -140,6 +146,76 @@ async function main() {
       'append-ok',
       400,
       'Cannot add items to a completed or cancelled order',
+    );
+
+    // A product name that reads like SQL hides the server message; the reason survives by code.
+    for (const id of ['water-off', 'water-gone', 'water-denied', 'water-stock']) {
+      seedProduct(db, id, id === 'water-denied' ? 'cat-denied' : 'cat-append', 'Table Water', 100);
+    }
+    db.prepare("UPDATE products SET is_active = 0 WHERE id = 'water-off'").run();
+    db.prepare("UPDATE products SET deleted_at = ? WHERE id = 'water-gone'").run(now());
+    db.prepare(
+      "UPDATE products SET track_inventory = 1, stock_quantity = 0 WHERE id = 'water-stock'",
+    ).run();
+    const reasonFor = async (productId: string, headers: Record<string, string>) => {
+      const operationId = randomUUID();
+      const refused = await api(baseUrl, `/api/orders/${live}/items`, {
+        method: 'POST',
+        headers: { ...headers, 'X-Operation-Id': operationId },
+        body: { items: [{ product_id: productId, quantity: 1 }] },
+      });
+      return appendRefusalReason(
+        { response: { status: refused.status, data: refused.data } },
+        { operationId },
+        t,
+      );
+    };
+    for (const id of ['water-off', 'water-gone']) {
+      assertEqualOrThrow(
+        await reasonFor(id, owner.authHeader),
+        'orderRefusedProductUnavailable',
+        `${id}: the cashier sees why`,
+      );
+    }
+    // No response code to choose a message by, so the caller's generic text applies.
+    assertEqualOrThrow(
+      await reasonFor('water-stock', owner.authHeader),
+      null,
+      'uncoded stays null',
+    );
+
+    db.prepare(
+      `INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at)
+       VALUES ('cashier-1', 'Cashier', 'cashier@test.local', 'x', 'cashier', 1, ?, ?)`,
+    ).run(now(), now());
+    const access = await api(baseUrl, '/api/authorization/menu-access', {
+      headers: owner.authHeader,
+    });
+    const current = access.data.users.find((row: any) => row.user_id === 'cashier-1');
+    const limited = await api(baseUrl, '/api/authorization/menu-access/users/cashier-1', {
+      method: 'PUT',
+      headers: owner.authHeader,
+      body: { revision: current?.revision, mode: 'selected', category_ids: ['cat-append'] },
+    });
+    assertEqualOrThrow(limited.status, 200, 'the cashier is limited to one category');
+    const cashier = jwt.sign({ userId: 'cashier-1', role: 'cashier' }, getJWTSecret());
+    assertEqualOrThrow(
+      await reasonFor('water-denied', { Authorization: `Bearer ${cashier}` }),
+      'orderRefusedProductNotAllowed',
+      'a product outside the allowed categories says so',
+    );
+
+    const posSource = fs.readFileSync(
+      path.join(__dirname, '../frontend/src/app/(dashboard)/pos/page.tsx'),
+      'utf8',
+    );
+    const resolvePending = posSource.slice(
+      posSource.indexOf('const resolvePendingAppendAttempt'),
+      posSource.indexOf('const refreshTablesIfTableTaken'),
+    );
+    assertOrThrow(
+      resolvePending.includes('appendRefusalReason(result.error, attempt, t)'),
+      'POS shows the reason when a resent append is refused',
     );
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

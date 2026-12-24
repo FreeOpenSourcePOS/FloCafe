@@ -366,26 +366,28 @@ function OrderDetailContent({
             />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {(bill ||
-              (onPrintOrder && order.type === 'dine_in' && order.status !== 'cancelled')) && (
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => {
-                  if (bill) onPrint(bill.id);
-                  else if (onPrintOrder) onPrintOrder(order);
-                }}
-                disabled={(bill && printingBillId === bill.id) || generatingBillId === order.id}
-                className="size-9 rounded-lg border-border/70 text-muted-foreground hover:text-foreground"
-                title={printCount > 0 ? tCommon('reprint') : tCommon('print')}
-              >
-                {(bill && printingBillId === bill.id) || generatingBillId === order.id ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <Printer size={17} />
-                )}
-              </Button>
-            )}
+            {/* A split order prints per check from the list below, never an arbitrary one. */}
+            {!(hasUnpaidSplitBills && order.status !== 'cancelled') &&
+              (bill ||
+                (onPrintOrder && order.type === 'dine_in' && order.status !== 'cancelled')) && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    if (bill) onPrint(bill.id);
+                    else if (onPrintOrder) onPrintOrder(order);
+                  }}
+                  disabled={(bill && printingBillId === bill.id) || generatingBillId === order.id}
+                  className="size-9 rounded-lg border-border/70 text-muted-foreground hover:text-foreground"
+                  title={printCount > 0 ? tCommon('reprint') : tCommon('print')}
+                >
+                  {(bill && printingBillId === bill.id) || generatingBillId === order.id ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <Printer size={17} />
+                  )}
+                </Button>
+              )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -941,6 +943,17 @@ function OrderDetailContent({
                     name={splitBill.bill_number}
                     iconOnly
                   />
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={() => onPrint(splitBill.id)}
+                    disabled={printingBillId === splitBill.id}
+                    className="touch-target shrink-0"
+                    aria-label={`${tReceipt('printBill')}: ${splitBill.split_label || splitBill.bill_number}`}
+                    title={tReceipt('printBill')}
+                  >
+                    <Printer size={15} />
+                  </Button>
                   {canPaySplitBill(splitBill) && onPayBill && (
                     <Button
                       size="sm"

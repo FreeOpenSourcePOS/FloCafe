@@ -327,8 +327,9 @@ rules:
   cart remains, or `available` otherwise), and records `converted_to_takeaway` in `order_audit_log`.
 
 A split order can have multiple bills, each with its own payments and balance. An order completes
-only once every bill of the order is settled; the API reference documents split eligibility and
-limits.
+only once every bill of the order is settled. While any check is unpaid, the table checkout and the
+order detail panel print each check separately with its own items, totals, and `split_label`.
+Printing changes no payment state. The API reference documents split eligibility and limits.
 
 ## Payments
 

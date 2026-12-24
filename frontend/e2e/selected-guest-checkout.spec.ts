@@ -389,6 +389,15 @@ test('cancelling the guest payment screen keeps the split unpaid', async ({ page
 
   const bills = await readOrderBills(request, order.id);
   expect(bills).toHaveLength(2);
+
+  // Each check prints on its own from the order detail, not just the first one.
+  const lastCheck = bills.reduce((last, bill) => (bill.id > last.id ? bill : last));
+  await page.getByRole('button', { name: `Print Bill: ${lastCheck.split_label}` }).click();
+  const printedRead = page.waitForRequest(
+    (browserRequest) => new URL(browserRequest.url()).pathname === `/api/bills/${lastCheck.id}`,
+  );
+  await page.getByRole('button', { name: 'Confirm Print' }).click();
+  await printedRead;
   expect(bills.every((bill) => bill.payment_status === 'unpaid')).toBe(true);
   expect(bills.every((bill) => Number(bill.paid_amount) === 0)).toBe(true);
   expect(paymentRequests).toEqual([]);

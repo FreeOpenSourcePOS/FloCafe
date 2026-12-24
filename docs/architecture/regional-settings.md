@@ -17,20 +17,20 @@ page states the rule.
 I/O. `RegionalSnapshot` is mirrored in the renderer at `frontend/src/lib/types.ts`, so the type
 cannot drift between the two.
 
-| Field | Derivation |
-| --- | --- |
-| `country` | The stored country code, normalised through the country profile. |
-| `locale` | The country profile's BCP-47 locale. |
-| `currency` | The stored currency when it is supported, otherwise the country profile's currency. |
-| `currencySymbol` | `Intl.NumberFormat` for the country locale with the resolved currency. |
-| `currencyPosition` | Whether `Intl` places the currency part before or after the integer part for this locale and currency pair. |
-| `currencyFractionDigits` | The ISO 4217 minor-unit exponent for the currency. |
-| `decimalSeparator` | `Intl.NumberFormat` for the country locale. |
-| `groupSeparator` | `Intl.NumberFormat` for the country locale. |
-| `timezone` | The stored `settings.timezone` when it is a valid IANA zone, otherwise the country profile's zone. |
-| `preferences.currencyDisplay` | The stored `currency_display`, or the country profile's default. |
-| `preferences.digits` | The stored `number_digits`, or the country profile's default. |
-| `preferences.calendar` | The stored `calendar`, or the country profile's default. |
+| Field                         | Derivation                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `country`                     | The stored country code, normalised through the country profile.                                            |
+| `locale`                      | The country profile's BCP-47 locale.                                                                        |
+| `currency`                    | The stored currency when it is supported, otherwise the country profile's currency.                         |
+| `currencySymbol`              | `Intl.NumberFormat` for the country locale with the resolved currency.                                      |
+| `currencyPosition`            | Whether `Intl` places the currency part before or after the integer part for this locale and currency pair. |
+| `currencyFractionDigits`      | The ISO 4217 minor-unit exponent for the currency.                                                          |
+| `decimalSeparator`            | `Intl.NumberFormat` for the country locale.                                                                 |
+| `groupSeparator`              | `Intl.NumberFormat` for the country locale.                                                                 |
+| `timezone`                    | The stored `settings.timezone` when it is a valid IANA zone, otherwise the country profile's zone.          |
+| `preferences.currencyDisplay` | The stored `currency_display`, or the country profile's default.                                            |
+| `preferences.digits`          | The stored `number_digits`, or the country profile's default.                                               |
+| `preferences.calendar`        | The stored `calendar`, or the country profile's default.                                                    |
 
 Everything except the seven stored keys (`country`, `currency`, `timezone`, `currency_display`,
 `number_digits`, `calendar`) is computed. There is no per-store override for a derived value, and
@@ -66,6 +66,10 @@ propagates the error.
 within the resolved country; it cannot substitute a country or a currency. An invalid or unparseable
 value is ignored in favour of the country profile's zone.
 
+First-run setup suggests the computer's zone when the chosen country has several and that zone is one
+of them, and the country profile's zone otherwise. `GET /api/settings/business` reports
+`timezone_saved: false` while no valid zone is stored, and Settings then offers to save the one shown.
+
 A currency cannot be changed after setup. The only path is the owner-only, Master-PIN-gated reset
 at `POST /api/db-tools/currency-reset`, which is destructive by design; see
 [product invariants](../reference/product-invariants.md). Ordinary settings writes reject a currency
@@ -93,24 +97,24 @@ Node-only dependencies.
 
 Backend consumers of `resolveRegionalSnapshot()`:
 
-| File | Use |
-| --- | --- |
-| `main/routes/auth.ts` | The local-tenant snapshot at login. |
-| `main/server-app.ts` | The Server App tenant snapshot at `/api/server-app/info`, mapping the resolver's error to a 409 `regional_not_configured` response. |
-| `main/routes/reports.ts` | Currency minor-unit factor for every monetary report, and locale/currency formatting options for X and Z report HTML export. |
-| `main/routes/cash-closures.ts` | Currency minor-unit factor for cash-closure arithmetic. |
-| `main/services/cash-day-close-guards.ts` | Business timezone for cash-session business-date resolution. |
-| `main/services/cash-close-export.ts` | Regional currency, locale, timezone, and formatting preferences when serializing X and Z report HTML without pre-resolved options. |
-| `main/services/refund.ts` | Refund minor units and the business timezone used for the refund window. |
-| `main/services/daily-sales-export.ts` | Currency minor-unit factor for the accounting export, and regional locale and formatting preferences for `serializeDailySalesExportHtml` and `formatDailySalesWhatsAppMessage`. |
-| `main/services/daily-invoices-export.ts` | Regional locale and formatting preferences for `buildDailyInvoicesExportDataset` and `serializeDailyInvoicesExportHtml`. |
-| `main/services/cloud-sync.ts` | Currency, currency symbol, fraction digits, and business timezone in `resolveLiveReportContext()` for live relay reports. |
-| `main/services/expenses.ts` | Store currency and business timezone for expense business-date resolution. |
-| `main/services/whatsapp.ts` | Store regional snapshot for WhatsApp message formatting. |
-| `main/routes/menu-csv.ts` | Amount formatting and localized or currency-stripped numeric parsing for menu and add-on CSV export and import. |
-| `main/routes/printers.ts` | Regional snapshot for menu and delivery-slip print assembly. |
-| `main/db.ts` | `requireTenantTimezone()` for order and bill numbering, and the target-currency snapshot taken inside the destructive currency reset. |
-| `main/printers/thermal.ts` | Receipt currency symbol, fraction digits, and business timezone. |
+| File                                     | Use                                                                                                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main/routes/auth.ts`                    | The local-tenant snapshot at login.                                                                                                                                             |
+| `main/server-app.ts`                     | The Server App tenant snapshot at `/api/server-app/info`, mapping the resolver's error to a 409 `regional_not_configured` response.                                             |
+| `main/routes/reports.ts`                 | Currency minor-unit factor for every monetary report, and locale/currency formatting options for X and Z report HTML export.                                                    |
+| `main/routes/cash-closures.ts`           | Currency minor-unit factor for cash-closure arithmetic.                                                                                                                         |
+| `main/services/cash-day-close-guards.ts` | Business timezone for cash-session business-date resolution.                                                                                                                    |
+| `main/services/cash-close-export.ts`     | Regional currency, locale, timezone, and formatting preferences when serializing X and Z report HTML without pre-resolved options.                                              |
+| `main/services/refund.ts`                | Refund minor units and the business timezone used for the refund window.                                                                                                        |
+| `main/services/daily-sales-export.ts`    | Currency minor-unit factor for the accounting export, and regional locale and formatting preferences for `serializeDailySalesExportHtml` and `formatDailySalesWhatsAppMessage`. |
+| `main/services/daily-invoices-export.ts` | Regional locale and formatting preferences for `buildDailyInvoicesExportDataset` and `serializeDailyInvoicesExportHtml`.                                                        |
+| `main/services/cloud-sync.ts`            | Currency, currency symbol, fraction digits, and business timezone in `resolveLiveReportContext()` for live relay reports.                                                       |
+| `main/services/expenses.ts`              | Store currency and business timezone for expense business-date resolution.                                                                                                      |
+| `main/services/whatsapp.ts`              | Store regional snapshot for WhatsApp message formatting.                                                                                                                        |
+| `main/routes/menu-csv.ts`                | Amount formatting and localized or currency-stripped numeric parsing for menu and add-on CSV export and import.                                                                 |
+| `main/routes/printers.ts`                | Regional snapshot for menu and delivery-slip print assembly.                                                                                                                    |
+| `main/db.ts`                             | `requireTenantTimezone()` for order and bill numbering, and the target-currency snapshot taken inside the destructive currency reset.                                           |
+| `main/printers/thermal.ts`               | Receipt currency symbol, fraction digits, and business timezone.                                                                                                                |
 
 The renderer consumes the same module through the `@countries` alias rather than calling the
 resolver, because the renderer is handed a tenant object that already carries the resolved fields.

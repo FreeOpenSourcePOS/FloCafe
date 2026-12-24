@@ -28,6 +28,20 @@ export {
   type CurrencyUnitAdapter,
 } from '@countries';
 
+/** Setup's default store time zone: the computer's own when the country has it, else the country's. */
+export function suggestedTimeZone(
+  country: Country,
+  hostZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
+  const region = new Intl.Locale('und', { region: country.code }) as Intl.Locale & {
+    getTimeZones?: () => string[];
+    timeZones?: string[];
+  };
+  const zones = region.getTimeZones?.() ?? region.timeZones ?? [];
+  // A one-zone country keeps its own id; the computer may report an older alias of it.
+  return zones.length > 1 && zones.includes(hostZone) ? hostZone : country.timezone;
+}
+
 const localizedDisplayNamesCache = new Map<string, Intl.DisplayNames>();
 
 function displayNamesForLocale(locale: string): Intl.DisplayNames {

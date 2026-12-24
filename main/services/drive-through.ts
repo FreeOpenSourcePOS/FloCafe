@@ -235,22 +235,32 @@ export function lookupVehicles(db: Db, query: string) {
 }
 
 /** Kitchen view: lane, call-out name, car and, only when the owner shows plates, the plate. */
-function kdsDriveThrough(order: { id: number; type?: string }) {
-  if (order.type !== 'drive_through') return null;
-  const row = getOrderDriveThrough(getDatabase(), order.id) as Record<string, string | null> | null;
-  if (!row) return null;
+function kdsDriveThrough(row: Record<string, string | null>, showPlate: boolean) {
   return {
     lane: row.lane,
     call_out_name: row.call_out_name,
     vehicle:
       [row.vehicle_colour, row.vehicle_make, row.vehicle_model].filter(Boolean).join(' ') || null,
-    plate: row.vehicle_plate && plateVisible(getDatabase()) ? row.vehicle_plate : null,
+    plate: row.vehicle_plate && showPlate ? row.vehicle_plate : null,
     arrived_at: row.arrived_at,
   };
 }
 
-export function dtKds(order: { id: number; type?: string }) {
-  return { drive_through: kdsDriveThrough(order) };
+/** One read for every drive-through order on the board. */
+export function dtKds(db: Db, orders: Array<{ id: number; type?: string }>) {
+  const ids = orders.filter((order) => order.type === 'drive_through').map((order) => order.id);
+  const rows = ids.length
+    ? (db
+        .prepare(
+          'SELECT * FROM order_drive_through WHERE order_id IN (SELECT value FROM json_each(?))',
+        )
+        .all(JSON.stringify(ids)) as Array<Record<string, string | null>>)
+    : [];
+  const showPlate = rows.length > 0 && plateVisible(db);
+  const byOrder = new Map(
+    rows.map((row) => [Number(row.order_id), kdsDriveThrough(row, showPlate)]),
+  );
+  return (orderId: number) => ({ drive_through: byOrder.get(orderId) ?? null });
 }
 
 export const REQUIRABLE_FIELDS = [

@@ -10,6 +10,7 @@ const originalLoad = Module._load;
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const net = require('net');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-partners-'));
 const scramble = (b: Buffer) =>
   Buffer.from(b.toString('utf8').split('').reverse().join('') + '~enc');
@@ -29,7 +30,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 };
 process.env.JWT_SECRET = 'test-secret-partners';
 
-const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
+const { initDatabase, getDatabase, closeDatabase, now, upsertSettings } = require('../main/db');
 const { seedOwnerUser, assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const hub = require('../main/services/partners/connections');
 const inbound = require('../main/services/partners/inbound');
@@ -169,6 +170,61 @@ async function main() {
   assertEqualOrThrow(row.source, 'partner:mock', 'partner source');
   assertOrThrow(String(row.note).includes('Pickup code'), 'pickup code reaches staff');
   assertEqualOrThrow(inbound.listPendingMappings(db).length, 0, 'nothing left to fix');
+
+  // Held orders follow the inbox rule: name and phone are erased after 14 days, the order stays
+  const sent = {
+    order_type: 'delivery' as const,
+    customer: { name: 'Held Customer', phone: '+2348000000000' },
+    note: 'Ring twice',
+    payment: 'cod' as const,
+    fulfilled_by: 'platform' as const,
+    pickup_code: '77',
+    items: [{ external_id: 'never-mapped', name: 'Mystery', quantity: 1 }],
+  };
+  const hold = async (externalId: string, days: number, releasedDays?: number) => {
+    const result = await inbound.ingestPartnerOrder('mock', {
+      ...sent,
+      external_order_id: externalId,
+    });
+    const ago = (n: number) => `-${n} days`;
+    db.prepare(
+      "UPDATE partner_pending_orders SET created_at = datetime('now', ?) WHERE id = ?",
+    ).run(ago(days), result.pending_id);
+    if (releasedDays !== undefined) {
+      db.prepare(
+        "UPDATE partner_pending_orders SET status = 'released', released_at = datetime('now', ?) WHERE id = ?",
+      ).run(ago(releasedDays), result.pending_id);
+    }
+    return result.pending_id;
+  };
+  const payloadOf = (id: string) =>
+    JSON.parse(
+      db.prepare('SELECT payload_json FROM partner_pending_orders WHERE id = ?').get(id)
+        .payload_json,
+    );
+  const old = await hold('OLD-1', 15);
+  const recent = await hold('NEW-1', 13);
+  const releasedOld = await hold('REL-1', 30, 15);
+  const releasedRecent = await hold('REL-2', 30, 13);
+  // A broken row must not stop the sweep
+  const broken = await hold('BAD-1', 15);
+  db.prepare(
+    "UPDATE partner_pending_orders SET payload_json = '{', status = 'discarded' WHERE id = ?",
+  ).run(broken);
+  channel.sweepChannelOrders();
+  const { customer: _erased, ...kept } = { ...sent, external_order_id: 'OLD-1' };
+  assertEqualOrThrow(
+    JSON.stringify(payloadOf(old)),
+    JSON.stringify(kept),
+    'only the customer is erased from an old held order',
+  );
+  assertOrThrow(!payloadOf(releasedOld).customer, 'erased 14 days after release');
+  assertEqualOrThrow(payloadOf(recent).customer.name, 'Held Customer', 'kept for 14 days');
+  assertEqualOrThrow(
+    payloadOf(releasedRecent).customer.phone,
+    '+2348000000000',
+    'kept for 14 days after release',
+  );
 
   // The mapping is remembered, and a repeat is a duplicate
   const next = mock.nextMockOrder(true);
@@ -332,6 +388,53 @@ async function main() {
     409,
     'only delivery orders are dispatched',
   );
+
+  // Automatic acceptance prints and notifies before the intake returns, so the facts must be kept first
+  const tickets: Buffer[] = [];
+  const printer = net.createServer((socket: any) =>
+    socket.on('data', (d: Buffer) => tickets.push(d)),
+  );
+  await new Promise<void>((r) => printer.listen(0, '127.0.0.1', r));
+  db.prepare(
+    "INSERT INTO printers (id, name, connection_type, ip_address, port, is_default, paper_width) VALUES ('kot', 'Kitchen', 'network', '127.0.0.1', ?, 1, '80mm')",
+  ).run(printer.address().port);
+  upsertSettings({
+    auto_print_kot: 'true',
+    channel_acceptance_mode: 'auto',
+    channel_auto_accept_types: '["delivery"]',
+  });
+  // The payment is fixed because it changes where the partner line wraps
+  const sentAuto = { ...mock.nextMockOrder(true), payment: 'prepaid' };
+  const auto = await inbound.ingestPartnerOrder('mock', sentAuto);
+  dispatchPendingEvents(db);
+  await new Promise((r) => setTimeout(r, 100));
+  const autoOrder = db
+    .prepare(
+      'SELECT o.fulfilled_by FROM orders o JOIN channel_orders c ON c.order_id = o.id WHERE c.id = ?',
+    )
+    .get(auto.channel_order_id);
+  assertEqualOrThrow(autoOrder.fulfilled_by, 'platform', 'auto accept keeps who delivers');
+  // The words from the partner line only, since a narrow ticket wraps it
+  assertOrThrow(
+    Buffer.concat(tickets).toString('latin1').includes('partner rider'),
+    'the auto printed kitchen ticket says who delivers',
+  );
+  printer.close();
+
+  const factsOf = () =>
+    db
+      .prepare(
+        'SELECT fulfilled_by, pickup_code, payment FROM partner_order_meta WHERE channel_order_id = ?',
+      )
+      .get(auto.channel_order_id);
+  assertEqualOrThrow(factsOf()?.pickup_code, sentAuto.pickup_code, 'the pickup code is stored');
+  // An order left without its facts gets them when the partner resends it
+  db.prepare('DELETE FROM partner_order_meta WHERE channel_order_id = ?').run(
+    auto.channel_order_id,
+  );
+  const resent = await inbound.ingestPartnerOrder('mock', sentAuto);
+  assertEqualOrThrow(resent.duplicate, true, 'the resent order is a duplicate');
+  assertEqualOrThrow(factsOf()?.pickup_code, sentAuto.pickup_code, 'missing facts are restored');
 
   hub.disconnectPartner(db, 'mock');
   assertEqualOrThrow(

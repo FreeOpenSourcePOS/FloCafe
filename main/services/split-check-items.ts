@@ -25,6 +25,11 @@ import { applyPayableRounding } from './tax-engine';
 
 type Db = ReturnType<typeof getDatabase>;
 
+/** Bill and order rows are read whole, so the columns stay loosely typed. */
+type Row = Record<string, any>;
+type TaxComponent = { amount?: unknown };
+type SnapshotLine = { components?: TaxComponent[]; taxAmount?: unknown };
+
 const OPEN_STATUSES = ['unpaid', 'partial', 'partially_paid'];
 const TERMINAL_ITEM_STATUSES = ['cancelled', 'voided', 'void_adjustment', 'refunded'];
 
@@ -42,7 +47,7 @@ export function resolveSplitTarget(
 ): number | null {
   const bills = db
     .prepare('SELECT * FROM bills WHERE order_id = ? ORDER BY id')
-    .all(orderId) as any[];
+    .all(orderId) as Row[];
   if (!bills.some((bill) => bill.split_group_id)) return null;
   if (bills.some((bill) => ['refunded', 'partially_refunded'].includes(bill.payment_status)))
     throw conflict('Cannot add items to a refunded order');
@@ -67,7 +72,11 @@ export function resolveSplitTarget(
 }
 
 /** Rescales a document's component amounts so they add up to exactly `targetMinor`. */
-function settleComponents(components: any[], targetMinor: number, minorFactor: number): void {
+function settleComponents(
+  components: TaxComponent[],
+  targetMinor: number,
+  minorFactor: number,
+): void {
   const minors = components.map((entry) => snapshotMinorAmount(entry.amount, minorFactor) ?? 0);
   if (minors.some((minor) => minor < 0) || !minors.some((minor) => minor > 0)) return;
   if (minors.reduce((sum, minor) => sum + minor, 0) === targetMinor) return;
@@ -77,14 +86,14 @@ function settleComponents(components: any[], targetMinor: number, minorFactor: n
   });
 }
 
-const snapshotLines = (raw: unknown): any[] => {
+const snapshotLines = (raw: unknown): SnapshotLine[] => {
   const parsed = parseTaxSnapshot(raw);
-  return (Array.isArray(parsed) ? parsed : [parsed]).flatMap((entry: any) =>
+  return (Array.isArray(parsed) ? parsed : [parsed]).flatMap((entry: { lines?: unknown } | null) =>
     Array.isArray(entry?.lines) ? entry.lines : [],
   );
 };
 
-const componentTotal = (components: any[], minorFactor: number): number =>
+const componentTotal = (components: TaxComponent[], minorFactor: number): number =>
   components.reduce(
     (sum, entry) => sum + (snapshotMinorAmount(entry?.amount, minorFactor) ?? 0),
     0,
@@ -110,7 +119,7 @@ function insertEntries(storedRaw: unknown, allocatedRaw: unknown, at: number, co
 export function addItemsToSplitCheck(
   db: Db,
   args: {
-    order: any;
+    order: Row;
     checkId: number;
     itemIds: Array<number | bigint>;
     source: OrderBillSyncValues;
@@ -120,7 +129,7 @@ export function addItemsToSplitCheck(
   const country = getSettingValue('country') || '';
   const bills = db
     .prepare('SELECT * FROM bills WHERE order_id = ? ORDER BY id')
-    .all(order.id) as any[];
+    .all(order.id) as Row[];
   const insert = db.prepare(
     'INSERT INTO bill_items (bill_id, order_item_id, quantity) SELECT ?, id, quantity FROM order_items WHERE id = ?',
   );
@@ -181,7 +190,7 @@ export function addItemsToSplitCheck(
   );
   const items = db
     .prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id')
-    .all(order.id) as any[];
+    .all(order.id) as Row[];
   const snapshots = allocateTaxSnapshotsWithTax(
     source.taxSnapshot,
     weights,
@@ -256,7 +265,7 @@ export function addItemsToSplitCheck(
     const parsed = parseTaxSnapshot(item.tax_breakdown);
     return Array.isArray(parsed) && parsed.length > 0;
   });
-  const countNew = (rows: any[]) => rows.filter((item) => added.has(Number(item.id))).length;
+  const countNew = (rows: Row[]) => rows.filter((item) => added.has(Number(item.id))).length;
   const newSnapshots = countNew(withSnapshot);
   const newBreakdowns = countNew(withBreakdown);
   const align = db.prepare('UPDATE bills SET tax_snapshot = ?, tax_breakdown = ? WHERE id = ?');

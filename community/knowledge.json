@@ -808,7 +808,7 @@
       "summary": "Pressing Enter in the special instructions field, for example on a touch keyboard, did nothing. It now adds or saves the item, like the button.",
       "version": "unreleased",
       "code": ["frontend/src/components/pos/AddonModal.tsx"],
-      "links": ["https://flopos.com/documentation/pos/pos-basics"]
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1866"]
     }
   ],
   "known_issues": [

@@ -92,12 +92,14 @@ const textRows = (bytes: Uint8Array): string[] =>
     .replace('\x1c.\0', '')
     .split(/\r?\n/)
     .map((row) => row.trim());
-const plain = (html: string): string =>
-  html
-    .replace(/<hr[^>]*>/g, '\n---\n')
-    .replace(/<\/(?:p|h2|div)>/g, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&gt;/g, '>');
+// One row per block element, joined from its text nodes.
+const htmlRows = (html: string): string[] =>
+  html.split(/(?=<\/(?:p|h2|div)>)/).map((block) =>
+    Array.from(block.matchAll(/>([^<>]+)/g), (match) => match[1])
+      .join('')
+      .replaceAll('&gt;', '>')
+      .trim(),
+  );
 
 async function main(): Promise<void> {
   console.log('1. Short order numbers keep the counter and never mangle other formats');
@@ -123,16 +125,14 @@ async function main(): Promise<void> {
     webusb: textRows(
       encoder.buildKotBytes(order, { ...options, layout: 'compact', stationName: 'DRINKS' }),
     ),
-    browser: plain(
+    browser: htmlRows(
       web.generateKotHtml(order, {
         language: 'en',
         timezone: options.timezone,
         layout: 'compact',
         stationName: 'DRINKS',
       }),
-    )
-      .split('\n')
-      .map((row) => row.trim()),
+    ),
   };
   for (const [name, rows] of Object.entries(paths)) {
     const filled = rows.filter(Boolean);

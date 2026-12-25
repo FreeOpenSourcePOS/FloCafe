@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "features": [
     {
       "id": "install",
@@ -632,6 +632,14 @@
     }
   ],
   "fixes": [
+    {
+      "id": "waiter-app-sound-button-overlap",
+      "title": "Sound button covered the last table in the waiter app",
+      "summary": "With a long table list, the round sound button covered the last table even after scrolling to the end, so it could not be tapped. The end of the page now stays clear of it.",
+      "version": "unreleased",
+      "code": ["frontend/src/app/server-standalone/page.tsx"],
+      "links": ["https://flopos.com/documentation/server-app/server-app-setup"]
+    },
     {
       "id": "refused-order-reason",
       "title": "No clear reason when an order was refused",

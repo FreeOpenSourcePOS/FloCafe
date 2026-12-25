@@ -145,6 +145,18 @@ test('tapping an empty table on the floor plan starts an order', async ({ page, 
   await expect(selected(page, `D${RUN}`)).toBeVisible();
 });
 
+test('Start order still opens the table when held orders cannot be read', async ({
+  page,
+  request,
+}) => {
+  const id = await makeTable(request, { name: `N${RUN}`, floor: HALL });
+  await openTables(page);
+  await page.route('**/api/held-orders', (route) => route.abort());
+  await card(page, id).getByRole('button', { name: 'Start order' }).click();
+  await expect(page).toHaveURL(/\/pos\/?$/);
+  await expect(selected(page, `N${RUN}`)).toBeVisible();
+});
+
 async function overrideServer(request: APIRequestContext, overrides: Record<string, string>) {
   const owner = await request.post(`${BASE}/api/auth/login`, {
     data: { email: 'owner@flo.local', password: PASSWORD },

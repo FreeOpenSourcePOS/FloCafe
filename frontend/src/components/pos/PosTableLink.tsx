@@ -31,8 +31,11 @@ function TableParam(props: Props) {
     handled.current = tableId;
     router.replace('/pos');
     void (async () => {
-      // A held cart on this table must be known before choosing what a tap does.
-      await useHeldOrdersStore.getState().fetchHeldOrders();
+      // Read held carts first; if that fails, the link acts on the last known ones, as a tap does.
+      await useHeldOrdersStore
+        .getState()
+        .fetchHeldOrders()
+        .catch(() => {});
       const { tables, onFree, onOccupied, onHeld } = latest.current;
       const table = tables.find((tbl) => tbl.id === tableId);
       if (!table) return;

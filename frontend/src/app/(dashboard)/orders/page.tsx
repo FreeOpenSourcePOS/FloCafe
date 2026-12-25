@@ -14,6 +14,8 @@ import toast from 'react-hot-toast';
 import PaymentModal from '@/components/pos/PaymentModal';
 import CreateCustomerModal from '@/components/pos/CreateCustomerModal';
 import AddonModal from '@/components/pos/AddonModal';
+import { OrderSelectionNote } from '@/components/orders/OrderSelectionNote';
+import { useItemNoteMode } from '@/hooks/useItemNoteMode';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -346,6 +348,7 @@ export default function OrdersPage() {
   // Print states
   const [generatingBill, setGeneratingBill] = useState<number | null>(null);
   const [printingBillId, setPrintingBillId] = useState<number | null>(null);
+  const itemNoteMode = useItemNoteMode();
   const [printingSlipOrderId, setPrintingSlipOrderId] = useState<number | null>(null);
   const [sendingWaOrderId, setSendingWaOrderId] = useState<number | null>(null);
   const [confirmPrintBillId, setConfirmPrintBillId] = useState<number | null>(null);
@@ -2049,9 +2052,11 @@ export default function OrdersPage() {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), attempt);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
-          toast.error(
-            `${appendRefusalReason(error, attempt, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
-          );
+          // Cancelling the check choice is not a failure; the items stay in the modal.
+          if (!getSplitCheckOptions(error))
+            toast.error(
+              `${appendRefusalReason(error, attempt, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
+            );
         } else {
           setAppendOutcomeUnknown(true);
           setPendingAppend(findPendingAppend(getAppendAttemptStorage(), attempt));
@@ -3251,15 +3256,10 @@ export default function OrdersPage() {
                           {item.addons.map((a) => a.name).join(', ')}
                         </span>
                       )}
-                      <input
-                        type="text"
-                        placeholder={tOrders('notesOptional')}
-                        value={item.special_instructions}
-                        maxLength={100}
-                        onChange={(e) =>
-                          handleUpdateSelectionNotes(item.key, e.target.value.slice(0, 100))
-                        }
-                        className="w-full text-xs text-muted-foreground bg-transparent border-0 p-0 focus:outline-none placeholder:text-muted-foreground/60"
+                      <OrderSelectionNote
+                        mode={itemNoteMode}
+                        item={item}
+                        onChange={(note) => handleUpdateSelectionNotes(item.key, note)}
                       />
                     </div>
                     <div className="flex items-center gap-1">

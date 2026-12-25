@@ -426,7 +426,13 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
       return res.status(400).json({ error: 'Positions array is required' });
     }
 
-    const updates: Array<{ id: string; position_x: number | null; position_y: number | null }> = [];
+    const updates: Array<{
+      id: string;
+      position_x: number | null;
+      position_y: number | null;
+      // Absent keeps the table's current floor.
+      floor?: string | null;
+    }> = [];
     for (const item of raw) {
       if (!item || typeof item.id !== 'string' || !item.id.trim()) {
         return res.status(400).json({ error: 'Invalid table ID in positions payload' });
@@ -438,16 +444,29 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
           .status(400)
           .json({ error: 'Coordinates must be numbers between 0 and 100, or null' });
       }
-      updates.push({ id: item.id.trim(), position_x: x, position_y: y });
+      const floor = item.floor === undefined ? undefined : normalizeOptionalTableLabel(item.floor);
+      if (item.floor !== undefined && floor === undefined) {
+        return res.status(400).json({
+          code: 'TABLE_LOCATION_INVALID',
+          error: 'Floor must be a text value',
+        });
+      }
+      updates.push({
+        id: item.id.trim(),
+        position_x: x,
+        position_y: y,
+        floor,
+      });
     }
 
     const db = getDatabase();
+    const previousFloors = new Map<string, string | null>();
     if (updates.length > 0) {
       const rows = db
-        .prepare(`SELECT id FROM tables WHERE id IN (${updates.map(() => '?').join(',')})`)
-        .all(...updates.map((u) => u.id)) as Array<{ id: string }>;
-      const found = new Set(rows.map((r) => r.id));
-      const missing = updates.find((u) => !found.has(u.id));
+        .prepare(`SELECT id, floor FROM tables WHERE id IN (${updates.map(() => '?').join(',')})`)
+        .all(...updates.map((u) => u.id)) as Array<{ id: string; floor: string | null }>;
+      for (const row of rows) previousFloors.set(row.id, row.floor);
+      const missing = updates.find((u) => !previousFloors.has(u.id));
       if (missing) {
         return res.status(404).json({ error: `Table not found: ${missing.id}` });
       }
@@ -461,13 +480,25 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
         WHERE id = ?
       `);
       const currentTime = now();
+      const floorStmt = db.prepare('UPDATE tables SET floor = ? WHERE id = ?');
       for (const u of updates) {
         stmt.run(u.position_x, u.position_y, currentTime, u.id);
+        if (u.floor !== undefined) floorStmt.run(u.floor, u.id);
       }
       if (updates.length > 0) {
         recordAudit({
           action: 'table.moved',
-          details: { table_ids: updates.map((u) => u.id), table_count: updates.length },
+          details: {
+            table_ids: updates.map((u) => u.id),
+            table_count: updates.length,
+            floor_changes: updates
+              .filter((u) => u.floor !== undefined && u.floor !== previousFloors.get(u.id))
+              .map((u) => ({
+                id: u.id,
+                previous_floor: previousFloors.get(u.id),
+                floor: u.floor,
+              })),
+          },
         });
       }
     });

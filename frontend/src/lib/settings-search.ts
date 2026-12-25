@@ -1035,6 +1035,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'enforcePhoneLengthHint',
       'autoLockLabel',
       'autoLockHint',
+      'itemNoteModeLabel',
       'pos:scheduledOrdersTitle',
     ],
     keywords: [
@@ -1047,6 +1048,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'validate phone digits',
       '10 digits',
       'customer selection',
+      'item notes',
     ],
   },
   {

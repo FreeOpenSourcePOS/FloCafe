@@ -13,7 +13,7 @@ read | GET bills/:id/print-history | bills.read | When a bill was printed
 read | GET bills/:id/retention | bills.delete+bills.read | What removing a bill would affect
 screen | POST bills/:id/retention | bills.delete+bills.read | Archive or remove a bill | action confirmation deactivateCustomer reversePoints
 write | POST bills/:id/split-check | bills.generate | Split a bill into several checks | checks
-write | POST bills/:id/undo-split | bills.generate | Merge unpaid split checks back into one bill
+approve | POST bills/:id/undo-split | bills.generate | Merge unpaid split checks back into one bill
 write | POST bills/generate | bills.generate | Create the bill for an order | order_id
 read | GET bills/order/:orderId | bills.read | Get the bill of an order
 screen | POST cash-closures | cash.day-close | Close the business day | business_date opening_float_cents counted_cash_cents notes

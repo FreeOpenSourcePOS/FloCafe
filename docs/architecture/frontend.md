@@ -364,10 +364,11 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   product-grid column (or below `TableFloorView` in table-first mode) so it never overlaps POS
   product cards or reduces `CartPanel` height, collapsing its step grid into a single-row toggle
   strip on short (`<= 640px`) viewports; on non-`/pos` routes it docks in-flow inside `SidebarInset`
-  directly above [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) and defaults to a
+  directly above [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) (as does
+  `DiagnosticsPromptCard`, so neither covers page controls) and defaults to a
   compact pill inside `StatusBarOnboardingSlot` unless expanded for the current route, navigated via
   a checklist link, or reopened from Settings or Support (reserving inline-end clearance whenever
-  `DiagnosticsPromptCard` or `TourHost`'s `PageTourButton` is open).
+  `TourHost`'s `PageTourButton` is open).
 - **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no
   database table): `flo-onboarding-live-v1` for live mode and `flo-onboarding-demo-v1` for Demo
   mode, with guided tour resume points likewise isolated per mode

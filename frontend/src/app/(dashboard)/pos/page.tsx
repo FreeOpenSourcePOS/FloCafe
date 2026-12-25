@@ -99,6 +99,7 @@ import {
   appendRefusalReason,
 } from '@/lib/append-recovery';
 import { postAppendAttempt } from '@/lib/append-request';
+import { getSplitCheckOptions } from '@/lib/split-check-options';
 import { orderRefusalMessage } from '@/lib/order-refusal-message';
 import { PendingAppendDialog } from '@/components/orders/PendingAppendDialog';
 import { appendItemNames, findPendingAppend } from '@/lib/pending-append';
@@ -1840,6 +1841,7 @@ export default function POSPage() {
       const title = t('addItemsFailed');
       const { error } = result;
       if (result.kind === 'unknown') showPendingAppend(pendingAttempt!);
+      if (getSplitCheckOptions(error)) return;
       reportOrderRequestFailure(error, title, 'order.append', 'recovery', reference, originContext);
     });
     // Runs once per user session to recover persisted append state.

@@ -230,6 +230,51 @@ for (const screen of ['POS', 'Orders'] as const) {
   });
 }
 
+for (const screen of ['pos', 'orders'] as const) {
+  test(`${screen}: items still waiting after a reload can go on a check of a split order`, async ({
+    page,
+  }) => {
+    await withDineIn(page, async () => {
+      const { headers, order } = await seedTableOrder(page, 2);
+      const splitIds = await splitOrder(page, headers, order);
+      await login(page);
+      await page.evaluate(
+        ([orderId, orderNumber]) =>
+          localStorage.setItem(
+            'flo.pos.append-items.attempt.user.e2e-manager',
+            JSON.stringify({
+              userId: 'e2e-manager',
+              orderId,
+              orderNumber,
+              fingerprint: '{}',
+              idempotencyKey: `e2e-${Date.now()}`,
+              items: [{ product_id: 'e2e-product', quantity: 1 }],
+              createdAt: Date.now(),
+            }),
+          ),
+        [String(order.id), String(order.order_number)],
+      );
+      await page.goto(`${BASE}/${screen}/`);
+
+      const dialog = page.getByRole('dialog').filter({ hasText: 'Items not confirmed' });
+      await dialog.getByRole('button', { name: 'Try again' }).click();
+      const choice = page.getByRole('dialog').filter({ hasText: 'Which check?' });
+      // Cancelling the choice keeps the items for another try.
+      await choice.getByRole('button', { name: 'Cancel' }).click();
+      await dialog.getByRole('button', { name: 'Try again' }).click();
+      const sent = page.waitForRequest(
+        (r) =>
+          r.method() === 'POST' &&
+          /\/orders\/[^/]+\/items$/.test(r.url()) &&
+          Boolean(r.postDataJSON().split_bill_id),
+      );
+      await choice.getByRole('button').nth(1).click();
+      expect((await sent).postDataJSON().split_bill_id).toBe(splitIds[1]);
+      await expect(dialog).toContainText('The items are on the order');
+    });
+  });
+}
+
 test('Orders: a refused add stored without an operation id is cleared on load', async ({
   page,
 }) => {

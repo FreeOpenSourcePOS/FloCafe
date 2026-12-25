@@ -974,6 +974,7 @@ function OrderDetailContent({
                 className="touch-target flex-1 min-w-[7rem]"
               />
               <UndoSplitButton
+                orderStatus={order.status}
                 splitBills={splitBills}
                 onUndone={() => void onItemEditResolved?.(order.id)}
                 className="flex-1 min-w-[7rem] h-auto whitespace-normal rounded-md text-xs"

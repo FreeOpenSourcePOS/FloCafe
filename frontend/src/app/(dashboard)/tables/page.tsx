@@ -181,27 +181,26 @@ export default function TablesPage() {
     localStorage.setItem('tables_showDetails', String(next));
   };
 
-  const fetchTables = async () => {
-    try {
-      const { data } = await api.get('/tables');
-      setTables(data.tables || []);
-    } catch {
-      toast.error(tTables('loadFailed'));
-    } finally {
-      setLoading(false);
-    }
+  // A slow poll must not put back the list from before a save.
+  const tablesRequest = useRef({ sent: 0, shown: 0 });
+  const fetchTables = () => {
+    const request = ++tablesRequest.current.sent;
+    return api
+      .get('/tables')
+      .then(({ data }) => {
+        if (request < tablesRequest.current.shown) return;
+        tablesRequest.current.shown = request;
+        setTables(data.tables || []);
+      })
+      .catch(() => {
+        toast.error(tTables('loadFailed'));
+      })
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    const load = () => {
-      api
-        .get('/tables')
-        .then(({ data }) => setTables(data.tables || []))
-        .catch(() => toast.error(tTables('loadFailed')))
-        .finally(() => setLoading(false));
-    };
-    load();
-    const interval = setInterval(load, 10000);
+    void fetchTables();
+    const interval = setInterval(() => void fetchTables(), 10000);
     return () => clearInterval(interval);
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutMode]);

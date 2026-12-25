@@ -276,6 +276,44 @@ test('bring tables from another floor and from no floor, with cancel', async ({
   await expect(page.getByTestId(`floorplan-chip-I${RUN}`)).toBeVisible();
 });
 
+test('a slow refresh from before the save does not undo the move', async ({ page, request }) => {
+  await makeTable(request, { name: `L${RUN}`, floor: HALL, position_x: 20, position_y: 80 });
+  await makeTable(request, { name: `M${RUN}`, floor: PATIO });
+  await openTables(page);
+  await floorPlan(page, HALL);
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+  const chip = page.getByTestId(`floorplan-chip-M${RUN}`);
+  const trayChip = page.getByTestId(`floorplan-tray-M${RUN}`);
+  await trayChip.click();
+  await expect(chip).toBeVisible();
+
+  // The next refresh reads the old floor, then its reply arrives only after the save.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held = false;
+  const reading = new Promise<void>((resolve) =>
+    page.route('**/api/tables', async (route) => {
+      if (held || route.request().method() !== 'GET') return route.fallback();
+      held = true;
+      const response = await route.fetch();
+      resolve();
+      await released;
+      await route.fulfill({ response });
+    }),
+  );
+  await reading;
+  const refreshed = page.waitForResponse((r) => r.url().endsWith('/api/tables') && r.ok());
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await refreshed;
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  const late = page.waitForResponse((r) => r.url().endsWith('/api/tables') && r.ok());
+  release();
+  await late;
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  expect(await chip.isVisible(), 'the table stays on its new floor').toBe(true);
+  await expect(trayChip).toHaveCount(0);
+});
+
 test('a touch drag brings a table onto the floor', async ({ browser, request }) => {
   await makeTable(request, { name: `J${RUN}`, floor: HALL, position_x: 80, position_y: 80 });
   const id = await makeTable(request, { name: `K${RUN}` });

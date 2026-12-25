@@ -35,11 +35,12 @@ export function useSplitCheckChoice(
 
   const settle = useCallback((id: number | null) => {
     const resolve = pendingRef.current;
+    if (!resolve) return;
     pendingRef.current = null;
     setOptions(null);
     clearStaleBodyPointerEvents();
     if (typeof window !== 'undefined') window.setTimeout(clearStaleBodyPointerEvents, 0);
-    resolve?.(id);
+    resolve(id);
   }, []);
 
   // A dialog still waiting when the page goes away or the user changes counts as cancelled.

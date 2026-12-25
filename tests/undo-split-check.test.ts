@@ -125,6 +125,8 @@ async function main() {
       print_type: 'receipt',
     });
     assert.equal(printed.status, 200);
+    const { printed_at: printedAt } = billsOf(first.order.id)[2];
+    assert.ok(printedAt, 'printing a check stamps it');
 
     assert.equal((await undo(first.bills[1].id, chefHeaders)).status, 403);
     assert.equal(billsOf(first.order.id).length, 3, 'a refused undo keeps every check');
@@ -148,6 +150,7 @@ async function main() {
       1,
       'the print record of a removed check is kept',
     );
+    assert.equal(merged.printed_at, printedAt, 'the merged bill counts as printed');
     const removedNumbers = first.bills.slice(1).map((bill) => bill.bill_number);
     for (const number of removedNumbers)
       assert.ok(

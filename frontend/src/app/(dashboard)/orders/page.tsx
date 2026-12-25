@@ -668,16 +668,10 @@ export default function OrdersPage() {
         if (refreshedOrder) {
           reconcileSettledTransition(refreshedOrder);
         }
-        if (refreshedOrder?.bill?.id && !fetchedBillIdsRef.current.has(refreshedOrder.bill.id)) {
-          fetchedBillIdsRef.current.add(refreshedOrder.bill.id);
-          fetchPrintHistory(refreshedOrder.bill.id);
-        }
-        if (Array.isArray(refreshedOrder?.bills)) {
-          for (const bill of refreshedOrder.bills) {
-            if (bill?.id && !fetchedBillIdsRef.current.has(bill.id)) {
-              fetchedBillIdsRef.current.add(bill.id);
-              fetchPrintHistory(bill.id);
-            }
+        for (const bill of refreshedOrder ? getOrderBills(refreshedOrder) : []) {
+          if (!fetchedBillIdsRef.current.has(bill.id)) {
+            fetchedBillIdsRef.current.add(bill.id);
+            fetchPrintHistory(bill.id);
           }
         }
         return Boolean(refreshedOrder);
@@ -901,6 +895,9 @@ export default function OrdersPage() {
   // loaded pages plus the selected snapshot; false means callers show a refresh
   // failure instead of assuming the visible data matches the server.
   const handleItemEditResolved = async (orderId: number): Promise<boolean> => {
+    // Undoing a split moves print records onto the kept bill, so read this order's again.
+    const known = [selectedOrderSnapshot, ...orders].find((o) => o?.id === orderId);
+    if (known) getOrderBills(known).forEach((b) => fetchedBillIdsRef.current.delete(b.id));
     const listRefreshed = await fetchOrders(undefined, { refreshLoadedPages: true });
     const selectedId = selectedOrderIdRef.current;
     if (selectedId === orderId) {

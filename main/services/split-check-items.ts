@@ -159,11 +159,6 @@ export function addItemsToSplitCheck(
   const roundOff = moved(target.round_off, after.adjustment, before.adjustment);
   const total = moved(target.total, after.total, before.total);
   const paid = minor(target.paid_amount);
-  if (
-    [subtotal, tax, discount, delivery, packaging, service].some((value) => value < 0) ||
-    total < paid
-  )
-    throw conflict('These items change what the paid checks owe, so they cannot be added');
 
   const previousCharges = parseAppliedCharges(order.charges_breakdown);
   const targetCharges = parseAppliedCharges(target.charges_breakdown);
@@ -178,6 +173,12 @@ export function addItemsToSplitCheck(
         amountOf(previousCharges, charge.id),
       ) / minorFactor,
   }));
+  if (
+    [subtotal, tax, discount, delivery, packaging, service].some((value) => value < 0) ||
+    charges.some((charge) => charge.amount < 0) ||
+    total < paid
+  )
+    throw conflict('These items change what the paid checks owe, so they cannot be added');
 
   const { weights, snapshotWeights, snapshotExclusions } = getSplitBillAllocationWeights(
     db,

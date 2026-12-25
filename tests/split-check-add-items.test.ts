@@ -73,14 +73,11 @@ async function main() {
   setting.run('split_checks_enabled', 'true', now());
   setting.run('country', 'US', now());
   setting.run('currency', 'USD', now());
-  setting.run(
-    'custom_charges',
-    JSON.stringify([
-      charge('service_charge', 'percentage', 7.5),
-      charge('late_night', 'fixed', 3.01),
-    ]),
-    now(),
-  );
+  const allCharges = [
+    charge('service_charge', 'percentage', 7.5),
+    charge('late_night', 'fixed', 3.01),
+  ];
+  setting.run('custom_charges', JSON.stringify(allCharges), now());
   const { authHeader: headers } = seedOwnerUser(db);
   seedCategory(db, 'add-cat', 'Menu');
   seedProduct(db, 'add-coffee', 'add-cat', 'Coffee', 33.35);
@@ -283,6 +280,21 @@ async function main() {
     assert.equal(only.status, 200, 'the only open check needs no choice');
     assertBalanced(last.orderId, 'one check left');
     assert.ok(billsOf(last.orderId)[2].total > last.bills[2].total);
+
+    // A fee lowered since the split would come off one check for the whole order.
+    const feeCut = await splitOrder();
+    assert.equal((await pay(feeCut.bills[0])).status, 200);
+    const feeBefore = { bills: billsOf(feeCut.orderId), items: itemCount(feeCut.orderId) };
+    setting.run(
+      'custom_charges',
+      JSON.stringify([allCharges[0], charge('late_night', 'fixed', 1)]),
+      now(),
+    );
+    const refused = await add(feeCut.orderId, { split_bill_id: feeCut.bills[2].id });
+    setting.run('custom_charges', JSON.stringify(allCharges), now());
+    assert.equal(refused.status, 409, 'a fee cannot go below zero');
+    assert.deepEqual(billsOf(feeCut.orderId), feeBefore.bills, 'a refused add changes no check');
+    assert.equal(itemCount(feeCut.orderId), feeBefore.items);
 
     db.prepare("UPDATE products SET tax_behavior = 'inclusive'").run();
     const inclusive = await splitOrder();

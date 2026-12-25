@@ -1,0 +1,1170 @@
+{
+  "takeaway reply": {
+    "status": 201,
+    "body": {
+      "channel_order": {
+        "id": "<id1>",
+        "gateway_order_id": "w-1",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "table_label": null,
+        "display_number": "A-0001",
+        "customer_name": "Sam",
+        "customer_phone": "+12025550123",
+        "note": "No sugar",
+        "items": [
+          {
+            "product_id": "p1",
+            "variant_id": null,
+            "quantity": 2,
+            "special_instructions": "Extra hot",
+            "addons": [
+              {
+                "id": "a1",
+                "name": "Oat milk",
+                "quantity": 1
+              }
+            ],
+            "name": "Latte",
+            "variant_name": null
+          },
+          {
+            "product_id": "p2",
+            "variant_id": null,
+            "quantity": 1,
+            "special_instructions": null,
+            "addons": [],
+            "name": "Muffin",
+            "variant_name": null
+          }
+        ],
+        "estimated_subtotal": 13,
+        "currency": "USD",
+        "status": "pending_review",
+        "reason": null,
+        "last_error": null,
+        "payment_state": "pay_later",
+        "manual_payment": null,
+        "order_id": null,
+        "order_number": null,
+        "edited": false,
+        "received_at": "<time>",
+        "expires_at": "<time>",
+        "decided_at": null,
+        "decided_by": null
+      },
+      "duplicate": false
+    },
+    "replayed": null
+  },
+  "delivery reply": {
+    "status": 201,
+    "body": {
+      "channel_order": {
+        "id": "<id1>",
+        "gateway_order_id": "w-2",
+        "source": "api:website",
+        "order_type": "delivery",
+        "table_id": null,
+        "table_label": null,
+        "display_number": "A-0002",
+        "customer_name": "Sam",
+        "customer_phone": "+12025550123",
+        "note": "No sugar",
+        "items": [
+          {
+            "product_id": "p1",
+            "variant_id": null,
+            "quantity": 2,
+            "special_instructions": "Extra hot",
+            "addons": [
+              {
+                "id": "a1",
+                "name": "Oat milk",
+                "quantity": 1
+              }
+            ],
+            "name": "Latte",
+            "variant_name": null
+          },
+          {
+            "product_id": "p2",
+            "variant_id": null,
+            "quantity": 1,
+            "special_instructions": null,
+            "addons": [],
+            "name": "Muffin",
+            "variant_name": null
+          }
+        ],
+        "estimated_subtotal": 13,
+        "currency": "USD",
+        "status": "pending_review",
+        "reason": null,
+        "last_error": null,
+        "payment_state": "pay_later",
+        "manual_payment": null,
+        "order_id": null,
+        "order_number": null,
+        "edited": false,
+        "received_at": "<time>",
+        "expires_at": "<time>",
+        "decided_at": null,
+        "decided_by": null
+      },
+      "duplicate": false
+    },
+    "replayed": null
+  },
+  "dine-in reply": {
+    "status": 201,
+    "body": {
+      "channel_order": {
+        "id": "<id1>",
+        "gateway_order_id": "w-3",
+        "source": "api:website",
+        "order_type": "dine_in",
+        "table_id": "t1",
+        "table_label": "T1",
+        "display_number": "A-0003",
+        "customer_name": "Sam",
+        "customer_phone": "+12025550123",
+        "note": "No sugar",
+        "items": [
+          {
+            "product_id": "p1",
+            "variant_id": null,
+            "quantity": 2,
+            "special_instructions": "Extra hot",
+            "addons": [
+              {
+                "id": "a1",
+                "name": "Oat milk",
+                "quantity": 1
+              }
+            ],
+            "name": "Latte",
+            "variant_name": null
+          },
+          {
+            "product_id": "p2",
+            "variant_id": null,
+            "quantity": 1,
+            "special_instructions": null,
+            "addons": [],
+            "name": "Muffin",
+            "variant_name": null
+          }
+        ],
+        "estimated_subtotal": 13,
+        "currency": "USD",
+        "status": "pending_review",
+        "reason": null,
+        "last_error": null,
+        "payment_state": "pay_later",
+        "manual_payment": null,
+        "order_id": null,
+        "order_number": null,
+        "edited": false,
+        "received_at": "<time>",
+        "expires_at": "<time>",
+        "decided_at": null,
+        "decided_by": null
+      },
+      "duplicate": false
+    },
+    "replayed": null
+  },
+  "reply without customers:read": {
+    "status": 201,
+    "body": {
+      "channel_order": {
+        "id": "<id1>",
+        "gateway_order_id": "w-4",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "table_label": null,
+        "display_number": "A-0004",
+        "items": [
+          {
+            "product_id": "p1",
+            "variant_id": null,
+            "quantity": 2,
+            "addons": [
+              {
+                "id": "a1",
+                "name": "Oat milk",
+                "quantity": 1
+              }
+            ],
+            "name": "Latte",
+            "variant_name": null
+          },
+          {
+            "product_id": "p2",
+            "variant_id": null,
+            "quantity": 1,
+            "addons": [],
+            "name": "Muffin",
+            "variant_name": null
+          }
+        ],
+        "estimated_subtotal": 13,
+        "currency": "USD",
+        "status": "pending_review",
+        "reason": null,
+        "last_error": null,
+        "payment_state": "pay_later",
+        "manual_payment": null,
+        "order_id": null,
+        "order_number": null,
+        "edited": false,
+        "received_at": "<time>",
+        "expires_at": "<time>",
+        "decided_at": null,
+        "decided_by": null
+      },
+      "duplicate": false
+    },
+    "replayed": null
+  },
+  "stored row, pending": {
+    "id": "<id1>",
+    "gateway_order_id": "w-1",
+    "source": "api:website",
+    "order_type": "takeaway",
+    "table_id": null,
+    "display_number": "A-0001",
+    "customer_name": "Sam",
+    "customer_phone": "+12025550123",
+    "note": "No sugar",
+    "payload_json": "[{\"product_id\":\"p1\",\"variant_id\":null,\"quantity\":2,\"special_instructions\":\"Extra hot\",\"addons\":[{\"id\":\"a1\",\"quantity\":1}]},{\"product_id\":\"p2\",\"variant_id\":null,\"quantity\":1,\"special_instructions\":null,\"addons\":[]}]",
+    "estimated_subtotal": 13,
+    "currency": "USD",
+    "status": "pending_review",
+    "reason": null,
+    "reason_note": null,
+    "last_error": null,
+    "payment_state": "pay_later",
+    "order_id": null,
+    "edited": 0,
+    "via_gateway": 0,
+    "received_at": "<time>",
+    "expires_at": "<time>",
+    "decided_at": null,
+    "decided_by": null
+  },
+  "received events": [
+    {
+      "type": "channel_order.received",
+      "actor": {
+        "type": "api_key",
+        "id": "<key>"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id1>",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "display_number": "A-0001"
+      }
+    },
+    {
+      "type": "channel_order.received",
+      "actor": {
+        "type": "api_key",
+        "id": "<key>"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id2>",
+        "source": "api:website",
+        "order_type": "delivery",
+        "table_id": null,
+        "display_number": "A-0002"
+      }
+    },
+    {
+      "type": "channel_order.received",
+      "actor": {
+        "type": "api_key",
+        "id": "<key>"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id3>",
+        "source": "api:website",
+        "order_type": "dine_in",
+        "table_id": "t1",
+        "display_number": "A-0003"
+      }
+    },
+    {
+      "type": "channel_order.received",
+      "actor": {
+        "type": "api_key",
+        "id": "<key>"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id4>",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "display_number": "A-0004"
+      }
+    }
+  ],
+  "staff accept: inbox order": {
+    "id": "<id1>",
+    "gateway_order_id": "w-1",
+    "source": "api:website",
+    "order_type": "takeaway",
+    "table_id": null,
+    "table_label": null,
+    "display_number": "A-0001",
+    "customer_name": "Sam",
+    "customer_phone": "+12025550123",
+    "note": "No sugar",
+    "items": [
+      {
+        "product_id": "p1",
+        "variant_id": null,
+        "quantity": 2,
+        "special_instructions": "Extra hot",
+        "addons": [
+          {
+            "id": "a1",
+            "name": "Oat milk",
+            "quantity": 1
+          }
+        ],
+        "name": "Latte",
+        "variant_name": null
+      },
+      {
+        "product_id": "p2",
+        "variant_id": null,
+        "quantity": 1,
+        "special_instructions": null,
+        "addons": [],
+        "name": "Muffin",
+        "variant_name": null
+      }
+    ],
+    "estimated_subtotal": 13,
+    "currency": "USD",
+    "status": "accepted",
+    "reason": null,
+    "last_error": null,
+    "payment_state": "pay_later",
+    "manual_payment": null,
+    "order_id": 1,
+    "order_number": "<order_number>",
+    "edited": false,
+    "received_at": "<time>",
+    "expires_at": "<time>",
+    "decided_at": "<time>",
+    "decided_by": "mgr-test-001"
+  },
+  "staff accept: POS order": {
+    "order": {
+      "id": 1,
+      "type": "takeaway",
+      "table_id": null,
+      "status": "pending",
+      "user_id": "mgr-test-001",
+      "online_platform": null,
+      "external_order_id": "A-0001",
+      "fulfilled_by": null,
+      "special_instructions": "Sam - No sugar",
+      "subtotal": 13,
+      "tax_amount": 0,
+      "total": 13
+    },
+    "items": [
+      {
+        "id": 1,
+        "product_id": "p1",
+        "variant_selection": "null",
+        "quantity": 2,
+        "unit_price": 4.5,
+        "subtotal": 10,
+        "total": 10,
+        "special_instructions": "Extra hot"
+      },
+      {
+        "id": 2,
+        "product_id": "p2",
+        "variant_selection": "null",
+        "quantity": 1,
+        "unit_price": 3,
+        "subtotal": 3,
+        "total": 3,
+        "special_instructions": null
+      }
+    ],
+    "addons": [
+      {
+        "order_item_id": 1,
+        "addon_id": "a1",
+        "quantity": 1,
+        "price": 0.5
+      }
+    ]
+  },
+  "stored row, accepted": {
+    "id": "<id1>",
+    "gateway_order_id": "w-1",
+    "source": "api:website",
+    "order_type": "takeaway",
+    "table_id": null,
+    "display_number": "A-0001",
+    "customer_name": "Sam",
+    "customer_phone": "+12025550123",
+    "note": "No sugar",
+    "payload_json": "[{\"product_id\":\"p1\",\"variant_id\":null,\"quantity\":2,\"special_instructions\":\"Extra hot\",\"addons\":[{\"id\":\"a1\",\"quantity\":1}]},{\"product_id\":\"p2\",\"variant_id\":null,\"quantity\":1,\"special_instructions\":null,\"addons\":[]}]",
+    "estimated_subtotal": 13,
+    "currency": "USD",
+    "status": "accepted",
+    "reason": null,
+    "reason_note": null,
+    "last_error": null,
+    "payment_state": "pay_later",
+    "order_id": 1,
+    "edited": 0,
+    "via_gateway": 0,
+    "received_at": "<time>",
+    "expires_at": "<time>",
+    "decided_at": "<time>",
+    "decided_by": "mgr-test-001"
+  },
+  "accepted events": [
+    {
+      "type": "channel_order.accepted",
+      "actor": {
+        "type": "staff",
+        "id": "mgr-test-001"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id1>",
+        "source": "api:website",
+        "order_id": "1",
+        "display_number": "A-0001",
+        "appended": false
+      }
+    }
+  ],
+  "stored row, rejected": {
+    "id": "<id1>",
+    "gateway_order_id": "w-2",
+    "source": "api:website",
+    "order_type": "delivery",
+    "table_id": null,
+    "display_number": "A-0002",
+    "customer_name": "Sam",
+    "customer_phone": "+12025550123",
+    "note": "No sugar",
+    "payload_json": "[{\"product_id\":\"p1\",\"variant_id\":null,\"quantity\":2,\"special_instructions\":\"Extra hot\",\"addons\":[{\"id\":\"a1\",\"quantity\":1}]},{\"product_id\":\"p2\",\"variant_id\":null,\"quantity\":1,\"special_instructions\":null,\"addons\":[]}]",
+    "estimated_subtotal": 13,
+    "currency": "USD",
+    "status": "rejected",
+    "reason": "out_of_stock",
+    "reason_note": "No beans",
+    "last_error": null,
+    "payment_state": "pay_later",
+    "order_id": null,
+    "edited": 0,
+    "via_gateway": 0,
+    "received_at": "<time>",
+    "expires_at": "<time>",
+    "decided_at": "<time>",
+    "decided_by": "mgr-test-001"
+  },
+  "rejected events": [
+    {
+      "type": "channel_order.rejected",
+      "actor": {
+        "type": "staff",
+        "id": "mgr-test-001"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id1>",
+        "source": "api:website",
+        "display_number": "A-0002"
+      }
+    }
+  ],
+  "variant: POS order": {
+    "order": {
+      "id": 2,
+      "type": "takeaway",
+      "table_id": null,
+      "status": "pending",
+      "user_id": "mgr-test-001",
+      "online_platform": null,
+      "external_order_id": "A-0005",
+      "fulfilled_by": null,
+      "special_instructions": null,
+      "subtotal": 5,
+      "tax_amount": 0,
+      "total": 5
+    },
+    "items": [
+      {
+        "id": 3,
+        "product_id": "p4",
+        "variant_selection": "{\"id\":\"v1\",\"name\":\"Small\",\"price\":2.5,\"sku\":null}",
+        "quantity": 2,
+        "unit_price": 2.5,
+        "subtotal": 5,
+        "total": 5,
+        "special_instructions": null
+      }
+    ],
+    "addons": []
+  },
+  "append: POS order": {
+    "order": {
+      "id": 3,
+      "type": "dine_in",
+      "table_id": "t1",
+      "status": "pending",
+      "user_id": "mgr-test-001",
+      "online_platform": null,
+      "external_order_id": "A-0003",
+      "fulfilled_by": null,
+      "special_instructions": "Sam - No sugar",
+      "subtotal": 16,
+      "tax_amount": 0,
+      "total": 16
+    },
+    "items": [
+      {
+        "id": 4,
+        "product_id": "p1",
+        "variant_selection": "null",
+        "quantity": 2,
+        "unit_price": 4.5,
+        "subtotal": 10,
+        "total": 10,
+        "special_instructions": "Extra hot"
+      },
+      {
+        "id": 5,
+        "product_id": "p2",
+        "variant_selection": "null",
+        "quantity": 1,
+        "unit_price": 3,
+        "subtotal": 3,
+        "total": 3,
+        "special_instructions": null
+      },
+      {
+        "id": 6,
+        "product_id": "p2",
+        "variant_selection": "null",
+        "quantity": 1,
+        "unit_price": 3,
+        "subtotal": 3,
+        "total": 3,
+        "special_instructions": null
+      }
+    ],
+    "addons": [
+      {
+        "order_item_id": 4,
+        "addon_id": "a1",
+        "quantity": 1,
+        "price": 0.5
+      }
+    ]
+  },
+  "append: events": [
+    {
+      "type": "channel_order.accepted",
+      "actor": {
+        "type": "staff",
+        "id": "mgr-test-001"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id1>",
+        "source": "api:website",
+        "order_id": "3",
+        "display_number": "A-0006",
+        "appended": true
+      }
+    }
+  ],
+  "auto accept reply": {
+    "status": 201,
+    "body": {
+      "channel_order": {
+        "id": "<id1>",
+        "gateway_order_id": "w-7",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "table_label": null,
+        "display_number": "A-0007",
+        "customer_name": "Sam",
+        "customer_phone": "+12025550123",
+        "note": "No sugar",
+        "items": [
+          {
+            "product_id": "p1",
+            "variant_id": null,
+            "quantity": 2,
+            "special_instructions": "Extra hot",
+            "addons": [
+              {
+                "id": "a1",
+                "name": "Oat milk",
+                "quantity": 1
+              }
+            ],
+            "name": "Latte",
+            "variant_name": null
+          },
+          {
+            "product_id": "p2",
+            "variant_id": null,
+            "quantity": 1,
+            "special_instructions": null,
+            "addons": [],
+            "name": "Muffin",
+            "variant_name": null
+          }
+        ],
+        "estimated_subtotal": 13,
+        "currency": "USD",
+        "status": "accepted",
+        "reason": null,
+        "last_error": null,
+        "payment_state": "pay_later",
+        "manual_payment": null,
+        "order_id": 4,
+        "order_number": "<order_number>",
+        "edited": false,
+        "received_at": "<time>",
+        "expires_at": "<time>",
+        "decided_at": "<time>",
+        "decided_by": null
+      },
+      "duplicate": false
+    },
+    "replayed": null
+  },
+  "auto accept: POS order": {
+    "order": {
+      "id": 4,
+      "type": "takeaway",
+      "table_id": null,
+      "status": "pending",
+      "user_id": null,
+      "online_platform": null,
+      "external_order_id": "A-0007",
+      "fulfilled_by": null,
+      "special_instructions": "Sam - No sugar",
+      "subtotal": 13,
+      "tax_amount": 0,
+      "total": 13
+    },
+    "items": [
+      {
+        "id": 7,
+        "product_id": "p1",
+        "variant_selection": "null",
+        "quantity": 2,
+        "unit_price": 4.5,
+        "subtotal": 10,
+        "total": 10,
+        "special_instructions": "Extra hot"
+      },
+      {
+        "id": 8,
+        "product_id": "p2",
+        "variant_selection": "null",
+        "quantity": 1,
+        "unit_price": 3,
+        "subtotal": 3,
+        "total": 3,
+        "special_instructions": null
+      }
+    ],
+    "addons": [
+      {
+        "order_item_id": 7,
+        "addon_id": "a1",
+        "quantity": 1,
+        "price": 0.5
+      }
+    ]
+  },
+  "auto accept: events": [
+    {
+      "type": "channel_order.received",
+      "actor": {
+        "type": "api_key",
+        "id": "<key>"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id1>",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "display_number": "A-0007"
+      }
+    },
+    {
+      "type": "channel_order.accepted",
+      "actor": {
+        "type": "api_key",
+        "id": "<key>"
+      },
+      "data": {
+        "entity_type": "channel_order",
+        "entity_id": "<id1>",
+        "source": "api:website",
+        "order_id": "4",
+        "display_number": "A-0007",
+        "appended": false
+      }
+    }
+  ],
+  "same order id, new idempotency key": {
+    "status": 201,
+    "body": {
+      "channel_order": {
+        "id": "<id1>",
+        "gateway_order_id": "w-4",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "table_label": null,
+        "display_number": "A-0004",
+        "customer_name": "Sam",
+        "customer_phone": "+12025550123",
+        "note": "No sugar",
+        "items": [
+          {
+            "product_id": "p1",
+            "variant_id": null,
+            "quantity": 2,
+            "special_instructions": "Extra hot",
+            "addons": [
+              {
+                "id": "a1",
+                "name": "Oat milk",
+                "quantity": 1
+              }
+            ],
+            "name": "Latte",
+            "variant_name": null
+          },
+          {
+            "product_id": "p2",
+            "variant_id": null,
+            "quantity": 1,
+            "special_instructions": null,
+            "addons": [],
+            "name": "Muffin",
+            "variant_name": null
+          }
+        ],
+        "estimated_subtotal": 13,
+        "currency": "USD",
+        "status": "pending_review",
+        "reason": null,
+        "last_error": null,
+        "payment_state": "pay_later",
+        "manual_payment": null,
+        "order_id": null,
+        "order_number": null,
+        "edited": false,
+        "received_at": "<time>",
+        "expires_at": "<time>",
+        "decided_at": null,
+        "decided_by": null
+      },
+      "duplicate": true
+    },
+    "replayed": null
+  },
+  "replay of one idempotency key": {
+    "status": 201,
+    "body": {
+      "channel_order": {
+        "id": "<id1>",
+        "gateway_order_id": "w-4",
+        "source": "api:website",
+        "order_type": "takeaway",
+        "table_id": null,
+        "table_label": null,
+        "display_number": "A-0004",
+        "customer_name": "Sam",
+        "customer_phone": "+12025550123",
+        "note": "No sugar",
+        "items": [
+          {
+            "product_id": "p1",
+            "variant_id": null,
+            "quantity": 2,
+            "special_instructions": "Extra hot",
+            "addons": [
+              {
+                "id": "a1",
+                "name": "Oat milk",
+                "quantity": 1
+              }
+            ],
+            "name": "Latte",
+            "variant_name": null
+          },
+          {
+            "product_id": "p2",
+            "variant_id": null,
+            "quantity": 1,
+            "special_instructions": null,
+            "addons": [],
+            "name": "Muffin",
+            "variant_name": null
+          }
+        ],
+        "estimated_subtotal": 13,
+        "currency": "USD",
+        "status": "pending_review",
+        "reason": null,
+        "last_error": null,
+        "payment_state": "pay_later",
+        "manual_payment": null,
+        "order_id": null,
+        "order_number": null,
+        "edited": false,
+        "received_at": "<time>",
+        "expires_at": "<time>",
+        "decided_at": null,
+        "decided_by": null
+      },
+      "duplicate": true
+    },
+    "replayed": "true"
+  },
+  "idempotency conflict": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "idempotency_conflict",
+        "message": "This Idempotency-Key was already used for a different request"
+      }
+    },
+    "replayed": null
+  },
+  "refused: unknown field": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "unknown_field",
+        "message": "Unknown field in body"
+      }
+    },
+    "replayed": null
+  },
+  "refused: unknown item field": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_items",
+        "message": "Unknown field in items[0]"
+      }
+    },
+    "replayed": null
+  },
+  "refused: items by external id": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_items",
+        "message": "Unknown field in items[0]"
+      }
+    },
+    "replayed": null
+  },
+  "refused: spoofed partner source": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_source",
+        "message": "source must be omitted or \"api:website\""
+      }
+    },
+    "replayed": null
+  },
+  "refused: spoofed api source": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_source",
+        "message": "source must be omitted or \"api:website\""
+      }
+    },
+    "replayed": null
+  },
+  "refused: pay now": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_payment_intent",
+        "message": "Online payment is available only on the ordering page"
+      }
+    },
+    "replayed": null
+  },
+  "refused: manual method": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_payment_intent",
+        "message": "Online payment is available only on the ordering page"
+      }
+    },
+    "replayed": null
+  },
+  "refused: unknown table": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "table_unavailable",
+        "message": "The table is not available"
+      }
+    },
+    "replayed": null
+  },
+  "refused: table on takeaway": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_table",
+        "message": "Only a dine-in order names a table"
+      }
+    },
+    "replayed": null
+  },
+  "refused: inactive product": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "product_unavailable",
+        "message": "A product is not available"
+      }
+    },
+    "replayed": null
+  },
+  "refused: no lines": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_items",
+        "message": "items must hold 1 to 50 lines"
+      }
+    },
+    "replayed": null
+  },
+  "refused: quantity 100": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_items",
+        "message": "quantity must be a whole number of 1 to 99"
+      }
+    },
+    "replayed": null
+  },
+  "refused: 51 lines": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_items",
+        "message": "items must hold 1 to 50 lines"
+      }
+    },
+    "replayed": null
+  },
+  "refused: paused": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "ordering_paused",
+        "message": "Ordering is paused"
+      }
+    },
+    "replayed": null
+  },
+  "refused: table busy": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": "table_busy",
+        "message": "This table has too many orders waiting"
+      }
+    },
+    "replayed": null
+  },
+  "refused: inbox full": {
+    "status": 429,
+    "body": {
+      "error": {
+        "code": "inbox_full",
+        "message": "There are too many orders waiting"
+      }
+    },
+    "replayed": null
+  },
+  "custom api: held": {
+    "status": 201,
+    "body": {
+      "state": "needs_mapping",
+      "pending_id": "<id1>",
+      "unmapped": [
+        {
+          "kind": "item",
+          "external_id": "77",
+          "name": "Pizza"
+        }
+      ]
+    },
+    "replayed": null
+  },
+  "custom api: released": {
+    "result": {
+      "state": "received",
+      "channel_order_id": "<id1>",
+      "duplicate": false
+    }
+  },
+  "custom api: resend": {
+    "status": 201,
+    "body": {
+      "state": "received",
+      "channel_order_id": "<id1>",
+      "duplicate": true
+    },
+    "replayed": null
+  },
+  "custom api: received": {
+    "status": 201,
+    "body": {
+      "state": "received",
+      "channel_order_id": "<id1>",
+      "duplicate": false
+    },
+    "replayed": null
+  },
+  "custom api: stored row": {
+    "id": "<id1>",
+    "gateway_order_id": "c-2",
+    "source": "partner:custom_api",
+    "order_type": "delivery",
+    "table_id": null,
+    "display_number": "X-0014",
+    "customer_name": "Sam",
+    "customer_phone": null,
+    "note": "Ring twice · Prepaid on the platform · Pickup code 81",
+    "payload_json": "[{\"product_id\":\"p2\",\"variant_id\":null,\"quantity\":1,\"special_instructions\":null,\"addons\":[]}]",
+    "estimated_subtotal": 3,
+    "currency": "USD",
+    "status": "pending_review",
+    "reason": null,
+    "reason_note": null,
+    "last_error": null,
+    "payment_state": "pay_later",
+    "order_id": null,
+    "edited": 0,
+    "via_gateway": 0,
+    "received_at": "<time>",
+    "expires_at": "<time>",
+    "decided_at": null,
+    "decided_by": null
+  },
+  "custom api: partner facts": {
+    "provider": "custom_api",
+    "external_order_id": "c-2",
+    "fulfilled_by": "platform",
+    "pickup_code": "81",
+    "payment": "prepaid"
+  },
+  "custom api: POS order": {
+    "id": 5,
+    "type": "delivery",
+    "table_id": null,
+    "status": "pending",
+    "user_id": "mgr-test-001",
+    "online_platform": "custom_api",
+    "external_order_id": "X-0014",
+    "special_instructions": "Sam - Ring twice · Prepaid on the platform · Pickup code 81",
+    "subtotal": 3,
+    "tax_amount": 0,
+    "total": 3
+  },
+  "staff list keys": [
+    "id",
+    "gateway_order_id",
+    "source",
+    "order_type",
+    "table_id",
+    "table_label",
+    "display_number",
+    "customer_name",
+    "customer_phone",
+    "note",
+    "items",
+    "estimated_subtotal",
+    "currency",
+    "status",
+    "reason",
+    "last_error",
+    "payment_state",
+    "manual_payment",
+    "order_id",
+    "order_number",
+    "edited",
+    "received_at",
+    "expires_at",
+    "decided_at",
+    "decided_by"
+  ],
+  "staff detail keys": [
+    "id",
+    "gateway_order_id",
+    "source",
+    "order_type",
+    "table_id",
+    "table_label",
+    "display_number",
+    "customer_name",
+    "customer_phone",
+    "note",
+    "items",
+    "estimated_subtotal",
+    "currency",
+    "status",
+    "reason",
+    "last_error",
+    "payment_state",
+    "manual_payment",
+    "order_id",
+    "order_number",
+    "edited",
+    "received_at",
+    "expires_at",
+    "decided_at",
+    "decided_by"
+  ]
+}

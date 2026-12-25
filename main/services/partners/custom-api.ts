@@ -7,7 +7,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { app } from 'electron';
 import { getDatabase } from '../../db';
 import { IntegrationError } from '../integrations/errors';
-import { objectInput, optionalText, textInput, type Input } from '../integrations/input';
+import { objectInput, oneOf, optionalText, textInput, type Input } from '../integrations/input';
 import { parseOutboundUrl } from '../../security/outbound-url';
 import { getOfflineModeAbortSignal } from '../offline-mode';
 import { post, signWebhook } from '../integrations/webhooks';
@@ -184,17 +184,6 @@ const UPDATE_FIELDS = [
   'proof_code',
   'failure_reason',
 ] as const;
-
-const oneOf = <T extends string>(value: unknown, allowed: readonly T[], field: string): T => {
-  if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
-    throw new IntegrationError(
-      400,
-      'invalid_request',
-      `${field} must be one of ${allowed.join(', ')}`,
-    );
-  }
-  return value as T;
-};
 
 function parseItem(value: unknown): PartnerInboundItem {
   const item = objectInput(

@@ -393,7 +393,8 @@ onto another terminal brings its seed, so both terminals share a device id.
   online ordering gateway: `gateway_enabled` when a gateway address is saved, `qr_codes_count`
   (enabled table codes), and `channel_orders_24h` (orders that arrived from outside the till).
   Online payments: `online_payments_ok_24h` and `online_payments_failed_24h`. The partner hub:
-  `partner_connections_count` (enabled connections), `partner_orders_24h`, and
+  `partner_connections_count` (enabled connections), `partner_orders_24h` (delivery platform
+  connectors' orders included), and
   `partner_push_failed_24h` (every row of `partner_push_queue` is a push waiting for a retry).
   FloConnect: `connect_enabled`, `connect_pairings_count` and `connect_pairings_24h`, which
   count the `connect.device_paired` audit rows, because the paired-device list lives only on
@@ -809,23 +810,32 @@ order the same system created and only where staff would not need a manager's ap
 
 **Orders from outside platforms.** Two Integration API routes put an order in the
 [order inbox](order-lifecycle.md#channel-orders). Both need a key with `orders:write`, and the owner's
-acceptance setting decides whether staff accept the order.
+acceptance setting decides whether staff accept the order. A new delivery platform connector uses
+`channel-orders` with a `platform` block.
 
-|                        | `POST /channel-orders`                            | `POST /partners/custom-api/orders`                                                            |
-| ---------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Needs                  | the Integration API                               | also the [Custom API partner](../reference/api.md#custom-api-partner) with `inboundOrders` on |
-| Items named by         | FloCafe `product_id`, `variant_id` and add-on ids | the sender's own `external_id` codes                                                          |
-| Unknown item           | the order is refused                              | the order is held until staff match the item                                                  |
-| Order types            | `dine_in`, `takeaway`, `delivery`                 | `takeaway`, `delivery`                                                                        |
-| A resend is matched by | `gateway_order_id`                                | `external_order_id`                                                                           |
+|                        | `POST /channel-orders`                            | the same with a `platform` block                          | `POST /partners/custom-api/orders`                                                            |
+| ---------------------- | ------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Needs                  | the Integration API                               | also a key whose system name is not a built-in partner id | also the [Custom API partner](../reference/api.md#custom-api-partner) with `inboundOrders` on |
+| Items named by         | FloCafe `product_id`, `variant_id` and add-on ids | the sender's own `external_id` codes                      | the sender's own `external_id` codes                                                          |
+| Unknown item           | the order is refused                              | the order is held until staff link its item or discard it | the order is held until staff match its item or discard it                                    |
+| Order types            | `dine_in`, `takeaway`, `delivery`                 | `takeaway`, `delivery`                                    | `takeaway`, `delivery`                                                                        |
+| A resend is matched by | `gateway_order_id`                                | `gateway_order_id`                                        | `external_order_id`                                                                           |
+
+A platform order's source is `partner:<external system>` and needs no partner connection. Its
+`prepaid` is a note on the order and records no payment. See
+[platform orders](../reference/api.md#platform-orders-on-the-inbox).
 
 Each route has its own idea of a link. `PUT /mappings` and menu sync write `integration_mappings`.
-The Custom API route reads `partner_menu_mappings`, where links are per partner; only the held-order
-screen creates the Custom API ones. A link made in one table is not used by the other.
+The Custom API route reads only `partner_menu_mappings`, where links are per partner; only the
+held-order screen creates the Custom API ones. A platform order looks for a link under its system name
+in `partner_menu_mappings` first, then in `integration_mappings`. A `channel-orders` request without
+`platform` uses no links.
 
 Neither route takes a delivery address or the platform's prices: FloCafe prices the items from its own
-catalogue. The Integration API has no call to list, change or cancel an inbox order. The sender
-follows `channel_order.*` events through `GET /events`, with a key that has both `events:read` and
+catalogue. The Integration API reads an inbox order back by the sender's id
+(`GET /channel-orders?gateway_order_id=`, with `orders:read`; on the Custom API route that id is the
+`external_order_id`), and has no call to list them all, change one or cancel one. The sender can also
+follow `channel_order.*` events through `GET /events`, with a key that has both `events:read` and
 `orders:read`, or through a webhook.
 
 Integration API menu sync goes one way, from the outside system into FloCafe. The Custom API partner
@@ -930,7 +940,8 @@ orders, and the status of each order that came through the gateway. It sends no 
 Telemetry and diagnostics carry no domain, address, key or order content from this feature.
 
 **What the POS answers.** Order submissions go to the [order inbox](order-lifecycle.md#channel-orders)
-as channel orders and wait for staff unless the owner chose automatic acceptance. Quotes use the
+as channel orders and wait for staff unless the owner chose automatic acceptance. A delivery platform
+order with items FloCafe does not know is held for item linking first. Quotes use the
 till's pricing. Requests for the [integration API](#integration-api) are forwarded over loopback only
 when the owner has also allowed API access through the gateway, which is off by default, and only to
 paths under `/api/integrations/v1/` with an API key. Nothing reaches a staff route.

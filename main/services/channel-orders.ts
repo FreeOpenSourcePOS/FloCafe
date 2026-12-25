@@ -422,7 +422,7 @@ function estimate(items: ChannelOrderItem[]): number {
   return Math.round(total * 100) / 100;
 }
 
-function parseSubmission(input: unknown): ChannelOrderSubmission {
+export function parseSubmission(input: unknown): ChannelOrderSubmission {
   let body;
   try {
     body = objectInput(input, [

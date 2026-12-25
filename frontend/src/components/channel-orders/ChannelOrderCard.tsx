@@ -10,6 +10,7 @@ import {
   type ChannelOrderEdit,
   type ChannelRejectReason,
 } from '@shared/channel-orders';
+import { partnerById } from '@shared/partners';
 import { Button } from '@/components/ui/button';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -33,6 +34,9 @@ const STATUS_LABELS = {
 } as const;
 
 const SOURCE_LABELS = { qr: 'sourceQr', api: 'sourceApi', simulator: 'sourceSimulator' } as const;
+
+/** A built-in partner by its name; a connector by the one on its key. */
+const partnerName = (id: string) => partnerById(id)?.name ?? id;
 
 export function ChannelOrderCard({
   order,
@@ -98,9 +102,13 @@ export function ChannelOrderCard({
   const source =
     order.source === 'api' || order.source.startsWith('api:')
       ? t('sourceApi')
-      : order.source in SOURCE_LABELS
-        ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
-        : t('sourceOther');
+      : order.source === 'partner:custom_api'
+        ? t('sourceCustomApi')
+        : order.source.startsWith('partner:')
+          ? partnerName(order.source.slice('partner:'.length))
+          : order.source in SOURCE_LABELS
+            ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
+            : t('sourceOther');
   const where =
     order.order_type === 'dine_in'
       ? t('table', { table: order.table_label ?? '' })

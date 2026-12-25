@@ -448,6 +448,20 @@ async function main() {
     const viewText = container.textContent;
     assert.ok(viewText.includes('sourceApi'), 'api:<system> maps to sourceApi');
     assert.ok(!viewText.includes('sourceOther'), 'api:<system> never falls back to sourceOther');
+
+    for (const [source, label] of [
+      ['partner:rappi', 'rappi'],
+      ['partner:custom_api', 'sourceCustomApi'],
+      ['partner:mock', 'Demo partner (simulated)'],
+    ]) {
+      currentOrder = sampleOrder({ source });
+      await React.act(async () => {
+        rerenderCard();
+      });
+      assert.ok(container.textContent.includes(`${label} ·`), `${source} is labelled ${label}`);
+      assert.ok(!container.textContent.includes('sourceOther'), `${source} is named`);
+    }
+    currentOrder = sampleOrder();
     assert.ok(viewText.includes('+ Oat Milk'), 'view mode renders single-quantity add-on name');
     assert.ok(
       viewText.includes('+ Extra Shot ×2'),

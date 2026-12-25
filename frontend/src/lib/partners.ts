@@ -52,6 +52,8 @@ export interface DispatchSettings {
 export interface MappingProduct {
   id: string;
   name: string;
+  /** The sizes on sale. */
+  variants?: { id: string; name: string }[];
   addon_groups?: { id: string; name: string; addons?: { id: string; name: string }[] }[];
 }
 

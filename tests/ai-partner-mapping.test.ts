@@ -167,6 +167,12 @@ async function main(): Promise<void> {
     variant_id: 'var-large',
   });
   assertOrThrow(!badVariant.ok, 'a variant of another product is refused');
+  const noVariant = await executor.executeTool(ctx('mgr-m'), 'partners.map_item', {
+    pending_id: held.pending_id,
+    external_id: 'x1',
+    product_id: 'prod-latte',
+  });
+  assertOrThrow(!noVariant.ok, 'a product with variants needs one before approval');
   assertEqualOrThrow(mappings(), 0, 'refusals wrote nothing');
 
   const convFor = new Set<string>();

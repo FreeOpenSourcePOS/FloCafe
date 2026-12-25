@@ -16,6 +16,7 @@ import { IntegrationError } from './errors';
 import { objectInput, optionalText, textInput, type Input } from './input';
 import { expectSuccess, invokeRoute, routeHandler } from './invoke';
 import type { VerifiedKey } from './keys';
+import { earlierPlatformOrder, isPlatformBody, submitPlatformOrder } from './platform-orders';
 import { filterReplyForScopes, orderModel, orderRow } from './read';
 
 export type WriteContext = {
@@ -349,6 +350,7 @@ export async function requestCancel(context: WriteContext, orderId: string, body
 
 /** Submits an external order into the channel inbox for staff review or auto-accept. */
 export async function submitChannelOrder(context: WriteContext, body: unknown) {
+  if (isPlatformBody(body)) return submitPlatformOrder(context, body);
   const boundSource = context.key.externalSystem ? `api:${context.key.externalSystem}` : 'api';
   let payload: unknown = body;
   if (body && typeof body === 'object' && !Array.isArray(body)) {
@@ -371,6 +373,8 @@ export async function submitChannelOrder(context: WriteContext, body: unknown) {
     payload = raw;
   }
   try {
+    const earlier = earlierPlatformOrder(context, payload);
+    if (earlier) return earlier;
     const { order, duplicate } = await receiveChannelOrder(payload);
     return filterReplyForScopes({ channel_order: order, duplicate }, context.key.scopes);
   } catch (error) {

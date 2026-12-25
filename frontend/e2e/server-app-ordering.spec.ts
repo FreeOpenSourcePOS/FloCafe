@@ -835,6 +835,86 @@ test.describe('Server App tableside ordering', () => {
   });
 });
 
+test.describe('Server App sound button clearance', () => {
+  const tableIds: string[] = [];
+  let lastTableName = '';
+  const managerHeaders = () => ({
+    Authorization: `Bearer ${getE2eToken('e2e-manager', 'manager@flo.local', 'manager')}`,
+  });
+
+  test.beforeAll(async ({ request }) => {
+    const stamp = Date.now();
+    for (let i = 10; i < 30; i += 1) {
+      // The table list is ordered by number, so these sort after every other table.
+      lastTableName = `zz${stamp}-${i}`;
+      const res = await request.post(`${E2E_BASE_URL}/api/tables`, {
+        headers: managerHeaders(),
+        data: { number: lastTableName, capacity: 2 },
+      });
+      expect(res.ok()).toBeTruthy();
+      tableIds.push((await res.json()).table.id);
+    }
+  });
+
+  // The suite shares one database; do not leave a long table list for other specs.
+  test.afterAll(async ({ request }) => {
+    for (const id of tableIds) {
+      const res = await request.post(`${E2E_BASE_URL}/api/tables/${id}/deactivate`, {
+        headers: managerHeaders(),
+      });
+      expect(res.ok()).toBeTruthy();
+    }
+  });
+
+  for (const viewport of [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'tablet', width: 820, height: 1180 },
+    { name: 'small desktop', width: 1024, height: 768 },
+    { name: 'desktop', width: 1280, height: 720 },
+  ]) {
+    for (const language of ['en', 'ar'] as const) {
+      test(`keeps the end of the page clear on ${viewport.name} (${language})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        // The store language decides the direction; mocked so other specs keep theirs.
+        await page.route('**/api/server-app/info', async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({ response, json: { ...(await response.json()), language } });
+        });
+        await openServerApp(page, getE2eToken('e2e-server', 'server@flo.local', 'server'));
+        await expect(page.locator('html')).toHaveAttribute(
+          'dir',
+          language === 'ar' ? 'rtl' : 'ltr',
+        );
+
+        const soundButton = page.locator('div.fixed.z-30 button[aria-expanded]');
+        await expect(soundButton).toBeVisible();
+        const lastTable = page.getByRole('button', { name: new RegExp(lastTableName) });
+        await expect(lastTable).toBeVisible();
+
+        // Below lg the menu or ticket panel is the last content; from lg the table list
+        // is the column beside the button.
+        const lastContent =
+          viewport.width >= 1024
+            ? lastTable
+            : page.locator('main > section').filter({ visible: true }).last();
+        await expect
+          .poll(async () => {
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            const content = await lastContent.boundingBox();
+            const button = await soundButton.boundingBox();
+            return content && button ? button.y - (content.y + content.height) : null;
+          })
+          .toBeGreaterThanOrEqual(0);
+
+        await lastTable.click();
+        await expect(page.locator('header').getByText(lastTableName)).toBeVisible();
+      });
+    }
+  }
+});
+
 test('Server App locks locally on configured inactivity even if logout fails', async ({ page }) => {
   await page.clock.install();
   await page.route('**/api/settings/auto_lock_minutes', (route) =>

@@ -1,5 +1,5 @@
 import type { PostHog } from 'posthog-js';
-import { scrubRequestPath } from '@shared/posthog-scrub';
+import { scrubRequestPath, type ScrubbableEvent } from '@shared/posthog-scrub';
 
 let client: PostHog | null = null;
 
@@ -38,4 +38,17 @@ export function capturePostHogBoundaryError(error: Error): void {
   } catch {
     // PostHog never disrupts error recovery.
   }
+}
+
+/**
+ * posthog-js autocaptures a rejection from inside its handler, so the rejection is still the current
+ * window event when `before_send` runs. FloCafe's own captures carry a capture point already.
+ */
+export function withRejectedRequest(
+  event: ScrubbableEvent,
+  current: unknown = typeof window === 'undefined' ? undefined : window.event,
+): ScrubbableEvent {
+  if (event.event !== '$exception' || event.properties?.capture_point) return event;
+  const request = axiosRequest((current as { reason?: unknown } | undefined)?.reason);
+  return { ...event, properties: { ...event.properties, ...request } };
 }

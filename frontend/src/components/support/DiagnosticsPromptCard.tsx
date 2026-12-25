@@ -130,16 +130,17 @@ export default function DiagnosticsPromptCard() {
         role="region"
         aria-labelledby="diagnostics-prompt-body"
         data-testid="diagnostics-prompt"
-        className="fixed bottom-12 end-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border bg-background p-4 text-sm shadow-lg"
+        className="mb-2 me-14 flex w-80 max-w-[calc(100%-4.5rem)] min-h-0 flex-col gap-3 self-end overflow-y-auto rounded-xl border border-border bg-background p-4 text-sm shadow-lg"
       >
         <p className="flex items-start gap-2 text-foreground">
           <Bug size={16} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
           <span id="diagnostics-prompt-body">{body}</span>
         </p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             variant="outline"
+            className="h-auto min-h-8 flex-auto whitespace-normal"
             onClick={() => void sendReports()}
             data-testid="diagnostics-prompt-send"
           >
@@ -148,6 +149,7 @@ export default function DiagnosticsPromptCard() {
           <Button
             size="sm"
             variant="outline"
+            className="h-auto min-h-8 flex-auto whitespace-normal"
             onClick={() => setOpen(false)}
             data-testid="diagnostics-prompt-not-now"
           >

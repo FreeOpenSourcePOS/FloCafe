@@ -531,7 +531,8 @@ first. The service is
   failure leaves the order waiting with the reason shown.
 - **Expiry.** An order unanswered for `channel_expiry_minutes` (15 by default) expires. A background
   sweep expires orders every 30 seconds and erases the customer name and phone of decided orders after
-  14 days.
+  14 days. A partner order held until its items are matched loses the same two fields 14 days after it
+  arrived, or 14 days after it was released; the rest of the held order stays.
 - **Gateway orders.** An order that arrives through the
   [ordering gateway](cloud-integrations.md#ordering-gateway) is marked `via_gateway`, and its status
   (received, accepted, preparing, ready, completed, rejected, expired or cancelled) is sent back as it

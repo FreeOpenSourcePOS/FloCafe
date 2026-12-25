@@ -419,7 +419,7 @@ onto another terminal brings its seed, so both terminals share a device id.
   to a minute for the startup check; with automatic checks off, it does not wait.
   `store-managed`, `linux-managed`, and `dev-mode` are permanent states, not failures. `setup_completed` records the setup
   profile, service model, and business type. Five milestones are sent once per installation with
-  `hours_since_setup`, read hourly from the database: `first_order_created`, `first_bill_paid`,
+  `hours_since_setup`, read from the database at start, hourly, five minutes after setup, and on quit: `first_order_created`, `first_bill_paid`,
   `first_product_created` (`products.created_at`), `first_receipt_printed`
   (`print_logs.printed_at`), and `first_day_closed` (`cash_closures` with `scope = 'day'`). Every
   milestone carries `setup_profile`, so seeded installs (`express`, `demo`), which create products
@@ -513,12 +513,11 @@ scrubbed the same way: no host, no query, and an all-digit segment is `:id`; Pos
 in the window's current path for an exception that arrives without one. A main-process crash has
 no path to read, so it carries no `screen`. A local API 5xx has no URL, so its
 `screen` is the route pattern it failed on (`/api/orders/:id`), and none when no route matched. An error
-captured through `capturePostHogBoundaryError` whose failure came from axios also carries
+captured through `capturePostHogBoundaryError`, or a rejection `posthog-js` autocaptures, from axios carries
 `http_method`, `http_route`, and `http_status`, because its frames are all inside
 `node_modules/axios`; `http_route` keeps only the first path segment followed by `/*`, because a
-call can put a customer name, phone number, or search term in the next one. Errors and rejections
-that `posthog-js` autocaptures are sent without those three fields; in the renderer only that
-boundary path adds them. Request
+call can put a customer name, phone number, or search term in the next one. An error that
+`posthog-js` autocaptures from a synchronous throw is sent without those three fields. Request
 params, query, body, digest, log tail, and any order or customer field are dropped. Release builds
 upload source maps when PostHog credentials are configured; see
 [PostHog release builds](../maintainers/releases.md#posthog-release-builds).
@@ -807,6 +806,30 @@ recorded, without completing. Only `card` and configured payment methods are acc
 cash or a customer wallet, and the amount must equal the total the POS calculates. If recording fails
 the order waits unreleased, and the payment can be sent again. A cancel request succeeds only for an
 order the same system created and only where staff would not need a manager's approval.
+
+**Orders from outside platforms.** Two Integration API routes put an order in the
+[order inbox](order-lifecycle.md#channel-orders). Both need a key with `orders:write`, and the owner's
+acceptance setting decides whether staff accept the order.
+
+|                        | `POST /channel-orders`                            | `POST /partners/custom-api/orders`                                                            |
+| ---------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Needs                  | the Integration API                               | also the [Custom API partner](../reference/api.md#custom-api-partner) with `inboundOrders` on |
+| Items named by         | FloCafe `product_id`, `variant_id` and add-on ids | the sender's own `external_id` codes                                                          |
+| Unknown item           | the order is refused                              | the order is held until staff match the item                                                  |
+| Order types            | `dine_in`, `takeaway`, `delivery`                 | `takeaway`, `delivery`                                                                        |
+| A resend is matched by | `gateway_order_id`                                | `external_order_id`                                                                           |
+
+Each route has its own idea of a link. `PUT /mappings` and menu sync write `integration_mappings`.
+The Custom API route reads `partner_menu_mappings`, where links are per partner; only the held-order
+screen creates the Custom API ones. A link made in one table is not used by the other.
+
+Neither route takes a delivery address or the platform's prices: FloCafe prices the items from its own
+catalogue. The Integration API has no call to list, change or cancel an inbox order. The sender
+follows `channel_order.*` events through `GET /events`, with a key that has both `events:read` and
+`orders:read`, or through a webhook.
+
+Integration API menu sync goes one way, from the outside system into FloCafe. The Custom API partner
+does not publish the FloCafe menu to a delivery platform.
 
 **Menu sync.** The POS is authoritative. The owner allows website writes per field group: prices,
 availability, names and descriptions, images. All are off by default.

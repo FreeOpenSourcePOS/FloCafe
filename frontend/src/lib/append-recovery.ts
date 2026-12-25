@@ -4,6 +4,7 @@ import {
   type AppendAttemptStorage,
 } from './append-attempt';
 import { classifyOrderRequestFailure } from './order-attempt';
+import { orderRefusalMessage, type OrderRefusalKey } from './order-refusal-message';
 import { isKotItemPending } from '@print/document';
 import { isTerminalItemStatus } from '../../../shared/order-item-status';
 import type { Order } from './types';
@@ -17,13 +18,18 @@ export function isDefinitiveAppendRefusal(error: unknown, attempt: AppendAttempt
   return failure.trusted && failure.outcome === 'not_applied';
 }
 
-/** The sanitized server reason for a trusted, definitive refusal; null when none is trusted. */
-export function appendRefusalReason(error: unknown, attempt: AppendAttempt): string | null {
+/** Why a trusted, definitive refusal happened; null when there is nothing safe to show. */
+export function appendRefusalReason(
+  error: unknown,
+  attempt: AppendAttempt,
+  t: (key: OrderRefusalKey) => string,
+): string | null {
   const failure = classifyOrderRequestFailure(error, {
     operation: 'order.append',
     correlationId: attempt.operationId || '',
   });
-  return failure.trusted && failure.outcome === 'not_applied' ? failure.serverError : null;
+  if (!failure.trusted || failure.outcome !== 'not_applied') return null;
+  return orderRefusalMessage(error, failure, t) ?? failure.serverError;
 }
 
 /** Drops the user's stored attempt after a definitive refusal; keeps it for every other outcome. */

@@ -485,12 +485,16 @@ export function capturePostHogUsage(
 
 const MILESTONES_SETTING = 'posthog_milestones_sent';
 const MILESTONES_SINCE_SETTING = 'posthog_milestones_since';
+let setupCheck: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Setup finished, so the milestone clock starts here; a later check keeps this stamp. It starts at
  * the owner's row, which setup writes before it seeds, so the seeded facts share the stamp's second.
  */
 function startMilestoneClock(): void {
+  // A first session can end before the hourly check, so look again once the first actions are in.
+  setupCheck = setTimeout(checkPostHogMilestones, 5 * 60_000);
+  setupCheck.unref?.();
   if (getSettingValue(MILESTONES_SINCE_SETTING)) return;
   upsertSettings({ [MILESTONES_SINCE_SETTING]: installStartedAt() ?? now() });
 }
@@ -634,6 +638,9 @@ export function startPostHog(): void {
 
 export async function stopPostHog(options?: { flush?: boolean }): Promise<void> {
   clearUpdateWait();
+  clearTimeout(setupCheck);
+  // Quitting is the last chance for a short session; a discarding stop must mark nothing sent.
+  if (options?.flush !== false) checkPostHogMilestones();
   invalidatePostHogConsentCache();
   const current = client;
   const currentAbort = clientAbort;

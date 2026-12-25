@@ -224,6 +224,9 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Install the remote MCP package
+        run: npm ci --prefix mcp --ignore-scripts
+
       - name: Run pretest checks
         if: matrix.shard == 0
         shell: bash

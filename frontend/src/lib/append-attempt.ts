@@ -133,6 +133,8 @@ export interface AppendAttempt {
   items: unknown[];
   specialInstructions?: string;
   orderNumber?: string;
+  /** Display only: never part of the request, fingerprint or key. */
+  itemNames?: string[];
   createdAt: number;
 }
 
@@ -263,6 +265,7 @@ interface AppendAttemptOptions {
   items: unknown[];
   specialInstructions?: string;
   orderNumber?: string;
+  itemNames?: string[];
   now?: number;
   maxAgeMs?: number;
 }
@@ -624,6 +627,10 @@ function parseStoredAttempt(
       (parsed.specialInstructions !== undefined &&
         typeof parsed.specialInstructions !== 'string') ||
       (parsed.orderNumber !== undefined && typeof parsed.orderNumber !== 'string') ||
+      (parsed.itemNames !== undefined &&
+        !(
+          Array.isArray(parsed.itemNames) && parsed.itemNames.every((n) => typeof n === 'string')
+        )) ||
       typeof parsed.createdAt !== 'number' ||
       isExpired(parsed.createdAt, now, maxAgeMs)
     ) {
@@ -803,6 +810,7 @@ export function getOrCreateAppendAttempt(
     items: options.items,
     specialInstructions: options.specialInstructions,
     orderNumber: options.orderNumber,
+    itemNames: options.itemNames,
     createdAt: now,
   };
   storage.setItem(getAppendAttemptStorageKey(options.userId), JSON.stringify(attempt));

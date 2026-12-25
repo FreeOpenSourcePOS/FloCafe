@@ -66,7 +66,8 @@ export async function openStore() {
   ): Promise<Reply> => {
     const response = await fetch(url, {
       method,
-      headers: { 'Content-Type': 'application/json', ...headers },
+      // A pooled connection can be dropped as idle while the test blocks the event loop.
+      headers: { 'Content-Type': 'application/json', Connection: 'close', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await response.text();

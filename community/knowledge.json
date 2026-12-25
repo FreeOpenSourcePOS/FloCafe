@@ -657,6 +657,14 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1857"]
     },
     {
+      "id": "partner-retry-closed-database",
+      "title": "Partner retry error while the database was closed",
+      "summary": "The background retry of failed partner updates could raise an unexpected error if it ran while the database was closed, such as during a restore. It now skips that turn and tries again later.",
+      "version": "unreleased",
+      "code": ["main/services/partners/push-queue.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1875"]
+    },
+    {
       "id": "setup-time-zone",
       "title": "Wrong time zone in countries with several",
       "summary": "Setup picked one time zone per country. It now suggests the computer's zone, and Settings can save a zone that was shown but never stored.",

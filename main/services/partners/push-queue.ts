@@ -148,9 +148,11 @@ async function deliver(row: Record<string, any>): Promise<void> {
 }
 
 /** Retries due pushes with backoff; entries past the attempt cap stay for diagnosis. Never throws. */
-export async function processPartnerPushQueue(db: Db = getDatabase()): Promise<number> {
+export async function processPartnerPushQueue(openDb?: Db): Promise<number> {
   let delivered = 0;
   try {
+    // Resolved inside the try: the timer can tick while the database is closed.
+    const db = openDb ?? getDatabase();
     const due = db
       .prepare(
         'SELECT * FROM partner_push_queue WHERE attempts < ? AND next_attempt_at <= ? ORDER BY id LIMIT 50',

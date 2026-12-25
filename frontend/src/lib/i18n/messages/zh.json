@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "只剩一位付款人，请按常规方式收取剩余余额。",
     "equalShareBadge": "均等份额",
     "splitCheckFailed": "无法拆分账单",
+    "splitCheckChoiceTitle": "哪一张账单？",
+    "splitCheckChoiceHelp": "请选择要加入新项目的账单。",
     "undoSplit": "取消拆分",
     "undoSplitConfirm": "要将这些账单合并回一张吗？已打印的账单将不再有效。",
     "undoSplitFailed": "无法取消拆分",

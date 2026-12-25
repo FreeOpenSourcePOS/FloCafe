@@ -95,7 +95,7 @@ screen | POST orders/:id/coupon | coupons.redeem | Use a coupon on an order | co
 write | PATCH orders/:id/customer | orders.customer.update | Set the customer of an order | customer_id
 screen | PATCH orders/:id/discount | orders.discount.apply | Discount an order | discount_type discount_value discount_reason replace_coupon
 screen | POST orders/:id/discount | orders.discount.apply | Discount an order | discount_type discount_value discount_reason replace_coupon
-write | POST orders/:id/items | orders.create | Add items to an open order | items special_instructions
+write | POST orders/:id/items | orders.create | Add items to an open order | items special_instructions split_bill_id
 screen | PATCH orders/:id/items/:itemId/discount | orders.discount.apply | Discount an order line | discount_type discount_value
 screen | POST orders/:id/items/:itemId/discount | orders.discount.apply | Discount an order line | discount_type discount_value
 screen | PATCH orders/:id/items/:itemId/price | orders.item.price_override | Override the price of an order line | price reason

@@ -633,6 +633,119 @@ test.describe('Server App tableside ordering', () => {
     expect(ordersB).toHaveLength(0);
   });
 
+  test('asks which split check gets the items, keeps the draft on Cancel and saves once', async ({
+    page,
+  }) => {
+    const managerToken = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+    const serverToken = getE2eToken('e2e-server', 'server@flo.local', 'server');
+    const headers = { Authorization: `Bearer ${managerToken}` };
+    const api = `${E2E_BASE_URL}/api`;
+
+    const settingRes = await page.request.get(`${api}/settings/split_checks_enabled`, { headers });
+    const settingBefore = (await settingRes.json()).setting?.value ?? 'false';
+    const writeSplitSetting = async (value: string) => {
+      const res = await page.request.put(`${api}/settings/split_checks_enabled`, {
+        headers,
+        data: { value },
+      });
+      expect(res.ok()).toBeTruthy();
+    };
+
+    const tableName = `SplitAdd ${Date.now()}`;
+    const tableRes = await page.request.post(`${api}/tables`, {
+      headers,
+      data: { number: tableName, capacity: 4 },
+    });
+    expect(tableRes.ok()).toBeTruthy();
+    const { table } = await tableRes.json();
+
+    try {
+      await writeSplitSetting('true');
+      const orderRes = await page.request.post(`${api}/orders`, {
+        headers,
+        data: {
+          table_id: table.id,
+          type: 'dine_in',
+          guest_count: 2,
+          items: [{ product_id: 'e2e-product', quantity: 2 }],
+        },
+      });
+      expect(orderRes.status()).toBe(201);
+      const { order } = await orderRes.json();
+      const billRes = await page.request.post(`${api}/bills/generate`, {
+        headers,
+        data: { order_id: order.id },
+      });
+      expect(billRes.ok()).toBeTruthy();
+      const splitRes = await page.request.post(
+        `${api}/bills/${(await billRes.json()).bill.id}/split-check`,
+        {
+          headers,
+          data: {
+            checks: [1, 2].map((guest) => ({
+              label: `Guest ${guest}`,
+              items: [{ order_item_id: order.items[0].id, quantity: 1 }],
+            })),
+          },
+        },
+      );
+      expect(splitRes.status()).toBe(201);
+      const readChecks = async () => {
+        const res = await page.request.get(`${api}/bills?order_id=${order.id}`, { headers });
+        const { bills } = await res.json();
+        return Object.fromEntries(
+          bills.map((bill: { split_label: string }) => [bill.split_label, bill]),
+        ) as Record<string, { total: number | string; balance: number | string }>;
+      };
+      const readQuantity = async () => {
+        const res = await page.request.get(`${api}/orders/${order.id}`, { headers });
+        const items = (await res.json()).order.items as { quantity: number }[];
+        return items.reduce((sum, item) => sum + Number(item.quantity), 0);
+      };
+      const before = await readChecks();
+
+      await openServerApp(page, serverToken);
+      await page.getByRole('button', { name: new RegExp(tableName) }).click();
+      await expect(page.getByText('2 x E2E Coffee').first()).toBeVisible();
+      const search = page.getByTestId('pos-product-grid').getByPlaceholder('Search menu');
+      await search.fill('E2E Coffee');
+      await search.press('Enter');
+      const notes = page.getByPlaceholder('Order notes (optional)').first();
+      await notes.fill('Split draft note');
+
+      const send = page.getByRole('button', { name: 'Add to order' }).first();
+      await send.click();
+      const dialog = page.getByRole('dialog', { name: 'Which check?' });
+      await expect(dialog).toBeVisible();
+      for (const label of ['Guest 1', 'Guest 2']) {
+        const amount = Number(before[label].balance).toFixed(2).replace('.', '\\.');
+        await expect(dialog.getByRole('button', { name: new RegExp(label) })).toContainText(
+          new RegExp(`(฿|THB)\\s?${amount}`),
+        );
+      }
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(send).toBeEnabled();
+      await expect(notes).toHaveValue('Split draft note');
+      await expect(page.getByRole('button', { name: 'Remove item' }).first()).toBeEnabled();
+      expect(await readQuantity()).toBe(2);
+      expect(await readChecks()).toEqual(before);
+
+      await send.click();
+      await dialog.getByRole('button', { name: /Guest 2/ }).click();
+      await expect(page.getByText('Order sent').first()).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+
+      expect(await readQuantity()).toBe(3);
+      const after = await readChecks();
+      expect(Number(after['Guest 2'].total)).toBeGreaterThan(Number(before['Guest 2'].total));
+      expect(Number(after['Guest 1'].total)).toBe(Number(before['Guest 1'].total));
+    } finally {
+      await writeSplitSetting(settingBefore);
+      await page.request.post(`${api}/tables/${table.id}/deactivate`, { headers });
+    }
+  });
+
   test('refreshes move-table permission, closes mobile ticket drawer when opening MoveTableModal, and preserves pending send retry key across a table move', async ({
     page,
   }) => {
@@ -940,4 +1053,89 @@ test('Server App locks locally on configured inactivity even if logout fails', a
   await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), TOKEN_KEY)).toBeNull();
   await expect.poll(() => logoutAttempts).toBe(1);
+});
+
+test('a lock drops an open split check choice instead of handing it to the next user', async ({
+  page,
+}) => {
+  const managerToken = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const serverToken = getE2eToken('e2e-server', 'server@flo.local', 'server');
+  const headers = { Authorization: `Bearer ${managerToken}` };
+  const api = `${E2E_BASE_URL}/api`;
+  const tableName = `SplitLock ${Date.now()}`;
+  const tableRes = await page.request.post(`${api}/tables`, {
+    headers,
+    data: { number: tableName, capacity: 4 },
+  });
+  expect(tableRes.ok()).toBeTruthy();
+  const { table } = await tableRes.json();
+
+  try {
+    const orderRes = await page.request.post(`${api}/orders`, {
+      headers,
+      data: {
+        table_id: table.id,
+        type: 'dine_in',
+        items: [{ product_id: 'e2e-product', quantity: 1 }],
+      },
+    });
+    expect(orderRes.status()).toBe(201);
+
+    await page.clock.install();
+    await page.route('**/api/settings/auto_lock_minutes', (route) =>
+      route.fulfill({ json: { setting: { value: '1' } } }),
+    );
+    await page.route('**/api/auth/logout', (route) =>
+      route.fulfill({ status: 503, json: { error: 'offline' } }),
+    );
+    await page.route('**/api/auth/pin-users', (route) => route.fulfill({ json: { users: [] } }));
+    await page.route('**/api/auth/login', (route) =>
+      route.fulfill({
+        json: {
+          access_token: managerToken,
+          user: { id: 'e2e-manager', name: 'E2E Manager', role: 'manager' },
+        },
+      }),
+    );
+    let sends = 0;
+    await page.route('**/api/orders/*/items', (route) => {
+      sends += 1;
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: 'Choose a check',
+          code: 'SPLIT_CHECK_REQUIRED',
+          outcome: 'not_applied',
+          split_checks: [
+            { id: 1, label: 'Guest 1', balance: 5 },
+            { id: 2, label: 'Guest 2', balance: 5 },
+          ],
+        },
+      });
+    });
+    const autoLockSettingLoaded = page.waitForResponse((res) =>
+      res.url().includes('/api/settings/auto_lock_minutes'),
+    );
+    await openServerApp(page, serverToken);
+    await autoLockSettingLoaded;
+    await page.getByRole('button', { name: new RegExp(tableName) }).click();
+    await expect(page.getByText('1 x E2E Coffee').first()).toBeVisible();
+    const search = page.getByTestId('pos-product-grid').getByPlaceholder('Search menu');
+    await search.fill('E2E Coffee');
+    await search.press('Enter');
+    await page.getByRole('button', { name: 'Add to order' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Which check?' });
+    await expect(dialog).toBeVisible();
+
+    await page.clock.fastForward('01:01');
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await page.locator('input[type="email"]').fill('manager@flo.local');
+    await page.getByPlaceholder('Password', { exact: true }).fill('not-checked');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByTestId('pos-product-grid')).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(sends).toBe(1);
+  } finally {
+    await page.request.post(`${api}/tables/${table.id}/deactivate`, { headers });
+  }
 });

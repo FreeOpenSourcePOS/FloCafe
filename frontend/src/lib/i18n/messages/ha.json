@@ -1233,6 +1233,8 @@
     "equalShareLastPayer": "Saura mai biya ɗaya; karɓi sauran kuɗin a matsayin biya na yau da kullum.",
     "equalShareBadge": "Kaso daidai",
     "splitCheckFailed": "Ba a iya raba lissafin ba",
+    "splitCheckChoiceTitle": "Wane lissafi?",
+    "splitCheckChoiceHelp": "Zaɓi lissafin da za a saka sabbin kayan a kai.",
     "undoSplit": "Soke rabawa",
     "undoSplitConfirm": "A sake haɗa waɗannan lissafin zuwa ɗaya? Duk lissafin da aka riga aka buga ba zai yi daidai ba.",
     "undoSplitFailed": "Ba a iya soke rabawar ba",

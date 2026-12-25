@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Bir ödeyen kaldı; kalan tutarı normal şekilde tahsil edin.",
     "equalShareBadge": "Eşit pay",
     "splitCheckFailed": "Hesap bölünemedi",
+    "splitCheckChoiceTitle": "Hangi hesap?",
+    "splitCheckChoiceHelp": "Yeni ürünlerin ekleneceği hesabı seçin.",
     "undoSplit": "Bölmeyi geri al",
     "undoSplitConfirm": "Bu hesaplar yeniden tek hesapta birleştirilsin mi? Önceden yazdırılan hesaplar geçerliliğini yitirir.",
     "undoSplitFailed": "Bölme geri alınamadı",

@@ -6,7 +6,7 @@ import { notifyOrderUpdated } from '../services/kds';
 import { getTenantCurrency } from '../services/refund';
 import { getActiveCountryPack } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
-import { isSettledCheck } from '../../shared/split-check';
+import { isFullySettledSplit, isSettledCheck } from '../../shared/split-check';
 
 type Db = ReturnType<typeof getDatabase>;
 
@@ -63,6 +63,7 @@ function undoSplit(db: Db, billId: string): number {
   if (bills.some((bill) => bill.split_group_id !== source.split_group_id))
     throw fail(409, 'This order has another bill, so its split cannot be undone');
   if (
+    isFullySettledSplit(bills) ||
     bills.some(
       (bill) => isSettledCheck(bill) || bill.payment_details || hasFinancialRows(db, bill.id),
     )

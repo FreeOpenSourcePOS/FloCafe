@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "Er blijft één betaler over; int het resterende saldo op de gebruikelijke manier.",
     "equalShareBadge": "Gelijk deel",
     "splitCheckFailed": "Kan bon niet splitsen",
+    "splitCheckChoiceTitle": "Welke rekening?",
+    "splitCheckChoiceHelp": "Kies de rekening waaraan de nieuwe items worden toegevoegd.",
     "undoSplit": "Splitsing ongedaan maken",
     "undoSplitConfirm": "Deze bonnen weer samenvoegen tot één bon? Al geprinte bonnen kloppen dan niet meer.",
     "undoSplitFailed": "Kan splitsing niet ongedaan maken",

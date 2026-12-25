@@ -1233,6 +1233,8 @@
     "equalShareLastPayer": "ਇੱਕ ਭੁਗਤਾਨਕਰਤਾ ਬਾਕੀ ਹੈ; ਬਚੀ ਹੋਈ ਰਕਮ ਸਧਾਰਨ ਭੁਗਤਾਨ ਵਜੋਂ ਲਓ।",
     "equalShareBadge": "ਬਰਾਬਰ ਹਿੱਸਾ",
     "splitCheckFailed": "ਬਿੱਲ ਵੰਡਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ",
+    "splitCheckChoiceTitle": "ਕਿਹੜਾ ਬਿੱਲ?",
+    "splitCheckChoiceHelp": "ਉਹ ਬਿੱਲ ਚੁਣੋ ਜਿਸ ਵਿੱਚ ਨਵੀਆਂ ਆਈਟਮਾਂ ਜੁੜਨਗੀਆਂ।",
     "undoSplit": "ਵੰਡ ਰੱਦ ਕਰੋ",
     "undoSplitConfirm": "ਕੀ ਇਹਨਾਂ ਬਿੱਲਾਂ ਨੂੰ ਮੁੜ ਇੱਕ ਬਿੱਲ ਵਿੱਚ ਮਿਲਾਉਣਾ ਹੈ? ਪਹਿਲਾਂ ਛਾਪੇ ਬਿੱਲ ਹੁਣ ਸਹੀ ਨਹੀਂ ਰਹਿਣਗੇ।",
     "undoSplitFailed": "ਵੰਡ ਰੱਦ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ",

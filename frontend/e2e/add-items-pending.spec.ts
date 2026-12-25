@@ -34,7 +34,7 @@ async function discardFromDialog(page: Page) {
   await expect(dialog).toBeHidden();
 }
 
-async function seedTableOrder(page: Page) {
+async function seedTableOrder(page: Page, itemCount = 1) {
   const headers = {
     Authorization: `Bearer ${getE2eToken('e2e-manager', 'manager@flo.local', 'manager')}`,
   };
@@ -51,11 +51,46 @@ async function seedTableOrder(page: Page) {
       table_id: (await table.json()).table.id,
       type: 'dine_in',
       guest_count: 2,
-      items: [{ product_id: 'e2e-product', quantity: 1 }],
+      items: Array.from({ length: itemCount }, () => ({ product_id: 'e2e-product', quantity: 1 })),
     },
   });
   expect(order.ok()).toBeTruthy();
   return { headers, tableNumber: number, order: (await order.json()).order };
+}
+
+/** Puts each item on its own guest check; returns the check ids. */
+async function splitOrder(
+  page: Page,
+  headers: Record<string, string>,
+  order: { id: number; items: { id: number }[] },
+): Promise<number[]> {
+  const settingUrl = `${BASE}/api/settings/split_checks_enabled`;
+  const original = (await (await page.request.get(settingUrl, { headers })).json()).setting?.value;
+  const enabled = await page.request.put(settingUrl, { headers, data: { value: 'true' } });
+  expect(enabled.ok()).toBeTruthy();
+  try {
+    const bill = await page.request.post(`${BASE}/api/bills/generate`, {
+      headers,
+      data: { order_id: order.id },
+    });
+    expect(bill.ok()).toBeTruthy();
+    const split = await page.request.post(
+      `${BASE}/api/bills/${(await bill.json()).bill.id}/split-check`,
+      {
+        headers,
+        data: {
+          checks: order.items.map((item, index) => ({
+            label: `Guest ${index + 1}`,
+            items: [{ order_item_id: item.id, quantity: 1 }],
+          })),
+        },
+      },
+    );
+    expect(split.status()).toBe(201);
+    return (await split.json()).bills.map((check: { id: number }) => Number(check.id));
+  } finally {
+    await page.request.put(settingUrl, { headers, data: { value: original ?? 'false' } });
+  }
 }
 
 async function withDineIn(page: Page, run: () => Promise<void>) {
@@ -151,6 +186,94 @@ test('POS: try again resends the same add once', async ({ page }) => {
     await page.waitForURL(/\/orders\/?\?search=/);
   });
 });
+
+for (const screen of ['POS', 'Orders'] as const) {
+  test(`${screen}: try again on a split order asks which check gets the items`, async ({
+    page,
+  }) => {
+    const token = getE2eToken();
+    const layout = await readOrdersLayout(page, BASE, token);
+    await setOrdersLayout(page, 'cards', BASE, token);
+    try {
+      await withDineIn(page, async () => {
+        const { headers, tableNumber, order } = await seedTableOrder(page, 2);
+        const splitIds = await splitOrder(page, headers, order);
+        const keys = await refuseFirstAppend(page);
+        await login(page);
+        if (screen === 'POS') {
+          await page.getByTestId('pos-product-card').first().click();
+          await page.getByRole('button', { name: /Select Table|Table: / }).click();
+          await page.getByText(tableNumber, { exact: true }).click();
+          await page.getByRole('button', { name: /Add 1 item to order/i }).click();
+        } else {
+          await page.goto(`${BASE}/orders/?search=${encodeURIComponent(order.order_number)}`);
+          await page.getByRole('button', { name: 'Add Item', exact: true }).click();
+          await page.locator('.max-h-48 button').first().click();
+          await page.getByRole('button', { name: /Add 1 Item/ }).click();
+        }
+
+        const dialog = page.getByRole('dialog').filter({ hasText: 'Items not confirmed' });
+        await dialog.getByRole('button', { name: 'Try again' }).click();
+        const choice = page.getByRole('dialog').filter({ hasText: 'Which check?' });
+        await expect(choice).toBeVisible();
+        const sent = page.waitForRequest(
+          (r) => r.method() === 'POST' && /\/orders\/[^/]+\/items$/.test(r.url()),
+        );
+        await choice.getByRole('button').nth(1).click();
+        expect((await sent).postDataJSON().split_bill_id).toBe(splitIds[1]);
+        await expect(dialog).toContainText('The items are on the order');
+        expect(new Set(keys).size).toBe(1);
+      });
+    } finally {
+      await setOrdersLayout(page, layout, BASE, token);
+    }
+  });
+}
+
+for (const screen of ['pos', 'orders'] as const) {
+  test(`${screen}: items still waiting after a reload can go on a check of a split order`, async ({
+    page,
+  }) => {
+    await withDineIn(page, async () => {
+      const { headers, order } = await seedTableOrder(page, 2);
+      const splitIds = await splitOrder(page, headers, order);
+      await login(page);
+      await page.evaluate(
+        ([orderId, orderNumber]) =>
+          localStorage.setItem(
+            'flo.pos.append-items.attempt.user.e2e-manager',
+            JSON.stringify({
+              userId: 'e2e-manager',
+              orderId,
+              orderNumber,
+              fingerprint: '{}',
+              idempotencyKey: `e2e-${Date.now()}`,
+              items: [{ product_id: 'e2e-product', quantity: 1 }],
+              createdAt: Date.now(),
+            }),
+          ),
+        [String(order.id), String(order.order_number)],
+      );
+      await page.goto(`${BASE}/${screen}/`);
+
+      const dialog = page.getByRole('dialog').filter({ hasText: 'Items not confirmed' });
+      await dialog.getByRole('button', { name: 'Try again' }).click();
+      const choice = page.getByRole('dialog').filter({ hasText: 'Which check?' });
+      // Cancelling the choice keeps the items for another try.
+      await choice.getByRole('button', { name: 'Cancel' }).click();
+      await dialog.getByRole('button', { name: 'Try again' }).click();
+      const sent = page.waitForRequest(
+        (r) =>
+          r.method() === 'POST' &&
+          /\/orders\/[^/]+\/items$/.test(r.url()) &&
+          Boolean(r.postDataJSON().split_bill_id),
+      );
+      await choice.getByRole('button').nth(1).click();
+      expect((await sent).postDataJSON().split_bill_id).toBe(splitIds[1]);
+      await expect(dialog).toContainText('The items are on the order');
+    });
+  });
+}
 
 test('Orders: a refused add stored without an operation id is cleared on load', async ({
   page,

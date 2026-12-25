@@ -1233,6 +1233,8 @@
     "equalShareLastPayer": "Kari siji sing mbayar; tagih sisa saldo kaya lumrah.",
     "equalShareBadge": "Bagean rata",
     "splitCheckFailed": "Ora bisa mbagi tagihan",
+    "splitCheckChoiceTitle": "Tagihan sing endi?",
+    "splitCheckChoiceHelp": "Pilih tagihan sing bakal nampa item anyar.",
     "undoSplit": "Batalake pamisahan",
     "undoSplitConfirm": "Gabungake maneh tagihan iki dadi siji? Tagihan sing wis dicithak ora bakal trep maneh.",
     "undoSplitFailed": "Ora bisa mbatalake pamisahan",

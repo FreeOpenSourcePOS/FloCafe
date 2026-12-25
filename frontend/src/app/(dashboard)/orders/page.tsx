@@ -17,6 +17,7 @@ import AddonModal from '@/components/pos/AddonModal';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useSplitCheckChoice } from '@/hooks/use-split-check-choice';
 import { useDiscountMessages } from '@/hooks/useDiscountMessages';
 import { extractApiErrorMessage } from '@/lib/api-error';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
@@ -61,6 +62,8 @@ import {
   type AppendAttemptStorage,
 } from '@/lib/append-attempt';
 import { appendRefusalReason } from '@/lib/append-recovery';
+import { postAppendAttempt } from '@/lib/append-request';
+import { getSplitCheckOptions } from '@/lib/split-check-options';
 import { OrdersPendingAppendDialog } from '@/components/orders/OrdersPendingAppendDialog';
 import { appendItemNames, findPendingAppend, readPendingAppend } from '@/lib/pending-append';
 import { preferChildScopedBill } from '@/lib/printer/tax-components';
@@ -72,7 +75,7 @@ import {
   getCancelOrderFailureKind,
   getOrderBills,
   isBillPayableForCheckout,
-  isOrderItemEditLocked,
+  isOrderAddItemsLocked,
   isScheduledEditLockedError,
   isScheduledOrder,
   orderHasCollectedFunds,
@@ -527,6 +530,7 @@ export default function OrdersPage() {
       ? normalizeFixedDiscountValue(discountModal.value, unitAdapter.maxDecimals)
       : (discountModal?.value ?? 0);
   const fmt = useFormatCurrency();
+  const { withSplitCheck, SplitCheckDialog } = useSplitCheckChoice(fmt);
   const { layout: ordersLayout } = useOrdersLayoutPreference();
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const selectedOrderIdRef = useRef<number | null>(selectedOrderId);
@@ -978,20 +982,7 @@ export default function OrdersPage() {
     pendingAttempt.operationId ||= createOperationReference() || undefined;
     appendRecoveryStartedUsersRef.current.add(activeUserId);
     addItemsAttemptRef.current = pendingAttempt;
-    api
-      .post(
-        `/orders/${pendingAttempt.orderId}/items`,
-        {
-          items: pendingAttempt.items,
-          special_instructions: pendingAttempt.specialInstructions,
-        },
-        {
-          headers: {
-            'Idempotency-Key': pendingAttempt.idempotencyKey,
-            ...operationHeaders(pendingAttempt.operationId),
-          },
-        },
-      )
+    postAppendAttempt(pendingAttempt)
       .then(async (recoveryRes) => {
         const cleared = clearAppendAttempt(getAppendAttemptStorage(), pendingAttempt!);
         if (addItemsAttemptRef.current?.idempotencyKey !== pendingAttempt!.idempotencyKey) return;
@@ -1024,7 +1015,8 @@ export default function OrdersPage() {
           operation: 'order.append',
           correlationId: pendingAttempt!.operationId || '',
         });
-        if (failure.trusted && failure.outcome === 'not_applied') {
+        const needsCheck = getSplitCheckOptions(error) !== null;
+        if (failure.trusted && failure.outcome === 'not_applied' && !needsCheck) {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), pendingAttempt!);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
@@ -1034,6 +1026,7 @@ export default function OrdersPage() {
         } else {
           setAppendOutcomeUnknown(true);
           setPendingAppend(findPendingAppend(getAppendAttemptStorage(), pendingAttempt!));
+          if (needsCheck) return;
           toast.error(
             failure.trusted && failure.outcome === 'applied'
               ? `${tPos('operationMayHaveCompleted')} ${tPos('appendCompleteCheckOrders')}`
@@ -1914,7 +1907,7 @@ export default function OrdersPage() {
   };
 
   const openAddItemsModal = (order: Order | null) => {
-    if (order && isOrderItemEditLocked(order)) {
+    if (order && isOrderAddItemsLocked(order)) {
       toast.error(tPos('scheduledEditLockedPaid'));
       return;
     }
@@ -2025,17 +2018,9 @@ export default function OrdersPage() {
       });
       addItemsAttemptRef.current = attempt;
       requestSubmitted = true;
-      const { data } = await api.post(
-        `/orders/${addItemsOrder.id}/items`,
-        {
-          items,
-        },
-        {
-          headers: {
-            'Idempotency-Key': attempt.idempotencyKey,
-            ...operationHeaders(attempt.operationId),
-          },
-        },
+      const sentAttempt = attempt;
+      const { data } = await withSplitCheck((splitBillId) =>
+        postAppendAttempt(sentAttempt, splitBillId),
       );
       const cleared = clearAppendAttempt(storage, attempt);
       addItemsAttemptRef.current = null;
@@ -3330,6 +3315,7 @@ export default function OrdersPage() {
           getStorage={getAppendAttemptStorage}
           attemptRef={addItemsAttemptRef}
           setOutcomeUnknown={setAppendOutcomeUnknown}
+          withSplitCheck={withSplitCheck}
           printKitchenItems={printAppendedItemsKotIfEnabled}
           refreshOrders={() => fetchOrders(undefined, { refreshLoadedPages: true })}
           onClose={() => setPendingAppend(null)}
@@ -3361,6 +3347,7 @@ export default function OrdersPage() {
         />
       )}
       {ConfirmDialog}
+      {SplitCheckDialog}
     </div>
   );
 }

@@ -1093,7 +1093,7 @@ interface TaxSnapshotAllocationResult {
   exclusiveTaxMinors: number[] | null;
 }
 
-function allocateTaxSnapshotsWithTax(
+export function allocateTaxSnapshotsWithTax(
   sourceRaw: unknown,
   weights: number[],
   snapshotWeights?: Array<number[] | null>,
@@ -1335,7 +1335,7 @@ function getAllocatedOtherChargeTotals(
   );
 }
 
-function allocateTaxBreakdown(
+export function allocateTaxBreakdown(
   sourceBreakdownRaw: any,
   checkTaxMinors: number[],
   weights: number[],
@@ -1506,7 +1506,7 @@ function allocateTaxBreakdown(
   return result;
 }
 
-interface OrderBillSyncValues {
+export interface OrderBillSyncValues {
   subtotal: number;
   taxAmount: number;
   taxBreakdown: string | null;
@@ -1673,7 +1673,7 @@ function allocateLegacyTaxContribution(
   return { legacySourceTaxMinor, legacyTaxMinors, legacyExclusiveTaxMinors };
 }
 
-function getSplitBillAllocationWeights(
+export function getSplitBillAllocationWeights(
   db: ReturnType<typeof getDatabase>,
   orderId: number | string,
   bills: any[],
@@ -1750,7 +1750,7 @@ function getSplitBillAllocationWeights(
   };
 }
 
-function getBillItemWeights(
+export function getBillItemWeights(
   db: ReturnType<typeof getDatabase>,
   bills: any[],
   itemId: number,
@@ -1802,7 +1802,7 @@ function resolveSplitTaxAllocations(
   return { taxMinors: fallbackTaxMinors, exclusiveTaxMinors: null };
 }
 
-function getTaxBreakdownWeights(
+export function getTaxBreakdownWeights(
   sourceRaw: unknown,
   items: any[],
   itemWeights: (item: any) => number[],

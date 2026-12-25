@@ -4,9 +4,11 @@ import type { RefObject } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { PendingAppendDialog } from '@/components/orders/PendingAppendDialog';
-import api, { captureClientOperationFailure, operationHeaders } from '@/lib/api';
+import api, { captureClientOperationFailure } from '@/lib/api';
 import type { AppendAttempt, AppendAttemptStorage } from '@/lib/append-attempt';
 import { loadResentKitchenOrder } from '@/lib/append-recovery';
+import { postAppendAttempt } from '@/lib/append-request';
+import type { SplitCheckSender } from '@/hooks/use-split-check-choice';
 import type { Order, OrderItem } from '@/lib/types';
 
 interface Props {
@@ -14,6 +16,7 @@ interface Props {
   getStorage: () => AppendAttemptStorage;
   attemptRef: RefObject<AppendAttempt | null>;
   setOutcomeUnknown: (unknown: boolean) => void;
+  withSplitCheck: SplitCheckSender;
   printKitchenItems: (
     data: { order: Order; added_items?: OrderItem[] },
     idempotencyKey: string,
@@ -23,17 +26,11 @@ interface Props {
   onOpenOrder: () => void;
 }
 
-const sendAppend = (a: AppendAttempt) =>
-  api.post(
-    `/orders/${a.orderId}/items`,
-    { items: a.items, special_instructions: a.specialInstructions },
-    { headers: { 'Idempotency-Key': a.idempotencyKey, ...operationHeaders(a.operationId) } },
-  );
-
 /** The Orders screen's resend and success handling around the shared dialog. */
 export function OrdersPendingAppendDialog({
   attemptRef,
   setOutcomeUnknown,
+  withSplitCheck,
   printKitchenItems,
   refreshOrders,
   ...props
@@ -70,7 +67,7 @@ export function OrdersPendingAppendDialog({
   return (
     <PendingAppendDialog
       {...props}
-      send={sendAppend}
+      send={(a) => withSplitCheck((id) => postAppendAttempt(a, id))}
       onApplied={(a, cleared, data) => void finish(a, cleared, data)}
       onDropped={release}
     />

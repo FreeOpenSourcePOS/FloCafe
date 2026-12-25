@@ -1233,6 +1233,8 @@
     "equalShareLastPayer": "Mlipaji mmoja amesalia; kusanya salio lililosalia kama malipo ya kawaida.",
     "equalShareBadge": "Fungu sawa",
     "splitCheckFailed": "Imeshindikana kugawanya bili",
+    "splitCheckChoiceTitle": "Bili ipi?",
+    "splitCheckChoiceHelp": "Chagua bili itakayopokea vitu vipya.",
     "undoSplit": "Tendua mgawanyo",
     "undoSplitConfirm": "Unganisha bili hizi tena kuwa bili moja? Bili zilizochapishwa tayari hazitakuwa sahihi tena.",
     "undoSplitFailed": "Imeshindikana kutendua mgawanyo",

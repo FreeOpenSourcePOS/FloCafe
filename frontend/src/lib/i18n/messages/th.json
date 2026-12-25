@@ -1178,6 +1178,8 @@
     "equalShareLastPayer": "เหลือผู้จ่ายหนึ่งคน เก็บยอดคงเหลือตามปกติ",
     "equalShareBadge": "ส่วนเท่ากัน",
     "splitCheckFailed": "แยกบิลไม่สำเร็จ",
+    "splitCheckChoiceTitle": "บิลไหน?",
+    "splitCheckChoiceHelp": "เลือกบิลที่จะเพิ่มรายการใหม่",
     "undoSplit": "ยกเลิกการแยกบิล",
     "undoSplitConfirm": "รวมบิลเหล่านี้กลับเป็นบิลเดียวหรือไม่ บิลที่พิมพ์ไปแล้วจะใช้ไม่ได้อีก",
     "undoSplitFailed": "ยกเลิกการแยกบิลไม่สำเร็จ",

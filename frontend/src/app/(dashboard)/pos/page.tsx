@@ -23,6 +23,7 @@ import type {
 } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useSplitCheckChoice } from '@/hooks/use-split-check-choice';
 import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
 import ProductGrid from '@/components/pos/ProductGrid';
 import CartPanel from '@/components/pos/CartPanel';
@@ -97,6 +98,8 @@ import {
   resolvePendingAppend,
   appendRefusalReason,
 } from '@/lib/append-recovery';
+import { postAppendAttempt } from '@/lib/append-request';
+import { getSplitCheckOptions } from '@/lib/split-check-options';
 import { orderRefusalMessage } from '@/lib/order-refusal-message';
 import { PendingAppendDialog } from '@/components/orders/PendingAppendDialog';
 import { appendItemNames, findPendingAppend } from '@/lib/pending-append';
@@ -377,6 +380,7 @@ export default function POSPage() {
   const tSupport = useTranslations('support');
   const currencyFmt = useFormatCurrency();
   const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
+  const { withSplitCheck, SplitCheckDialog, isSplitCheckOpen } = useSplitCheckChoice(currencyFmt);
   const cashDrawer = useCashDrawerMovements();
   const shift = useCashSession();
   // Shift actions use the backend's owner/manager/cashier group; this only hides the entry.
@@ -1576,18 +1580,9 @@ export default function POSPage() {
     if (stored) setPendingAppend(stored);
   };
 
+  /** On a split order the server may ask which check gets the items; the cashier then chooses. */
   const sendAppendAttempt = (a: AppendAttempt, origin: SupportErrorContextSnapshot) =>
-    api.post(
-      `/orders/${a.orderId}/items`,
-      { items: a.items, special_instructions: a.specialInstructions },
-      {
-        headers: {
-          ...liveAuthHeadersFor(origin),
-          'Idempotency-Key': a.idempotencyKey,
-          ...operationHeaders(a.operationId),
-        },
-      },
-    );
+    withSplitCheck((id) => postAppendAttempt(a, id, liveAuthHeadersFor(origin)));
 
   const reportAppendState = (
     kind: Parameters<typeof appendFailureEntry>[0],
@@ -1831,7 +1826,7 @@ export default function POSPage() {
     appendRecoveryStartedUsersRef.current.add(activeUserId);
     addItemsAttemptRef.current = pendingAttempt;
     resolvePendingAppend(getAppendAttemptStorage(), pendingAttempt, (a) =>
-      sendAppendAttempt(a, originContext),
+      postAppendAttempt(a, undefined, liveAuthHeadersFor(originContext)),
     ).then((result) => {
       if (result.kind === 'applied') {
         if (addItemsAttemptRef.current?.idempotencyKey !== pendingAttempt!.idempotencyKey) return;
@@ -1846,6 +1841,7 @@ export default function POSPage() {
       const title = t('addItemsFailed');
       const { error } = result;
       if (result.kind === 'unknown') showPendingAppend(pendingAttempt!);
+      if (getSplitCheckOptions(error)) return;
       reportOrderRequestFailure(error, title, 'order.append', 'recovery', reference, originContext);
     });
     // Runs once per user session to recover persisted append state.
@@ -2261,7 +2257,8 @@ export default function POSPage() {
     showTicketModal ||
     !!refundModalTarget ||
     actionsMenuOpen ||
-    Boolean(isConfirmOpen);
+    Boolean(isConfirmOpen) ||
+    isSplitCheckOpen;
   const anyOtherModalOpen = anyOtherModalOpenExcludingPaymentQueue || showPaymentQueue;
   const anyModalOpen = showTablePicker || anyOtherModalOpen;
   const anyModalOpenExcludingPaymentQueue = Boolean(
@@ -5162,6 +5159,7 @@ export default function POSPage() {
       )}
 
       {ConfirmDialog}
+      {SplitCheckDialog}
 
       <PrintMenuModal open={showPrintMenuModal} onOpenChange={setShowPrintMenuModal} />
 

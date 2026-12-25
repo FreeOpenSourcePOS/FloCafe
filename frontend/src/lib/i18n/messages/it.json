@@ -2458,6 +2458,8 @@
     "kitchenStations": "Postazioni di cucina",
     "kitchenStationsHint": "Instrada le categorie a una postazione di cucina, scegli la sua stampante e assegna il cuoco che deve vedere quegli articoli nel KDS.",
     "kitchenWorkflowBothOffNote": "Sia il Kitchen Display che la stampa KOT sono disattivati. Gli articoli di cucina non verranno visualizzati o stampati da nessuna parte: gli ordini dovranno essere contrassegnati come serviti direttamente al bancone.",
+    "kotLayout": "Layout del biglietto di cucina",
+    "kotLayoutHint": "Il formato compatto usa meno carta: postazione, data e ora, tavolo, articoli e un numero d'ordine breve.",
     "kotPrintLanguage": "Lingua biglietto di cucina",
     "kotPrintLanguageHint": "I biglietti di cucina seguono la lingua del negozio a meno che non sia scelta una lingua fissa.",
     "kotPrintingEnabledOff": "Stampa KOT disabilitata",

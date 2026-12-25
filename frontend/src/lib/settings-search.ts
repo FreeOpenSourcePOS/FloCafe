@@ -584,6 +584,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     titleKey: 'kotPrintingEnabledToggle',
     hintKey: 'kotPrintingEnabledToggleHint',
     extraKeys: [
+      'kotLayout',
       'autoPrintKot',
       'autoPrintKotHint',
       'autoPrintBill',

@@ -57,6 +57,22 @@ numbers are always displayed in prominent bold text to assist kitchen staff and 
 [printing architecture](architecture/printing.md#order-number-banners) for renderer layout and wrapping
 details.
 
+## Kitchen ticket layout
+
+**Settings > Printers > Kitchen ticket layout** chooses between two built-in tickets, and saves as
+soon as you pick one:
+
+- **Classic** (default) prints the ticket title, the order number, and a labelled line each for the
+  station, order, table, type, customer, and time.
+- **Compact** uses less paper. It prints the station name, the date and time, the table and order
+  type on one line, the items, and a short order number at the bottom.
+
+Add-ons, item notes, order notes, the customer name, and the reprint banner print on both. Kitchen
+tickets never show prices or totals. The short number is the counter part of a FloCafe order number,
+so `ORD-20261213-0115` prints as `Order #115`; any other number prints whole. With **Large Bold
+Order Number** off, Compact prints that line at normal size. Some blank paper at the top of a ticket
+is the gap between the printer's head and its cutter, which no layout can remove.
+
 ## Menu printing
 
 From **Products** or **POS**, open **Print Menu** and choose a destination before printing:

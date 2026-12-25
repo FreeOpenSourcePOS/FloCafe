@@ -53,6 +53,7 @@ import {
 import { rasterizeKotDocumentForWebUsb, rasterizePrintDocumentForWebUsb } from './printers/thermal';
 import { isKotDocument, isPrintDocument } from '../shared/print/document';
 import { isPrinterTextSize } from '../shared/print/text-size';
+import { isKotLayout } from '../shared/print/kot-layout';
 import { isSafeWhatsAppShareUrl } from './security/url-allowlist';
 import { authorizeRendererPermission } from './security/ipc-auth';
 import log from 'electron-log/main';
@@ -952,6 +953,7 @@ export function registerIpcHandlers(
       typeof options.locale !== 'string' ||
       (options.timezone !== undefined && typeof options.timezone !== 'string') ||
       (options.textSize !== undefined && !isPrinterTextSize(options.textSize)) ||
+      (options.layout !== undefined && !isKotLayout(options.layout)) ||
       typeof options.useUnicode !== 'boolean' ||
       typeof options.arabicShaping !== 'boolean'
     ) {

@@ -272,6 +272,27 @@ async function checkApi() {
     assert.equal(res.status, 200);
     assert.deepEqual([...sent.keys()], ['192.0.2.82'], 'a normal print still skips served items');
     assert.doesNotMatch(sent.get('192.0.2.82') ?? '', /REPRINT/);
+    assert.match(sent.get('192.0.2.82') ?? '', /={8,}/, 'the classic layout is the default');
+
+    db.prepare(
+      "INSERT OR REPLACE INTO settings (key, value) VALUES ('kot_layout', 'compact')",
+    ).run();
+    res = await print({ itemIds: [burger, cola] });
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+    for (const [host, station, item] of [
+      ['192.0.2.81', 'Kitchen', 'Burger'],
+      ['192.0.2.82', 'Bar', 'Cola'],
+    ]) {
+      const ticket = sent.get(host) ?? '';
+      for (const text of [station, 'REPRINT', item, 'Order #RP-1'])
+        assert.ok(ticket.includes(text));
+      assert.doesNotMatch(
+        ticket,
+        /={8,}|Station:|KITCHEN ORDER TICKET/,
+        'the stored layout applies',
+      );
+      assert.ok(ticket.includes('\x1dv0'), 'the divider prints as a solid bitmap');
+    }
   } finally {
     restore();
     server.close();

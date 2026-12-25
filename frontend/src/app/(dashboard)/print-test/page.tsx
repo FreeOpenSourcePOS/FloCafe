@@ -200,6 +200,7 @@ export default function PrintTestPage() {
                 stationName: t('kitchenStation'),
                 timezone: testTenant.timezone,
                 showLargeOrderNumber,
+                layout: usePosSettingsStore.getState().kotLayout,
               });
               await printerService.printViaBrowser(html, paperWidth, reservedWindow);
               toast.success(t('browserDialogOpened'));

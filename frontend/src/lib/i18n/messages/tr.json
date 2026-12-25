@@ -2458,6 +2458,8 @@
     "kitchenStations": "Mutfak İstasyonları",
     "kitchenStationsHint": "Kategorileri bir mutfak istasyonuna yönlendirin, yazıcısını seçin ve bu ürünleri KDS'de görecek şefi atayın.",
     "kitchenWorkflowBothOffNote": "Hem KDS hem KOT yazdırma kapalıyken mutfak siparişleri yalnızca Siparişler sekmesinden takip edilir.",
+    "kotLayout": "Mutfak fişi düzeni",
+    "kotLayoutHint": "Kompakt düzen daha az kâğıt kullanır: istasyon, tarih ve saat, masa, ürünler ve kısa sipariş numarası.",
     "kotPrintLanguage": "Mutfak Fişi Dili (KOT)",
     "kotPrintLanguageHint": "Mutfak sipariş fişlerinde kullanılacak dil",
     "kotPrintingEnabledOff": "KOT Yazdırma Kapalı",

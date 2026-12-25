@@ -2458,6 +2458,8 @@
     "kitchenStations": "Stasiun Pawon",
     "kitchenStationsHint": "Arahake kategori menyang stasiun pawon, pilih mesin cetake, lan temtokake juru masak sing bakal ndeleng item kasebut ing KDS.",
     "kitchenWorkflowBothOffNote": "Kitchen Display lan panyetakan KOT padha-padha mati. Item pawon ora bakal dituduhake utawa dicetak ing ngendi wae — pesenan kudu ditandhani saji langsung ing kasir.",
+    "kotLayout": "Tata letak tiket pawon",
+    "kotLayoutHint": "Ringkes nggunakake kertas luwih sithik: stasiun, tanggal lan wektu, meja, item, lan nomer pesenan cekak.",
     "kotPrintLanguage": "Basa tiket pawon",
     "kotPrintLanguageHint": "Tiket pawon melu basa warung kejaba basa tetep dipilih.",
     "kotPrintingEnabledOff": "Panyetakan KOT dipateni",

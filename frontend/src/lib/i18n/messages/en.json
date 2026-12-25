@@ -2458,6 +2458,8 @@
     "kitchenStations": "Kitchen Stations",
     "kitchenStationsHint": "Route categories to a kitchen station, choose its printer, and assign the chef who should see those items in KDS.",
     "kitchenWorkflowBothOffNote": "Both the Kitchen Display and KOT printing are off. Kitchen items won't display or print anywhere — orders will need to be marked served directly at the counter.",
+    "kotLayout": "Kitchen ticket layout",
+    "kotLayoutHint": "Compact uses less paper: station, date and time, table, items and a short order number.",
     "kotPrintLanguage": "Kitchen ticket language",
     "kotPrintLanguageHint": "Kitchen tickets follow the store language unless a fixed language is chosen.",
     "kotPrintingEnabledOff": "KOT printing disabled",

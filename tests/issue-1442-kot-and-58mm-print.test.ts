@@ -47,7 +47,11 @@ const {
 
 const { orderRoutes } = require('../main/routes/orders');
 const { tableRoutes } = require('../main/routes/tables');
-const { startServer: startMainServer, stopServer: stopMainServer } = require('../main/server');
+const {
+  startServer: startMainServer,
+  stopServer: stopMainServer,
+  getServerPort,
+} = require('../main/server');
 const { startServerApp, stopServerApp } = require('../main/server-app');
 const { getServerAppPort } = require('../main/server-app-state');
 const { getJWTSecret } = require('../main/routes/auth');
@@ -446,6 +450,32 @@ async function main() {
           `Server App POST /api/printers/print-bill returns 403 for ${roleName} when server_app_bill_printing_enabled is false`,
         );
       }
+
+      // With the store-wide setting off, the main API follows bills.print for the server role.
+      const printOnMainApi = () =>
+        postJson(
+          `http://127.0.0.1:${getServerPort()}`,
+          '/api/printers/print-bill',
+          { orderId },
+          serverToken,
+        );
+      const denied = await printOnMainApi();
+      assertEqualOrThrow(denied.status, 403, 'server without bills.print cannot print bills');
+      assertEqualOrThrow(
+        denied.body?.code,
+        'BILL_PRINTING_DISABLED',
+        'denial keeps its error code',
+      );
+      db.prepare(
+        `INSERT INTO user_permission_overrides (user_id, permission_id, effect, updated_by)
+         VALUES (?, 'bills.print', 'allow', ?)`,
+      ).run(serverId, ownerId);
+      assertEqualOrThrow(
+        (await printOnMainApi()).status,
+        400,
+        'server granted bills.print reaches the printer lookup',
+      );
+      db.prepare('DELETE FROM user_permission_overrides WHERE user_id = ?').run(serverId);
 
       // When server_app_bill_printing_enabled is 'true', requests forward to main API (returns 400 when no default printer configured)
       db.prepare(

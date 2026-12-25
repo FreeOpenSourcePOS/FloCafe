@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import { partnerTicketFields } from '../main/services/partners/ticket';
 import { formatReceipt } from '../main/printers/thermal';
 import { partnerReceiptLines } from '../main/services/partners/ticket';
+import { receiptExtraLines } from '../main/services/receipt-extra-lines';
 import { renderKotViaDocument } from '../main/printers/document-kot';
 
 const db = new Database(':memory:');
@@ -67,6 +68,23 @@ assert.deepEqual(partnerReceiptLines(db, { id: 10 }, 'en'), [
   'Cash on Delivery',
 ]);
 assert.deepEqual(partnerReceiptLines(db, { id: 99 }, 'en'), []);
+
+assert.deepEqual(
+  receiptExtraLines(db as never, { id: 10 }, 'en', {
+    split_group_id: 'g',
+    split_label: ' Guest\n2 ',
+  }),
+  ['Guest 2', 'Pickup code: K7Q2', 'Delivered by partner rider', 'Cash on Delivery'],
+  'a split check names its guest first',
+);
+assert.deepEqual(
+  receiptExtraLines(db as never, { id: 99 }, 'en', {
+    split_group_id: null,
+    split_label: 'Guest 2',
+  }),
+  [],
+  'an unsplit bill prints no guest label',
+);
 
 const receiptFor = (template: string, partner: string[]): string =>
   formatReceipt(

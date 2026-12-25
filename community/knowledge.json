@@ -33,8 +33,8 @@
       "id": "split-payments",
       "title": "Split bills and mixed payments",
       "status": "shipped",
-      "summary": "Split a bill equally or by items, and combine cash, card, your own payment methods and loyalty points on one order.",
-      "keywords": ["divide", "tender"],
+      "summary": "Split a bill equally or by items, print each guest's check before they pay, and combine cash, card, your own payment methods and loyalty points on one order.",
+      "keywords": ["divide", "tender", "pre-check", "guest check"],
       "code": ["main/routes/bills.ts"],
       "links": ["https://flopos.com/documentation/pos/payments-checkout"]
     },

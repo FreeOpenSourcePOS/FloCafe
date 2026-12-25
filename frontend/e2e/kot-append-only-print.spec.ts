@@ -731,6 +731,27 @@ test('dine-in parent bill printing stops when another terminal splits its check'
         () => (window as Window & { __billPrintHtml?: string[] }).__billPrintHtml?.length,
       ),
     ).toBe(0);
+
+    await page.getByRole('button', { name: 'Print Bill: Guest 2' }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as Window & { __billPrintHtml?: string[] }).__billPrintHtml?.length,
+        ),
+      )
+      .toBe(1);
+    const guestReceipt = await page.evaluate(
+      () => (window as Window & { __billPrintHtml?: string[] }).__billPrintHtml?.[0] ?? '',
+    );
+    expect(guestReceipt).toContain('Guest 2');
+    expect(guestReceipt).not.toContain('Guest 1');
+    const splitBills = await page.request.get(`${BASE}/api/bills?order_id=${fixture.order.id}`, {
+      headers,
+    });
+    const statuses = (await splitBills.json()).bills.map(
+      (entry: { payment_status: string }) => entry.payment_status,
+    );
+    expect(statuses).toEqual(['unpaid', 'unpaid']);
     expect(generateRequests).toBe(0);
   } catch (error) {
     testError = error;

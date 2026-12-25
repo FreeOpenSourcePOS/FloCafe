@@ -15,6 +15,7 @@ import { ForwardError } from './api-forward';
 import { publicCodeHashes, readOrderingSite } from '../table-qr';
 import { publicManualMethods } from '../online-payments/manual';
 import { readOnlinePaymentSettings } from '../online-payments/settings';
+import { compareNatural } from '../../../shared/natural-sort';
 
 type Row = Record<string, any>;
 
@@ -116,11 +117,13 @@ export function buildPublicMenu(): PublicMenu {
   const site = readOrderingSite();
   const tables = (
     db.prepare('SELECT id, number FROM tables WHERE is_active = 1 ORDER BY number').all() as Row[]
-  ).map((table) => ({
-    id: table.id,
-    label: String(table.number),
-    token_hash: codes.tables.get(table.id) ?? null,
-  }));
+  )
+    .sort((a, b) => compareNatural(a.number, b.number))
+    .map((table) => ({
+      id: table.id,
+      label: String(table.number),
+      token_hash: codes.tables.get(table.id) ?? null,
+    }));
 
   const { currency, fraction_digits } = money();
   const payments = readOnlinePaymentSettings();

@@ -968,6 +968,7 @@ function OrderDetailContent({
               ))}
             </div>
             <UndoSplitButton
+              orderStatus={order.status}
               splitBills={splitBills}
               onUndone={() => void onItemEditResolved?.(order.id)}
             />

@@ -12,6 +12,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 };
 
 const assert = require('node:assert/strict');
+const { canUndoSplit } = require('../shared/split-check');
 const jwt = require('jsonwebtoken');
 const {
   initTestDb,
@@ -198,6 +199,13 @@ async function main() {
     db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?").run(closed.order.id);
     assert.equal((await undo(closed.bills[0].id)).status, 409, 'a cancelled order stays split');
     assert.equal(billsOf(closed.order.id).length, 3);
+
+    // The button follows the same rule, so a closed order never offers an undo that is refused.
+    const open = billsOf(closed.order.id);
+    assert.equal(canUndoSplit('served', open), true);
+    for (const status of ['completed', 'cancelled'])
+      assert.equal(canUndoSplit(status, open), false, `${status} order offers no undo`);
+    assert.equal(canUndoSplit('served', billsOf(paid.order.id)), false);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     closeDatabase();

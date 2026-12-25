@@ -170,6 +170,7 @@ async function main() {
     const plain = { variants: [], addon_groups: [] };
     const withVariant = { variants: [{ is_active: 1 }] };
     const withAddons = { addon_groups: [{ is_active: true }] };
+    const noChoices = { addon_groups: [{ is_active: true, addons: [{ is_active: false }] }] };
     const inactiveOnly = { variants: [{ is_active: 0 }], addon_groups: [{ is_active: false }] };
     for (const product of [plain, withVariant, withAddons]) {
       assert.equal(showItemNoteInput('always', product), true);
@@ -177,6 +178,7 @@ async function main() {
     }
     assert.equal(showItemNoteInput('without_options', plain), true);
     assert.equal(showItemNoteInput('without_options', inactiveOnly), true);
+    assert.equal(showItemNoteInput('without_options', noChoices), true);
     assert.equal(showItemNoteInput('without_options', withVariant), false);
     assert.equal(showItemNoteInput('without_options', withAddons), false);
     assert.equal(showItemNoteInput('never', plain, 'no onions'), true);

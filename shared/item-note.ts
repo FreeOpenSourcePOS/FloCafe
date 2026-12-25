@@ -19,12 +19,22 @@ export function showItemNoteInput(
   mode: ItemNoteMode,
   product: {
     variants?: readonly { is_active?: boolean | number | null }[] | null;
-    addon_groups?: readonly { is_active?: boolean | number | null }[] | null;
+    addon_groups?:
+      | readonly {
+          is_active?: boolean | number | null;
+          addons?: readonly { is_active?: boolean | number | null }[];
+        }[]
+      | null;
   },
   existingNote?: string | null,
 ): boolean {
   if (existingNote?.trim() || mode === 'always') return true;
   if (mode === 'never') return false;
   const hasVariants = (product.variants || []).some((variant) => Boolean(variant.is_active));
-  return !hasVariants && !(product.addon_groups || []).some((group) => group.is_active !== false);
+  const hasAddons = (product.addon_groups || []).some(
+    (group) =>
+      group.is_active !== false &&
+      (!group.addons || group.addons.some((addon) => Boolean(addon.is_active))),
+  );
+  return !hasVariants && !hasAddons;
 }

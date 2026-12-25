@@ -129,6 +129,15 @@ test('suppresses diagnostics prompt and shown event when cloud deletion blocks c
   expect(tracker.callOrder).toEqual([]);
 });
 
+test('sits below the page instead of over its controls', async ({ page }) => {
+  await setupDiagnosticsPromptRoutes(page);
+  await openPromptOnSupport(page);
+
+  const content = await page.locator('[data-tour="page-content"]').boundingBox();
+  const prompt = await page.getByTestId('diagnostics-prompt').boundingBox();
+  expect(content!.y + content!.height).toBeLessThanOrEqual(prompt!.y + 1);
+});
+
 test('persists consent and transmission before posting accepted', async ({ page }) => {
   const tracker = await setupDiagnosticsPromptRoutes(page);
   await openPromptOnSupport(page);

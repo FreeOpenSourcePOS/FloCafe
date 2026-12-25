@@ -11,15 +11,17 @@ import { tenantCan } from '@/lib/permissions';
 import type { Bill } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
-import { isSettledCheck } from '../../../../shared/split-check';
+import { canUndoSplit } from '../../../../shared/split-check';
 
-/** Merges unpaid split checks back into one bill; hidden once any check has a payment. */
+/** Merges unpaid split checks back into one bill; hidden once a check is paid or the order is closed. */
 export default function UndoSplitButton({
+  orderStatus,
   splitBills,
   onUndone,
   disabled = false,
   className,
 }: {
+  orderStatus: string;
   splitBills: Bill[];
   onUndone: () => void;
   disabled?: boolean;
@@ -30,11 +32,7 @@ export default function UndoSplitButton({
   const { confirm, ConfirmDialog } = useConfirm();
   const [undoing, setUndoing] = useState(false);
 
-  if (
-    splitBills.length === 0 ||
-    splitBills.some(isSettledCheck) ||
-    !tenantCan(currentTenant, 'bills.generate')
-  )
+  if (!canUndoSplit(orderStatus, splitBills) || !tenantCan(currentTenant, 'bills.generate'))
     return null;
 
   const handleUndo = async () => {

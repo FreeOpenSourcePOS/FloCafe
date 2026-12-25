@@ -638,7 +638,7 @@
       "summary": "With a long table list, the round sound button covered the last table even after scrolling to the end, so it could not be tapped. The end of the page now stays clear of it.",
       "version": "unreleased",
       "code": ["frontend/src/app/server-standalone/page.tsx"],
-      "links": ["https://flopos.com/documentation/server-app/server-app-setup"]
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1874"]
     },
     {
       "id": "refused-order-reason",

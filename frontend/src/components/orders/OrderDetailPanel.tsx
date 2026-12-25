@@ -1,5 +1,6 @@
 'use client';
 
+import { AddItemsButton } from '@/components/orders/AddItemsButton';
 import KitchenTicketReprint from '@/components/orders/KitchenTicketReprint';
 import OrderChannelExtras from './OrderChannelExtras';
 import { useState } from 'react';
@@ -73,6 +74,7 @@ import {
   whatsappReceiptStatusBadge,
   ORDER_TYPE_KEYS,
 } from './OrderCard';
+import UndoSplitButton from '@/components/pos/UndoSplitButton';
 import { HistoryButton } from '@/components/audit/EntityHistory';
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
@@ -251,7 +253,6 @@ function OrderDetailContent({
   const customerEditLocked = isOrderCustomerEditLocked(order);
   const itemEditLocked = isOrderItemEditLocked(order);
   const canCheckout = canCheckoutOrder(order);
-  const canAddItems = !isPaid && !itemEditLocked;
   const canSendWhatsAppReceipt =
     (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
   const cancelRequiresPin =
@@ -366,26 +367,28 @@ function OrderDetailContent({
             />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {(bill ||
-              (onPrintOrder && order.type === 'dine_in' && order.status !== 'cancelled')) && (
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => {
-                  if (bill) onPrint(bill.id);
-                  else if (onPrintOrder) onPrintOrder(order);
-                }}
-                disabled={(bill && printingBillId === bill.id) || generatingBillId === order.id}
-                className="size-9 rounded-lg border-border/70 text-muted-foreground hover:text-foreground"
-                title={printCount > 0 ? tCommon('reprint') : tCommon('print')}
-              >
-                {(bill && printingBillId === bill.id) || generatingBillId === order.id ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <Printer size={17} />
-                )}
-              </Button>
-            )}
+            {/* A split order prints per check from the list below, never an arbitrary one. */}
+            {!(hasUnpaidSplitBills && order.status !== 'cancelled') &&
+              (bill ||
+                (onPrintOrder && order.type === 'dine_in' && order.status !== 'cancelled')) && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    if (bill) onPrint(bill.id);
+                    else if (onPrintOrder) onPrintOrder(order);
+                  }}
+                  disabled={(bill && printingBillId === bill.id) || generatingBillId === order.id}
+                  className="size-9 rounded-lg border-border/70 text-muted-foreground hover:text-foreground"
+                  title={printCount > 0 ? tCommon('reprint') : tCommon('print')}
+                >
+                  {(bill && printingBillId === bill.id) || generatingBillId === order.id ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <Printer size={17} />
+                  )}
+                </Button>
+              )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -941,6 +944,17 @@ function OrderDetailContent({
                     name={splitBill.bill_number}
                     iconOnly
                   />
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={() => onPrint(splitBill.id)}
+                    disabled={printingBillId === splitBill.id}
+                    className="touch-target shrink-0"
+                    aria-label={`${tReceipt('printBill')}: ${splitBill.split_label || splitBill.bill_number}`}
+                    title={tReceipt('printBill')}
+                  >
+                    <Printer size={15} />
+                  </Button>
                   {canPaySplitBill(splitBill) && onPayBill && (
                     <Button
                       size="sm"
@@ -953,16 +967,29 @@ function OrderDetailContent({
                 </div>
               ))}
             </div>
-            {canRefund && hasEligibleRefund && (
-              <Button
-                variant="outline"
-                onClick={() => onRefund(order, paidBills)}
-                className="shrink-0 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
-              >
-                <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
-                {tOrders('refundButton')}
-              </Button>
-            )}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <AddItemsButton
+                order={order}
+                onAddItems={onAddItems}
+                className="touch-target flex-1 min-w-[7rem]"
+              />
+              <UndoSplitButton
+                orderStatus={order.status}
+                splitBills={splitBills}
+                onUndone={() => void onItemEditResolved?.(order.id)}
+                className="flex-1 min-w-[7rem] h-auto whitespace-normal rounded-md text-xs"
+              />
+              {canRefund && hasEligibleRefund && (
+                <Button
+                  variant="outline"
+                  onClick={() => onRefund(order, paidBills)}
+                  className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
+                >
+                  <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
+                  {tOrders('refundButton')}
+                </Button>
+              )}
+            </div>
           </div>
         ) : !canCheckout ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -1032,16 +1059,7 @@ function OrderDetailContent({
               <CreditCard size={15} className="me-1.5" />
               {checkoutButtonLabel}
             </Button>
-            {canAddItems && (
-              <Button
-                variant="outline"
-                onClick={() => onAddItems(order)}
-                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/40 dark:hover:text-green-300 font-semibold text-xs"
-              >
-                <Plus size={15} className="me-1.5" />
-                {tOrders('addItem')}
-              </Button>
-            )}
+            <AddItemsButton order={order} onAddItems={onAddItems} className="flex-1 min-w-[7rem]" />
             {canRefund && hasEligibleRefund && (
               <Button
                 variant="outline"

@@ -310,6 +310,20 @@ async function main() {
     assertEqualOrThrow(stillThere.n, 2, 'Tables land on "Mezz"');
     console.log(`   ✓ "Mezzanine Level" → "Mezz" via ${encodedFloorEscaped}`);
 
+    console.log('\n─── Tables list in natural name order ───');
+    for (const number of ['Table10', 'Table2', 'table1', 'Table9']) {
+      db.prepare(
+        `INSERT INTO tables (id, number, capacity, floor, created_at, updated_at)
+         VALUES (?, ?, 4, 'Natural', ?, ?)`,
+      ).run(`tbl-nat-${number}`, number, now(), now());
+    }
+    const natural = await api(baseUrl, '/api/tables?floor=Natural', { headers: ownerAuth });
+    assertEqualOrThrow(
+      natural.data.tables.map((table: { name: string }) => table.name).join(','),
+      'table1,Table2,Table9,Table10',
+      'numbers inside table names sort by value',
+    );
+
     console.log('\n✅ All floor management scenarios passed');
   } catch (error: any) {
     console.error('\n✗ Test failed:', error?.message || error);

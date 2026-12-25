@@ -21,6 +21,7 @@ import {
 } from '../services/table-fields';
 import { revokeTableCode } from '../services/table-qr';
 import { bulkTableRoutes } from './bulk-tables';
+import { compareNatural } from '../../shared/natural-sort';
 
 const router = Router();
 
@@ -160,7 +161,9 @@ router.get('/', requirePermission('tables.view'), (req: Request, res: Response) 
 
     query += ' ORDER BY number';
 
-    const rows = db.prepare(query).all(...params);
+    const rows = (db.prepare(query).all(...params) as { number: string }[]).sort((a, b) =>
+      compareNatural(a.number, b.number),
+    );
     const userId = (req as Request & { user?: { userId?: string } }).user?.userId || '';
     const includeReservationCustomer = hasPermission(userId, 'customers.view');
     const includeOrderItems =

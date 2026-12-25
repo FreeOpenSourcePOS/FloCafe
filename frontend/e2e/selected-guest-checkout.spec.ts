@@ -389,6 +389,36 @@ test('cancelling the guest payment screen keeps the split unpaid', async ({ page
 
   const bills = await readOrderBills(request, order.id);
   expect(bills).toHaveLength(2);
+
+  // Each check prints on its own from the order detail, not just the first one.
+  const lastCheck = bills.reduce((last, bill) => (bill.id > last.id ? bill : last));
+  await page.getByRole('button', { name: `Print Bill: ${lastCheck.split_label}` }).click();
+  const printedRead = page.waitForRequest(
+    (browserRequest) => new URL(browserRequest.url()).pathname === `/api/bills/${lastCheck.id}`,
+  );
+  await page.getByRole('button', { name: 'Confirm Print' }).click();
+  await printedRead;
+
+  // With nothing paid, the split can be undone into the original bill.
+  await page.goto(`${BASE}/orders`);
+  await page
+    .getByRole('button')
+    .filter({ hasText: `#${order.order_number}` })
+    .click();
+  await expect(page.getByRole('button', { name: 'Undo split' })).toBeVisible();
+  // The check that goes away was printed, so the merged bill's next print is a reprint.
+  const printed = await request.post(`${BASE}/api/bills/${lastCheck.id}/print`, {
+    headers: managerHeaders,
+    data: { print_type: 'receipt' },
+  });
+  expect(printed.ok()).toBeTruthy();
+  await page.getByRole('button', { name: 'Undo split' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByRole('button', { name: 'Undo split' })).toHaveCount(0);
+  await expect(page.getByTitle('Reprint', { exact: true }).first()).toBeVisible();
+  const merged = await readOrderBills(request, order.id);
+  expect(merged).toHaveLength(1);
+  expect(merged[0].id).toBe(Math.min(...bills.map((bill) => bill.id)));
   expect(bills.every((bill) => bill.payment_status === 'unpaid')).toBe(true);
   expect(bills.every((bill) => Number(bill.paid_amount) === 0)).toBe(true);
   expect(paymentRequests).toEqual([]);
@@ -1120,5 +1150,216 @@ test('POS table picker stays clickable after removing a customer at 1280px', asy
       headers: managerHeaders,
       data: originalBusiness,
     });
+  }
+});
+
+type SplitTable = { tableName: string; orderId: number; billIds: number[] };
+
+/** A postpaid table with one order split into Guest 1, Guest 2 and Guest 3 (one coffee each). */
+async function seedSplitTable(page: Page): Promise<SplitTable & { restore: () => Promise<void> }> {
+  const businessResponse = await page.request.get(`${BASE}/api/settings/business`, {
+    headers: managerHeaders,
+  });
+  expect(businessResponse.ok()).toBeTruthy();
+  const originalBusiness = await businessResponse.json();
+  const tableName = `E2E-SPLIT-${Date.now()}`;
+  const update = await page.request.put(`${BASE}/api/settings/business`, {
+    headers: managerHeaders,
+    data: { ...originalBusiness, billing_type: 'postpaid', tables_required: true },
+  });
+  expect(update.ok()).toBeTruthy();
+  const tableResponse = await page.request.post(`${BASE}/api/tables`, {
+    headers: managerHeaders,
+    data: { number: tableName, capacity: 4 },
+  });
+  expect(tableResponse.ok()).toBeTruthy();
+  const tableId = (await tableResponse.json()).table.id;
+  const orderResponse = await page.request.post(`${BASE}/api/orders`, {
+    headers: managerHeaders,
+    data: {
+      table_id: tableId,
+      type: 'dine_in',
+      guest_count: 3,
+      items: [{ product_id: 'e2e-product', quantity: 3 }],
+    },
+  });
+  expect(orderResponse.status()).toBe(201);
+  const order = (await orderResponse.json()).order;
+  const generated = await page.request.post(`${BASE}/api/bills/generate`, {
+    headers: managerHeaders,
+    data: { order_id: order.id },
+  });
+  expect(generated.ok()).toBeTruthy();
+  const itemId = order.items[0].id;
+  const split = await page.request.post(
+    `${BASE}/api/bills/${(await generated.json()).bill.id}/split-check`,
+    {
+      headers: managerHeaders,
+      data: {
+        checks: [1, 2, 3].map((guest) => ({
+          label: `Guest ${guest}`,
+          items: [{ order_item_id: itemId, quantity: 1 }],
+        })),
+      },
+    },
+  );
+  expect(split.status()).toBe(201);
+  const bills = await readOrderBills(page.request, order.id);
+  return {
+    tableName,
+    orderId: order.id,
+    billIds: bills.map((bill) => bill.id),
+    restore: async () => {
+      await page.request.post(`${BASE}/api/tables/${tableId}/deactivate`, {
+        headers: managerHeaders,
+      });
+      await page.request.put(`${BASE}/api/settings/business`, {
+        headers: managerHeaders,
+        data: originalBusiness,
+      });
+    },
+  };
+}
+
+/** Puts one coffee in the POS cart and opens the occupied table's checkout. */
+async function cartOneItemOnTable(page: Page, tableName: string): Promise<void> {
+  await page.goto(`${BASE}/pos`);
+  await expect(page.getByTestId('pos-product-grid')).toBeVisible();
+  await page.getByTestId('pos-product-card').filter({ hasText: 'E2E Coffee' }).first().click();
+  await page.getByRole('button', { name: /Select Table|Table: / }).click();
+  await expect(page.getByRole('heading', { name: 'Select Table' })).toBeVisible();
+  await page.getByRole('button').filter({ hasText: tableName }).click();
+  await expect(page.getByRole('button', { name: /Add 1 item to order/i })).toBeVisible();
+}
+
+const billTotals = async (request: APIRequestContext, orderId: number) =>
+  Object.fromEntries(
+    (await readOrderBills(request, orderId)).map((bill) => [bill.split_label, bill]),
+  ) as Record<string, GuestBill>;
+
+/** The bill row itself, without the order it hangs off. */
+async function checkSnapshot(request: APIRequestContext, billId: number): Promise<string> {
+  const { order: _order, ...bill } = (await readBillDetail(request, billId)).bill;
+  return JSON.stringify(bill);
+}
+
+test('an item added at the table goes on the chosen guest check, and a paid check never changes', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const table = await seedSplitTable(page);
+  try {
+    const before = await billTotals(request, table.orderId);
+    await login(page);
+    await cartOneItemOnTable(page, table.tableName);
+    await page.getByRole('button', { name: /Add 1 item to order/i }).click();
+    const dialog = page.getByRole('dialog', { name: 'Which check?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: /Guest 2/ }).click();
+    await expect(page.getByText(/Items added to order/)).toBeVisible();
+
+    const afterFirst = await billTotals(request, table.orderId);
+    expect(Number(afterFirst['Guest 2'].total)).toBeGreaterThan(Number(before['Guest 2'].total));
+    expect(Number(afterFirst['Guest 1'].total)).toBeLessThan(Number(afterFirst['Guest 2'].total));
+    const detail = await readBillDetail(request, afterFirst['Guest 2'].id);
+    // The check's own lines: its original coffee plus the one just added.
+    expect(detail.bill.order.items.reduce((sum, item) => sum + Number(item.quantity), 0)).toBe(2);
+
+    // Guest 1 pays and leaves; the next add only offers the two checks still open.
+    const paid = await request.post(`${BASE}/api/bills/${afterFirst['Guest 1'].id}/payments`, {
+      headers: managerHeaders,
+      data: { payments: [{ method: 'cash', amount: afterFirst['Guest 1'].balance }] },
+    });
+    expect(paid.ok()).toBeTruthy();
+    const paidSnapshot = await checkSnapshot(request, afterFirst['Guest 1'].id);
+
+    await cartOneItemOnTable(page, table.tableName);
+    await page.getByRole('button', { name: /Add 1 item to order/i }).click();
+    const secondDialog = page.getByRole('dialog', { name: 'Which check?' });
+    await expect(secondDialog).toBeVisible();
+    await expect(secondDialog.getByRole('button', { name: /Guest 1/ })).toHaveCount(0);
+    await secondDialog.getByRole('button', { name: /Guest 3/ }).click();
+    await expect(page.getByText(/Items added to order/)).toBeVisible();
+
+    const afterSecond = await billTotals(request, table.orderId);
+    expect(Number(afterSecond['Guest 3'].total)).toBeGreaterThan(
+      Number(afterFirst['Guest 3'].total),
+    );
+    expect(Number(afterSecond['Guest 2'].total)).toBe(Number(afterFirst['Guest 2'].total));
+    expect(await checkSnapshot(request, afterSecond['Guest 1'].id)).toBe(paidSnapshot);
+  } finally {
+    await table.restore();
+  }
+});
+
+test('cancelling the check choice keeps the cart and saves nothing', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const table = await seedSplitTable(page);
+  try {
+    const before = await readOrderBills(request, table.orderId);
+    await login(page);
+    await cartOneItemOnTable(page, table.tableName);
+    await page.getByRole('button', { name: /Add 1 item to order/i }).click();
+    const dialog = page.getByRole('dialog', { name: 'Which check?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(page.getByRole('button', { name: /Add 1 item to order/i })).toBeVisible();
+    expect(await readOrderBills(request, table.orderId)).toEqual(before);
+  } finally {
+    await table.restore();
+  }
+});
+
+test('the orders page adds items to an open check after Guest 1 has paid', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  await setOrdersLayout(page, 'split', BASE, ordersLayoutToken);
+  const table = await seedSplitTable(page);
+  try {
+    const before = await billTotals(request, table.orderId);
+    const paid = await request.post(`${BASE}/api/bills/${before['Guest 1'].id}/payments`, {
+      headers: managerHeaders,
+      data: { payments: [{ method: 'cash', amount: before['Guest 1'].balance }] },
+    });
+    expect(paid.ok()).toBeTruthy();
+    const paidSnapshot = await checkSnapshot(request, before['Guest 1'].id);
+    const orderResponse = await request.get(`${BASE}/api/orders/${table.orderId}`, {
+      headers: managerHeaders,
+    });
+    const orderNumber = (await orderResponse.json()).order.order_number;
+
+    await login(page);
+    await page.goto(`${BASE}/orders`);
+    await page
+      .getByRole('button')
+      .filter({ hasText: `#${orderNumber}` })
+      .click();
+    await page.getByRole('button', { name: 'Add Item', exact: true }).click();
+    const addHeading = page.getByRole('heading', { name: `Add Items to Order #${orderNumber}` });
+    await expect(addHeading).toBeVisible();
+    await page.getByRole('button', { name: /^E2E Coffee/ }).click();
+    await page.getByRole('button', { name: 'Add 1 Item(s)' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Which check?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Guest 1/ })).toHaveCount(0);
+    // An unforced click fails if the add-items modal underneath intercepts it.
+    await dialog.getByRole('button', { name: /Guest 2/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(addHeading).toHaveCount(0);
+
+    const after = await billTotals(request, table.orderId);
+    expect(Number(after['Guest 2'].total)).toBeGreaterThan(Number(before['Guest 2'].total));
+    expect(Number(after['Guest 3'].total)).toBe(Number(before['Guest 3'].total));
+    expect(await checkSnapshot(request, before['Guest 1'].id)).toBe(paidSnapshot);
+    const detail = await readBillDetail(request, after['Guest 2'].id);
+    expect(detail.bill.order.items.reduce((sum, item) => sum + Number(item.quantity), 0)).toBe(2);
+  } finally {
+    await table.restore();
   }
 });

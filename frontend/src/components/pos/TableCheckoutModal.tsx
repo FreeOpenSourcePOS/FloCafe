@@ -9,6 +9,7 @@ import { useTranslations } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import toast from 'react-hot-toast';
 import type { Table, Order, Bill, OrderItem } from '@/lib/types';
+import UndoSplitButton from '@/components/pos/UndoSplitButton';
 import { SplitCheckModal } from '@/components/pos/SplitCheckModal';
 import { useAuthStore } from '@/store/auth';
 import { tenantCan } from '@/lib/permissions';
@@ -19,7 +20,7 @@ import { useOrderItemRemoval } from '@/hooks/use-order-item-removal';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
 import {
   canCheckoutOrder,
-  isOrderItemEditLocked,
+  isOrderAddItemsLocked,
   isOrderSettledPaid,
 } from '@/lib/order-payment-state';
 import {
@@ -79,13 +80,14 @@ export default function TableCheckoutModal({
     return fmt(Number.isFinite(subtotal) ? subtotal : 0);
   };
   const [order, setOrder] = useState<Order | null>(null);
-  const itemRemoval = useOrderItemRemoval(order?.id ?? 0, () => {
+  const reloadOrder = () => {
     if (!order) return;
     api
       .get(`/orders/${order.id}`)
       .then(({ data }) => setOrder(data.order as Order))
       .catch(() => toast.error(t('loadOrderFailed')));
-  });
+  };
+  const itemRemoval = useOrderItemRemoval(order?.id ?? 0, reloadOrder);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [addingItems, setAddingItems] = useState(false);
@@ -292,6 +294,24 @@ export default function TableCheckoutModal({
     }
   };
 
+  const handlePrintSplitCheck = async (splitCheck: Bill) => {
+    if (!order || !onPrintBill || printingBill) return;
+    const reservedWindow = reservePrintWindow?.();
+    let windowTransferred = false;
+    setPrintingBill(true);
+    try {
+      // The bill endpoint returns only this check's own share of the items.
+      const { data } = await api.get(`/bills/${splitCheck.id}`);
+      windowTransferred = true;
+      await onPrintBill(data.bill as Bill, reservedWindow);
+    } catch {
+      toast.error(tOrders('printReceiptFailed'));
+    } finally {
+      if (!windowTransferred && reservedWindow && !reservedWindow.closed) reservedWindow.close();
+      setPrintingBill(false);
+    }
+  };
+
   const handleSplitCheck = async (sourceBill?: Bill) => {
     if (!order) return;
     setGenerating(true);
@@ -376,8 +396,7 @@ export default function TableCheckoutModal({
   const splitBills = (order.bills || []).filter((bill) => Boolean(bill.split_group_id));
   const canCheckout = canCheckoutOrder(order);
   const isPaidOrder = isOrderSettledPaid(order);
-  const itemEditLocked = isOrderItemEditLocked(order);
-  const canAddItems = canCheckout && !itemEditLocked;
+  const canAddItems = canCheckout && !isOrderAddItemsLocked(order);
   const canCloseTable = isPaidOrder && canUpdateOrderStatus;
   const showPrintBillButton = splitBills.length === 0 && (Boolean(order.bill) || canGenerateBill);
   const printBillButton = showPrintBillButton ? (
@@ -593,6 +612,19 @@ export default function TableCheckoutModal({
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-2">
+                      {onPrintBill && canReadBills && (
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          className="touch-target rounded-lg bg-card dark:border-white/10"
+                          aria-label={`${tReceipt('printBill')}: ${bill.split_label || bill.bill_number}`}
+                          title={tReceipt('printBill')}
+                          onClick={() => handlePrintSplitCheck(bill)}
+                          disabled={generating || printingBill || closingTable}
+                        >
+                          <Printer size={15} />
+                        </Button>
+                      )}
                       {splitChecksEnabled &&
                         canReadBills &&
                         order.type === 'dine_in' &&
@@ -622,6 +654,12 @@ export default function TableCheckoutModal({
                     </div>
                   </div>
                 ))}
+                <UndoSplitButton
+                  orderStatus={order.status}
+                  splitBills={splitBills}
+                  onUndone={reloadOrder}
+                  disabled={generating || printingBill || closingTable}
+                />
               </div>
             )}
 
@@ -742,6 +780,15 @@ export default function TableCheckoutModal({
                   {generating ? t('generating') : t('checkout')}
                 </Button>
               </div>
+            ) : canAddItems ? (
+              <Button
+                variant="outline"
+                className="w-full rounded-xl bg-card dark:border-white/10"
+                onClick={() => onAddItems(table, order)}
+                disabled={generating || printingBill || closingTable}
+              >
+                {t('addItems')}
+              </Button>
             ) : null}
           </div>
         </div>

@@ -13,6 +13,7 @@ read | GET bills/:id/print-history | bills.read | When a bill was printed
 read | GET bills/:id/retention | bills.delete+bills.read | What removing a bill would affect
 screen | POST bills/:id/retention | bills.delete+bills.read | Archive or remove a bill | action confirmation deactivateCustomer reversePoints
 write | POST bills/:id/split-check | bills.generate | Split a bill into several checks | checks
+approve | POST bills/:id/undo-split | bills.generate | Merge unpaid split checks back into one bill
 write | POST bills/generate | bills.generate | Create the bill for an order | order_id
 read | GET bills/order/:orderId | bills.read | Get the bill of an order
 screen | POST cash-closures | cash.day-close | Close the business day | business_date opening_float_cents counted_cash_cents notes
@@ -94,7 +95,7 @@ screen | POST orders/:id/coupon | coupons.redeem | Use a coupon on an order | co
 write | PATCH orders/:id/customer | orders.customer.update | Set the customer of an order | customer_id
 screen | PATCH orders/:id/discount | orders.discount.apply | Discount an order | discount_type discount_value discount_reason replace_coupon
 screen | POST orders/:id/discount | orders.discount.apply | Discount an order | discount_type discount_value discount_reason replace_coupon
-write | POST orders/:id/items | orders.create | Add items to an open order | items special_instructions
+write | POST orders/:id/items | orders.create | Add items to an open order | items special_instructions split_bill_id
 screen | PATCH orders/:id/items/:itemId/discount | orders.discount.apply | Discount an order line | discount_type discount_value
 screen | POST orders/:id/items/:itemId/discount | orders.discount.apply | Discount an order line | discount_type discount_value
 screen | PATCH orders/:id/items/:itemId/price | orders.item.price_override | Override the price of an order line | price reason

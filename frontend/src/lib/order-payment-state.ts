@@ -176,6 +176,22 @@ export function isOrderItemEditLocked(
   );
 }
 
+/**
+ * Whether items can no longer be added. A split order stays open while any check is still unpaid
+ * or partial; removing or editing items keeps using isOrderItemEditLocked.
+ */
+export function isOrderAddItemsLocked(
+  order: Pick<Order, 'status' | 'scheduled_for' | 'release_status' | 'bill' | 'bills'>,
+): boolean {
+  const bills = getOrderBills(order);
+  if (!bills.some((bill) => bill.split_group_id)) return isOrderItemEditLocked(order);
+  if (order.status === 'completed' || order.status === 'cancelled') return true;
+  if (isScheduledOrderEditLocked(order)) return true;
+  if (bills.some((b) => ['partially_refunded', 'refunded'].includes(String(b.payment_status))))
+    return true;
+  return !bills.some((b) => isPayableBillStatus(b.payment_status));
+}
+
 export function getCancelOrderFailureKind(
   error: unknown,
 ): 'refund_required_before_cancel' | 'pin_required' | 'generic' {

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "features": [
     {
       "id": "install",
@@ -33,9 +33,9 @@
       "id": "split-payments",
       "title": "Split bills and mixed payments",
       "status": "shipped",
-      "summary": "Split a bill equally or by items, and combine cash, card, your own payment methods and loyalty points on one order.",
-      "keywords": ["divide", "tender"],
-      "code": ["main/routes/bills.ts"],
+      "summary": "Split a bill equally or by items, print each guest's check before they pay, undo a split until someone pays, add items to one guest's check after the split, and combine cash, card, your own payment methods and loyalty points on one order.",
+      "keywords": ["divide", "tender", "pre-check", "guest check", "undo split", "merge checks", "add items after split"],
+      "code": ["main/routes/bills.ts", "main/routes/bill-split-undo.ts", "main/services/split-check-items.ts"],
       "links": ["https://flopos.com/documentation/pos/payments-checkout"]
     },
     {
@@ -632,6 +632,14 @@
     }
   ],
   "fixes": [
+    {
+      "id": "waiter-app-sound-button-overlap",
+      "title": "Sound button covered the last table in the waiter app",
+      "summary": "With a long table list, the round sound button covered the last table even after scrolling to the end, so it could not be tapped. The end of the page now stays clear of it.",
+      "version": "unreleased",
+      "code": ["frontend/src/app/server-standalone/page.tsx"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1874"]
+    },
     {
       "id": "refused-order-reason",
       "title": "No clear reason when an order was refused",

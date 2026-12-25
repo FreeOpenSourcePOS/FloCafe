@@ -42,6 +42,7 @@ import AddonModal from '@/components/pos/AddonModal';
 import ProductGrid from '@/components/pos/ProductGrid';
 import type { PosCategorySort, PosItemSort } from '@/lib/pos-sort';
 import MoveTableModal from '@/components/tables/MoveTableModal';
+import { useSplitCheckChoice } from '@/hooks/use-split-check-choice';
 import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
 import { ROLE_LABEL_KEYS } from '@/lib/i18n-enums';
 import { tenantCan } from '@/lib/permissions';
@@ -209,6 +210,10 @@ export default function ServerStandalonePage() {
   const [user, setUser] = useState<User | null>(null);
   const [disabled, setDisabled] = useState(false);
   const [regional, setRegional] = useState<ServerAppInfo | null>(null);
+  const { withSplitCheck, SplitCheckDialog } = useSplitCheckChoice(
+    (n) => money(n, regional),
+    user?.id,
+  );
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -1095,7 +1100,7 @@ export default function ServerStandalonePage() {
   // Stays quiet on 400 (no hardware printer configured) and 403 (owner hasn't enabled server bill printing).
   async function printOrderSlip(
     orderId: number,
-    _orderForPrint: Record<string, unknown>,
+    splitBillId: unknown,
     token: string,
     isCurrent: () => boolean,
   ) {
@@ -1103,7 +1108,7 @@ export default function ServerStandalonePage() {
     try {
       await api.post(
         '/api/printers/print-bill',
-        { orderId },
+        splitBillId ? { billId: splitBillId } : { orderId },
         { headers: { Authorization: `Bearer ${token}` } },
       );
     } catch (printError: unknown) {
@@ -1182,19 +1187,24 @@ export default function ServerStandalonePage() {
       if (!isCurrent()) return;
       const items = snapshot.draftLines.map((line) => cartItemToOrderItem(line));
       const specialInstructions = snapshot.orderNotes.trim() || undefined;
-      let orderId: number;
+      let orderId: number, splitBillId: unknown;
       let rawOrder: Record<string, unknown>;
       let newItems: OrderItem[];
       if (snapshot.orderId) {
-        const { data } = await api.post(
-          `/api/orders/${snapshot.orderId}/items`,
-          { items, special_instructions: specialInstructions },
-          {
-            headers: { 'Idempotency-Key': idempotencyKey, Authorization: `Bearer ${requestToken}` },
-          },
+        const url = `/api/orders/${snapshot.orderId}/items`;
+        const body = { items, special_instructions: specialInstructions };
+        const headers = {
+          'Idempotency-Key': idempotencyKey,
+          Authorization: `Bearer ${requestToken}`,
+        };
+        const { data } = await withSplitCheck(
+          (checkId) =>
+            api.post(url, checkId ? { ...body, split_bill_id: checkId } : body, { headers }),
+          isCurrent,
         );
         orderId = data.order.id;
         rawOrder = data.order;
+        splitBillId = data.split_bill_id;
         // Print only what this call added — omitting items reprints every pending item on the order.
         newItems =
           Array.isArray(data.added_items) && data.added_items.length > 0
@@ -1279,7 +1289,7 @@ export default function ServerStandalonePage() {
           requestToken,
           isCurrent,
         );
-        if (isCurrent()) await printOrderSlip(orderId, enrichedOrder, requestToken, isCurrent);
+        if (isCurrent()) await printOrderSlip(orderId, splitBillId, requestToken, isCurrent);
       })();
     } catch (error: unknown) {
       if (isCurrent()) toastApiError(error, t('couldNotSendOrder'), apiErrorT);
@@ -1872,8 +1882,8 @@ export default function ServerStandalonePage() {
           <p className="max-w-sm text-sm text-muted-foreground">{t('noTablesHint')}</p>
         </div>
       ) : (
-        <main className="mx-auto grid max-w-6xl min-w-0 gap-3 p-3 lg:grid-cols-[220px_1fr_340px]">
-          <section className="min-w-0 rounded-lg border border-border bg-card p-3">
+        <main className="mx-auto grid max-w-6xl min-w-0 gap-3 p-3 pb-20 lg:grid-cols-[220px_1fr_340px] lg:pb-3">
+          <section className="min-w-0 rounded-lg border border-border bg-card p-3 lg:pb-14">
             <h2 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
               {t('tables')}
             </h2>
@@ -2048,6 +2058,7 @@ export default function ServerStandalonePage() {
           }}
         />
       )}
+      {SplitCheckDialog}
       {api && (
         <AccountCredentialsDialog
           open={credentialsOpen}

@@ -312,6 +312,12 @@ test('OrdersPage renders Load More and fetches the next page when search is empt
         printDeliverySlip: async () => ({ success: true }),
       }),
     },
+    '@/hooks/use-split-check-choice': {
+      useSplitCheckChoice: () => ({
+        withSplitCheck: (send: () => unknown) => send(),
+        SplitCheckDialog: null,
+      }),
+    },
     '@/hooks/use-confirm': {
       useConfirm: () => ({
         confirm: async () => true,
@@ -745,6 +751,12 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
       usePrinterStore: () => ({
         printBill: async () => ({ success: true }),
         printDeliverySlip: async () => ({ success: true }),
+      }),
+    },
+    '@/hooks/use-split-check-choice': {
+      useSplitCheckChoice: () => ({
+        withSplitCheck: (send: () => unknown) => send(),
+        SplitCheckDialog: null,
       }),
     },
     '@/hooks/use-confirm': {
@@ -1594,6 +1606,12 @@ test('OrdersPage unified tabs, conditional table filter, clear filters, cross-ta
         },
       ),
       isPrintCancelledOnTenantChangeError: () => false,
+    },
+    '@/hooks/use-split-check-choice': {
+      useSplitCheckChoice: () => ({
+        withSplitCheck: (send: () => unknown) => send(),
+        SplitCheckDialog: null,
+      }),
     },
     '@/hooks/use-confirm': {
       useConfirm: () => ({ confirm: async () => true, ConfirmDialog: () => null }),
@@ -2571,6 +2589,12 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
           return win;
         },
       },
+    },
+    '@/hooks/use-split-check-choice': {
+      useSplitCheckChoice: () => ({
+        withSplitCheck: (send: () => unknown) => send(),
+        SplitCheckDialog: null,
+      }),
     },
     '@/hooks/use-confirm': {
       useConfirm: () => ({ confirm: async () => true, ConfirmDialog: () => null }),

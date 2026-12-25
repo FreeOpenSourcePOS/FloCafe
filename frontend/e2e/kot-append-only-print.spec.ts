@@ -753,6 +753,12 @@ test('dine-in parent bill printing stops when another terminal splits its check'
     );
     expect(statuses).toEqual(['unpaid', 'unpaid']);
     expect(generateRequests).toBe(0);
+
+    // Undoing the split brings back the single-bill actions on the same screen.
+    await page.getByRole('button', { name: 'Undo split' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+    await expect(page.getByRole('button', { name: 'Print Bill: Guest 2' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Print Bill', exact: true })).toBeVisible();
   } catch (error) {
     testError = error;
     throw error;

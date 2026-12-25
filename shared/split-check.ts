@@ -7,3 +7,26 @@ export function splitCheckLabel(
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/** True once money or a final status is attached to a check, so its split can no longer change. */
+export function isSettledCheck(bill: {
+  paid_amount?: number | string | null;
+  payment_status?: string | null;
+  total?: number | string | null;
+}): boolean {
+  if (Number(bill.paid_amount || 0) > 0) return true;
+  if (bill.payment_status === 'paid') return Number(bill.total || 0) > 0;
+  return bill.payment_status !== 'unpaid';
+}
+
+/** A closed order keeps its checks, and so does a split with any settled check. */
+export function canUndoSplit(
+  orderStatus: string,
+  checks: Array<Parameters<typeof isSettledCheck>[0]>,
+): boolean {
+  return (
+    checks.length > 0 &&
+    !['completed', 'cancelled'].includes(orderStatus) &&
+    !checks.some(isSettledCheck)
+  );
+}

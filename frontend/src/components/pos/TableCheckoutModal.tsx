@@ -9,6 +9,7 @@ import { useTranslations } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import toast from 'react-hot-toast';
 import type { Table, Order, Bill, OrderItem } from '@/lib/types';
+import UndoSplitButton from '@/components/pos/UndoSplitButton';
 import { SplitCheckModal } from '@/components/pos/SplitCheckModal';
 import { useAuthStore } from '@/store/auth';
 import { tenantCan } from '@/lib/permissions';
@@ -79,13 +80,14 @@ export default function TableCheckoutModal({
     return fmt(Number.isFinite(subtotal) ? subtotal : 0);
   };
   const [order, setOrder] = useState<Order | null>(null);
-  const itemRemoval = useOrderItemRemoval(order?.id ?? 0, () => {
+  const reloadOrder = () => {
     if (!order) return;
     api
       .get(`/orders/${order.id}`)
       .then(({ data }) => setOrder(data.order as Order))
       .catch(() => toast.error(t('loadOrderFailed')));
-  });
+  };
+  const itemRemoval = useOrderItemRemoval(order?.id ?? 0, reloadOrder);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [addingItems, setAddingItems] = useState(false);
@@ -653,6 +655,12 @@ export default function TableCheckoutModal({
                     </div>
                   </div>
                 ))}
+                <UndoSplitButton
+                  orderStatus={order.status}
+                  splitBills={splitBills}
+                  onUndone={reloadOrder}
+                  disabled={generating || printingBill || closingTable}
+                />
               </div>
             )}
 

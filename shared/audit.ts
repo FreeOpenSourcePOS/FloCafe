@@ -91,6 +91,7 @@ export const AUDIT_ACTIONS = {
   // Payments, bills, refunds
   'bill.generated': action('payments', 'info', 'bill.created'),
   'bill.split': action('payments', 'notable', 'bill.created'),
+  'bill.split_undone': action('payments', 'notable', 'order.updated'),
   'bill.payment_recorded': action('payments', 'info', 'bill.payment_recorded'),
   'bill.payment_corrected': action('payments', 'critical', 'order.updated'),
   'bill.archived': action('payments', 'notable', 'order.updated'),

@@ -1054,3 +1054,88 @@ test('Server App locks locally on configured inactivity even if logout fails', a
   expect(await page.evaluate((key) => localStorage.getItem(key), TOKEN_KEY)).toBeNull();
   await expect.poll(() => logoutAttempts).toBe(1);
 });
+
+test('a lock drops an open split check choice instead of handing it to the next user', async ({
+  page,
+}) => {
+  const managerToken = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const serverToken = getE2eToken('e2e-server', 'server@flo.local', 'server');
+  const headers = { Authorization: `Bearer ${managerToken}` };
+  const api = `${E2E_BASE_URL}/api`;
+  const tableName = `SplitLock ${Date.now()}`;
+  const tableRes = await page.request.post(`${api}/tables`, {
+    headers,
+    data: { number: tableName, capacity: 4 },
+  });
+  expect(tableRes.ok()).toBeTruthy();
+  const { table } = await tableRes.json();
+
+  try {
+    const orderRes = await page.request.post(`${api}/orders`, {
+      headers,
+      data: {
+        table_id: table.id,
+        type: 'dine_in',
+        items: [{ product_id: 'e2e-product', quantity: 1 }],
+      },
+    });
+    expect(orderRes.status()).toBe(201);
+
+    await page.clock.install();
+    await page.route('**/api/settings/auto_lock_minutes', (route) =>
+      route.fulfill({ json: { setting: { value: '1' } } }),
+    );
+    await page.route('**/api/auth/logout', (route) =>
+      route.fulfill({ status: 503, json: { error: 'offline' } }),
+    );
+    await page.route('**/api/auth/pin-users', (route) => route.fulfill({ json: { users: [] } }));
+    await page.route('**/api/auth/login', (route) =>
+      route.fulfill({
+        json: {
+          access_token: managerToken,
+          user: { id: 'e2e-manager', name: 'E2E Manager', role: 'manager' },
+        },
+      }),
+    );
+    let sends = 0;
+    await page.route('**/api/orders/*/items', (route) => {
+      sends += 1;
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: 'Choose a check',
+          code: 'SPLIT_CHECK_REQUIRED',
+          outcome: 'not_applied',
+          split_checks: [
+            { id: 1, label: 'Guest 1', balance: 5 },
+            { id: 2, label: 'Guest 2', balance: 5 },
+          ],
+        },
+      });
+    });
+    const autoLockSettingLoaded = page.waitForResponse((res) =>
+      res.url().includes('/api/settings/auto_lock_minutes'),
+    );
+    await openServerApp(page, serverToken);
+    await autoLockSettingLoaded;
+    await page.getByRole('button', { name: new RegExp(tableName) }).click();
+    await expect(page.getByText('1 x E2E Coffee').first()).toBeVisible();
+    const search = page.getByTestId('pos-product-grid').getByPlaceholder('Search menu');
+    await search.fill('E2E Coffee');
+    await search.press('Enter');
+    await page.getByRole('button', { name: 'Add to order' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Which check?' });
+    await expect(dialog).toBeVisible();
+
+    await page.clock.fastForward('01:01');
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await page.locator('input[type="email"]').fill('manager@flo.local');
+    await page.getByPlaceholder('Password', { exact: true }).fill('not-checked');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByTestId('pos-product-grid')).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    expect(sends).toBe(1);
+  } finally {
+    await page.request.post(`${api}/tables/${table.id}/deactivate`, { headers });
+  }
+});

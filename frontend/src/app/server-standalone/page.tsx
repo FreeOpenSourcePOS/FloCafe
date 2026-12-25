@@ -199,7 +199,10 @@ export default function ServerStandalonePage() {
   const [user, setUser] = useState<User | null>(null);
   const [disabled, setDisabled] = useState(false);
   const [regional, setRegional] = useState<ServerAppInfo | null>(null);
-  const { withSplitCheck, SplitCheckDialog } = useSplitCheckChoice((n) => money(n, regional));
+  const { withSplitCheck, SplitCheckDialog } = useSplitCheckChoice(
+    (n) => money(n, regional),
+    user?.id,
+  );
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -1177,21 +1180,16 @@ export default function ServerStandalonePage() {
       let rawOrder: Record<string, unknown>;
       let newItems: OrderItem[];
       if (snapshot.orderId) {
-        const { data } = await withSplitCheck((splitBillId) =>
-          api.post(
-            `/api/orders/${snapshot.orderId}/items`,
-            {
-              items,
-              special_instructions: specialInstructions,
-              ...(splitBillId ? { split_bill_id: splitBillId } : {}),
-            },
-            {
-              headers: {
-                'Idempotency-Key': idempotencyKey,
-                Authorization: `Bearer ${requestToken}`,
-              },
-            },
-          ),
+        const url = `/api/orders/${snapshot.orderId}/items`;
+        const body = { items, special_instructions: specialInstructions };
+        const headers = {
+          'Idempotency-Key': idempotencyKey,
+          Authorization: `Bearer ${requestToken}`,
+        };
+        const { data } = await withSplitCheck(
+          (checkId) =>
+            api.post(url, checkId ? { ...body, split_bill_id: checkId } : body, { headers }),
+          isCurrent,
         );
         orderId = data.order.id;
         rawOrder = data.order;

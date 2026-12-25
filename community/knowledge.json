@@ -30,6 +30,16 @@
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
     },
     {
+      "id": "item-notes",
+      "title": "Item notes",
+      "status": "shipped",
+      "summary": "Staff can type a preparation note on an item. Under Settings, POS Workflow, a store can offer it always, only on items without variants or add-ons, or never. Notes already on an order stay visible and print on kitchen tickets.",
+      "version": "unreleased",
+      "keywords": ["note", "notes", "special instructions", "kitchen note", "hide"],
+      "code": ["shared/item-note.ts", "frontend/src/components/settings/ItemNoteModeRow.tsx"],
+      "links": ["https://flopos.com/documentation/pos/pos-basics"]
+    },
+    {
       "id": "split-payments",
       "title": "Split bills and mixed payments",
       "status": "shipped",

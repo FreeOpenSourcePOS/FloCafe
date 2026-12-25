@@ -165,6 +165,7 @@ approve | PUT settings/offline-mode | offline-mode.manage | Turn Offline mode on
 read | GET settings/order-numbering | settings.view | Order and invoice numbering
 approve | PUT settings/order-numbering | settings.manage | Change order and invoice numbering | order_number_prefix order_number_include_date order_number_reset_daily invoice_number_prefix invoice_number_include_period invoice_number_reset_period invoice_financial_year_start_month invoice_financial_year_start_day
 read | GET settings/orders_layout | settings.view/orders.read/orders.create | Layout of the orders page
+read | GET settings/item-notes | settings.view/orders.read/orders.create | Where staff can type an item note
 read | GET settings/pos-sort | settings.view/orders.read/orders.create | Sort order of the sales screen
 read | GET settings/printing | printers.manage/settings.view | Printing settings
 approve | PUT settings/printing | printers.manage | Change printing settings | cash_drawer_pulse_enabled cash_drawer_pulse_methods printer_trim_decimals bill_show_name bill_show_address bill_show_phone bill_show_tax_id bill_show_tax_breakdown bill_show_customer_name bill_show_customer_phone bill_show_table_number bill_delivery_show_customer_phone_always bill_show_logo bill_show_large_order_number bill_merge_identical_items auto_print_kot printer_use_unicode printer_arabic_shaping bill_language_policy kot_language_policy z_report_language_policy

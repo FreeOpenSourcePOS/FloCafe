@@ -112,9 +112,8 @@ function insertEntries(storedRaw: unknown, allocatedRaw: unknown, at: number, co
 }
 
 /**
- * Puts the new items on one check and brings the split up to date. While nobody has paid, every
- * check is shared out again from the order. Once a check holds money, only the chosen check changes,
- * by exactly the amount the order changed.
+ * Puts the new items on one check. Unpaid splits are shared out again from the order; once a check
+ * holds money, only the chosen check changes, by exactly the amount the order changed.
  */
 export function addItemsToSplitCheck(
   db: Db,

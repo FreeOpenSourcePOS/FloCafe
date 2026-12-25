@@ -63,6 +63,7 @@ import {
 } from '@/lib/append-attempt';
 import { appendRefusalReason } from '@/lib/append-recovery';
 import { postAppendAttempt } from '@/lib/append-request';
+import { getSplitCheckOptions } from '@/lib/split-check-options';
 import { OrdersPendingAppendDialog } from '@/components/orders/OrdersPendingAppendDialog';
 import { appendItemNames, findPendingAppend, readPendingAppend } from '@/lib/pending-append';
 import { preferChildScopedBill } from '@/lib/printer/tax-components';
@@ -1017,7 +1018,8 @@ export default function OrdersPage() {
           operation: 'order.append',
           correlationId: pendingAttempt!.operationId || '',
         });
-        if (failure.trusted && failure.outcome === 'not_applied') {
+        const needsCheck = getSplitCheckOptions(error) !== null;
+        if (failure.trusted && failure.outcome === 'not_applied' && !needsCheck) {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), pendingAttempt!);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
@@ -1027,6 +1029,7 @@ export default function OrdersPage() {
         } else {
           setAppendOutcomeUnknown(true);
           setPendingAppend(findPendingAppend(getAppendAttemptStorage(), pendingAttempt!));
+          if (needsCheck) return;
           toast.error(
             failure.trusted && failure.outcome === 'applied'
               ? `${tPos('operationMayHaveCompleted')} ${tPos('appendCompleteCheckOrders')}`

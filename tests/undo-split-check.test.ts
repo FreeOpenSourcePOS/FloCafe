@@ -203,6 +203,14 @@ async function main() {
     assert.equal((await undo(closed.bills[0].id)).status, 409, 'a cancelled order stays split');
     assert.equal(billsOf(closed.order.id).length, 3);
 
+    // Settling only free checks can release the order, so that split stays too.
+    const free = await splitOrder();
+    db.prepare(
+      "UPDATE bills SET total = 0, balance = 0, payment_status = 'paid' WHERE order_id = ?",
+    ).run(free.order.id);
+    assert.equal((await undo(free.bills[0].id)).status, 409, 'a settled free split stays split');
+    assert.equal(canUndoSplit('served', billsOf(free.order.id)), false);
+
     // The button follows the same rule, so a closed order never offers an undo that is refused.
     const open = billsOf(closed.order.id);
     assert.equal(canUndoSplit('served', open), true);

@@ -138,6 +138,8 @@ function main() {
   assert.equal(shadowingRoute(setting, '/api/settings/refunds'), 'PUT /api/settings/refunds');
   assert.equal(shadowingRoute(setting, '/api/settings/REFUNDS/'), 'PUT /api/settings/refunds');
   assert.equal(shadowingRoute(setting, '/api/settings/pos-sort'), null);
+  // Discarding a held order cannot be undone, so a person approves it.
+  assert.equal(operationById('POST /api/partners/mappings/pending/:id/discard').class, 'approve');
   console.log(`MCP catalog: ${OPERATIONS.length} offered, ${NOT_OFFERED_REASONS.size} left out`);
   process.exit(0);
 }

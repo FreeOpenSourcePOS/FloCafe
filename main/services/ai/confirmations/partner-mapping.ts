@@ -1,7 +1,7 @@
 import type { AiConfirmationPreview } from '../../../../shared/ai-confirmations';
 import { getDatabase } from '../../../db';
 import { AiError } from '../../ai-error';
-import { listPendingMappings } from '../../partners/inbound';
+import { lacksSize, listPendingMappings } from '../../partners/inbound';
 import type { ConfirmedOperation } from '../tools/types';
 import { callStaffRoute } from './dispatch';
 
@@ -22,6 +22,10 @@ export const partnersMapItem: ConfirmedOperation<Args> = {
       .prepare('SELECT name FROM products WHERE id = ? AND deleted_at IS NULL')
       .get(String(args.product_id)) as { name: string } | undefined;
     if (!product) throw new AiError(404, 'Product not found');
+    // Refused here, so nobody is asked to approve a match the route would turn down.
+    if (lacksSize(db, args.product_id, args.variant_id)) {
+      throw new AiError(400, 'This product has variants; name the one it matches');
+    }
     let variantName: string | null = null;
     if (args.variant_id) {
       const variant = db

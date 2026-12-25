@@ -117,6 +117,7 @@ screen | POST partners/deliveries/:id/cancel | orders.status.update | Cancel a d
 read | GET partners/dispatch-settings | orders.read | Delivery dispatch settings
 approve | PUT partners/dispatch-settings | settings.manage | Change delivery dispatch settings | policy auto_dispatch_unpaid default_provider fallback_provider
 read | GET partners/mappings/pending | orders.read | Partner orders with items that match no product |  | provider
+approve | POST partners/mappings/pending/:id/discard | orders.status.update | Discard a held partner order
 write | POST partners/mappings/pending/:id/resolve | orders.status.update | Match partner items to products | mappings
 read | GET partners/mappings/pending/suggestions | orders.read | Suggested products for unmatched partner items |  | provider
 write | POST partners/mock/simulate-order | settings.manage | Create a test partner order | unmapped

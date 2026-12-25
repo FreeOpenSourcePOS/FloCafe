@@ -655,6 +655,7 @@ export default function TableCheckoutModal({
                   </div>
                 ))}
                 <UndoSplitButton
+                  orderStatus={order.status}
                   splitBills={splitBills}
                   onUndone={reloadOrder}
                   disabled={generating || printingBill || closingTable}

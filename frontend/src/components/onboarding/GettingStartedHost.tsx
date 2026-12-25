@@ -146,7 +146,6 @@ export default function GettingStartedHost() {
   );
   const [guidedTourActive, setGuidedTourActive] = useState(false);
   const [dialogBlocking, setDialogBlocking] = useState(false);
-  const [diagnosticsPromptOpen, setDiagnosticsPromptOpen] = useState(false);
   const [pageTourButtonOpen, setPageTourButtonOpen] = useState(false);
   const [expandedForPath, setExpandedForPath] = useState<string | null>(null);
   const [stepsExpandedShort, setStepsExpandedShort] = useState(false);
@@ -187,7 +186,6 @@ export default function GettingStartedHost() {
     if (!eligible) {
       setGuidedTourActive(false);
       setDialogBlocking(false);
-      setDiagnosticsPromptOpen(false);
       setPageTourButtonOpen(false);
     }
   }
@@ -255,9 +253,6 @@ export default function GettingStartedHost() {
       setGuideState(nextState);
       setDialogBlocking(hasOpenBlockingDialog(document));
       setGuidedTourActive(isGuidedTourActive(document));
-      setDiagnosticsPromptOpen(
-        Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
-      );
       setPageTourButtonOpen(Boolean(document.querySelector('[data-tour="tour-page-button"]')));
       setExpandedForPath(normalizePathname(window.location.pathname));
     };
@@ -312,9 +307,6 @@ export default function GettingStartedHost() {
       const tourRunning = isGuidedTourActive(document);
       setDialogBlocking(blocking);
       setGuidedTourActive(tourRunning);
-      setDiagnosticsPromptOpen(
-        Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
-      );
       setPageTourButtonOpen(Boolean(document.querySelector('[data-tour="tour-page-button"]')));
       if (blocking) {
         restoreFocusToCardRef.current = false;
@@ -424,7 +416,7 @@ export default function GettingStartedHost() {
   const dockedInPosSlot = isPos && Boolean(posOnboardingSlot);
   const progressPercent = steps.length > 0 ? Math.round((doneCount / steps.length) * 100) : 0;
 
-  const endClearanceClass = `${pageTourButtonOpen ? ' pe-12' : ''}${diagnosticsPromptOpen ? ' md:pe-[21.5rem]' : ''}`;
+  const endClearanceClass = pageTourButtonOpen ? ' pe-12' : '';
 
   const expandedCard = (
     <aside

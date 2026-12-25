@@ -31,7 +31,6 @@ export default function TrainingTourCard() {
   const [dismissed, setDismissed] = useState(true);
   const [dialogBlocking, setDialogBlocking] = useState(false);
   const [guidedTourActive, setGuidedTourActive] = useState(false);
-  const [diagnosticsPromptOpen, setDiagnosticsPromptOpen] = useState(false);
   const [pageTourButtonOpen, setPageTourButtonOpen] = useState(false);
   const restoreFocusToCardRef = useRef(false);
   const wasGuidedTourActiveRef = useRef(false);
@@ -61,9 +60,6 @@ export default function TrainingTourCard() {
       const blocking = hasOpenBlockingDialog(document);
       setDialogBlocking(blocking);
       setGuidedTourActive(isGuidedTourActive(document));
-      setDiagnosticsPromptOpen(
-        Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
-      );
       setPageTourButtonOpen(Boolean(document.querySelector('[data-tour="tour-page-button"]')));
       if (blocking) {
         restoreFocusToCardRef.current = false;
@@ -129,7 +125,7 @@ export default function TrainingTourCard() {
     startTour(FULL_TOUR_ID, 'practice');
   };
 
-  const endClearanceClass = `${pageTourButtonOpen ? ' pe-12' : ''}${diagnosticsPromptOpen ? ' md:pe-[21.5rem]' : ''}`;
+  const endClearanceClass = pageTourButtonOpen ? ' pe-12' : '';
 
   return (
     <aside

@@ -1884,8 +1884,8 @@ export default function ServerStandalonePage() {
           <p className="max-w-sm text-sm text-muted-foreground">{t('noTablesHint')}</p>
         </div>
       ) : (
-        <main className="mx-auto grid max-w-6xl min-w-0 gap-3 p-3 lg:grid-cols-[220px_1fr_340px]">
-          <section className="min-w-0 rounded-lg border border-border bg-card p-3">
+        <main className="mx-auto grid max-w-6xl min-w-0 gap-3 p-3 pb-20 lg:grid-cols-[220px_1fr_340px] lg:pb-3">
+          <section className="min-w-0 rounded-lg border border-border bg-card p-3 lg:pb-14">
             <h2 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
               {t('tables')}
             </h2>

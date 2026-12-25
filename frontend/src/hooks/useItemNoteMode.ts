@@ -13,10 +13,12 @@ export function rememberItemNoteMode(tenantId: number | undefined, mode: ItemNot
   lastSeen.set(tenantId, mode);
 }
 
-/** The store's item note mode, or undefined until it has been read. */
-export function useStoredItemNoteMode(provided?: ItemNoteMode): ItemNoteMode | undefined {
+/** The store's item note mode: undefined while it is read, null when that failed. */
+export function useStoredItemNoteMode(provided?: ItemNoteMode): ItemNoteMode | null | undefined {
   const tenantId = useAuthStore((s) => s.currentTenant?.id);
-  const [fetched, setFetched] = useState<ItemNoteMode | undefined>(() => lastSeen.get(tenantId));
+  const [fetched, setFetched] = useState<ItemNoteMode | null | undefined>(() =>
+    lastSeen.get(tenantId),
+  );
 
   useEffect(() => {
     if (provided !== undefined) return;
@@ -30,6 +32,7 @@ export function useStoredItemNoteMode(provided?: ItemNoteMode): ItemNoteMode | u
       })
       .catch(() => {
         // Keeps the last known value; the note field stays available by default.
+        if (!cancelled) setFetched((known) => known ?? null);
       });
     return () => {
       cancelled = true;

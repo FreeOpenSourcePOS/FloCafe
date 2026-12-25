@@ -113,8 +113,8 @@ test('the POS workflow settings save the item note mode', async ({ page }) => {
     // A mode that could not be read is never shown as one the manager might save over.
     await page.route('**/api/settings/item-notes', (route) => route.abort());
     await page.goto(`${BASE}/settings?tab=pos`);
-    await expect(select).toBeDisabled();
     await expect(select).toHaveValue('');
+    await expect(select, 'the manager can still choose one').toBeEnabled();
     await page.unroute('**/api/settings/item-notes');
     await page.reload();
 

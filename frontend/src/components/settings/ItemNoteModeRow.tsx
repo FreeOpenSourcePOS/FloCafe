@@ -13,7 +13,7 @@ export function ItemNoteModeRow({ disabled }: { disabled: boolean }) {
   const t = useTranslations('settings');
   const tenantId = useAuthStore((s) => s.currentTenant?.id);
   const stored = useStoredItemNoteMode();
-  const [chosen, setChosen] = useState<ItemNoteMode | undefined>();
+  const [chosen, setChosen] = useState<ItemNoteMode | null | undefined>();
   const [saving, setSaving] = useState(false);
   const value = chosen ?? stored;
 
@@ -48,7 +48,7 @@ export function ItemNoteModeRow({ disabled }: { disabled: boolean }) {
           onChange={(e) => void save(e.target.value as ItemNoteMode)}
           className="w-64 max-w-full px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
         >
-          {value === undefined && <option value="">—</option>}
+          {!value && <option value="">—</option>}
           {ITEM_NOTE_MODES.map((mode) => (
             <option key={mode} value={mode}>
               {t(

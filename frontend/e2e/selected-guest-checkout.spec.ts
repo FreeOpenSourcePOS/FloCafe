@@ -1348,6 +1348,12 @@ test('the orders page adds items to an open check after Guest 1 has paid', async
     const dialog = page.getByRole('dialog', { name: 'Which check?' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: /Guest 1/ })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    const addButton = page.getByRole('button', { name: 'Add 1 Item(s)' });
+    await expect(addButton, 'cancelling keeps the items').toBeEnabled();
+    await expect(page.getByText(/Choose which split check/)).toHaveCount(0);
+    await addButton.click();
     // An unforced click fails if the add-items modal underneath intercepts it.
     await dialog.getByRole('button', { name: /Guest 2/ }).click();
     await expect(dialog).toHaveCount(0);

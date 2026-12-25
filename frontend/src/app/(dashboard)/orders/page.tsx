@@ -2052,9 +2052,11 @@ export default function OrdersPage() {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), attempt);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
-          toast.error(
-            `${appendRefusalReason(error, attempt, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
-          );
+          // Cancelling the check choice is not a failure; the items stay in the modal.
+          if (!getSplitCheckOptions(error))
+            toast.error(
+              `${appendRefusalReason(error, attempt, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
+            );
         } else {
           setAppendOutcomeUnknown(true);
           setPendingAppend(findPendingAppend(getAppendAttemptStorage(), attempt));

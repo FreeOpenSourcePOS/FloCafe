@@ -956,8 +956,15 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
         onViewOrder: floorplanEl.props.onViewOrder,
       });
 
+      // The tray and action sheet are child components; render them to reach their elements.
+      const renderChild = (tree: unknown, name: string) => {
+        const child = collectElements(tree, (el) => el.type?.name === name)[0];
+        assert.ok(child, `FloorplanEditor renders ${name}`);
+        return createRenderer().render(child.type, child.props);
+      };
+
       const tableChip = collectElements(
-        fpTree1,
+        renderChild(fpTree1, 'FloorplanTray'),
         (el) => el.props?.['data-testid'] === 'floorplan-tray-T42',
       )[0];
       assert.ok(tableChip, 'Occupied floorplan table chip renders in tray');
@@ -971,7 +978,7 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
       });
 
       const viewOrderBtn = collectElements(
-        fpTree2,
+        renderChild(fpTree2, 'TableActionSheet'),
         (el) =>
           el.type === 'button' &&
           Array.isArray(el.props?.children) &&

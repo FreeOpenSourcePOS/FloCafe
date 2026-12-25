@@ -171,6 +171,22 @@ seconds without order items, which the floor does not show. The floor and the ta
 `posTableStatus()`, so a table with an open order shows as occupied, and its checkout stays
 reachable, whatever its stored status, including `cleaning`.
 
+### The Tables page starts orders and arranges floors
+
+On `/tables`, an active table that is `available` or `reserved` (and has no open order) offers
+**Start order** to a user with `orders.create` and `pos.use`, when the store is a restaurant with
+`tables_required` on. It is a button on the list card and the first action on the floor plan; a user
+without `tables.manage` has no other action there, so a tap starts the order directly. It navigates
+to `/pos?table=<id>`, which [`PosTableLink`](../../frontend/src/components/pos/PosTableLink.tsx)
+consumes once settings and tables are loaded and handles like a tap on that table in the POS floor,
+including the question before unsent items are discarded and restoring a held cart.
+
+In **Edit layout** on a named floor, the tray under the map also lists the tables on other floors or
+on none, grouped by where they are. Dragging one onto the map, or tapping it (or pressing Enter),
+places it on the shown floor; Save writes floor and position together through
+`PATCH /api/tables/positions`, whose entries take an optional `floor`. Cancel drops the pending
+moves. A table's open order is linked by table id and is not changed by a move.
+
 ### Split-check availability is a state, not a hidden button
 
 The POS payment modal consolidates equal-amount shares and item-based check splitting into a unified

@@ -32,6 +32,7 @@ import CustomerSearch from '@/components/pos/CustomerSearch';
 import TablePickerModal, { posTableStatus } from '@/components/pos/TablePickerModal';
 import TableCheckoutModal from '@/components/pos/TableCheckoutModal';
 import TableFloorView from '@/components/pos/TableFloorView';
+import { PosTableLink } from '@/components/pos/PosTableLink';
 import {
   decideInitialPosView,
   evaluateFloorTargetTransition,
@@ -100,7 +101,7 @@ import {
 } from '@/lib/append-recovery';
 import { postAppendAttempt } from '@/lib/append-request';
 import { getSplitCheckOptions } from '@/lib/split-check-options';
-import { orderRefusalMessage } from '@/lib/order-refusal-message';
+import { isTableTakenError, orderRefusalMessage } from '@/lib/order-refusal-message';
 import { PendingAppendDialog } from '@/components/orders/PendingAppendDialog';
 import { appendItemNames, findPendingAppend } from '@/lib/pending-append';
 import {
@@ -1631,11 +1632,7 @@ export default function POSPage() {
   };
 
   const refreshTablesIfTableTaken = (error: unknown) => {
-    const data = (error as { response?: { data?: { display_code?: unknown; code?: unknown } } })
-      ?.response?.data;
-    if (data?.display_code === 'table_has_active_order' || data?.code === 'table_occupied') {
-      void refreshTables();
-    }
+    if (isTableTakenError(error)) void refreshTables();
   };
 
   const terminalHomeOverride = useMemo(
@@ -4922,6 +4919,13 @@ export default function POSPage() {
       <CashDrawerMovementModal model={cashDrawer} />
       <ShiftOpenModal model={shift} />
       <ShiftCloseModal model={shift} />
+      <PosTableLink
+        ready={homeSettingsLoadedFor === homeStoreKey && isRestaurant && tablesRequired}
+        tables={tables}
+        onFree={handleFloorSelectFree}
+        onOccupied={handleSelectOccupiedTable}
+        onHeld={handleFloorSelectHeld}
+      />
       {isRestaurant && showTablePicker && (
         <TablePickerModal
           tables={tables}

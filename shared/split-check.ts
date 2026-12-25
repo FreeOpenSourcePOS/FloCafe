@@ -19,6 +19,11 @@ export function isSettledCheck(bill: {
   return bill.payment_status !== 'unpaid';
 }
 
+/** True when every check is settled, including free checks that never took money. */
+export function isFullySettledSplit(checks: Array<{ payment_status?: string | null }>): boolean {
+  return checks.every((check) => check.payment_status === 'paid');
+}
+
 /** A closed order keeps its checks, and so does a split with any settled check. */
 export function canUndoSplit(
   orderStatus: string,
@@ -27,6 +32,7 @@ export function canUndoSplit(
   return (
     checks.length > 0 &&
     !['completed', 'cancelled'].includes(orderStatus) &&
-    !checks.some(isSettledCheck)
+    !checks.some(isSettledCheck) &&
+    !isFullySettledSplit(checks)
   );
 }

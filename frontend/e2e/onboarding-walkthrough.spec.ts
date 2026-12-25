@@ -1059,6 +1059,23 @@ test('DiagnosticsPromptCard keeps non-POS guide collapsed by default but allows 
   await expect(card).toBeVisible();
 });
 
+test('a short screen keeps the status bar in view with the guide and the report prompt open', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await startMockedSession(page, { role: 'owner', demo: false, showDiagnosticsPrompt: true });
+  await page.goto(`${BASE}/settings`);
+  await expect(page.getByTestId('diagnostics-prompt')).toBeVisible();
+
+  const statusBar = page.locator('footer').filter({ has: page.getByTestId('status-bar-cashier') });
+  await statusBar.getByTestId('onboarding-pill').click();
+  await expect(page.getByTestId('onboarding-card')).toBeVisible();
+
+  await expect(statusBar).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('diagnostics-prompt-dont-ask').click({ trial: true });
+  await expect(page.getByTestId('diagnostics-prompt-dont-ask')).toBeInViewport({ ratio: 1 });
+});
+
 test('the 30-day question says what it is and a refusal is kept', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   productAnalyticsAnswers.length = 0;

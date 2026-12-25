@@ -460,12 +460,13 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
     }
 
     const db = getDatabase();
+    const previousFloors = new Map<string, string | null>();
     if (updates.length > 0) {
       const rows = db
-        .prepare(`SELECT id FROM tables WHERE id IN (${updates.map(() => '?').join(',')})`)
-        .all(...updates.map((u) => u.id)) as Array<{ id: string }>;
-      const found = new Set(rows.map((r) => r.id));
-      const missing = updates.find((u) => !found.has(u.id));
+        .prepare(`SELECT id, floor FROM tables WHERE id IN (${updates.map(() => '?').join(',')})`)
+        .all(...updates.map((u) => u.id)) as Array<{ id: string; floor: string | null }>;
+      for (const row of rows) previousFloors.set(row.id, row.floor);
+      const missing = updates.find((u) => !previousFloors.has(u.id));
       if (missing) {
         return res.status(404).json({ error: `Table not found: ${missing.id}` });
       }
@@ -491,8 +492,12 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
             table_ids: updates.map((u) => u.id),
             table_count: updates.length,
             floor_changes: updates
-              .filter((u) => u.floor !== undefined)
-              .map((u) => ({ id: u.id, floor: u.floor })),
+              .filter((u) => u.floor !== undefined && u.floor !== previousFloors.get(u.id))
+              .map((u) => ({
+                id: u.id,
+                previous_floor: previousFloors.get(u.id),
+                floor: u.floor,
+              })),
           },
         });
       }

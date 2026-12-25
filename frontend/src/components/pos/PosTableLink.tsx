@@ -23,6 +23,13 @@ function TableParam(props: Props) {
     latest.current = props;
   });
   const handled = useRef<string | null>(null);
+  // Leaving the page drops a link that is still loading.
+  useEffect(
+    () => () => {
+      handled.current = null;
+    },
+    [],
+  );
   // Tables arrive after the settings, so wait for both.
   const ready = props.ready && props.tables.length > 0;
 
@@ -36,6 +43,8 @@ function TableParam(props: Props) {
         .getState()
         .fetchHeldOrders()
         .catch(() => {});
+      // A newer link, or leaving the page, replaced this one meanwhile.
+      if (handled.current !== tableId) return;
       const { tables, onFree, onOccupied, onHeld } = latest.current;
       const table = tables.find((tbl) => tbl.id === tableId);
       if (!table) return;

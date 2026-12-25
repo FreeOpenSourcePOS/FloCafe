@@ -157,6 +157,30 @@ test('Start order still opens the table when held orders cannot be read', async 
   await expect(selected(page, `N${RUN}`)).toBeVisible();
 });
 
+test('a slow earlier table link does not replace a newer one', async ({ page, request }) => {
+  const first = await makeTable(request, { name: `Q${RUN}`, floor: HALL });
+  const second = await makeTable(request, { name: `R${RUN}`, floor: HALL });
+  await openTables(page);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let slow = true;
+  await page.route('**/api/held-orders', async (route) => {
+    if (slow) await released;
+    await route.fallback();
+  });
+  await card(page, first).getByRole('button', { name: 'Start order' }).click();
+  await expect(page).toHaveURL(/\/pos\/?$/);
+  await page.locator('[data-tour="nav-tables"]').click();
+  slow = false;
+  await card(page, second).getByRole('button', { name: 'Start order' }).click();
+  await expect(selected(page, `R${RUN}`)).toBeVisible();
+  const late = page.waitForResponse((r) => r.url().endsWith('/api/held-orders') && r.ok());
+  release();
+  await late;
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  expect(await selected(page, `R${RUN}`).isVisible(), 'the newer table stays open').toBe(true);
+});
+
 async function overrideServer(request: APIRequestContext, overrides: Record<string, string>) {
   const owner = await request.post(`${BASE}/api/auth/login`, {
     data: { email: 'owner@flo.local', password: PASSWORD },
@@ -324,6 +348,28 @@ test('a slow refresh from before the save does not undo the move', async ({ page
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
   expect(await chip.isVisible(), 'the table stays on its new floor').toBe(true);
   await expect(trayChip).toHaveCount(0);
+});
+
+test('an unsaved move follows its floor through a rename', async ({ page, request }) => {
+  const floor = `Deck${RUN}`;
+  await makeTable(request, { name: `S${RUN}`, floor, position_x: 20, position_y: 20 });
+  const moved = await makeTable(request, { name: `T${RUN}` });
+  await openTables(page);
+  await floorPlan(page, floor);
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+  await page.getByTestId(`floorplan-tray-T${RUN}`).click();
+  const chip = page.getByTestId(`floorplan-chip-T${RUN}`);
+  await expect(chip).toBeVisible();
+
+  await page.getByTestId(`floorplan-menu-${floor}`).click();
+  await page.getByRole('menuitem', { name: 'Rename floor' }).click();
+  await page.locator('#floorplan-rename-name').fill(`Roof${RUN}`);
+  await page.locator('#floorplan-rename-name').press('Enter');
+  await expect(page.getByTestId(`floorplan-menu-Roof${RUN}`)).toBeVisible();
+  await expect(chip).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Floorplan saved')).toBeVisible();
+  expect((await readTable(request, moved)).floor).toBe(`Roof${RUN}`);
 });
 
 test('a touch drag brings a table onto the floor', async ({ browser, request }) => {

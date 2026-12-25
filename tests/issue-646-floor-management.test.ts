@@ -366,6 +366,22 @@ async function main() {
       'the active order is untouched',
     );
 
+    const lastFloorChanges = () => {
+      const row = db
+        .prepare(
+          "SELECT details_json FROM audit_log WHERE action = 'table.moved' ORDER BY rowid DESC",
+        )
+        .get() as { details_json: string };
+      return JSON.stringify(JSON.parse(row.details_json).floor_changes);
+    };
+    assertEqualOrThrow(
+      lastFloorChanges(),
+      JSON.stringify([{ id: 'tbl-move', previous_floor: null, floor: 'Patio' }]),
+      'the audit names both floors',
+    );
+    await patchPositions({ floor: 'Patio' });
+    assertEqualOrThrow(lastFloorChanges(), '[]', 'an unchanged floor is not a floor change');
+
     await patchPositions({ position_x: 40 });
     assertEqualOrThrow(movedRow().floor, 'Patio', 'omitting floor keeps it');
     await patchPositions({ floor: null });

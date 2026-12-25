@@ -671,6 +671,15 @@ export default function FloorplanEditor({
       toast.success(t('floorRenamed'), { position: 'top-center' });
       setFloorRenameOpen(null);
       setActiveFloor(target);
+      // Unsaved moves onto this floor follow its new name.
+      setEdits((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).map(([id, p]) => [
+            id,
+            p?.floor === from ? { ...p, floor: target } : p,
+          ]),
+        ),
+      );
       onSaved?.();
     } catch {
       toast.error(t('floorRenameFailed'), { position: 'top-center' });

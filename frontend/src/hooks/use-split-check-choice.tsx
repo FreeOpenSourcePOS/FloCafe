@@ -14,13 +14,20 @@ import { Button } from '@/components/ui/button';
 import { getSplitCheckOptions, type SplitCheckOption } from '@/lib/split-check-options';
 import { clearStaleBodyPointerEvents } from '@/lib/utils';
 
-export type SplitCheckSender = <T>(send: (splitBillId?: number) => Promise<T>) => Promise<T>;
+export type SplitCheckSender = <T>(
+  send: (splitBillId?: number) => Promise<T>,
+  isCurrent?: () => boolean,
+) => Promise<T>;
 
 /**
  * Sends once; when the server asks which split check gets the new items, asks the cashier and
- * sends again with that choice. Cancelling rethrows the original error so "not saved" handling runs.
+ * sends again with that choice. Cancelling, or a session that is no longer current, rethrows the
+ * original error so "not saved" handling runs.
  */
-export function useSplitCheckChoice(formatAmount: (amount: number) => string) {
+export function useSplitCheckChoice(
+  formatAmount: (amount: number) => string,
+  userId?: string | number,
+) {
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
   const [options, setOptions] = useState<SplitCheckOption[] | null>(null);
@@ -35,8 +42,8 @@ export function useSplitCheckChoice(formatAmount: (amount: number) => string) {
     resolve?.(id);
   }, []);
 
-  // A dialog still waiting when the page goes away counts as cancelled.
-  useEffect(() => () => pendingRef.current?.(null), []);
+  // A dialog still waiting when the page goes away or the user changes counts as cancelled.
+  useEffect(() => () => settle(null), [settle, userId]);
 
   const ask = useCallback(
     (choices: SplitCheckOption[]) =>
@@ -49,7 +56,10 @@ export function useSplitCheckChoice(formatAmount: (amount: number) => string) {
   );
 
   const withSplitCheck = useCallback(
-    async <T,>(send: (splitBillId?: number) => Promise<T>): Promise<T> => {
+    async <T,>(
+      send: (splitBillId?: number) => Promise<T>,
+      isCurrent: () => boolean = () => true,
+    ): Promise<T> => {
       let original: unknown;
       let choices: SplitCheckOption[] | null;
       try {
@@ -59,9 +69,9 @@ export function useSplitCheckChoice(formatAmount: (amount: number) => string) {
         choices = getSplitCheckOptions(error);
         if (!choices) throw error;
       }
-      while (choices) {
+      while (choices && isCurrent()) {
         const chosen = await ask(choices);
-        if (chosen === null) throw original;
+        if (chosen === null || !isCurrent()) throw original;
         try {
           return await send(chosen);
         } catch (error) {

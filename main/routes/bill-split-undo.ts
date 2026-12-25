@@ -18,6 +18,7 @@ type SplitBill = {
   payment_status: string;
   paid_amount: number | null;
   payment_details: string | null;
+  printed_at: string | null;
   total: number;
 };
 
@@ -75,6 +76,11 @@ function undoSplit(db: Db, billId: string): number {
     getTenantCurrency(),
   );
   const timestamp = now();
+  const printedAt = bills.reduce<string | null>(
+    (latest, bill) =>
+      bill.printed_at && bill.printed_at > (latest ?? '') ? bill.printed_at : latest,
+    null,
+  );
 
   for (const bill of removed) {
     for (const table of HISTORY_TABLES)
@@ -89,7 +95,7 @@ function undoSplit(db: Db, billId: string): number {
       tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, discount_type = ?,
       discount_value = ?, discount_reason = ?, delivery_charge = ?, packaging_charge = ?,
       service_charge = ?, charges_breakdown = ?, round_off = ?, total = ?, balance = ?,
-      payment_status = 'unpaid', paid_at = NULL, updated_at = ?
+      payment_status = 'unpaid', paid_at = NULL, printed_at = ?, updated_at = ?
     WHERE id = ?
   `).run(
     order.subtotal || 0,
@@ -107,6 +113,7 @@ function undoSplit(db: Db, billId: string): number {
     adjustment,
     total,
     total,
+    printedAt,
     timestamp,
     kept.id,
   );

@@ -108,9 +108,16 @@ test('the POS workflow settings save the item note mode', async ({ page }) => {
     await page.locator('button[type="submit"]').click();
     await page.waitForURL('**/pos/**', { timeout: 20000 });
     await setLanguage(page, 'en');
-    await page.goto(`${BASE}/settings?tab=pos`);
-
     const select = page.getByTestId('setting-item-note-mode');
+
+    // A mode that could not be read is never shown as one the manager might save over.
+    await page.route('**/api/settings/item-notes', (route) => route.abort());
+    await page.goto(`${BASE}/settings?tab=pos`);
+    await expect(select).toBeDisabled();
+    await expect(select).toHaveValue('');
+    await page.unroute('**/api/settings/item-notes');
+    await page.reload();
+
     await expect(select).toHaveValue('always');
     const saved = page.waitForResponse(
       (res) =>

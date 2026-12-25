@@ -5,15 +5,15 @@ import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
 import { ITEM_NOTE_MODES, type ItemNoteMode } from '@/lib/item-note';
-import { rememberItemNoteMode, useItemNoteMode } from '@/hooks/useItemNoteMode';
+import { rememberItemNoteMode, useStoredItemNoteMode } from '@/hooks/useItemNoteMode';
 import { useAuthStore } from '@/store/auth';
 import { SettingsControlRow } from '@/components/settings/SettingsSectionCard';
 
 export function ItemNoteModeRow({ disabled }: { disabled: boolean }) {
   const t = useTranslations('settings');
   const tenantId = useAuthStore((s) => s.currentTenant?.id);
-  const stored = useItemNoteMode();
-  const [chosen, setChosen] = useState<ItemNoteMode | null>(null);
+  const stored = useStoredItemNoteMode();
+  const [chosen, setChosen] = useState<ItemNoteMode | undefined>();
   const [saving, setSaving] = useState(false);
   const value = chosen ?? stored;
 
@@ -43,11 +43,12 @@ export function ItemNoteModeRow({ disabled }: { disabled: boolean }) {
         <select
           data-testid="setting-item-note-mode"
           aria-label={t('itemNoteModeLabel')}
-          value={value}
-          disabled={disabled || saving}
+          value={value ?? ''}
+          disabled={disabled || saving || value === undefined}
           onChange={(e) => void save(e.target.value as ItemNoteMode)}
           className="w-64 max-w-full px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
         >
+          {value === undefined && <option value="">—</option>}
           {ITEM_NOTE_MODES.map((mode) => (
             <option key={mode} value={mode}>
               {t(

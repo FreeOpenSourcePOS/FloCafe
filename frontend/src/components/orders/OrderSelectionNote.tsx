@@ -1,20 +1,20 @@
 'use client';
 
 import { useTranslations } from 'use-intl';
-import { useItemNoteMode } from '@/hooks/useItemNoteMode';
-import { showItemNoteInput } from '@/lib/item-note';
+import { showItemNoteInput, type ItemNoteMode } from '@/lib/item-note';
 import type { Product } from '@/lib/types';
 
 /** The inline prep note of a line picked in the orders screen's add-items dialog. */
 export function OrderSelectionNote({
+  mode,
   item,
   onChange,
 }: {
+  mode: ItemNoteMode;
   item: { product: Product; special_instructions: string };
   onChange: (note: string) => void;
 }) {
   const t = useTranslations('orders');
-  const mode = useItemNoteMode();
   if (!showItemNoteInput(mode, item.product, item.special_instructions)) return null;
   return (
     <input

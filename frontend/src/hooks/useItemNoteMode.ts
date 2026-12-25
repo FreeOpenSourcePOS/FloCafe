@@ -13,8 +13,8 @@ export function rememberItemNoteMode(tenantId: number | undefined, mode: ItemNot
   lastSeen.set(tenantId, mode);
 }
 
-/** The store's item note mode. Pass `provided` to skip the fetch; unknown reads as 'always'. */
-export function useItemNoteMode(provided?: ItemNoteMode): ItemNoteMode {
+/** The store's item note mode, or undefined until it has been read. */
+export function useStoredItemNoteMode(provided?: ItemNoteMode): ItemNoteMode | undefined {
   const tenantId = useAuthStore((s) => s.currentTenant?.id);
   const [fetched, setFetched] = useState<ItemNoteMode | undefined>(() => lastSeen.get(tenantId));
 
@@ -36,5 +36,10 @@ export function useItemNoteMode(provided?: ItemNoteMode): ItemNoteMode {
     };
   }, [provided, tenantId]);
 
-  return provided ?? fetched ?? 'always';
+  return provided ?? fetched;
+}
+
+/** The store's item note mode. Pass `provided` to skip the fetch; unknown reads as 'always'. */
+export function useItemNoteMode(provided?: ItemNoteMode): ItemNoteMode {
+  return useStoredItemNoteMode(provided) ?? 'always';
 }

@@ -15,6 +15,7 @@ import PaymentModal from '@/components/pos/PaymentModal';
 import CreateCustomerModal from '@/components/pos/CreateCustomerModal';
 import AddonModal from '@/components/pos/AddonModal';
 import { OrderSelectionNote } from '@/components/orders/OrderSelectionNote';
+import { useItemNoteMode } from '@/hooks/useItemNoteMode';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -347,6 +348,7 @@ export default function OrdersPage() {
   // Print states
   const [generatingBill, setGeneratingBill] = useState<number | null>(null);
   const [printingBillId, setPrintingBillId] = useState<number | null>(null);
+  const itemNoteMode = useItemNoteMode();
   const [printingSlipOrderId, setPrintingSlipOrderId] = useState<number | null>(null);
   const [sendingWaOrderId, setSendingWaOrderId] = useState<number | null>(null);
   const [confirmPrintBillId, setConfirmPrintBillId] = useState<number | null>(null);
@@ -3256,6 +3258,7 @@ export default function OrdersPage() {
                         </span>
                       )}
                       <OrderSelectionNote
+                        mode={itemNoteMode}
                         item={item}
                         onChange={(note) => handleUpdateSelectionNotes(item.key, note)}
                       />

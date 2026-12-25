@@ -867,7 +867,7 @@
       "summary": "The prompt that asks to send error reports floated over the bottom corner of the screen, so a control at the end of a page could not be clicked until the prompt was closed. It now sits below the page.",
       "version": "unreleased",
       "code": ["frontend/src/components/support/DiagnosticsPromptCard.tsx"],
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1549"]
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1872"]
     }
   ],
   "known_issues": [

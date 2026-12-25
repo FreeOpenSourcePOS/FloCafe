@@ -532,6 +532,13 @@ first. The service is
   sweep expires orders every 30 seconds and erases the customer name and phone of decided orders after
   14 days. A partner order held until its items are matched loses the same two fields 14 days after it
   arrived, or 14 days after it was released; the rest of the held order stays.
+- **Held partner and connector orders.** An order from a partner or a delivery platform connector
+  with items FloCafe does not know is not in the inbox. It waits in `partner_pending_orders`, does not
+  expire and is listed only under Settings → Integrations. Linking its items releases it into the
+  inbox. Discarding it (`orders.status.update`, like linking) turns it down: it is audited as a
+  rejected channel order, is never released, and the same id sent again creates nothing. An order
+  already in the inbox cannot be discarded: it is rejected there. See
+  [platform orders](../reference/api.md#platform-orders-on-the-inbox).
 - **Gateway orders.** An order that arrives through the
   [ordering gateway](cloud-integrations.md#ordering-gateway) is marked `via_gateway`, and its status
   (received, accepted, preparing, ready, completed, rejected, expired or cancelled) is sent back as it

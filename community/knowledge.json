@@ -496,6 +496,16 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
     },
     {
+      "id": "platform-orders",
+      "title": "Send delivery platform orders to Online orders",
+      "status": "partial",
+      "summary": "A connector sends orders using its own item ids and reads their status back. \"Prepaid\" is only a note: no payment is recorded. Orders waiting for items to be linked show only in Settings.",
+      "version": "unreleased",
+      "keywords": ["connector", "delivery platform", "ifood", "rappi"],
+      "code": ["main/services/integrations/platform-orders.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1859"]
+    },
+    {
       "id": "agent-access",
       "title": "Connect an AI agent to the store",
       "status": "shipped",

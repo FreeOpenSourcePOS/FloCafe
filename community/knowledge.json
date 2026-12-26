@@ -693,6 +693,16 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1875"]
     },
     {
+      "id": "ai-weekly-trend",
+      "title": "AI assistant showed a rise or fall when weekly sales were even",
+      "summary": "When asked for sales by week, the assistant could compare unequal numbers of days, because the first and last week are often incomplete. The change now compares equal numbers of days.",
+      "version": "unreleased",
+      "code": ["main/services/ai/reads/sales.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/ai-assistant.md"
+      ]
+    },
+    {
       "id": "setup-time-zone",
       "title": "Wrong time zone in countries with several",
       "summary": "Setup picked one time zone per country. It now suggests the computer's zone, and Settings can save a zone that was shown but never stored.",

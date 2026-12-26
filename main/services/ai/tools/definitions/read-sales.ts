@@ -82,7 +82,7 @@ export const READ_SALES_TOOLS: readonly AiTool[] = [
     permissions: ['ai.use', 'reports.view'],
     contexts: SALES_KINDS,
     description:
-      'Net collected and order counts per business day or week over a range of up to 90 days (default last 30 days), with best and worst period and the change between the first and second half.' +
+      'Net collected and order counts per business day or week over a range of up to 90 days (default last 30 days), with best and worst period and the change between the first and second half of the days.' +
       MAJOR_UNITS,
     inputSchema: objectSchema({
       ...dateRangeProperties,

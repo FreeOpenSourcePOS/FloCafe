@@ -734,6 +734,52 @@ async function main() {
         'table with only cancelled orders has null last_order_at',
       );
     }
+
+    console.log('\n12. Voided and refunded items excluded from top categories');
+    {
+      const today = localDateInTimezone(new Date(), 'Asia/Kolkata');
+      const cashierOrderDate = localDateInTimezone(
+        parseDbTimestamp(cashierRevenueCreatedAt),
+        'Asia/Kolkata',
+      );
+      const addBurgers = (quantity: number, sign: 1 | -1, status: string) =>
+        db
+          .prepare(`
+          INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, subtotal, tax_amount, total, status, created_at, updated_at)
+          VALUES (?, 'prod-burger', 'Burger', ?, ?, ?, 0, ?, ?, ?, ?)
+        `)
+          .run(
+            categoryOrderId,
+            sign * 200,
+            quantity,
+            sign * 200 * quantity,
+            sign * 200 * quantity,
+            status,
+            now(),
+            now(),
+          );
+      // Written the way a void and an item refund store them: the original line plus a mirror line.
+      addBurgers(2, 1, 'voided');
+      addBurgers(2, -1, 'void_adjustment');
+      addBurgers(4, 1, 'refunded');
+      addBurgers(4, -1, 'void_adjustment');
+
+      for (const query of [`start_date=${cashierOrderDate}&end_date=${today}`, 'days=30']) {
+        const insightsRes = await request(app)
+          .get(`/api/reports/insights?${query}`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+        assertEqual(insightsRes.status, 200, `insights?${query} returns 200`);
+        const categories = insightsRes.body.topCategories ?? [];
+        const food = categories.find((c: any) => c.name === 'Food');
+        const drinks = categories.find((c: any) => c.name === 'Drinks');
+        assertEqual(categories[0]?.name, 'Food', `Food stays the top category (${query})`);
+        assertEqual(food?.quantity, 2, `Food quantity leaves out voids and refunds (${query})`);
+        assertEqual(food?.revenue, 400, `Food revenue leaves out voids and refunds (${query})`);
+        // Section 11 added Tea to a cancelled order, and Tea lines with each terminal status.
+        assertEqual(drinks?.quantity, 5, `Drinks quantity leaves out a cancelled order (${query})`);
+        assertEqual(drinks?.revenue, 100, `Drinks revenue leaves out a cancelled order (${query})`);
+      }
+    }
   } finally {
     closeDatabase();
   }

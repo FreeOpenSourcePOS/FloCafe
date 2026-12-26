@@ -631,6 +631,8 @@ export function buildEscPos(
   _useUnicode: boolean = false,
   options: {
     cutMode?: PrinterCutMode;
+    /** Lines fed before the cut. Default: 5. */
+    cutFeedLines?: number;
     arabicShaping?: boolean;
     columns?: number;
     language?: string;
@@ -773,7 +775,7 @@ export function buildEscPos(
     }
 
     if (line.trim() === '{CUT}') {
-      buf.push(0x1b, 0x64, 0x05);
+      buf.push(0x1b, 0x64, options.cutFeedLines ?? 0x05);
       if (options.cutMode === 'partial') {
         buf.push(0x1d, 0x56, 0x42, 0x00);
       } else {

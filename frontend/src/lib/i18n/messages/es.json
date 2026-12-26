@@ -2458,6 +2458,8 @@
     "kitchenStations": "Estaciones de cocina",
     "kitchenStationsHint": "Enviá categorías a una estación de cocina, elegí su impresora y asigná el chef que debe ver esos items en el KDS.",
     "kitchenWorkflowBothOffNote": "La Kitchen Display y la impresión de KOT están desactivadas. Los items de cocina no se mostrarán ni imprimirán en ningún lado — los pedidos deberán marcarse como servidos directamente en el mostrador.",
+    "kotLayout": "Diseño del tique de cocina",
+    "kotLayoutHint": "El compacto usa menos papel: estación, fecha y hora, mesa, artículos y un número de pedido corto.",
     "kotPrintLanguage": "Idioma de los tiques de cocina",
     "kotPrintLanguageHint": "Los tiques de cocina siguen el idioma del comercio salvo que se elija uno fijo.",
     "kotPrintingEnabledOff": "Impresión de KOT desactivada",

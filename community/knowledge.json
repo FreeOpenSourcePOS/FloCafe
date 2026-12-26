@@ -374,6 +374,16 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1845"]
     },
     {
+      "id": "kitchen-ticket-layout",
+      "title": "Compact kitchen tickets",
+      "status": "shipped",
+      "summary": "Under Settings, Printers, choose a Compact kitchen ticket that uses less paper: station, date and time, table, items and a short order number. Classic stays the default. Kitchen tickets show no prices.",
+      "version": "unreleased",
+      "keywords": ["kot", "compact", "paper", "short ticket", "layout", "kot template"],
+      "code": ["shared/print/kot-layout.ts", "frontend/src/components/settings/KotTicketRows.tsx"],
+      "links": ["https://flopos.com/documentation/printers/printer-setup"]
+    },
+    {
       "id": "kitchen-reprint",
       "title": "Reprint kitchen tickets",
       "status": "shipped",

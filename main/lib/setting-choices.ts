@@ -1,4 +1,5 @@
 import { isItemNoteMode } from '../../shared/item-note';
+import { isKotLayout } from '../../shared/print/kot-layout';
 import { isPosCategorySort, isPosItemSort } from '../../shared/pos-sort';
 import { isThemeMode } from '../title-bar-theme';
 
@@ -10,6 +11,7 @@ const CHOICE_SETTINGS = new Map<string, [(value: unknown) => boolean, string]>([
     'pos_item_sort',
     [isPosItemSort, 'pos_item_sort must be "saved", "name", "price_asc" or "price_desc"'],
   ],
+  ['kot_layout', [isKotLayout, 'kot_layout must be "classic" or "compact"']],
   [
     'item_note_mode',
     [isItemNoteMode, 'item_note_mode must be "always", "without_options" or "never"'],

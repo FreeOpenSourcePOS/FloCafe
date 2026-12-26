@@ -2458,6 +2458,8 @@
     "kitchenStations": "Kusina Stations",
     "kitchenStationsHint": "I-ruta ang mga kategorya sa isang kitchen station, piliin ang printer nito, at italaga ang chef na dapat makakita ng mga item sa KDS.",
     "kitchenWorkflowBothOffNote": "Both the Kusina Display and KOT printing are off. Kusina items won't display or print anywhere — orders will need to be marked served directly at the counter.",
+    "kotLayout": "Layout ng kitchen ticket",
+    "kotLayoutHint": "Mas kaunting papel ang gamit ng Compact: istasyon, petsa at oras, mesa, mga item at maikling numero ng order.",
     "kotPrintLanguage": "Kusina ticket language",
     "kotPrintLanguageHint": "Kusina tickets follow the store language unless a fixed language is chosen.",
     "kotPrintingEnabledOff": "Naka-disable ang pag-print ng KOT",

@@ -2458,6 +2458,8 @@
     "kitchenStations": "Postes de cuisine",
     "kitchenStationsHint": "Acheminez les catégories vers un poste de cuisine, choisissez son imprimante et affectez le chef qui doit voir ces articles dans le KDS.",
     "kitchenWorkflowBothOffNote": "L’affichage en cuisine et l’impression des bons de cuisine sont tous deux désactivés. Les articles de cuisine ne seront ni affichés ni imprimés ; les commandes devront être marquées comme servies directement au comptoir.",
+    "kotLayout": "Mise en page du bon de cuisine",
+    "kotLayoutHint": "Le format compact utilise moins de papier : poste, date et heure, table, articles et numéro de commande court.",
     "kotPrintLanguage": "Langue des bons de cuisine",
     "kotPrintLanguageHint": "Les bons de cuisine utilisent la langue de l’établissement, sauf si une langue fixe est choisie.",
     "kotPrintingEnabledOff": "Impression des bons de cuisine désactivée",

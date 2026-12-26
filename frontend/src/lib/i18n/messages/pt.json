@@ -2458,6 +2458,8 @@
     "kitchenStations": "Estações de Cozinha",
     "kitchenStationsHint": "Direcione categorias para uma estação de cozinha, escolha a impressora e atribua o chef que deve ver esses itens no KDS.",
     "kitchenWorkflowBothOffNote": "O Display de Cozinha e a impressão de KOT estão desativados. Os itens de cozinha não serão exibidos nem impressos em nenhum lugar — os pedidos precisarão ser marcados como servidos diretamente no balcão.",
+    "kotLayout": "Layout do cupom de cozinha",
+    "kotLayoutHint": "O compacto usa menos papel: estação, data e hora, mesa, itens e um número de pedido curto.",
     "kotPrintLanguage": "Idioma dos cupons de cozinha",
     "kotPrintLanguageHint": "Os cupons de cozinha seguem o idioma da loja, exceto se um idioma fixo for escolhido.",
     "kotPrintingEnabledOff": "Impressão de KOT desativada",

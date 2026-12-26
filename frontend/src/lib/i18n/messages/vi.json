@@ -2458,6 +2458,8 @@
     "kitchenStations": "Khu vực bếp",
     "kitchenStationsHint": "Định tuyến danh mục đến khu vực bếp, chọn máy in và gán đầu bếp sẽ thấy các món đó trong KDS.",
     "kitchenWorkflowBothOffNote": "Cả màn hình bếp và in KOT đều đang tắt. Món bếp sẽ không hiển thị hoặc in ở bất cứ đâu - cần đánh dấu đơn đã phục vụ trực tiếp tại quầy.",
+    "kotLayout": "Bố cục phiếu bếp",
+    "kotLayoutHint": "Bản gọn dùng ít giấy hơn: trạm, ngày giờ, bàn, món và số đơn ngắn.",
     "kotPrintLanguage": "Ngôn ngữ phiếu bếp",
     "kotPrintLanguageHint": "Phiếu bếp theo ngôn ngữ cửa hàng trừ khi chọn một ngôn ngữ cố định.",
     "kotPrintingEnabledOff": "Đã tắt in KOT",

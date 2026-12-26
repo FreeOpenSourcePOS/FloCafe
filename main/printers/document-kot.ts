@@ -5,7 +5,11 @@ import { printLabel } from '../print/print-labels.generated';
 import type { PrintConceptId } from '../../shared/print/concepts';
 import type { PrinterCutMode } from './profiles';
 import type { ThermalPrinterCapabilities } from '../../shared/print/thermal-capabilities';
-import type { RasterSemanticLineGroup } from '../../shared/print/raster';
+import {
+  encodeGsV0Band,
+  rasterCapabilityEnabled,
+  type RasterSemanticLineGroup,
+} from '../../shared/print/raster';
 import {
   buildEscPos,
   formatVariantItemHeading,
@@ -29,14 +33,18 @@ import { detectPrintLanguageDirection } from './document-classic';
 import { displayCellWidth } from '../../shared/print/width';
 import {
   buildKotDocument,
+  COMPACT_KOT_CUT_FEED_LINES,
+  compactKotMetaLines,
   isKotItemPrintable,
   layoutStyledUnit,
   resolveKotTicketTime,
+  shortKotOrderNumber,
   type DirectionalText,
   type KotDocument,
   type KotDocumentBlock,
   type KotHeaderBlock,
   type KotItemsBlock,
+  type KotLayout,
   type KotPrintData,
   type PrintContext,
   type SemanticLabel,
@@ -144,6 +152,10 @@ export interface KotDocumentRenderOptions {
   readonly cutMode: PrinterCutMode;
   readonly capabilities?: ThermalPrinterCapabilities;
   readonly rasterGroups?: RasterSemanticLineGroup[];
+  /** Built-in ticket layout. Default: classic. */
+  readonly layout?: KotLayout;
+  /** Raster width for the compact layout's solid divider; omitted prints a dashed text rule. */
+  readonly solidRuleDots?: number;
 }
 
 /** Typed accessor for one block kind within a KOT document. */
@@ -218,6 +230,170 @@ function formatOrderNumberLabel(
     arabicShaping,
     capabilities,
   );
+}
+
+interface KotSourcedLine {
+  readonly line: string;
+  /** Text without control tokens, used when the line has to be rasterized. */
+  readonly source: string;
+}
+
+function kotOrderNoteLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  if (!header.orderNotes) return [];
+  const noteLabel = thermalSafeText(
+    labelOf(header.orderNotes.label),
+    'Note',
+    options.language,
+    options.arabicShaping,
+    options.capabilities,
+  );
+  const width = Math.max(1, options.columns - 6);
+  const wrapped: string[] = [];
+  // Each note line (lane and car, plate) starts on its own row.
+  for (const segment of `${noteLabel}: ${header.orderNotes.text.text}`.split('\n')) {
+    pushWrapped(wrapped, segment, width, options.language, options.capabilities);
+  }
+  return wrapped.map((text, index) => {
+    const source = (index === 0 ? '!! ' : '   ') + text;
+    return {
+      line: `{DOUBLE_HEIGHT}{BOLD}${source}{/BOLD}{/DOUBLE_HEIGHT}`,
+      source,
+    };
+  });
+}
+
+/** Feed before the cut for a layout; undefined keeps the standard feed. */
+export function kotCutFeedLines(layout: KotLayout | undefined): number | undefined {
+  return layout === 'compact' ? COMPACT_KOT_CUT_FEED_LINES : undefined;
+}
+
+const COMPACT_RULE_HEIGHT_DOTS = 3;
+
+/** Raster width of the compact divider when the printer can print bitmaps. */
+export function kotSolidRuleDots(
+  capabilities: ThermalPrinterCapabilities | undefined,
+): number | undefined {
+  return capabilities && rasterCapabilityEnabled(capabilities)
+    ? capabilities.raster.widthDots
+    : undefined;
+}
+
+function compactRuleLine(options: KotDocumentRenderOptions): string {
+  const widthDots = options.solidRuleDots;
+  if (!widthDots) return '-'.repeat(options.columns);
+  const band = encodeGsV0Band({
+    widthDots,
+    heightDots: COMPACT_RULE_HEIGHT_DOTS,
+    pixels: new Uint8Array(widthDots * COMPACT_RULE_HEIGHT_DOTS).fill(1),
+  });
+  return `{RAW_BYTES:${Buffer.from(band).toString('base64')}}`;
+}
+
+/** Compact header: station, date and time, then table and order type on one line. */
+function compactKotHeaderLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  const { columns, language, arabicShaping, capabilities } = options;
+  const safe = (value: string, fallback: string): string =>
+    thermalSafeText(value, fallback, language, arabicShaping, capabilities);
+  const safeValue = (value: string): string =>
+    thermalSafeMetadataValue(value, language, arabicShaping, capabilities);
+  const fit = (value: string): string =>
+    truncateShapedLine(value, columns, arabicShaping, language, capabilities);
+  const lines: KotSourcedLine[] = [];
+  const pushLarge = (text: string, source: string): void => {
+    lines.push({
+      line: `{CENTER}{BOLD}{DOUBLE_HEIGHT}${fit(text)}{/DOUBLE_HEIGHT}{/BOLD}{/CENTER}`,
+      source,
+    });
+  };
+
+  const station = header.stationName.text.trim();
+  if (station) pushLarge(safeValue(station), station);
+  else pushLarge(safe(labelOf(header.banner), 'KITCHEN ORDER TICKET'), labelOf(header.banner));
+  if (header.reprintBanner) {
+    pushLarge(safe(labelOf(header.reprintBanner), 'REPRINT'), labelOf(header.reprintBanner));
+  }
+
+  const printedAt = parseDbTimestamp(header.timestamp.text);
+  const zone = options.timezone ? { timeZone: options.timezone } : undefined;
+  const formatPrintedAt = (locale: string): string =>
+    `${printedAt.toLocaleDateString(locale, zone)} ${printedAt.toLocaleTimeString(locale, {
+      hour: 'numeric',
+      minute: '2-digit',
+      ...zone,
+    })}`;
+  const dateTime = formatPrintedAt(`${options.locale ?? 'en-US'}-u-nu-latn`);
+  lines.push({
+    line: `{CENTER}${fit(safe(dateTime, formatPrintedAt('en-US-u-nu-latn')))}{/CENTER}`,
+    source: dateTime,
+  });
+
+  const table = header.table
+    ? safe(
+        formatTableLabel(header.table.label, header.table.name.text),
+        `Table: ${safeValue(header.table.name.text)}`,
+      )
+    : null;
+  let orderType: string | null = null;
+  if (header.orderType) {
+    const localized = header.orderType.value.text;
+    const fallback = header.orderType.code.replace(/_/g, ' ').trim().toUpperCase();
+    orderType = shouldUseOrderTypeFallback(
+      localized,
+      mergeThermalCapabilities(capabilities, arabicShaping),
+    )
+      ? fallback
+      : safe(localized, fallback);
+  }
+  for (const text of compactKotMetaLines([table, orderType], columns, displayCellWidth)) {
+    lines.push({ line: `{BOLD}${fit(text)}{/BOLD}`, source: text });
+  }
+  if (header.customer) {
+    const customer = `${labelOf(header.customer.label)}: ${header.customer.name.text}`;
+    lines.push({
+      line: fit(safe(customer, `Customer: ${safeValue(header.customer.name.text)}`)),
+      source: customer,
+    });
+  }
+  lines.push(...kotOrderNoteLines(header, options));
+  return lines;
+}
+
+/** Compact footer: the short order number, double size when the large number is on. */
+function compactKotFooterLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  const orderNumber = shortKotOrderNumber(header.orderNumber.text);
+  if (!orderNumber) return [];
+  const label = formatOrderNumberLabel(
+    header.orderNumberLabel,
+    orderNumber,
+    options.language,
+    options.arabicShaping,
+    options.capabilities,
+  );
+  const large = header.showLargeOrderNumber !== false;
+  const layout = layoutStyledUnit(
+    { text: label, widthMultiplier: large ? 2 : 1, field: 'order number' },
+    {
+      logicalColumns: options.columns,
+      direction: header.direction,
+      languages: [options.language],
+      capabilities: options.capabilities,
+    },
+  );
+  const open = `${large ? '{DOUBLE_HEIGHT}' : ''}${layout.widthMultiplier === 2 ? '{DOUBLE_WIDTH}' : ''}`;
+  const close = `${layout.widthMultiplier === 2 ? '{/DOUBLE_WIDTH}' : ''}${large ? '{/DOUBLE_HEIGHT}' : ''}`;
+  return layout.lines.map((source) => ({
+    line: `{CENTER}{BOLD}${open}${source}${close}{/BOLD}{/CENTER}`,
+    source,
+  }));
 }
 
 function kotHeaderLines(
@@ -441,30 +617,12 @@ function kotHeaderLines(
   );
   sourceLines?.push(`${labelOf(header.timeLabel)}: ${time}`);
   sourceControlLines?.push(lines.at(-1) ?? '');
-  if (header.orderNotes) {
-    const noteLabel = thermalSafeText(
-      labelOf(header.orderNotes.label),
-      'Note',
-      options.language,
-      options.arabicShaping,
-      options.capabilities,
-    );
-    const noteText = `${noteLabel}: ${header.orderNotes.text.text}`;
-    const wrapped: string[] = [];
-    // Each note line (lane and car, plate) starts on its own row.
-    for (const segment of noteText.split('\n')) {
-      pushWrapped(wrapped, segment, Math.max(1, cols - 6), options.language, options.capabilities);
-    }
-    lines.push('');
-    sourceLines?.push('');
-    sourceControlLines?.push(lines.at(-1) ?? '');
-    wrapped.forEach((text, index) => {
-      lines.push(
-        '{DOUBLE_HEIGHT}{BOLD}' + (index === 0 ? '!! ' : '   ') + text + '{/BOLD}{/DOUBLE_HEIGHT}',
-      );
-      sourceLines?.push((index === 0 ? '!! ' : '   ') + text);
-      sourceControlLines?.push(lines.at(-1) ?? '');
-    });
+  const noteLines = kotOrderNoteLines(header, options);
+  if (noteLines.length > 0) noteLines.unshift({ line: '', source: '' });
+  for (const { line, source } of noteLines) {
+    lines.push(line);
+    sourceLines?.push(source);
+    sourceControlLines?.push(line);
   }
   return lines;
 }
@@ -542,10 +700,24 @@ export function renderKotDocumentToLines(
   const header = kotBlock(document, 'kot-header');
   const items = kotBlock(document, 'kot-items');
   const cols = options.columns;
-  const bar = '='.repeat(cols);
+  const compact = options.layout === 'compact';
+  const bar = compact ? compactRuleLine(options) : '='.repeat(cols);
+  const pushCompactGroup = (groupId: string, group: readonly KotSourcedLine[]): void => {
+    if (group.length === 0) return;
+    options.rasterGroups?.push({
+      groupId,
+      lineIndex: lines.length,
+      lineCount: group.length,
+      sourceLines: group.map(({ source }) => source),
+      sourceControlLines: group.map(({ line }) => line),
+    });
+    lines.push(...group.map(({ line }) => line));
+  };
 
   lines.push('{INIT}');
-  if (header) {
+  if (header && compact) {
+    pushCompactGroup('kot-header', compactKotHeaderLines(header, options));
+  } else if (header) {
     const headerStart = lines.length;
     const headerSourceLines: string[] = [];
     const headerSourceControlLines: string[] = [];
@@ -559,7 +731,7 @@ export function renderKotDocumentToLines(
     });
   }
   lines.push(bar);
-  lines.push('');
+  if (!compact) lines.push('');
 
   if (items) {
     for (const [rowIndex, row] of items.rows.entries()) {
@@ -587,8 +759,9 @@ export function renderKotDocumentToLines(
     }
   }
 
-  lines.push('');
+  if (!compact) lines.push('');
   lines.push(bar);
+  if (header && compact) pushCompactGroup('kot-footer', compactKotFooterLines(header, options));
   lines.push('{CUT}');
 
   return lines;
@@ -619,6 +792,8 @@ export function renderKotViaDocument(
     arabicShaping: boolean;
     cutMode: PrinterCutMode;
     capabilities?: import('../../shared/print/thermal-capabilities').ThermalPrinterCapabilities;
+    layout?: KotLayout;
+    solidRuleDots?: number;
   },
 ): KotDocumentRenderResult {
   const printData = buildKotPrintData(order, items, stationName);
@@ -640,12 +815,15 @@ export function renderKotViaDocument(
     cutMode: opts.cutMode,
     capabilities: opts.capabilities,
     rasterGroups,
+    ...(opts.layout !== undefined ? { layout: opts.layout } : {}),
+    ...(opts.solidRuleDots !== undefined ? { solidRuleDots: opts.solidRuleDots } : {}),
   });
   const data = buildEscPos(
     lines,
     opts.useUnicode,
     {
       cutMode: opts.cutMode,
+      cutFeedLines: kotCutFeedLines(opts.layout),
       arabicShaping: opts.arabicShaping,
       columns: opts.columns,
       language: opts.language,

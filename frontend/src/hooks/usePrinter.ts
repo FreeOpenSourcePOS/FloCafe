@@ -924,7 +924,8 @@ export const usePrinterStore = create<PrinterState>()(
             throw new PrintCancelledOnTenantChangeError();
           }
           throwIfTenantChanged();
-          const hydratedLargeOrderNumber = usePosSettingsStore.getState().billShowLargeOrderNumber;
+          const { billShowLargeOrderNumber: hydratedLargeOrderNumber, kotLayout } =
+            usePosSettingsStore.getState();
 
           const orderForPrint = eligibleKotItems ? { ...order, items: eligibleKotItems } : order;
           const activeTextSize = resolveActivePrinterTextSize(get(), opts?.capabilities?.textSize);
@@ -984,6 +985,7 @@ export const usePrinterStore = create<PrinterState>()(
                 language: kotLanguage,
                 timezone: tenantTimezone ?? opts?.timezone,
                 showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
+                layout: kotLayout,
                 capabilities: useRaster
                   ? nativeFallbackCapabilities(webusbCapabilities)
                   : webusbCapabilities,
@@ -1016,9 +1018,8 @@ export const usePrinterStore = create<PrinterState>()(
                     columns: kotColumns,
                     language: kotLanguage,
                     locale: tenantLocale,
-                    ...((tenantTimezone ?? opts?.timezone)
-                      ? { timezone: tenantTimezone ?? opts?.timezone }
-                      : {}),
+                    timezone: tenantTimezone ?? opts?.timezone,
+                    layout: kotLayout,
                     useUnicode: printerUseUnicode,
                     arabicShaping: printerArabicShaping,
                     textSize: rasterKotTextSize,
@@ -1093,6 +1094,7 @@ export const usePrinterStore = create<PrinterState>()(
             isReprint: opts?.isReprint,
             timezone: tenantTimezone ?? opts?.timezone,
             showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
+            layout: kotLayout,
           });
           await printerService.printViaBrowser(html, paperWidth);
           throwIfTenantChanged();

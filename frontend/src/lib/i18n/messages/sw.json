@@ -2458,6 +2458,8 @@
     "kitchenStations": "Vituo vya Jikoni",
     "kitchenStationsHint": "Elekeza kategoria kwenye kituo cha jikoni, chagua printa yake, na umkabidhi mpishi anayepaswa kuona bidhaa hizo kwenye KDS.",
     "kitchenWorkflowBothOffNote": "Onyesho la Jikoni na uchapishaji wa KOT vyote vimezimwa. Bidhaa za jikoni hazitaonyeshwa wala kuchapishwa popote — oda zitahitaji kuwekwa alama kuwa zimehudumiwa moja kwa moja kwenye kaunta.",
+    "kotLayout": "Mpangilio wa tiketi ya jikoni",
+    "kotLayoutHint": "Mpangilio mfupi hutumia karatasi kidogo: kituo, tarehe na saa, meza, bidhaa na namba fupi ya oda.",
     "kotPrintLanguage": "Lugha ya tiketi ya jikoni",
     "kotPrintLanguageHint": "Tiketi za jikoni hufuata lugha ya duka isipokuwa lugha maalum ichaguliwe.",
     "kotPrintingEnabledOff": "Uchapishaji wa KOT umezimwa",

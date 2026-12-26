@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "features": [
     {
       "id": "install",
@@ -681,6 +681,16 @@
       "version": "unreleased",
       "code": ["main/services/partners/push-queue.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1875"]
+    },
+    {
+      "id": "ai-weekly-trend",
+      "title": "AI assistant showed a rise or fall when weekly sales were even",
+      "summary": "When asked for sales by week, the assistant could compare unequal numbers of days, because the first and last week are often incomplete. The change now compares equal numbers of days.",
+      "version": "unreleased",
+      "code": ["main/services/ai/reads/sales.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/ai-assistant.md"
+      ]
     },
     {
       "id": "setup-time-zone",

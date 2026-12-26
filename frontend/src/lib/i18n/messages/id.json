@@ -2458,6 +2458,8 @@
     "kitchenStations": "Stasiun Dapur",
     "kitchenStationsHint": "Arahkan kategori ke stasiun dapur, pilih printernya, dan tetapkan koki yang akan melihat item tersebut di KDS.",
     "kitchenWorkflowBothOffNote": "Kitchen Display dan pencetakan KOT sama-sama mati. Item dapur tidak akan ditampilkan atau dicetak di mana pun — pesanan harus ditandai saji langsung di kasir.",
+    "kotLayout": "Tata letak tiket dapur",
+    "kotLayoutHint": "Ringkas memakai lebih sedikit kertas: stasiun, tanggal dan waktu, meja, item, dan nomor pesanan singkat.",
     "kotPrintLanguage": "Bahasa tiket dapur",
     "kotPrintLanguageHint": "Tiket dapur mengikuti bahasa toko kecuali bahasa tetap dipilih.",
     "kotPrintingEnabledOff": "Pencetakan KOT dinonaktifkan",

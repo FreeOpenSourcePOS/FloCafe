@@ -2458,6 +2458,8 @@
     "kitchenStations": "Keukenstations",
     "kitchenStationsHint": "Stuur categorieën naar een keukenstation, kies de printer ervan en wijs de kok aan die deze artikelen in de KDS ziet.",
     "kitchenWorkflowBothOffNote": "Zowel de keukenmonitor als de KOT-bonnen zijn uitgeschakeld. Keukenartikelen worden nergens weergegeven of afgedrukt. Bestellingen moeten direct aan de balie als geserveerd worden gemarkeerd.",
+    "kotLayout": "Indeling van keukenbonnen",
+    "kotLayoutHint": "Compact gebruikt minder papier: station, datum en tijd, tafel, artikelen en een kort bestelnummer.",
     "kotPrintLanguage": "Taal voor keukenbonnen",
     "kotPrintLanguageHint": "Keukenbonnen volgen de winkeltaal, tenzij er een vaste taal wordt gekozen.",
     "kotPrintingEnabledOff": "KOT afdrukken uitgeschakeld",

@@ -2458,6 +2458,8 @@
     "kitchenStations": "Stacionet e kuzhinës",
     "kitchenStationsHint": "Shpërndani kategoritë te stacionet e kuzhinës, zgjidhni printerin e tyre dhe caktoni shefin që duhet t’i shohë artikujt në KDS.",
     "kitchenWorkflowBothOffNote": "Si ekrani i kuzhinës ashtu edhe printimi KOT janë joaktiv. Artikujt e kuzhinës nuk do të shfaqen apo printohen askund – porositë do të duhet të shënohen si të shërbyera direkt në kontor.",
+    "kotLayout": "Paraqitja e porosisë së kuzhinës",
+    "kotLayoutHint": "Kompakte përdor më pak letër: stacioni, data dhe ora, tavolina, artikujt dhe një numër i shkurtër porosie.",
     "kotPrintLanguage": "Gjuha e porosive të kuzhinës",
     "kotPrintLanguageHint": "Porositë e kuzhinës ndjekin gjuhën e dyqanit, përveç nëse zgjidhet një gjuhë fikse.",
     "kotPrintingEnabledOff": "Printimi KOT është çaktivizuar",

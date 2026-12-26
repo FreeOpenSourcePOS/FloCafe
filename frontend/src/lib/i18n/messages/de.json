@@ -2458,6 +2458,8 @@
     "kitchenStations": "Küchenstationen",
     "kitchenStationsHint": "Leiten Sie Kategorien an eine Küchenstation, wählen Sie deren Drucker und weisen Sie den Koch zu, der diese Artikel im KDS sehen soll.",
     "kitchenWorkflowBothOffNote": "Küchenanzeige und KOT-Druck sind deaktiviert. Küchenartikel werden nirgendwo angezeigt oder gedruckt – Bestellungen müssen direkt an der Theke als serviert markiert werden.",
+    "kotLayout": "Layout der Küchentickets",
+    "kotLayoutHint": "Kompakt spart Papier: Station, Datum und Uhrzeit, Tisch, Artikel und eine kurze Bestellnummer.",
     "kotPrintLanguage": "Sprache der Küchentickets",
     "kotPrintLanguageHint": "Küchentickets folgen der Geschäftssprache, sofern keine feste Sprache ausgewählt ist.",
     "kotPrintingEnabledOff": "KOT-Druck deaktiviert",

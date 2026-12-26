@@ -2458,6 +2458,8 @@
     "kitchenStations": "廚房工作站",
     "kitchenStationsHint": "將分類路由到廚房工作站，選擇其印表機，並指定應在 KDS 中看到這些條目的廚師。",
     "kitchenWorkflowBothOffNote": "廚房顯示和廚房單列印均已關閉。廚房條目不會在任何地方顯示或列印——訂單需直接在前臺標記為已上餐。",
+    "kotLayout": "廚房單版面",
+    "kotLayoutHint": "精簡版面更省紙：工作站、日期時間、桌號、品項和簡短訂單號。",
     "kotPrintLanguage": "廚房單語言",
     "kotPrintLanguageHint": "除非選擇固定語言，廚房單跟隨店家語言。",
     "kotPrintingEnabledOff": "廚房單列印已禁用",

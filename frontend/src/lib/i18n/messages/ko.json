@@ -2458,6 +2458,8 @@
     "kitchenStations": "주방 스테이션",
     "kitchenStationsHint": "카테고리를 주방 스테이션에 라우팅하고, 해당 프린터를 선택하며, KDS에서 해당 항목을 볼 셰프를 배정하세요.",
     "kitchenWorkflowBothOffNote": "주방 디스플레이와 KOT 인쇄가 모두 꺼져 있습니다. 주방 항목이 어디에도 표시되거나 인쇄되지 않습니다. 주문은 카운터에서 직접 서빙 완료로 표시해야 합니다.",
+    "kotLayout": "주방 티켓 레이아웃",
+    "kotLayoutHint": "컴팩트는 용지를 적게 사용합니다. 스테이션, 날짜와 시간, 테이블, 메뉴, 짧은 주문 번호를 인쇄합니다.",
     "kotPrintLanguage": "주방 티켓 언어",
     "kotPrintLanguageHint": "고정 언어를 선택하지 않으면 주방 티켓은 매장 언어를 따릅니다.",
     "kotPrintingEnabledOff": "KOT 인쇄 비활성화됨",

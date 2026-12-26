@@ -77,6 +77,7 @@ import { normalizeOptionalPhone } from '../lib/phone';
 import { MAX_PDF_HTML_BYTES, renderHtmlToPdfBuffer } from '../services/html-to-pdf';
 import { readPosSortSettings } from '../lib/pos-sort';
 import { choiceSettingError } from '../lib/setting-choices';
+import { normalizeKotLayout } from '../../shared/print/kot-layout';
 import { itemNoteSettingsRoutes } from './item-note-settings';
 import {
   CORE_BILL_TEMPLATES,
@@ -189,6 +190,7 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   receipt_logo_raster: '',
   printer_trim_decimals: 'false',
   auto_print_kot: 'false',
+  kot_layout: 'classic',
   printer_use_unicode: 'false',
   printer_arabic_shaping: 'false',
   split_checks_enabled: 'false',
@@ -313,6 +315,7 @@ function businessShape(s: Record<string, string>) {
     bill_show_table_number: s.bill_show_table_number !== 'false',
     bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
     bill_merge_identical_items: s.bill_merge_identical_items !== 'false',
+    kot_layout: normalizeKotLayout(s.kot_layout),
     bill_show_logo: s.bill_show_logo === 'true',
     receipt_logo: s.receipt_logo || '',
     receipt_logo_raster: s.receipt_logo_raster || '',
@@ -2395,6 +2398,7 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'pos_category_sort',
   'pos_item_sort',
   'item_note_mode',
+  'kot_layout',
   'require_open_shift',
   'one_shift_per_staff',
   'auto_lock_minutes',

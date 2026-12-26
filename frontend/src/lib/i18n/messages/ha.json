@@ -2458,6 +2458,8 @@
     "kitchenStations": "Tashoshin Girki",
     "kitchenStationsHint": "Tura rukunai zuwa tashar girki, zaɓi firintarta, kuma ka ware mai girkin da zai ga waɗannan kayayyakin a KDS.",
     "kitchenWorkflowBothOffNote": "Duk Allon Girki da buga KOT suna a kashe. Kayayyakin girki ba za su bayyana ko buguwa a ko'ina ba — dole ne a shaida an bada ododi kai tsaye a kanta.",
+    "kotLayout": "Tsarin tikitin girki",
+    "kotLayoutHint": "Ƙaramin tsari yana amfani da takarda kaɗan: tasha, kwanan wata da lokaci, tebur, kayayyaki da gajeriyar lambar oda.",
     "kotPrintLanguage": "Harshen tikitin girki",
     "kotPrintLanguageHint": "Tikitan girki suna bin harshen shago sai dai idan an zaɓi takamaiman harshe.",
     "kotPrintingEnabledOff": "An kashe buga KOT",

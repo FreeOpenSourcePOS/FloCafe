@@ -2458,6 +2458,8 @@
     "kitchenStations": "キッチンステーション",
     "kitchenStationsHint": "カテゴリをキッチンステーションに割り当て、プリンターを選び、KDSでその商品を見るシェフを指定します。",
     "kitchenWorkflowBothOffNote": "キッチンディスプレイとKOT印刷がどちらもオフです。キッチン商品はどこにも表示・印刷されないため、カウンターで直接提供済みにする必要があります。",
+    "kotLayout": "キッチン伝票のレイアウト",
+    "kotLayoutHint": "コンパクトは用紙を節約します。ステーション、日時、テーブル、商品、短い注文番号を印刷します。",
     "kotPrintLanguage": "キッチン伝票の言語",
     "kotPrintLanguageHint": "キッチン伝票は店舗の言語に従いますが、固定言語を選択することもできます。",
     "kotPrintingEnabledOff": "KOT印刷は無効です",

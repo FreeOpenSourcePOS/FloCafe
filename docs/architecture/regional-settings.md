@@ -36,6 +36,9 @@ Everything except the seven stored keys (`country`, `currency`, `timezone`, `cur
 `number_digits`, `calendar`) is computed. There is no per-store override for a derived value, and
 the fix for a wrong rendering is the country profile, which corrects every store in that country.
 
+A store in a country whose locale uses non-Latin digits can set `number_digits` to `latin`;
+`main/country-locale-options.ts` lists those countries, and every other country refuses the value.
+
 ## Invariants
 
 **No default country.** The resolver reads the store's country and has no fallback. A store without a

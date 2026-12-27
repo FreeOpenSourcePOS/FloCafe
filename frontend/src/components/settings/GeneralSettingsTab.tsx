@@ -368,7 +368,7 @@ export function GeneralSettingsTab({
           </div>
 
           <LocalePreferencesPanel
-            options={getCountryByCode(form.countryCode)?.localeOptions}
+            countryCode={form.countryCode}
             currencyDisplay={form.currencyDisplay}
             digits={form.numberDigits}
             calendar={form.calendar}

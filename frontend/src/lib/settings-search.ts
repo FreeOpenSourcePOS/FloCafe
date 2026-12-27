@@ -131,7 +131,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'tablesRequired',
       'tablesRequiredYes',
       'tablesRequiredNo',
-      'iranLocaleTitle',
+      'localeDisplayTitle',
     ],
     keywords: [
       'store details',
@@ -172,7 +172,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'rial',
       'toman',
       'shamsi',
-      'persian digits',
+      'persian arabic latin digits',
     ],
   },
   {

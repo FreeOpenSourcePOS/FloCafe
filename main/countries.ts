@@ -1,17 +1,12 @@
 import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
 import { isSyntacticallyValidCurrencyCode } from '../shared/print/currency';
+import { defaultLocaleOptions, type CountryLocaleOptions } from './country-locale-options';
+export type { CountryLocaleOptions };
 
 export interface TaxIdFormat {
   // JS RegExp source (no slashes/flags) — validated case-insensitively.
   pattern: string;
   description: string;
-}
-
-// Locale display preferences supported by a country's profile.
-export interface CountryLocaleOptions {
-  currencyDisplay?: ('rial' | 'toman' | 'toman_short')[];
-  digits?: ('locale' | 'latin')[];
-  calendar?: ('locale' | 'persian' | 'gregorian')[];
 }
 
 export interface Country {
@@ -434,7 +429,7 @@ function build(code: string): Country {
     taxIdLabel: r.taxIdLabel,
     taxName: r.taxName,
     taxIdFormat: r.taxIdFormat,
-    localeOptions: r.localeOptions,
+    localeOptions: r.localeOptions ?? defaultLocaleOptions(code),
   };
 }
 

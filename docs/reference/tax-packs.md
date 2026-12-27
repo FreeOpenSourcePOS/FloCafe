@@ -38,7 +38,8 @@ A pack is a data object conforming to `schemaVersion: 1`.
 | `payableRounding` | `PayableRounding` | |
 
 `TaxCategory` is `{ id, label, ruleIds, defaultBehavior? }`, where `defaultBehavior` is one of
-`country_default`, `inclusive`, `exclusive`, or `exempt`.
+`country_default`, `inclusive`, `exclusive`, or `exempt`. It applies to charges and to products left
+on `country_default`. In a pack that has rules, a category that no rule covers owes no tax.
 
 `TaxLineKind` is `product`, `packaging`, `delivery`, `service_charge`, or `addon`. Every one of
 those needs an entry in `defaultCategories`.

@@ -247,6 +247,49 @@ async function run(): Promise<void> {
   user = { userId: 'owner', role: 'owner' };
   assert.equal(count('orders'), 1, 'refused requests delete nothing');
 
+  const events = getDatabase();
+  for (const type of [
+    'order.created',
+    'bill.paid',
+    'table.status_changed',
+    'menu.product.updated',
+  ]) {
+    events
+      .prepare(
+        "INSERT INTO integration_events (id, type, occurred_at, actor_type, data_json) VALUES (?, ?, ?, 'system', '{}')",
+      )
+      .run(`e-${type}`, type, now());
+    events
+      .prepare(
+        "INSERT INTO webhook_deliveries (endpoint_id, event_id, event_type, payload_json, created_at) VALUES ('hook', ?, ?, '{}', ?)",
+      )
+      .run(`e-${type}`, type, now());
+  }
+  events
+    .prepare(
+      "INSERT INTO channel_orders (id, gateway_order_id, source, order_type, display_number, payload_json, received_at, expires_at) VALUES ('co', 'g1', 'qr', 'dine_in', 'Q-0041', '{}', ?, ?)",
+    )
+    .run(now(), now());
+
+  // An unfinished provider payment or refund needs its local row for the provider's later report.
+  const payment = getDatabase();
+  payment
+    .prepare(
+      "INSERT INTO online_payment_attempts (id, channel_order_id, provider_id, provider_reference, amount_minor, currency, status, checkout_url, expires_at, created_at, updated_at) VALUES ('pay', 'co', 'razorpay', 'ref', 100, 'INR', 'pending', '', ?, ?, ?)",
+    )
+    .run(now(), now(), now());
+  assert.equal((await purge(valid)).status, 409, 'a pending online payment blocks the purge');
+  payment
+    .prepare(
+      "UPDATE online_payment_attempts SET status = 'needs_attention', last_error = 'refund_pending'",
+    )
+    .run();
+  assert.equal((await purge(valid)).status, 409, 'a pending refund blocks the purge');
+  assert.equal(count('orders'), 1, 'a blocked purge deletes nothing');
+  payment
+    .prepare("UPDATE online_payment_attempts SET status = 'refunded', last_error = NULL")
+    .run();
+
   // A failed backup stops the purge.
   const backupDir = getBackupDir();
   fs.rmSync(backupDir, { recursive: true, force: true });
@@ -277,6 +320,9 @@ async function run(): Promise<void> {
   const settingsBefore = getDatabase()
     .prepare('SELECT key, value FROM settings ORDER BY key')
     .all();
+  getDatabase()
+    .prepare("INSERT INTO settings (key, value, updated_at) VALUES ('channel_order_seq', '41', ?)")
+    .run(now());
   const localCopies = listLocalBackups().length;
 
   const done = await purge(valid);
@@ -322,6 +368,22 @@ async function run(): Promise<void> {
   assert.equal(
     db.prepare("SELECT tag_counts FROM customers WHERE id = 'c1'").get().tag_counts,
     null,
+  );
+
+  assert.deepEqual(
+    db.prepare("SELECT type FROM integration_events WHERE id LIKE 'e-%'").all(),
+    [{ type: 'menu.product.updated' }],
+    'integrations cannot read a deleted sale',
+  );
+  assert.deepEqual(
+    db.prepare('SELECT event_type FROM webhook_deliveries').all(),
+    [{ event_type: 'menu.product.updated' }],
+    'webhooks do not send a deleted sale',
+  );
+  assert.equal(
+    db.prepare("SELECT 1 FROM settings WHERE key = 'channel_order_seq'").get(),
+    undefined,
+    'channel order numbers restart',
   );
 
   // Stock counts stay and still have a ledger that explains them.

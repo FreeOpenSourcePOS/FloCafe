@@ -357,6 +357,12 @@ counts stay, so each nonzero count gets one `opening_balance` movement: a restor
 against the ledger. `audit_log` is kept and records the purge as `database.cleared`, and row ids are
 never reused, so an old audit entry cannot point at a new order.
 
+Sales events and their queued webhook deliveries are deleted too, so an integration never receives a
+sale that no longer exists; menu, customer and staff events stay. Table reservations are cleared
+with the table status, and paired customer displays stay paired. The purge answers 409 while an
+online payment or refund is still in progress, because the provider's later report needs the local
+row.
+
 ### Durability
 
 Replacement is journalled, not best-effort. `writeReplacementJournal` writes a temporary file,

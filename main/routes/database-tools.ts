@@ -33,7 +33,11 @@ import {
 } from '../services/local-backup';
 import { captureAuditActor, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
-import { getTestDataPurgeImpact, purgeTestData } from '../services/test-data-purge';
+import {
+  getTestDataPurgeImpact,
+  OnlinePaymentsOpenError,
+  purgeTestData,
+} from '../services/test-data-purge';
 import { notifyKdsUpdate } from '../services/kds';
 import { TEST_DATA_PURGE_PHRASE } from '../../shared/test-data-purge';
 import { tryClearAiCredential } from '../services/ai-credentials';
@@ -406,6 +410,9 @@ router.post(
         localBackupFailed: isLocalBackupEnabled() && retainBackupLocally(backupPath) === null,
       });
     } catch (error: unknown) {
+      if (error instanceof OnlinePaymentsOpenError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
       res.locals.postHogError = error;
       console.error('[DB Tools] purge transactions error:', error);
       res.status(500).json({ error: 'Clearing the test transactions failed' });

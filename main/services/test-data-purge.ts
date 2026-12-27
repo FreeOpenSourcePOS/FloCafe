@@ -60,6 +60,56 @@ export const PURGED_TABLES = [
   'sequences',
 ] as const;
 
+/** Sales events by type prefix. Menu, customer and staff events stay, so integrations keep syncing. */
+const PURGED_EVENT_PREFIXES = [
+  'order.',
+  'kitchen.',
+  'bill.',
+  'refund.',
+  'channel_order.',
+  'payment.',
+  'shift.',
+  'cash.',
+  'inventory.',
+  'table.assist',
+  'table.bill_requested',
+  'table.status_changed',
+] as const;
+
+/** A provider can still report on these, and that report needs the local payment row. */
+export class OnlinePaymentsOpenError extends Error {
+  readonly statusCode = 409;
+
+  constructor() {
+    super('An online payment or refund is still in progress. Try again when it has finished.');
+  }
+}
+
+function assertNoOpenOnlinePayments(db: Database.Database): void {
+  const open = db
+    .prepare(
+      `SELECT 1 FROM online_payment_attempts
+       WHERE (status = 'pending' AND provider_id NOT LIKE 'manual:%')
+          OR (status = 'needs_attention' AND last_error = 'refund_pending')
+       LIMIT 1`,
+    )
+    .get();
+  if (open) throw new OnlinePaymentsOpenError();
+}
+
+function deleteSalesEvents(db: Database.Database): void {
+  for (const prefix of PURGED_EVENT_PREFIXES) {
+    db.prepare('DELETE FROM webhook_deliveries WHERE substr(event_type, 1, ?) = ?').run(
+      prefix.length,
+      prefix,
+    );
+    db.prepare('DELETE FROM integration_events WHERE substr(type, 1, ?) = ?').run(
+      prefix.length,
+      prefix,
+    );
+  }
+}
+
 function count(db: Database.Database, table: string): number {
   return (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 }
@@ -112,6 +162,9 @@ function purgeTransactions(db: Database.Database, actorUserId: string): void {
   for (const table of PURGED_TABLES) db.prepare(`DELETE FROM ${table}`).run();
   // Menu and store-hours pushes in this queue are setup, not sales.
   db.prepare("DELETE FROM partner_push_queue WHERE kind IN ('status', 'webhook')").run();
+  deleteSalesEvents(db);
+  // QR and channel order numbers count in a setting, not in `sequences`.
+  db.prepare("DELETE FROM settings WHERE key = 'channel_order_seq'").run();
   writeOpeningBalances(db, actorUserId, stamp);
   db.prepare('UPDATE customers SET tag_counts = NULL WHERE tag_counts IS NOT NULL').run();
   db.prepare(
@@ -126,10 +179,12 @@ export async function purgeTestData(
   signal?: AbortSignal,
 ): Promise<{ backupPath: string; cleared: TestDataPurgeImpact }> {
   return withDatabaseMaintenanceLock(async (maintenanceSignal) => {
+    assertNoOpenOnlinePayments(getDatabase());
     const { path: backupPath } = await createBackupUnlocked(undefined, maintenanceSignal);
     throwIfDatabaseMaintenanceAborted(maintenanceSignal);
     const db = getDatabase();
     const cleared = db.transaction(() => {
+      assertNoOpenOnlinePayments(db);
       const impact = getTestDataPurgeImpact(db);
       purgeTransactions(db, actor.id);
       recordAudit({

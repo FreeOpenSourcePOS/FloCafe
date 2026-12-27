@@ -1,6 +1,7 @@
 name: Full Cross-Platform Matrix
 
 # Runs on merges/pushes to main, nightly schedule, and manual workflow_dispatch.
+# macOS jobs skip pushes: hosted macOS runners are often unavailable, which fails the run.
 # Does NOT run on pull requests (PRs are validated with fast, focused CI in ci.yml).
 on:
   push:
@@ -10,7 +11,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Keyed by event so a push cannot replace a queued nightly run, the only scheduled macOS check.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -31,18 +33,13 @@ jobs:
             arch: x64
             target: --linux
             extra-deps: sudo apt-get update -qq && sudo apt-get install -y fakeroot dpkg xvfb
-          # better-sqlite3 >= v13 ships prebuilt binaries for all platforms, so one
-          # ARM64 macOS runner packages both x64 and arm64.
-          - name: macos
-            os: macos-latest
-            extra-deps: echo "No extra deps needed"
           - name: windows-x64
             os: windows-latest
             arch: x64
             target: --win
             extra-deps: echo "No extra deps needed"
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &build-steps
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -56,7 +53,7 @@ jobs:
             frontend/package-lock.json
 
       - name: Cache Electron binary
-        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/electron-cache
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
@@ -71,7 +68,7 @@ jobs:
           electron_config_cache: ${{ runner.temp }}/electron-cache
 
       - name: Cache Next.js build
-        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: frontend/.next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/src/**') }}
@@ -140,8 +137,24 @@ jobs:
           path: release/macos-arm64/
           retention-days: 7
 
-  # LPT-balanced cross-platform test shards via run-test-shard.cjs; keeps macOS at
-  # 3 total runners (1 build + 2 test shards <= 5 cap) while parallelizing each OS.
+  build-macos:
+    name: build-${{ matrix.name }}
+    if: github.event_name != 'push'
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # better-sqlite3 >= v13 ships prebuilt binaries for all platforms, so one
+          # ARM64 macOS runner packages both x64 and arm64.
+          - name: macos
+            os: macos-latest
+            target: --mac
+            extra-deps: echo "No extra deps needed"
+    runs-on: ${{ matrix.os }}
+    steps: *build-steps
+
+  # LPT-balanced cross-platform test shards via run-test-shard.cjs.
   test-matrix:
     name: test-${{ matrix.name }} (Shard ${{ matrix.shard_number }}/${{ matrix.shard_total }})
     timeout-minutes: 35
@@ -161,18 +174,6 @@ jobs:
             shard_number: 2
             shard_total: 2
             extra-deps: sudo apt-get update -qq && sudo apt-get install -y xvfb
-          - name: macos
-            os: macos-latest
-            shard: 0
-            shard_number: 1
-            shard_total: 2
-            extra-deps: echo "No extra deps needed"
-          - name: macos
-            os: macos-latest
-            shard: 1
-            shard_number: 2
-            shard_total: 2
-            extra-deps: echo "No extra deps needed"
           - name: windows-x64
             os: windows-latest
             shard: 0
@@ -192,7 +193,7 @@ jobs:
             shard_total: 3
             extra-deps: echo "No extra deps needed"
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &test-steps
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -206,7 +207,7 @@ jobs:
             frontend/package-lock.json
 
       - name: Cache Electron binary
-        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/electron-cache
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
@@ -251,3 +252,27 @@ jobs:
           else
             node scripts/ci/run-test-shard.cjs
           fi
+
+  # Keeps macOS at 3 total runners (1 build + 2 test shards <= 5 cap).
+  test-macos:
+    name: test-${{ matrix.name }} (Shard ${{ matrix.shard_number }}/${{ matrix.shard_total }})
+    if: github.event_name != 'push'
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            os: macos-latest
+            shard: 0
+            shard_number: 1
+            shard_total: 2
+            extra-deps: echo "No extra deps needed"
+          - name: macos
+            os: macos-latest
+            shard: 1
+            shard_number: 2
+            shard_total: 2
+            extra-deps: echo "No extra deps needed"
+    runs-on: ${{ matrix.os }}
+    steps: *test-steps

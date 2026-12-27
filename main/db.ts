@@ -269,13 +269,13 @@ const DATABASE_MAINTENANCE_ROUTES = new Set([
   'GET /api/db/download',
   'POST /api/db-tools/initialize',
   'POST /api/db-tools/currency-reset',
+  'POST /api/db-tools/purge-transactions',
   'POST /api/diagnostics/doctor/actions/create_local_backup',
 ]);
 
 function isDatabaseMaintenanceRoute(req: Request): boolean {
-  // Lowercased for the same reason as requireAuth: the mount is case-insensitive,
-  // so an exact-match lookup on the raw spelling misses case variants.
-  // Trailing slash is normalized to match Express route handling.
+  // Express matches case-insensitively and ignores a trailing slash, so normalize
+  // both; an exact lookup on the raw spelling would miss those variants.
   const rawPath = ((req.baseUrl || '') + (req.path || '')).toLowerCase();
   const fullPath =
     rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.replace(/\/+$/, '') : rawPath;

@@ -1,3 +1,5 @@
+import { DATA_RESET_SEARCH_ENTRIES } from './settings-search-data-reset';
+
 export type SettingsTabValue =
   | 'store'
   | 'receipts-printers'
@@ -1882,26 +1884,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     ],
     permission: 'canManageDatabase',
   },
-  {
-    id: 'initialize-database',
-    tab: 'data',
-    groupLabelKey: 'navGroupData',
-    tabLabelKey: 'tabBackupData',
-    titleKey: 'initializeDatabase',
-    hintKey: 'initializeDatabaseDescription',
-    extraKeys: ['initializeDatabaseButton'],
-    keywords: [
-      'initialize database',
-      'factory reset',
-      'wipe database',
-      'reset database',
-      'erase all data',
-      'clear database',
-      'blank install',
-      'start fresh',
-    ],
-    permission: 'canManageDatabase',
-  },
+  ...DATA_RESET_SEARCH_ENTRIES,
 
   // ─── Account: Account ──────────────────────────────────────────────────────
   {

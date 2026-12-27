@@ -29,6 +29,8 @@ import {
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { ClearTestDataCard } from '@/components/settings/ClearTestDataCard';
+import { InitializeDatabaseCard } from '@/components/settings/InitializeDatabaseCard';
 import { LocalBackupCard } from '@/components/settings/LocalBackupCard';
 import { CloudBackupCard } from '@/components/settings/CloudBackupCard';
 import {
@@ -1077,24 +1079,8 @@ export function DatabaseSettingsTab({
         )}
       </SettingsSectionCard>
 
-      {/* Danger Zone: Initialize Database */}
-      <SettingsSectionCard
-        data-setting-section="initialize-database"
-        className="border-red-200 dark:border-red-900/60"
-      >
-        <SettingsSectionHeader
-          icon={<AlertTriangle size={20} className="text-red-600 dark:text-red-400" />}
-          title={<span className="text-red-600 dark:text-red-400">{t('initializeDatabase')}</span>}
-          description={t('initializeDatabaseDescription')}
-          className="mb-4"
-        />
-        <button
-          onClick={onRequestInitializeDb}
-          className="px-5 py-2 text-sm bg-red-600 text-white rounded-lg hover:opacity-90 font-medium"
-        >
-          {t('initializeDatabaseButton')}
-        </button>
-      </SettingsSectionCard>
+      <ClearTestDataCard />
+      <InitializeDatabaseCard onRequest={onRequestInitializeDb} />
 
       {/* Table Info Dialog */}
       <Dialog open={tableInfoOpen} onOpenChange={setTableInfoOpen}>

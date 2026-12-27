@@ -1218,10 +1218,28 @@ exit 1
   assert.equal(matrixWorkflow.concurrency['cancel-in-progress'], false);
   const matrixJob = matrixWorkflow.jobs['build-matrix'];
   assert.equal(matrixJob.name, 'build-${{ matrix.name }}');
-  assert.deepEqual(
-    matrixJob.strategy.matrix.include.map((entry: any) => entry.name).sort(),
-    ['linux-x64', 'macos', 'windows-x64'].sort(),
+  assert.deepEqual(matrixJob.strategy.matrix.include.map((entry: any) => entry.name).sort(), [
+    'linux-x64',
+    'windows-x64',
+  ]);
+  assert.equal(
+    matrixWorkflow.concurrency.group,
+    "${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || 'macos' }}-${{ github.ref }}",
+    'pushes must not replace a queued nightly run, and nightly and manual runs must serialize',
   );
+  assert.ok(matrixTriggers.schedule?.length > 0, 'macOS coverage depends on the nightly schedule');
+  const macosBuildJob = matrixWorkflow.jobs['build-macos'];
+  assert.deepEqual(
+    macosBuildJob.strategy.matrix.include.map((entry: any) => entry.name),
+    ['macos'],
+  );
+  for (const macosJobId of ['build-macos', 'test-macos']) {
+    assert.equal(
+      matrixWorkflow.jobs[macosJobId].if,
+      "github.event_name != 'push'",
+      `${macosJobId} must run only on nightly and manual runs`,
+    );
+  }
   const captureNpxArgs = `#!/bin/sh
 printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
 `;
@@ -1269,7 +1287,7 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
     },
   ];
   for (const lane of macosLanes) {
-    const packageStep = findStep(matrixJob, lane.packageStepName);
+    const packageStep = findStep(macosBuildJob, lane.packageStepName);
     assert.equal(packageStep.if, "matrix.name == 'macos'");
     const packageExecution = executeWorkflowStep(packageStep, {
       fakeCommands: { npx: captureNpxArgs },
@@ -1285,7 +1303,7 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
       `--config.directories.output=${lane.outputDir}`,
     ]);
 
-    const uploadStep = findStep(matrixJob, lane.uploadStepName);
+    const uploadStep = findStep(macosBuildJob, lane.uploadStepName);
     assert.equal(uploadStep.if, "matrix.name == 'macos'");
     assert.equal(uploadStep.with.name, lane.artifactName);
     assert.equal(uploadStep.with.path, `${lane.outputDir}/`);

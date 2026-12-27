@@ -337,7 +337,7 @@
     "openMonthPicker": "Ouvrir le sélecteur de mois",
     "orders": "Commandes",
     "ordersCount": "{count} commandes",
-    "ordersPerDayAverage": "{count, number} commandes par jour en moyenne",
+    "ordersPerDayAverage": "Moyenne de commandes par jour : {count, number}",
     "paymentMethodCount": "{count} paiements · {percent} %",
     "paymentMethods": "Modes de paiement",
     "periodView": "Période du tableau de bord",

@@ -14,14 +14,15 @@ export function firstOrderBusinessDate(
   timeZone: string,
   startTime?: string,
 ): string | null {
-  const first = db
-    .prepare(
-      `SELECT created_at FROM orders WHERE status != 'cancelled' ORDER BY created_at LIMIT 1`,
-    )
-    .get() as { created_at: string } | undefined;
-  return first
-    ? localDateInTimezone(parseDbTimestamp(first.created_at), timeZone, startTime)
-    : null;
+  const orders = db
+    .prepare(`SELECT created_at FROM orders WHERE status != 'cancelled' ORDER BY created_at`)
+    .iterate() as IterableIterator<{ created_at: string }>;
+  for (const { created_at } of orders) {
+    const createdAt = parseDbTimestamp(created_at);
+    // An unreadable timestamp must not take down the whole report.
+    if (!isNaN(createdAt.getTime())) return localDateInTimezone(createdAt, timeZone, startTime);
+  }
+  return null;
 }
 
 /**

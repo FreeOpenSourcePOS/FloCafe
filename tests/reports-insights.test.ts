@@ -903,6 +903,13 @@ async function main() {
         'busiest null / idlest null',
         'a range before the first order has nothing to compare',
       );
+      // An empty timestamp sorts before every real one.
+      insertOrder.run('ORD-WD-UNREADABLE', bucketUserId, '', now(), null, null);
+      assertEqual(
+        await weekdaysOf('days=30'),
+        expectedNewShop,
+        'an order with an unreadable timestamp is not taken as the first order',
+      );
     }
   } finally {
     closeDatabase();

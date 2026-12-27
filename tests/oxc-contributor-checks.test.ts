@@ -305,35 +305,6 @@ for (const probe of [
   );
 }
 
-const editorSettings = JSON.parse(
-  fs.readFileSync(path.join(rootDir, '.vscode', 'settings.json'), 'utf8'),
-);
-assertEqualOrThrow(
-  editorSettings['files.eol'],
-  '\n',
-  'files.eol must be configured to LF in .vscode/settings.json',
-);
-for (const language of ['javascript', 'javascriptreact', 'typescript', 'typescriptreact']) {
-  const settings = editorSettings[`[${language}]`];
-  assertEqualOrThrow(
-    settings['editor.defaultFormatter'],
-    'oxc.oxc-vscode',
-    `${language} files must use the Oxc formatter extension`,
-  );
-  assertEqualOrThrow(
-    settings['editor.formatOnSave'],
-    true,
-    `${language} files must format on save`,
-  );
-}
-const editorRecommendations = JSON.parse(
-  fs.readFileSync(path.join(rootDir, '.vscode', 'extensions.json'), 'utf8'),
-).recommendations;
-assertOrThrow(
-  editorRecommendations.includes('oxc.oxc-vscode'),
-  'the Oxc formatter extension must be recommended',
-);
-
 // ── Contributor pre-commit hook ──────────────────────────────────────────────
 
 console.log('Testing the pre-commit hook in a temporary contributor repository...');

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-26",
+  "updated": "2026-12-28",
   "features": [
     {
       "id": "install",
@@ -652,6 +652,14 @@
     }
   ],
   "fixes": [
+    {
+      "id": "untaxed-category-order-refused",
+      "title": "Orders refused for products in a no-tax category",
+      "summary": "With taxes on, an order was refused when a product or charge used a tax category that has no tax, such as exempt or no tax. These orders now go through with no tax on that item.",
+      "version": "unreleased",
+      "code": ["main/services/tax-engine.ts", "main/services/tax.ts"],
+      "links": ["https://flopos.com/documentation/settings/tax-configuration"]
+    },
     {
       "id": "waiter-app-sound-button-overlap",
       "title": "Sound button covered the last table in the waiter app",

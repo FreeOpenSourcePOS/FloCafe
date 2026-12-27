@@ -1222,10 +1222,10 @@ exit 1
     'linux-x64',
     'windows-x64',
   ]);
-  assert.match(
+  assert.equal(
     matrixWorkflow.concurrency.group,
-    /github\.event_name/,
-    'a push must not replace a queued nightly run',
+    "${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || 'macos' }}-${{ github.ref }}",
+    'pushes must not replace a queued nightly run, and nightly and manual runs must serialize',
   );
   assert.ok(matrixTriggers.schedule?.length > 0, 'macOS coverage depends on the nightly schedule');
   const macosBuildJob = matrixWorkflow.jobs['build-macos'];

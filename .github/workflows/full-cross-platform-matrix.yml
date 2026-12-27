@@ -11,8 +11,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Keyed by event so a push cannot replace a queued nightly run, the only scheduled macOS check.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # Pushes get their own group so they cannot replace a queued nightly run; nightly and manual
+  # runs share one so their macOS jobs never overlap past the 5-runner cap.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || 'macos' }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:

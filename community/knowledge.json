@@ -658,7 +658,7 @@
       "summary": "With taxes on, an order was refused when a product or charge used a tax category that has no tax, such as exempt or no tax. These orders now go through with no tax on that item.",
       "version": "unreleased",
       "code": ["main/services/tax-engine.ts", "main/services/tax.ts"],
-      "links": ["https://flopos.com/documentation/settings/tax-configuration"]
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1887"]
     },
     {
       "id": "waiter-app-sound-button-overlap",

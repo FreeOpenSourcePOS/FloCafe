@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { Router, Request, Response } from 'express';
 import {
   resetDatabaseWithBackup,
@@ -32,6 +33,9 @@ import {
 } from '../services/local-backup';
 import { captureAuditActor, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
+import { getTestDataPurgeImpact, purgeTestData } from '../services/test-data-purge';
+import { notifyKdsUpdate } from '../services/kds';
+import { TEST_DATA_PURGE_PHRASE } from '../../shared/test-data-purge';
 import { tryClearAiCredential } from '../services/ai-credentials';
 import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
@@ -361,6 +365,50 @@ router.post(
       res.status(500).json({ error: 'Initialize failed' });
     } finally {
       if (restorePrepared) releaseCloudBackupDatabaseRestore();
+    }
+  }),
+);
+
+router.get(
+  '/purge-transactions-impact',
+  requirePermission('database.manage'),
+  (_req: Request, res: Response) => {
+    try {
+      res.json(getTestDataPurgeImpact());
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[DB Tools] purge impact error:', error);
+      res.status(500).json({ error: 'Could not count the test transactions' });
+    }
+  },
+);
+
+router.post(
+  '/purge-transactions',
+  requirePermission('database.manage'),
+  requireMasterPin,
+  asyncHandler(async (req: Request, res: Response) => {
+    if (req.body?.confirmation_phrase !== TEST_DATA_PURGE_PHRASE) {
+      return res.status(400).json({ error: `Type "${TEST_DATA_PURGE_PHRASE}" to confirm` });
+    }
+    const actor = captureAuditActor(requestUserId(req));
+    if (!actor.id) return res.status(403).json({ error: 'A signed-in staff member is required' });
+    try {
+      const { backupPath, cleared } = await purgeTestData(
+        { ...actor, id: actor.id },
+        getHttpRequestSignal(req),
+      );
+      notifyKdsUpdate();
+      res.json({
+        success: true,
+        filename: path.basename(backupPath),
+        cleared,
+        localBackupFailed: isLocalBackupEnabled() && retainBackupLocally(backupPath) === null,
+      });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[DB Tools] purge transactions error:', error);
+      res.status(500).json({ error: 'Clearing the test transactions failed' });
     }
   }),
 );

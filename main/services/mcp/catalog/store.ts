@@ -29,6 +29,8 @@ screen | POST db-tools/backups/:fileName/delete | database.manage | Delete a bac
 screen | POST db-tools/currency-reset | database.manage | Change the currency, erasing sales records | currency current_currency confirmation_phrase
 read | GET db-tools/currency-reset-impact | database.manage | What changing the currency would erase
 read | GET db-tools/health-check | database.manage | Check the database structure
+screen | POST db-tools/purge-transactions | database.manage | Clear all sales and stock history before opening day | confirmation_phrase
+read | GET db-tools/purge-transactions-impact | database.manage | What clearing test sales would erase
 screen | POST db-tools/initialize | database.manage | Erase the store and start again | confirmation_phrase
 read | GET db-tools/local-backup | database.manage | Automatic local backup settings
 approve | PUT db-tools/local-backup | database.manage | Turn automatic local backups on or off | enabled

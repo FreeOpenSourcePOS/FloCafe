@@ -22,6 +22,7 @@ const REFUSED_WRITE_PREFIXES = [
   '/api/db/import',
   '/api/db-tools/initialize',
   '/api/db-tools/currency-reset',
+  '/api/db-tools/purge-transactions',
   '/api/auth/setup/restore',
   '/api/auth/recover-password/cloud',
   '/api/integrations',

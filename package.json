@@ -388,7 +388,7 @@
     "test:qr-menu-settings-tab-refresh": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/qr-menu-settings-tab-refresh.test.ts",
     "test:status-messages": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/status-messages.test.ts",
     "test:local-backup": "node tests/run-electron-node-test.cjs tests/local-backup.test.ts",
-    "test:database-tools-api": "node tests/run-electron-node-test.cjs tests/database-tools-api.test.ts && node tests/run-electron-node-test.cjs tests/db-initialize-drive-boundary.test.ts && node tests/run-electron-node-test.cjs tests/database-maintenance-lock.test.ts && node tests/run-electron-node-test.cjs tests/database-maintenance-allowlist.test.ts",
+    "test:database-tools-api": "node tests/run-electron-node-test.cjs tests/database-tools-api.test.ts && node tests/run-electron-node-test.cjs tests/db-initialize-drive-boundary.test.ts && node tests/run-electron-node-test.cjs tests/database-maintenance-lock.test.ts && node tests/run-electron-node-test.cjs tests/database-maintenance-allowlist.test.ts && node tests/run-electron-node-test.cjs tests/purge-test-data.test.ts",
     "test:issue-127-password-recovery": "node tests/run-electron-node-test.cjs tests/issue-127-password-recovery.test.ts",
     "test:cloud-password-recovery": "node tests/run-electron-node-test.cjs tests/cloud-password-recovery.test.ts",
     "test:password-policy": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/password-policy.test.ts",

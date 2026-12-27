@@ -345,7 +345,23 @@ of `listBackups()`; restore one through `POST /api/db/restore` with the file pic
 `POST /api/db-tools/initialize`, `POST /api/db-tools/currency-reset`, and the `db-initialize` IPC
 channel preserve `local_backup_enabled` across the reset and copy their pre-reset backup here
 (`retainBackupLocally`) when the setting is on. A database restore uses the setting stored in the
-selected backup.
+selected backup. `POST /api/db-tools/purge-transactions` copies its recovery backup here in the same
+way.
+
+### Clearing test transactions
+
+`main/services/test-data-purge.ts` deletes practice sales before a store opens, without touching its
+setup. `PURGED_TABLES` lists every cleared table, children before parents; a new table must be added
+there or to the kept list in `tests/purge-test-data.test.ts`, which fails on an unlisted table. Stock
+counts stay, so each nonzero count gets one `opening_balance` movement: a restore validates stock
+against the ledger. `audit_log` is kept and records the purge as `database.cleared`, and row ids are
+never reused, so an old audit entry cannot point at a new order.
+
+Sales events and their queued webhook deliveries are deleted too, so an integration never receives a
+sale that no longer exists; menu, customer and staff events stay. Table reservations are cleared
+with the table status, and paired customer displays stay paired. The purge answers 409 while an
+online payment or refund is still in progress, because the provider's later report needs the local
+row.
 
 ### Durability
 

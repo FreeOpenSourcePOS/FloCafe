@@ -1187,7 +1187,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
       `)
           .all(windowStart);
 
-    // Top categories by revenue.
+    // Top categories by revenue. A void or refund keeps the original line and adds a mirror line
+    // with a negative amount but a positive quantity, so counting both would double the quantity.
     const topCategories = windowEnd
       ? db
           .prepare(`
@@ -1198,7 +1199,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
         JOIN orders o ON o.id = oi.order_id
         JOIN products p ON p.id = oi.product_id
         LEFT JOIN categories c ON c.id = p.category_id
-        WHERE o.created_at >= ? AND o.created_at < ? AND oi.status != 'cancelled'
+        WHERE o.created_at >= ? AND o.created_at < ? AND o.status != 'cancelled'
+          AND COALESCE(oi.status, 'active') NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
         GROUP BY c.id
         ORDER BY revenue DESC
         LIMIT 5
@@ -1213,7 +1215,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
         JOIN orders o ON o.id = oi.order_id
         JOIN products p ON p.id = oi.product_id
         LEFT JOIN categories c ON c.id = p.category_id
-        WHERE o.created_at >= ? AND oi.status != 'cancelled'
+        WHERE o.created_at >= ? AND o.status != 'cancelled'
+          AND COALESCE(oi.status, 'active') NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
         GROUP BY c.id
         ORDER BY revenue DESC
         LIMIT 5

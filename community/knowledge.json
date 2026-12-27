@@ -703,6 +703,14 @@
       ]
     },
     {
+      "id": "top-categories-voided",
+      "title": "Dashboard counted voided and refunded items twice in top categories",
+      "summary": "On the dashboard, the number sold per category counted a voided or refunded item twice instead of leaving it out. Voided and refunded items and cancelled orders are now left out, as in top products.",
+      "version": "unreleased",
+      "code": ["main/routes/reports.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
+    },
+    {
       "id": "setup-time-zone",
       "title": "Wrong time zone in countries with several",
       "summary": "Setup picked one time zone per country. It now suggests the computer's zone, and Settings can save a zone that was shown but never stored.",

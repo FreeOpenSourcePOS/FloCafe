@@ -10,6 +10,7 @@ import {
   formatMoney,
   formatNumber,
   getCurrencyMinorUnitFactor,
+  localeWithDigits,
   resolveRegionalSnapshot,
   type LocalePreferences,
   type RegionalSnapshot,
@@ -2842,20 +2843,17 @@ export function roundLoyaltyAmount(value: unknown, fractionDigits?: number): num
   return Math.round((num + Number.EPSILON) * factor) / factor;
 }
 
-function formatCurrencyForTemplate(
-  amount: number,
-  regional: Pick<RegionalSnapshot, 'locale' | 'currency' | 'currencyFractionDigits'>,
-): string {
+function formatCurrencyForTemplate(amount: number, regional: RegionalSnapshot): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   try {
-    return new Intl.NumberFormat(regional.locale, {
+    return new Intl.NumberFormat(localeWithDigits(regional.locale, regional.preferences.digits), {
       style: 'currency',
       currency: regional.currency,
       minimumFractionDigits: regional.currencyFractionDigits,
       maximumFractionDigits: regional.currencyFractionDigits,
     }).format(safe);
   } catch {
-    return new Intl.NumberFormat(regional.locale, {
+    return new Intl.NumberFormat(localeWithDigits(regional.locale, regional.preferences.digits), {
       minimumFractionDigits: regional.currencyFractionDigits,
       maximumFractionDigits: regional.currencyFractionDigits,
     }).format(safe);
@@ -2864,7 +2862,7 @@ function formatCurrencyForTemplate(
 
 function formatDateForTemplate(
   rawTs: string | null | undefined,
-  regional: Pick<RegionalSnapshot, 'locale' | 'timezone'>,
+  regional: RegionalSnapshot,
   includeTime = false,
 ): string {
   if (!rawTs) return '';
@@ -2872,7 +2870,7 @@ function formatDateForTemplate(
     const iso = rawTs.includes('T') ? rawTs : `${rawTs.replace(' ', 'T')}Z`;
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return String(rawTs);
-    return new Intl.DateTimeFormat(regional.locale, {
+    return new Intl.DateTimeFormat(localeWithDigits(regional.locale, regional.preferences.digits), {
       dateStyle: 'medium',
       ...(includeTime ? { timeStyle: 'short' } : {}),
       timeZone: regional.timezone,

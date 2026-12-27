@@ -1806,6 +1806,7 @@ export default function OrdersPage() {
           business_name: currentTenant?.business_name || tCommon('businessNameFallback'),
           currency: currentTenant?.currency || '',
           country: currentTenant?.country || '',
+          number_digits: currentTenant?.number_digits,
         },
         whatsappSendT,
         { pointsEarned: order.bill.points_earned ?? 0 },

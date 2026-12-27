@@ -663,6 +663,14 @@
   ],
   "fixes": [
     {
+      "id": "native-digits",
+      "title": "Numbers always in local digits for some countries",
+      "summary": "Stores in 19 countries, for example Saudi Arabia, Egypt or Nepal, could not switch from local digits to 0-9. They now can, under Settings, Store Details.",
+      "version": "unreleased",
+      "code": ["main/country-locale-options.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1657"]
+    },
+    {
       "id": "untaxed-category-order-refused",
       "title": "Orders refused for products in a no-tax category",
       "summary": "With taxes on, an order was refused when a product or charge used a tax category that has no tax, such as exempt or no tax. These orders now go through with no tax on that item.",
@@ -956,12 +964,6 @@
       "title": "RevFlo on Android does not accept the QR code",
       "summary": "Reported with version 3.16 on Windows: the phone app does not accept the pairing QR code. The report is still open.",
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1711"]
-    },
-    {
-      "id": "native-digits",
-      "title": "Numbers always in local digits for some countries",
-      "summary": "In some countries, for example Saudi Arabia, Egypt or Nepal, numbers can show in local digits even with the app in English.",
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1657"]
     }
   ]
 }

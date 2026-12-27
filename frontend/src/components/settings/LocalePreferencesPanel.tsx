@@ -1,15 +1,16 @@
 'use client';
 
 import { useTranslations, type AppConfig } from 'use-intl';
-import type {
-  CountryLocaleOptions,
-  CurrencyDisplay,
-  DigitMode,
-  CalendarMode,
+import {
+  formatNumberForTenant,
+  getCountryByCode,
+  type CurrencyDisplay,
+  type DigitMode,
+  type CalendarMode,
 } from '@/lib/countries';
 
 interface Props {
-  options?: CountryLocaleOptions;
+  countryCode: string;
   currencyDisplay: CurrencyDisplay;
   digits: DigitMode;
   calendar: CalendarMode;
@@ -32,8 +33,8 @@ const CURRENCY_DISPLAY_LABELS = {
 } as const satisfies Record<CurrencyDisplay, SettingsKey>;
 
 const DIGIT_LABELS = {
-  locale: 'iranNumberDigitsLocale',
-  latin: 'iranNumberDigitsLatin',
+  locale: 'numberDigitsLocale',
+  latin: 'numberDigitsLatin',
 } as const satisfies Record<DigitMode, SettingsKey>;
 
 const CALENDAR_LABELS = {
@@ -43,7 +44,7 @@ const CALENDAR_LABELS = {
 } as const satisfies Record<CalendarMode, SettingsKey>;
 
 export function LocalePreferencesPanel({
-  options,
+  countryCode,
   currencyDisplay,
   digits,
   calendar,
@@ -52,6 +53,10 @@ export function LocalePreferencesPanel({
 }: Props) {
   const t = useTranslations('settings');
 
+  const options = getCountryByCode(countryCode)?.localeOptions;
+  const localDigits = `${formatNumberForTenant(0, countryCode)}-${formatNumberForTenant(9, countryCode)}`;
+  const digitLabel = (mode: DigitMode) => t(DIGIT_LABELS[mode], { digits: localDigits });
+
   const hasAny = Boolean(
     options?.currencyDisplay?.length || options?.digits?.length || options?.calendar?.length,
   );
@@ -59,7 +64,7 @@ export function LocalePreferencesPanel({
 
   return (
     <div className="md:col-span-2 space-y-4 rounded-lg border border-border bg-muted/60 p-4">
-      <p className="text-sm font-medium text-foreground">{t('iranLocaleTitle')}</p>
+      <p className="text-sm font-medium text-foreground">{t('localeDisplayTitle')}</p>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {options?.currencyDisplay?.length ? (
           <div>
@@ -88,9 +93,7 @@ export function LocalePreferencesPanel({
 
         {options?.digits?.length ? (
           <div>
-            <label className="block text-sm text-muted-foreground mb-1">
-              {t('iranNumberDigits')}
-            </label>
+            <label className="block text-sm text-muted-foreground mb-1">{t('numberDigits')}</label>
             {isAdmin ? (
               <select
                 value={digits}
@@ -99,12 +102,12 @@ export function LocalePreferencesPanel({
               >
                 {options!.digits!.map((mode) => (
                   <option key={mode} value={mode}>
-                    {t(DIGIT_LABELS[mode])}
+                    {digitLabel(mode)}
                   </option>
                 ))}
               </select>
             ) : (
-              <p className="font-medium text-foreground">{t(DIGIT_LABELS[digits])}</p>
+              <p className="font-medium text-foreground">{digitLabel(digits)}</p>
             )}
           </div>
         ) : null}
@@ -130,7 +133,9 @@ export function LocalePreferencesPanel({
           </div>
         ) : null}
       </div>
-      <p className="text-xs text-gray-400">{t('iranLocaleHint')}</p>
+      {options?.currencyDisplay?.length ? (
+        <p className="text-xs text-gray-400">{t('iranLocaleHint')}</p>
+      ) : null}
     </div>
   );
 }

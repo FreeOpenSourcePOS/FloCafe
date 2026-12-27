@@ -117,6 +117,7 @@ Module._load = function (request: string, parent: any, isMain: boolean) {
       return {
         getCountryByCode: () => ({ locale: 'en-US' }),
         getCurrencyFractionDigits: (currency: string) => (currency === 'JPY' ? 0 : 2),
+        localeWithDigits: require('../main/country-locale-options').localeWithDigits,
       };
     }
     if (request === './api') return { __esModule: true, default: clientApi };

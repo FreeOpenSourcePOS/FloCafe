@@ -654,7 +654,7 @@ const TR_INTENTIONAL_IDENTICAL = new Set<string>([
   'products.skuLabel', // pure format "SKU: {sku}"
   'products.tagVegan', // universal dietary term "Vegan"
   'settings.ipAddressPlaceholder', // example IP "192.168.1.100"
-  'settings.iranNumberDigitsLatin', // script name "Latin (0-9)"
+  'settings.numberDigitsLatin', // script name "Latin (0-9)"
   'settings.plan', // loanword / term "Plan"
   'settings.port', // technical term "Port"
   'settings.revflo', // brand name "RevFlo"
@@ -851,8 +851,8 @@ const FIL_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.iranCalendarPersian',
   'settings.iranCurrencyDisplayRial',
   'settings.iranCurrencyDisplayToman',
-  'settings.iranNumberDigitsLatin',
-  'settings.iranNumberDigitsLocale',
+  'settings.numberDigitsLatin',
+  'settings.numberDigitsLocale',
   'settings.kds',
   'settings.kdsQrAlt',
   'settings.languageFa',
@@ -1087,6 +1087,7 @@ function deFallbackErrors(
  * names, pure format strings, and Italian words spelled the same as English.
  */
 const IT_INTENTIONAL_IDENTICAL = new Set<string>([
+  'settings.numberDigitsLocale', // "Auto" is the same word
   'audit.entity.coupon',
   'coupons.coupon',
   'dashboard.exportCsv',
@@ -1689,7 +1690,7 @@ const ID_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.email',
   'settings.iranCurrencyDisplayRial',
   'settings.iranCurrencyDisplayToman',
-  'settings.iranNumberDigitsLatin',
+  'settings.numberDigitsLatin',
   'setup.demoLabel',
   'setup.expressLabel',
   'setup.qsrLabel',
@@ -1724,6 +1725,7 @@ function idFallbackErrors(
 
 /** Dutch translation safeguards. */
 const NL_INTENTIONAL_IDENTICAL = new Set<string>([
+  'settings.numberDigitsLocale', // "Auto" is the same word
   'audit.entity.coupon',
   'coupons.title',
   'coupons.coupon',
@@ -1991,6 +1993,7 @@ function bnFallbackErrors(
 
 /** Albanian translation safeguards. */
 const SQ_INTENTIONAL_IDENTICAL = new Set<string>([
+  'settings.numberDigitsLocale', // "Auto" is the same word
   'auth.countryIndia',
   'auth.email',
   'auth.emailPlaceholder',
@@ -2128,7 +2131,7 @@ const VI_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.ipAddressPlaceholder',
   'settings.iranCurrencyDisplayRial',
   'settings.iranCurrencyDisplayToman',
-  'settings.iranNumberDigitsLatin',
+  'settings.numberDigitsLatin',
   'settings.kds',
   'settings.languageEn',
   'settings.languageEs',
@@ -2457,7 +2460,7 @@ const JV_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.ipAddressPlaceholder', // example IP
   'settings.iranCurrencyDisplayRial', // currency name and native script
   'settings.iranCurrencyDisplayToman', // currency name and native script
-  'settings.iranNumberDigitsLatin', // digit script label
+  'settings.numberDigitsLatin', // digit script label
   'settings.kds', // technical acronym
   'settings.languageEs', // native language name
   'settings.paperSize58', // measurement

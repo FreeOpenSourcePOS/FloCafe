@@ -337,6 +337,7 @@
     "openMonthPicker": "월 선택 열기",
     "orders": "주문",
     "ordersCount": "주문 {count}건",
+    "ordersPerDayAverage": "하루 평균 주문 {count, number}건",
     "paymentMethodCount": "결제 {count}건 · {percent}%",
     "paymentMethods": "결제 수단",
     "periodView": "대시보드 기간",

@@ -337,6 +337,7 @@
     "openMonthPicker": "Відкрити вибір місяця",
     "orders": "Замовлення",
     "ordersCount": "Замовлень: {count}",
+    "ordersPerDayAverage": "У середньому замовлень на день: {count, number}",
     "paymentMethodCount": "Платежів: {count} · {percent}%",
     "paymentMethods": "Способи оплати",
     "periodView": "Період панелі керування",

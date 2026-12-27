@@ -337,6 +337,7 @@
     "openMonthPicker": "महिना पिकर खोल्नुहोस्",
     "orders": "आदेश",
     "ordersCount": "{count} आदेश",
+    "ordersPerDayAverage": "प्रति दिन औसत {count, number} आदेश",
     "paymentMethodCount": "{count} भुक्तानी · {percent}%",
     "paymentMethods": "भुक्तानी विधिहरू",
     "periodView": "ड्यासबोर्ड अवधि",

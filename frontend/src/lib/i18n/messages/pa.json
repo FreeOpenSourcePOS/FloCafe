@@ -337,6 +337,7 @@
     "openMonthPicker": "ਮਹੀਨਾ ਚੋਣਕਾਰ ਖੋਲ੍ਹੋ",
     "orders": "ਆਰਡਰ",
     "ordersCount": "{count} ਆਰਡਰ",
+    "ordersPerDayAverage": "ਔਸਤਨ {count, number} ਆਰਡਰ ਪ੍ਰਤੀ ਦਿਨ",
     "paymentMethodCount": "{count} ਭੁਗਤਾਨ · {percent}%",
     "paymentMethods": "ਭੁਗਤਾਨ ਵਿਧੀਆਂ",
     "periodView": "ਡੈਸ਼ਬੋਰਡ ਮਿਆਦ",

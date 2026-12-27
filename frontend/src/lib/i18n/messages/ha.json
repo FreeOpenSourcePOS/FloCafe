@@ -337,6 +337,7 @@
     "openMonthPicker": "Buɗe maɓallin zaɓar wata",
     "orders": "Ododi",
     "ordersCount": "Ododi: {count}",
+    "ordersPerDayAverage": "Matsakaicin ododi a rana: {count, number}",
     "paymentMethodCount": "Biya: {count} · {percent}%",
     "paymentMethods": "Hanyoyin Biyan Kuɗi",
     "periodView": "Lokacin allon bayani",

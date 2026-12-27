@@ -337,6 +337,7 @@
     "openMonthPicker": "ماہ کا انتخاب کریں",
     "orders": "آرڈرز",
     "ordersCount": "{count} آرڈرز",
+    "ordersPerDayAverage": "اوسطاً {count, number} آرڈرز فی دن",
     "paymentMethodCount": "{count} ادائیگیاں · {percent}%",
     "paymentMethods": "ادائیگی کے طریقے",
     "periodView": "ڈیش بورڈ کا مدت",

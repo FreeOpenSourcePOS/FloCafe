@@ -337,6 +337,7 @@
     "openMonthPicker": "เปิดตัวเลือกเดือน",
     "orders": "คำสั่งซื้อ",
     "ordersCount": "{count} คำสั่งซื้อ",
+    "ordersPerDayAverage": "เฉลี่ย {count, number} คำสั่งซื้อต่อวัน",
     "paymentMethodCount": "ชำระเงิน {count} รายการ · {percent}%",
     "paymentMethods": "วิธีการชำระเงิน",
     "periodView": "ช่วงเวลาแดชบอร์ด",

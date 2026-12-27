@@ -337,6 +337,7 @@
     "openMonthPicker": "Mở trình chọn tháng",
     "orders": "Đơn hàng",
     "ordersCount": "{count} đơn hàng",
+    "ordersPerDayAverage": "Trung bình {count, number} đơn hàng mỗi ngày",
     "paymentMethodCount": "{count} khoản thanh toán · {percent}%",
     "paymentMethods": "Phương thức thanh toán",
     "periodView": "Kỳ báo cáo",

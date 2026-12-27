@@ -337,6 +337,7 @@
     "openMonthPicker": "Zgjedhësi i muajit të hapur",
     "orders": "Porositë",
     "ordersCount": "{count} porosi",
+    "ordersPerDayAverage": "Mesatarisht {count, number} porosi në ditë",
     "paymentMethodCount": "{count} pagesat · {percent}%",
     "paymentMethods": "Metodat e pagesës",
     "periodView": "Periudha e panelit",

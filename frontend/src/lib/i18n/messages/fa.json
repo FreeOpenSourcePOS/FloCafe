@@ -337,6 +337,7 @@
     "openMonthPicker": "باز کردن انتخابگر ماه",
     "orders": "سفارش‌ها",
     "ordersCount": "{count} سفارش",
+    "ordersPerDayAverage": "میانگین {count, number} سفارش در روز",
     "paymentMethodCount": "{count} پرداخت · {percent}%",
     "paymentMethods": "روش‌های پرداخت",
     "periodView": "دوره پیشخوان",

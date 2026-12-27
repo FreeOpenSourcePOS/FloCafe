@@ -337,6 +337,7 @@
     "openMonthPicker": "Fungua kichagua mwezi",
     "orders": "Oda",
     "ordersCount": "Oda {count}",
+    "ordersPerDayAverage": "Wastani wa oda {count, number} kwa siku",
     "paymentMethodCount": "Malipo {count} · {percent}%",
     "paymentMethods": "Njia za Malipo",
     "periodView": "Kipindi cha dashibodi",

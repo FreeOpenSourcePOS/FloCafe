@@ -337,6 +337,7 @@
     "openMonthPicker": "開啟月份選擇器",
     "orders": "訂單",
     "ordersCount": "{count} 筆訂單",
+    "ordersPerDayAverage": "平均每天 {count, number} 筆訂單",
     "paymentMethodCount": "{count} 筆付款 · {percent}%",
     "paymentMethods": "支付方式",
     "periodView": "儀表盤週期",

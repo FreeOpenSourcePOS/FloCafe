@@ -337,6 +337,7 @@
     "openMonthPicker": "月選択を開く",
     "orders": "注文",
     "ordersCount": "{count}件の注文",
+    "ordersPerDayAverage": "1日平均{count, number}件の注文",
     "paymentMethodCount": "{count}件の支払い · {percent}%",
     "paymentMethods": "支払い方法",
     "periodView": "ダッシュボード期間",

@@ -337,6 +337,7 @@
     "openMonthPicker": "Maandkiezer openen",
     "orders": "Bestellingen",
     "ordersCount": "{count} bestellingen",
+    "ordersPerDayAverage": "Gemiddeld {count, number} bestellingen per dag",
     "paymentMethodCount": "{count} betalingen · {percent}%",
     "paymentMethods": "Betaalmethoden",
     "periodView": "Dashboardperiode",

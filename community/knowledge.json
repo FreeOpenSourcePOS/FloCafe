@@ -430,6 +430,16 @@
       "links": ["https://flopos.com/documentation/settings/whatsapp-notifications"]
     },
     {
+      "id": "clear-test-transactions",
+      "title": "Clear test transactions before opening day",
+      "status": "shipped",
+      "summary": "An owner can delete practice orders, bills, shifts and loyalty points from Settings, Backup & Data, and start numbering again. The menu, staff, settings, customers and stock counts stay. It needs the Master PIN and takes a backup first.",
+      "version": "unreleased",
+      "keywords": ["go live", "delete test orders", "reset sales", "training data"],
+      "code": ["main/services/test-data-purge.ts", "main/routes/database-tools.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1450"]
+    },
+    {
       "id": "backups",
       "title": "Backups",
       "status": "shipped",

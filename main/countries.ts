@@ -1,6 +1,7 @@
 import { getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
 import { isSyntacticallyValidCurrencyCode } from '../shared/print/currency';
 import { defaultLocaleOptions, type CountryLocaleOptions } from './country-locale-options';
+export { localeWithDigits } from './country-locale-options';
 export type { CountryLocaleOptions };
 
 export interface TaxIdFormat {

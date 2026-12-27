@@ -1111,6 +1111,32 @@ async function main(): Promise<void> {
       "INSERT OR REPLACE INTO settings (key, value) VALUES ('country', 'US'), ('currency', 'USD'), ('timezone', 'UTC')",
     ).run();
 
+    // 5e. Templates follow the store's digit choice for prices and dates.
+    {
+      const setDigits = db.prepare(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('country', 'BH'), ('currency', 'BHD'), ('number_digits', ?)",
+      );
+      const localDigits = /[\u0660-\u0669]/;
+      setDigits.run('locale');
+      const local = whatsapp.buildWhatsAppTemplateContext({ billId: 910 });
+      assert(
+        localDigits.test(local.total) && localDigits.test(local.order_date),
+        `templates default to local digits (got ${local.total} / ${local.order_date})`,
+      );
+      setDigits.run('latin');
+      const latin = whatsapp.buildWhatsAppTemplateContext({ billId: 910 });
+      assert(
+        /\d/.test(latin.total) &&
+          /\d/.test(latin.order_date) &&
+          !localDigits.test(latin.total + latin.order_date + latin.order_items),
+        `templates use Latin digits when chosen (got ${latin.total} / ${latin.order_date})`,
+      );
+      db.prepare("DELETE FROM settings WHERE key = 'number_digits'").run();
+      db.prepare(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('country', 'US'), ('currency', 'USD')",
+      ).run();
+    }
+
     // 5f. roundLoyaltyAmount and buildWhatsAppTemplateContext honor 3-decimal (KWD) and 0-decimal (JPY) currencies
     {
       assert(

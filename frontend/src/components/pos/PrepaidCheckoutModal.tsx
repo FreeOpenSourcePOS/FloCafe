@@ -1147,6 +1147,7 @@ export default function PrepaidCheckoutModal({
             business_name: currentTenant?.business_name || tCommon('businessNameFallback'),
             currency: currentTenant?.currency || '',
             country: currentTenant?.country || '',
+            number_digits: currentTenant?.number_digits,
           },
           { pointsEarned: success.pointsEarned },
           locale,

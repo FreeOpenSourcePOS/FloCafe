@@ -1,7 +1,7 @@
 /** Sends bills and reports via connected WhatsApp or wa.me share links. */
 
 import type { Bill, Tenant, Customer } from '@/lib/types';
-import { getCountryByCode, getCurrencyFractionDigits } from '@/lib/countries';
+import { getCountryByCode, getCurrencyFractionDigits, localeWithDigits } from '@/lib/countries';
 import { formatDate } from './printer/format-date';
 import api from './api';
 import toast from 'react-hot-toast';
@@ -68,11 +68,11 @@ export interface CashCloseWhatsAppLabels {
 
 export function formatCashCloseWhatsAppMessage(
   report: XReportExport | ZReportExport,
-  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'timezone'>,
+  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'timezone' | 'number_digits'>,
   localeOverride?: string,
   labels: CashCloseWhatsAppLabels = {},
 ): string {
-  const locale = localeOverride || getCountryByCode(tenant.country)?.locale || 'en-US';
+  const locale = shareLocale(tenant, localeOverride);
   const isZReport = 'zNumber' in report;
   const expectedCash = isZReport ? report.expectedCash : report.expectedCash + report.openingFloat;
   const period = `${formatReportDateTime(report.periodStart, locale, tenant.timezone)} - ${formatReportDateTime(report.periodEnd, locale, tenant.timezone)}`;
@@ -125,7 +125,7 @@ export function formatCashCloseWhatsAppMessage(
 
 export async function shareCashCloseViaWhatsApp(
   report: XReportExport | ZReportExport,
-  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'timezone'>,
+  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'timezone' | 'number_digits'>,
   phoneE164: string,
   labels: CashCloseWhatsAppLabels = {},
   cashCloseId?: number,
@@ -220,14 +220,14 @@ export async function shareDailySalesViaWhatsApp(
 /** Generates a wa.me URL pre-filled with bill details for WhatsApp sharing. */
 export function getWhatsAppShareUrl(
   bill: Bill,
-  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country'>,
+  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'number_digits'>,
   customer: Pick<Customer, 'phone' | 'country_code'> | null,
   opts: WhatsAppShareOptions = {},
   localeOverride?: string,
 ): string {
   const { pointsEarned = 0, walletBalance, businessPhone } = opts;
   const currency = tenant.currency;
-  const locale = localeOverride || getCountryByCode(tenant.country)?.locale || 'en-US';
+  const locale = shareLocale(tenant, localeOverride);
 
   // Build the message
   const lines: string[] = [];
@@ -275,7 +275,7 @@ export function getWhatsAppShareUrl(
 export function shareBillViaWhatsApp(
   bill: Bill,
   customerInfo: Pick<Customer, 'phone' | 'country_code'> | null,
-  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country'>,
+  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'number_digits'>,
   opts: WhatsAppShareOptions = {},
   localeOverride?: string,
 ): Promise<boolean> {
@@ -295,13 +295,13 @@ export function shareBillViaWhatsApp(
 /** Generates plain text bill summary message for clipboard copy. */
 export function getWhatsAppMessage(
   bill: Bill,
-  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country'>,
+  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'number_digits'>,
   opts: WhatsAppShareOptions = {},
   localeOverride?: string,
 ): string {
   const { pointsEarned = 0, walletBalance } = opts;
   const currency = tenant.currency;
-  const locale = localeOverride || getCountryByCode(tenant.country)?.locale || 'en-US';
+  const locale = shareLocale(tenant, localeOverride);
 
   const lines: string[] = [];
 
@@ -333,6 +333,14 @@ export function getWhatsAppMessage(
 }
 
 // Helpers
+
+function shareLocale(
+  tenant: Pick<Tenant, 'country' | 'number_digits'>,
+  localeOverride?: string,
+): string {
+  const locale = localeOverride || getCountryByCode(tenant.country)?.locale || 'en-US';
+  return localeWithDigits(locale, tenant.number_digits);
+}
 
 function formatAmount(value: number | string, currencyCode: string, locale: string): string {
   const amount = Number(value);
@@ -393,7 +401,7 @@ function formatItemsList(order: Bill['order'], currencyCode: string, locale: str
 export async function sendBillViaFlo(
   bill: Bill,
   customerPhone: string,
-  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country'>,
+  tenant: Pick<Tenant, 'business_name' | 'currency' | 'country' | 'number_digits'>,
   t: (key: string, params?: Record<string, string | number>) => string,
   opts: WhatsAppShareOptions = {},
   localeOverride?: string,

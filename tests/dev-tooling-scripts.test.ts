@@ -1351,10 +1351,21 @@ server.listen(0, '127.0.0.1', () => {
   assert.ok(testMatrixJob, 'full-cross-platform-matrix.yml must define sharded test-matrix job');
   const testRows = testMatrixJob.strategy?.matrix?.include || [];
   const linuxTestRows = testRows.filter((entry: any) => entry.name === 'linux-x64');
-  const macosTestRows = testRows.filter((entry: any) => entry.name === 'macos');
+  const macosTestJob = matrixConfig.jobs['test-macos'];
+  assert.ok(macosTestJob, 'full-cross-platform-matrix.yml must define test-macos job');
+  assert.deepStrictEqual(
+    macosTestJob.steps,
+    testMatrixJob.steps,
+    'test-macos must run the same steps as test-matrix',
+  );
+  assert.ok(
+    !testRows.some((entry: any) => String(entry.os).startsWith('macos')),
+    'test-matrix must not run macOS on pushes',
+  );
+  const macosTestRows = macosTestJob.strategy?.matrix?.include || [];
   const windowsTestRows = testRows.filter((entry: any) => entry.name === 'windows-x64');
   assert.strictEqual(linuxTestRows.length, 2, 'test-matrix must shard linux-x64 across 2 shards');
-  assert.strictEqual(macosTestRows.length, 2, 'test-matrix must shard macos across 2 shards');
+  assert.strictEqual(macosTestRows.length, 2, 'test-macos must shard macos across 2 shards');
   assert.strictEqual(
     windowsTestRows.length,
     3,

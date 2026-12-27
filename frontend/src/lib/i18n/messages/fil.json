@@ -337,6 +337,7 @@
     "openMonthPicker": "Buksan ang pagpili ng buwan",
     "orders": "Mga Order",
     "ordersCount": "{count} mga order",
+    "ordersPerDayAverage": "Average na {count, number} order bawat araw",
     "paymentMethodCount": "{count} mga bayad · {percent}%",
     "paymentMethods": "Bayad Methods",
     "periodView": "View ng Panahon",

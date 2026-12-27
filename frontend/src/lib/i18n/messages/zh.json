@@ -337,6 +337,7 @@
     "openMonthPicker": "打开月份选择器",
     "orders": "订单",
     "ordersCount": "{count} 笔订单",
+    "ordersPerDayAverage": "平均每天 {count, number} 笔订单",
     "paymentMethodCount": "{count} 笔付款 · {percent}%",
     "paymentMethods": "支付方式",
     "periodView": "仪表盘周期",

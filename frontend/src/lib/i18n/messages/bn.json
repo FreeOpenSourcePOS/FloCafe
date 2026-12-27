@@ -337,6 +337,7 @@
     "openMonthPicker": "মাস পিকার খুলুন",
     "orders": "অর্ডার",
     "ordersCount": "{count}টি অর্ডার",
+    "ordersPerDayAverage": "দিনে গড়ে {count, number}টি অর্ডার",
     "paymentMethodCount": "{count} অর্থ প্রদান ·{percent}%",
     "paymentMethods": "পেমেন্ট পদ্ধতি",
     "periodView": "ড্যাশবোর্ড সময়কাল",

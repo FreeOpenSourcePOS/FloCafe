@@ -337,6 +337,7 @@
     "openMonthPicker": "Открыть выбор месяца",
     "orders": "Заказы",
     "ordersCount": "Заказов: {count}",
+    "ordersPerDayAverage": "В среднем заказов в день: {count, number}",
     "paymentMethodCount": "Платежей: {count} · {percent}%",
     "paymentMethods": "Способы оплаты",
     "periodView": "Период панели мониторинга",

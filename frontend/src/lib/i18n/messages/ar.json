@@ -337,6 +337,7 @@
     "openMonthPicker": "فتح أداة اختيار الشهر",
     "orders": "الطلبات",
     "ordersCount": "طلبات {count}",
+    "ordersPerDayAverage": "متوسط الطلبات في اليوم: {count, number}",
     "paymentMethodCount": "مدفوعات {count} · {percent}%",
     "paymentMethods": "طرق الدفع",
     "periodView": "فترة لوحة المعلومات",

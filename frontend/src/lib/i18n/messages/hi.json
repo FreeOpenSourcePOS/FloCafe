@@ -337,6 +337,7 @@
     "openMonthPicker": "माह चयनकर्ता खोलें",
     "orders": "चल रहे ऑर्डर",
     "ordersCount": "{count} ऑर्डर",
+    "ordersPerDayAverage": "औसतन {count, number} ऑर्डर प्रति दिन",
     "paymentMethodCount": "{count} भुगतान · {percent}%",
     "paymentMethods": "भुगतान के तरीके",
     "periodView": "डैशबोर्ड अवधि",

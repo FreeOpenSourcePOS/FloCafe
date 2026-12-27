@@ -337,6 +337,7 @@
     "openMonthPicker": "Ay seçiciyi aç",
     "orders": "Siparişler",
     "ordersCount": "{count} sipariş",
+    "ordersPerDayAverage": "Günde ortalama {count, number} sipariş",
     "paymentMethodCount": "{count} ödeme · %{percent}",
     "paymentMethods": "Ödeme Yöntemleri",
     "periodView": "Dönem Görünümü",

@@ -337,6 +337,7 @@
     "openMonthPicker": "Buka pemilih bulan",
     "orders": "Pesanan",
     "ordersCount": "{count} pesanan",
+    "ordersPerDayAverage": "Rata-rata {count, number} pesanan per hari",
     "paymentMethodCount": "{count} pembayaran · {percent}%",
     "paymentMethods": "Metode Pembayaran",
     "periodView": "Periode dasbor",

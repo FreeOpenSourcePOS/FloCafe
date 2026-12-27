@@ -337,6 +337,7 @@
     "openMonthPicker": "Bukak pamilih sasi",
     "orders": "Pesenan",
     "ordersCount": "{count} pesenan",
+    "ordersPerDayAverage": "Rata-rata {count, number} pesenan saben dina",
     "paymentMethodCount": "{count} pambayaran · {percent}%",
     "paymentMethods": "Cara Mbayar",
     "periodView": "Periode dasbor",

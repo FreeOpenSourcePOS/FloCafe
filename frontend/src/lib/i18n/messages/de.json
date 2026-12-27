@@ -337,6 +337,7 @@
     "openMonthPicker": "Monatsauswahl öffnen",
     "orders": "Bestellungen",
     "ordersCount": "Bestellungen ({count})",
+    "ordersPerDayAverage": "Durchschn. Bestellungen pro Tag: {count, number}",
     "paymentMethodCount": "{count} Zahlungen · {percent}%",
     "paymentMethods": "Zahlungsarten",
     "periodView": "Dashboard-Zeitraum",

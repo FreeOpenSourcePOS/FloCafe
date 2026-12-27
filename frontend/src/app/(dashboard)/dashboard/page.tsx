@@ -161,7 +161,7 @@ interface HourBucket {
 
 interface DayBucket {
   dayIndex: number;
-  orderCount: number;
+  averageOrdersPerDay: number;
 }
 
 interface Insights {
@@ -1503,7 +1503,9 @@ export default function DashboardPage() {
                   </p>
                   {insights?.busiestDayOfWeek && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {t('ordersCount', { count: insights.busiestDayOfWeek.orderCount })}
+                      {t('ordersPerDayAverage', {
+                        count: insights.busiestDayOfWeek.averageOrdersPerDay,
+                      })}
                     </p>
                   )}
                 </div>
@@ -1516,7 +1518,9 @@ export default function DashboardPage() {
                   </p>
                   {insights?.idlestDayOfWeek && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {t('ordersCount', { count: insights.idlestDayOfWeek.orderCount })}
+                      {t('ordersPerDayAverage', {
+                        count: insights.idlestDayOfWeek.averageOrdersPerDay,
+                      })}
                     </p>
                   )}
                 </div>

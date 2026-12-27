@@ -337,6 +337,7 @@
     "openMonthPicker": "Open month picker",
     "orders": "Orders",
     "ordersCount": "{count} orders",
+    "ordersPerDayAverage": "{count, number} orders a day on average",
     "paymentMethodCount": "{count} payments · {percent}%",
     "paymentMethods": "Payment Methods",
     "periodView": "Dashboard period",

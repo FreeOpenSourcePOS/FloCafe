@@ -337,6 +337,7 @@
     "openMonthPicker": "నెల పికర్ తెరువు",
     "orders": "ఆర్డర్లు",
     "ordersCount": "ఆర్డర్లు: {count}",
+    "ordersPerDayAverage": "రోజుకు సగటు ఆర్డర్లు: {count, number}",
     "paymentMethodCount": "{count} చెల్లింపులు · {percent}%",
     "paymentMethods": "చెల్లింపు విధానాలు",
     "periodView": "డ్యాష్బోర్డ్ వ్యవధి",

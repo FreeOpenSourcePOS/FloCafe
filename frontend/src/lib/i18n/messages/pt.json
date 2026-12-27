@@ -337,6 +337,7 @@
     "openMonthPicker": "Abrir seletor de mês",
     "orders": "Pedidos",
     "ordersCount": "{count} pedidos",
+    "ordersPerDayAverage": "{count, number} pedidos por dia em média",
     "paymentMethodCount": "{count} pagamentos · {percent}%",
     "paymentMethods": "Formas de Pagamento",
     "periodView": "Período do painel",

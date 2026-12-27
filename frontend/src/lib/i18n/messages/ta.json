@@ -337,6 +337,7 @@
     "openMonthPicker": "மாதத் தேர்வியைத் திற",
     "orders": "ஆர்டர்கள்",
     "ordersCount": "{count} ஆர்டர்கள்",
+    "ordersPerDayAverage": "ஒரு நாளைக்கு சராசரியாக {count, number} ஆர்டர்கள்",
     "paymentMethodCount": "{count} கட்டணங்கள் · {percent}%",
     "paymentMethods": "கட்டண முறைகள்",
     "periodView": "முகப்புப் பலகை காலம்",

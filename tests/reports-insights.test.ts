@@ -811,6 +811,8 @@ async function main() {
 
       // 2025-11-24 (Monday) to 2025-12-23 (Tuesday) is 30 days: five Mondays and Tuesdays, four of
       // every other weekday. Totals: Mon 25, Tue 15, Wed to Fri 16, 16, 24, Sat 20, Sun 14.
+      // The shop opened a week earlier, so a day without orders in the ranges below is a quiet day.
+      addOrders('2025-11-17', 1);
       const perWeekday = [3.5, 5, 3, 4, 4, 6, 5];
       for (let offset = 0; offset < 30; offset++) {
         const date = shiftDate('2025-11-24', offset);
@@ -876,6 +878,37 @@ async function main() {
         await weekdaysOf(`start_date=${shiftDate(today, -4)}&end_date=${shiftDate(today, 20)}`),
         `busiest ${threeDaysAgo}: 6 orders, 6 a day / idlest ${fourDaysAgo}: 3 orders, 3 a day`,
         'today and the days still to come are not counted as quiet days',
+      );
+
+      // A shop whose first order was ten days ago: 5 orders a day, except 8 a day on one weekday
+      // and 2 a day on another, each of which came up twice.
+      db.prepare(`UPDATE orders SET status = 'cancelled'`).run();
+      assertEqual(
+        await weekdaysOf('days=30'),
+        'busiest null / idlest null',
+        'a shop with only cancelled orders has nothing to compare',
+      );
+      const newShopPerDaysAgo = [5, 8, 2, 5, 5, 5, 5];
+      for (let daysAgo = 1; daysAgo <= 10; daysAgo++) {
+        addOrders(shiftDate(today, -daysAgo), newShopPerDaysAgo[daysAgo % 7]);
+      }
+      const expectedNewShop = `busiest ${weekdayOf(shiftDate(today, -1))}: 16 orders, 8 a day / idlest ${weekdayOf(shiftDate(today, -2))}: 4 orders, 2 a day`;
+      assertEqual(
+        await weekdaysOf('days=30'),
+        expectedNewShop,
+        'days before the first order do not lower the averages of a new shop',
+      );
+      assertEqual(
+        await weekdaysOf(`start_date=${shiftDate(today, -20)}&end_date=${shiftDate(today, -11)}`),
+        'busiest null / idlest null',
+        'a range before the first order has nothing to compare',
+      );
+      // An empty timestamp sorts before every real one.
+      insertOrder.run('ORD-WD-UNREADABLE', bucketUserId, '', now(), null, null);
+      assertEqual(
+        await weekdaysOf('days=30'),
+        expectedNewShop,
+        'an order with an unreadable timestamp is not taken as the first order',
       );
     }
   } finally {

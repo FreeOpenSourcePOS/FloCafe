@@ -49,7 +49,7 @@ import {
 import { getCurrencyFractionDigits } from '../countries';
 import { roundCurrencyCost } from '../services/supplies';
 import { pageTopProducts, parseTopProductsQuery } from '../services/top-products-query';
-import { busiestAndIdlestWeekday } from '../services/weekday-order-average';
+import { busiestAndIdlestWeekday, firstOrderBusinessDate } from '../services/weekday-order-average';
 import {
   buildDailySalesExportDataset,
   DailySalesExportValidationError,
@@ -1253,10 +1253,10 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
     const busiestHour = pickExtreme(hourCounts, 'max', (c) => c > 0);
     const idlestHour = pickExtreme(hourCounts, 'min', (c) => c > 0);
 
-    const { busiest: busiestDay, idlest: idlestDay } = busiestAndIdlestWeekday(
-      ordersByDate,
-      period,
-    );
+    const { busiest: busiestDay, idlest: idlestDay } = busiestAndIdlestWeekday(ordersByDate, {
+      ...period,
+      firstOrderDate: firstOrderBusinessDate(db, timeZone, tenantStartTime()),
+    });
 
     res.json({
       windowDays: days,

@@ -337,7 +337,7 @@
     "openMonthPicker": "महिना निवडक उघडा",
     "orders": "ऑर्डर्स",
     "ordersCount": "{count} ऑर्डर्स",
-    "ordersPerDayAverage": "दररोज सरासरी {count, number} ऑर्डर्स",
+    "ordersPerDayAverage": "दररोज सरासरी ऑर्डर्स: {count, number}",
     "paymentMethodCount": "{count} पेमेंट्स · {percent}%",
     "paymentMethods": "पेमेंट पद्धती",
     "periodView": "डॅशबोर्ड कालावधी",

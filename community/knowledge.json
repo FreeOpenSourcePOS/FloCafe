@@ -705,7 +705,7 @@
     {
       "id": "busiest-day-average",
       "title": "Dashboard named the wrong busiest or quietest day",
-      "summary": "Weekdays were compared by total orders, so one that came up five times in the period could beat a busier one that came up four times. They are now compared by orders per day, over finished days only.",
+      "summary": "Weekdays were compared by total orders, so one that came up five times in the period could beat a busier one that came up four times. They are now compared by orders per day, over finished days since the shop's first order.",
       "version": "unreleased",
       "code": ["main/services/weekday-order-average.ts", "main/routes/reports.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]

@@ -65,13 +65,29 @@ export function lacksSize(db: Db, productId: unknown, variantId: unknown): boole
   );
 }
 
+/** A link to a deleted product or a switched-off size: no order made from it can be accepted. */
+function linkGone(db: Db, productId: unknown, variantId: unknown): boolean {
+  if (!productId) return false;
+  return !db
+    .prepare(
+      `SELECT 1 FROM products p WHERE p.id = ? AND p.deleted_at IS NULL AND (? IS NULL OR EXISTS
+         (SELECT 1 FROM product_variants v WHERE v.id = ? AND v.product_id = p.id AND v.is_active = 1))`,
+    )
+    .get(productId, variantId || null, variantId || null);
+}
+
 function lookup(db: Db, provider: string, kind: 'item' | 'modifier', externalId: string) {
   const stored = db
     .prepare(
       'SELECT * FROM partner_menu_mappings WHERE provider = ? AND kind = ? AND external_id = ?',
     )
     .get(provider, kind, externalId) as Row | undefined;
-  const own = stored && lacksSize(db, stored.product_id, stored.variant_id) ? undefined : stored;
+  // Treated as missing, so the order is held and staff are asked again.
+  const unusable =
+    stored &&
+    (lacksSize(db, stored.product_id, stored.variant_id) ||
+      linkGone(db, stored.product_id, stored.variant_id));
+  const own = unusable ? undefined : stored;
   if (own || isBuiltIn(provider)) return own;
   return kind === 'item'
     ? syncedItem(db, provider, externalId)
@@ -164,6 +180,12 @@ function releaseHeld(db: Db, provider: string, externalOrderId: string): void {
   ).run(now(), provider, externalOrderId);
 }
 
+function inboxOrder(db: Db, provider: string, externalOrderId: string) {
+  return db
+    .prepare('SELECT id FROM channel_orders WHERE source = ? AND gateway_order_id = ?')
+    .get(`partner:${provider}`, externalOrderId) as { id: string } | undefined;
+}
+
 /** Takes a partner order into the channel-order inbox, or holds it until its items are mapped. */
 export async function ingestPartnerOrder(
   provider: string,
@@ -182,6 +204,12 @@ export async function ingestPartnerOrder(
   if (discarded) return { state: 'discarded', pending_id: discarded.id };
   const { lines, unmapped } = resolve(db, provider, order.items);
   if (unmapped.length > 0) {
+    // A resend of an order already received stays received, though its links broke since.
+    const arrived = inboxOrder(db, provider, order.external_order_id);
+    if (arrived) {
+      releaseHeld(db, provider, order.external_order_id);
+      return { state: 'received', channel_order_id: arrived.id, duplicate: true };
+    }
     const existing = db
       .prepare('SELECT id FROM partner_pending_orders WHERE provider = ? AND external_order_id = ?')
       .get(provider, order.external_order_id) as { id: string } | undefined;
@@ -293,10 +321,7 @@ export function discardPendingOrder(pendingId: string): void {
       .prepare("SELECT * FROM partner_pending_orders WHERE id = ? AND status = 'needs_mapping'")
       .get(pendingId) as Row | undefined;
     if (!pending) throw new PartnerError(404, 'No held order to discard', 'not_found');
-    const inbox = db
-      .prepare('SELECT 1 FROM channel_orders WHERE source = ? AND gateway_order_id = ?')
-      .get(`partner:${pending.provider}`, pending.external_order_id);
-    if (inbox) {
+    if (inboxOrder(db, pending.provider, pending.external_order_id)) {
       releaseHeld(db, pending.provider, pending.external_order_id);
       return true;
     }
@@ -330,10 +355,10 @@ export async function resolvePendingOrder(
     for (const m of mappings) {
       if (m.kind === 'item') {
         const product = m.product_id
-          ? db
-              .prepare('SELECT id FROM products WHERE id = ? AND deleted_at IS NULL')
-              .get(m.product_id)
-          : null;
+          ? (db
+              .prepare('SELECT is_active FROM products WHERE id = ? AND deleted_at IS NULL')
+              .get(m.product_id) as { is_active: number } | undefined)
+          : undefined;
         if (!product) throw new PartnerError(400, 'Choose an existing product', 'invalid_mapping');
         if (lacksSize(db, m.product_id, m.variant_id)) {
           throw new PartnerError(
@@ -353,6 +378,10 @@ export async function resolvePendingOrder(
             'The variant does not belong to that product',
             'invalid_mapping',
           );
+        }
+        // Not kept: no order made from a switched-off product or size can be accepted.
+        if (!product.is_active || linkGone(db, m.product_id, m.variant_id)) {
+          throw new PartnerError(409, 'A product is not available', 'product_unavailable');
         }
       } else if (!m.addon_id || !db.prepare('SELECT 1 FROM addons WHERE id = ?').get(m.addon_id)) {
         throw new PartnerError(400, 'Choose an existing add-on', 'invalid_mapping');

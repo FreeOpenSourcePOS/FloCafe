@@ -733,14 +733,108 @@ async function main() {
   assert.throws(() => inbound.discardPendingOrder(leaving.id), /being released/);
   assert.equal((await release).state, 'received');
 
-  // ── What answers with an error instead of holding ───────────────────────
-  link('rappi', '93', 'p5');
-  expect(
-    await send(order('L-5', { items: [item('93')] }), tableKey),
-    409,
-    'a staff link to a deleted product',
-    'product_unavailable',
+  // ── A staff link that stopped working is asked for again ────────────────
+  run(
+    `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
+                           stock_quantity, is_active, created_at, updated_at)
+     VALUES ('p7', 'Scone', 2, 'c1', 1, 0, 0, 1, ?, ?)`,
+    past,
+    past,
   );
+  link('rappi', '110', 'p7');
+  link('rappi', '111', 'p4', 'v1');
+  const askedFor = async (externalOrderId: string) =>
+    (await staff('GET', '/api/partners/mappings/pending')).pending
+      .find((entry: any) => entry.external_order_id === externalOrderId)
+      .unmapped.map((ref: any) => ref.external_id);
+  const matchAndRelease = (externalOrderId: string, mappings: Record<string, unknown>[]) => {
+    const held = one(
+      'SELECT id FROM partner_pending_orders WHERE external_order_id = ?',
+      externalOrderId,
+    );
+    return call('POST', `/api/partners/mappings/pending/${held.id}/resolve`, owner.token, {
+      mappings,
+    });
+  };
+  const match = (externalId: string, productId: string, variantId?: string) => ({
+    kind: 'item',
+    external_id: externalId,
+    product_id: productId,
+    variant_id: variantId,
+  });
+  await send(order('G-1', { items: [item('110'), item('111'), item('112')] }), tableKey);
+  assert.deepEqual(await askedFor('G-1'), ['112']);
+  run(`UPDATE products SET deleted_at = ? WHERE id = 'p7'`, now());
+  run(`UPDATE product_variants SET is_active = 0 WHERE id = 'v1'`);
+  assert.deepEqual(await askedFor('G-1'), ['110', '111', '112'], 'held before the link broke');
+  for (const [id, externalId] of [
+    ['G-2', '110'],
+    ['G-3', '111'],
+  ]) {
+    const reply = await send(order(id, { items: [item(externalId)] }), tableKey);
+    expect(reply, 201, `a new order on the broken link ${externalId}`);
+    assert.equal(reply.body.held?.unmapped[0]?.external_id, externalId);
+  }
+  const offSize = await matchAndRelease('G-3', [match('111', 'p4', 'v1')]);
+  assert.deepEqual([offSize.status, offSize.body.code], [409, 'product_unavailable']);
+  assert.equal(
+    one(`SELECT variant_id FROM partner_menu_mappings WHERE external_id = '111'`).variant_id,
+    'v1',
+    'a refused choice is not remembered',
+  );
+  await put('product', 'p2', 'SKU-BACK');
+  link('rappi', 'SKU-BACK', 'p7');
+  const behind = await send(order('G-4', { items: [item('SKU-BACK')] }), tableKey);
+  assert.equal(
+    behind.body.channel_order?.items[0].product_id,
+    'p2',
+    'menu sync behind a gone link',
+  );
+  link('rappi', '113', 'p2', 'v2');
+  await send(order('G-5', { items: [item('113'), item('114')] }), tableKey);
+  assert.deepEqual(await askedFor('G-5'), ['113', '114'], "another product's size");
+  for (const [productId, status, code] of [
+    ['p3', 409, 'product_unavailable'],
+    ['p7', 400, 'invalid_mapping'],
+  ] as const) {
+    const reply = await matchAndRelease('G-5', [match('114', productId)]);
+    assert.deepEqual([reply.status, reply.body.code], [status, code], `choosing ${productId}`);
+  }
+  assert.equal(count('partner_menu_mappings', `external_id = '114'`), 0, 'not remembered');
+  run(`UPDATE product_variants SET is_active = 1 WHERE id = 'v1'`);
+  assert.deepEqual(await askedFor('G-3'), [], 'the size is back, and so is its link');
+  expect(await matchAndRelease('G-3', []), 200, 'released with the link it had');
+  run(`UPDATE product_variants SET is_active = 0 WHERE id = 'v1'`);
+  const relinked = await matchAndRelease('G-1', [
+    match('110', 'p2'),
+    match('111', 'p4', 'v2'),
+    match('112', 'p2'),
+  ]);
+  expect(relinked, 200, 'relinked');
+  assert.equal(relinked.body.result.state, 'received');
+  assert.deepEqual(await askedFor('G-2'), [], 'the new link is remembered');
+  expect(await matchAndRelease('G-2', []), 200, 'released with the new link');
+  run(`UPDATE product_variants SET is_active = 1 WHERE id = 'v1'`);
+
+  run(
+    `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
+                           stock_quantity, is_active, created_at, updated_at)
+     VALUES ('p8', 'Wrap', 5, 'c1', 1, 0, 0, 1, ?, ?)`,
+    past,
+    past,
+  );
+  link('custom_api', '120', 'p8');
+  assert.equal((await customOrder('C-12', '120')).body.state, 'received');
+  run(`UPDATE products SET deleted_at = ? WHERE id = 'p8'`, now());
+  const late12 = await customOrder('C-12', '120');
+  assert.deepEqual(
+    [late12.body.state, late12.body.duplicate],
+    ['received', true],
+    'a resend after its link broke',
+  );
+  assert.equal(count('partner_pending_orders', `external_order_id = 'C-12'`), 0);
+
+  // ── What answers with an error instead of holding ───────────────────────
   run(
     `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
                            stock_quantity, is_active, created_at, updated_at)
@@ -768,8 +862,8 @@ async function main() {
     'a missing required add-on',
     'invalid_items',
   );
-  assert.equal(count('channel_orders', `gateway_order_id IN ('L-5', 'L-6')`), 0);
-  assert.equal(count('partner_pending_orders', `external_order_id IN ('L-5', 'L-6')`), 0);
+  assert.equal(count('channel_orders', `gateway_order_id = 'L-6'`), 0);
+  assert.equal(count('partner_pending_orders', `external_order_id = 'L-6'`), 0);
 
   // ── Held orders belong to their connector ───────────────────────────────
   await unknownHere('X-3', stranger, "another connector's held order");

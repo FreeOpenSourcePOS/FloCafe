@@ -1309,12 +1309,14 @@ named by the sender's ids instead of FloCafe's, so requests without the block be
   [menu sync](#menu-sync-by-external-reference) and `/mappings` under the same name are used. The order
   is held until staff link it when an id is unknown, or when its
   menu-sync link matches both a product and a size or points at a deleted product or switched-off size.
+  A staff link to a deleted product or switched-off size counts as no link.
 - **Sizes.** A product with sizes is linked size by size: Settings → Integrations asks for the size
   (`variant_id` in the resolve call), or the connector links it with `PUT /mappings`
   (`product_variant`). A link to such a product that names no size does not release an order: a staff
   link is refused with `400` `invalid_mapping` (one saved before holds the order), and a menu-sync or
-  `/mappings` link to the product alone holds it. A staff link to a deleted or switched-off product or
-  size, or any usable link to a switched-off product, answers `409` `product_unavailable`.
+  `/mappings` link to the product alone holds it. Any usable link to a switched-off product answers
+  `409` `product_unavailable`, and so does choosing a switched-off product or size when releasing a
+  held order.
 - **No duplicates.** A resent `gateway_order_id` returns the order already there with
   `duplicate: true`, in either format. An older-format resend of a held order is `409` `order_held`.
 - **Errors.** `400` `invalid_request`, `unknown_field` or `invalid_items` (for example a required

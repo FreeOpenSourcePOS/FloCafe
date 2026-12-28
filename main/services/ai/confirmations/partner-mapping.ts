@@ -19,7 +19,7 @@ export const partnersMapItem: ConfirmedOperation<Args> = {
     );
     if (!ref) throw new AiError(404, 'That partner item is not waiting for a match');
     const product = db
-      .prepare('SELECT name FROM products WHERE id = ? AND deleted_at IS NULL')
+      .prepare('SELECT name FROM products WHERE id = ? AND deleted_at IS NULL AND is_active = 1')
       .get(String(args.product_id)) as { name: string } | undefined;
     if (!product) throw new AiError(404, 'Product not found');
     // Refused here, so nobody is asked to approve a match the route would turn down.
@@ -29,9 +29,11 @@ export const partnersMapItem: ConfirmedOperation<Args> = {
     let variantName: string | null = null;
     if (args.variant_id) {
       const variant = db
-        .prepare('SELECT name FROM product_variants WHERE id = ? AND product_id = ?')
+        .prepare(
+          'SELECT name FROM product_variants WHERE id = ? AND product_id = ? AND is_active = 1',
+        )
         .get(String(args.variant_id), String(args.product_id)) as { name: string } | undefined;
-      if (!variant) throw new AiError(400, 'The variant does not belong to that product');
+      if (!variant) throw new AiError(400, 'That size is not available on this product');
       variantName = variant.name;
     }
     return {

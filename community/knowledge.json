@@ -663,6 +663,16 @@
   ],
   "fixes": [
     {
+      "id": "ai-undo-chain",
+      "title": "Only the newest AI change could be undone",
+      "summary": "After undoing the newest AI change to a product, category, customer or setting, the earlier AI changes to it could not be undone. They now can, newest first.",
+      "version": "unreleased",
+      "code": ["main/services/ai-proposals.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/main/services/ai-proposals.ts"
+      ]
+    },
+    {
       "id": "ready-made-cancel-edit",
       "title": "Ready-made items blocked order changes",
       "summary": "Cancelling an unpaid order now puts its ready-made items back in stock, and no longer asks staff who may cancel items for a manager PIN because of them. Ready-made items can also be swapped or have their quantity changed.",

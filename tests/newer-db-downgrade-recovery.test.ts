@@ -10,6 +10,9 @@ import { runStartupFailureChild } from './helpers/startup-failure-child';
 const nativeFs = require('node:fs') as typeof import('node:fs');
 const Module = require('module');
 const originalLoad = Module._load;
+// A private temp directory: suites running in parallel also stage restores in the shared one.
+const privateTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-newer-db-recovery-tmp-'));
+process.env.TMPDIR = process.env.TMP = process.env.TEMP = privateTmpDir;
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-newer-db-recovery-'));
 
 let safeStorageEnabled = false;
@@ -3655,6 +3658,7 @@ async function run(): Promise<void> {
     else process.env.JWT_SECRET = previousJwtSecretEnv;
     Module._load = originalLoad;
     fs.rmSync(testDir, { recursive: true, force: true });
+    fs.rmSync(privateTmpDir, { recursive: true, force: true });
   }
 }
 

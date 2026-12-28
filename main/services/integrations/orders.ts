@@ -373,9 +373,10 @@ export async function submitChannelOrder(context: WriteContext, body: unknown) {
     payload = raw;
   }
   try {
-    const earlier = earlierPlatformOrder(context, payload);
-    if (earlier) return earlier;
-    const { order, duplicate } = await receiveChannelOrder(payload);
+    const { order, duplicate } = await receiveChannelOrder(payload, {
+      checkNewOrder: ({ gateway_order_id }) =>
+        earlierPlatformOrder(context.key.externalSystem, gateway_order_id),
+    });
     return filterReplyForScopes({ channel_order: order, duplicate }, context.key.scopes);
   } catch (error) {
     if (error instanceof ChannelOrderError) {

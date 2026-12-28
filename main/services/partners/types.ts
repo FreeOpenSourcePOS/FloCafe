@@ -9,8 +9,6 @@ export interface PartnerInboundOrder {
   /** Pickup code or OTP shown to staff for the rider handoff. */
   pickup_code?: string | null;
   items: PartnerInboundItem[];
-  /** Set by the server, never read from a sender: came in on the inbox route. */
-  inbox_route?: true;
 }
 
 export interface PartnerInboundItem {

@@ -2,7 +2,7 @@
  * Partner add-on matching, delivery dispatch settings and the customer fee on dispatch. Partner
  * responses are mocked; no partner or network is needed.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import {
   getE2eToken,
@@ -31,6 +31,20 @@ const partner = (id: string, name: string) => ({
   credentials: {},
 });
 
+/** The routes the held-order list reads; `pending` is asked again on every reload. */
+async function mockHeld(page: Page, pending: () => unknown[], products: unknown[]) {
+  await page.route('**/api/partners', (route) =>
+    route.fulfill({ json: { partners: [partner('mock', 'Mock partner')] } }),
+  );
+  await page.route('**/api/partners/mappings/pending', (route) =>
+    route.fulfill({ json: { pending: pending() } }),
+  );
+  await page.route('**/api/partners/mappings/pending/suggestions', (route) =>
+    route.fulfill({ json: { suggestions: [] } }),
+  );
+  await page.route('**/api/products', (route) => route.fulfill({ json: { products } }));
+}
+
 test.describe('@ci-tier2 partner add-ons and dispatch', () => {
   let ordersLayoutBefore: E2EOrdersLayout;
 
@@ -46,53 +60,31 @@ test.describe('@ci-tier2 partner add-ons and dispatch', () => {
 
   test('staff match an unmatched add-on and release the order', async ({ page }) => {
     let resolved: unknown;
-    await page.route('**/api/partners', (route) =>
-      route.fulfill({ json: { partners: [partner('mock', 'Mock partner')] } }),
-    );
-    await page.route('**/api/partners/mappings/pending', (route) =>
-      route.fulfill({
-        json: {
-          pending: resolved
-            ? []
-            : [
-                {
-                  id: 'held-1',
-                  provider: 'mock',
-                  external_order_id: 'A-1',
-                  unmapped: [
-                    { kind: 'item', external_id: 'ext-latte', name: 'Partner latte' },
-                    {
-                      kind: 'modifier',
-                      external_id: 'ext-shot',
-                      name: 'Partner shot',
-                      items: [{ external_id: 'ext-latte', product_id: null }],
-                    },
-                  ],
-                },
-              ],
+    const held = {
+      id: 'held-1',
+      provider: 'mock',
+      external_order_id: 'A-1',
+      unmapped: [
+        { kind: 'item', external_id: 'ext-latte', name: 'Partner latte' },
+        {
+          kind: 'modifier',
+          external_id: 'ext-shot',
+          name: 'Partner shot',
+          items: [{ external_id: 'ext-latte', product_id: null }],
         },
-      }),
-    );
-    await page.route('**/api/partners/mappings/pending/suggestions', (route) =>
-      route.fulfill({ json: { suggestions: [] } }),
-    );
+      ],
+    };
+    await mockHeld(page, () => (resolved ? [] : [held]), [
+      {
+        id: 'p-latte',
+        name: 'Latte',
+        addon_groups: [{ id: 'g', name: 'Extras', addons: [{ id: 'a-shot', name: 'Shot' }] }],
+      },
+    ]);
     await page.route('**/api/partners/mappings/pending/held-1/resolve', (route) => {
       resolved = route.request().postDataJSON();
       return route.fulfill({ json: { result: { state: 'received' } } });
     });
-    await page.route('**/api/products', (route) =>
-      route.fulfill({
-        json: {
-          products: [
-            {
-              id: 'p-latte',
-              name: 'Latte',
-              addon_groups: [{ id: 'g', name: 'Extras', addons: [{ id: 'a-shot', name: 'Shot' }] }],
-            },
-          ],
-        },
-      }),
-    );
     await page.goto(`${BASE}/settings?tab=integrations`);
     const addon = page.getByRole('combobox', { name: 'Partner shot' });
     await expect(addon).toBeDisabled();
@@ -129,18 +121,19 @@ test.describe('@ci-tier2 partner add-ons and dispatch', () => {
       external_order_id: id.toUpperCase(),
       unmapped: [{ kind: 'item', external_id: `ext-${id}`, name: `Partner tea ${id}` }],
     });
-    await page.route('**/api/partners', (route) =>
-      route.fulfill({ json: { partners: [partner('mock', 'Mock partner')] } }),
-    );
-    await page.route('**/api/partners/mappings/pending', (route) =>
-      route.fulfill({
-        json: {
-          pending: [...(resolved ? [] : [held('a-1')]), ...(discarded ? [] : [held('b-2')])],
+    await mockHeld(
+      page,
+      () => [...(resolved ? [] : [held('a-1')]), ...(discarded ? [] : [held('b-2')])],
+      [
+        {
+          id: 'p-tea',
+          name: 'Tea',
+          variants: [
+            { id: 'v-small', name: 'Small' },
+            { id: 'v-large', name: 'Large' },
+          ],
         },
-      }),
-    );
-    await page.route('**/api/partners/mappings/pending/suggestions', (route) =>
-      route.fulfill({ json: { suggestions: [] } }),
+      ],
     );
     await page.route('**/api/partners/mappings/pending/a-1/resolve', async (route) => {
       await waitForAnswer();
@@ -159,22 +152,6 @@ test.describe('@ci-tier2 partner add-ons and dispatch', () => {
       discarded = route.request().method();
       return route.fulfill({ json: { discarded: true } });
     });
-    await page.route('**/api/products', (route) =>
-      route.fulfill({
-        json: {
-          products: [
-            {
-              id: 'p-tea',
-              name: 'Tea',
-              variants: [
-                { id: 'v-small', name: 'Small' },
-                { id: 'v-large', name: 'Large' },
-              ],
-            },
-          ],
-        },
-      }),
-    );
     await page.goto(`${BASE}/settings?tab=integrations`);
     const release = page.getByRole('button', { name: 'Match and release' });
     const discard = page.getByRole('button', { name: 'Discard order' });
@@ -223,35 +200,17 @@ test.describe('@ci-tier2 partner add-ons and dispatch', () => {
 
   test('a refused release reloads the held list', async ({ page }) => {
     let refused = false;
-    await page.route('**/api/partners', (route) =>
-      route.fulfill({ json: { partners: [partner('mock', 'Mock partner')] } }),
-    );
-    await page.route('**/api/partners/mappings/pending', (route) =>
-      route.fulfill({
-        json: {
-          pending: refused
-            ? []
-            : [
-                {
-                  id: 'gone-1',
-                  provider: 'rappi',
-                  external_order_id: 'GONE-1',
-                  unmapped: [{ kind: 'item', external_id: 'ext-gone', name: 'Partner gone' }],
-                },
-              ],
-        },
-      }),
-    );
-    await page.route('**/api/partners/mappings/pending/suggestions', (route) =>
-      route.fulfill({ json: { suggestions: [] } }),
-    );
+    const held = {
+      id: 'gone-1',
+      provider: 'rappi',
+      external_order_id: 'GONE-1',
+      unmapped: [{ kind: 'item', external_id: 'ext-gone', name: 'Partner gone' }],
+    };
+    await mockHeld(page, () => (refused ? [] : [held]), [{ id: 'p-latte', name: 'Latte' }]);
     await page.route('**/api/partners/mappings/pending/gone-1/resolve', (route) => {
       refused = true;
       return route.fulfill({ status: 404, json: { error: 'No held order to fix' } });
     });
-    await page.route('**/api/products', (route) =>
-      route.fulfill({ json: { products: [{ id: 'p-latte', name: 'Latte' }] } }),
-    );
     await page.goto(`${BASE}/settings?tab=integrations`);
     await page.getByRole('combobox', { name: 'Partner gone' }).selectOption('p-latte');
     const release = page.getByRole('button', { name: 'Match and release' });

@@ -1333,10 +1333,12 @@ named by the sender's ids instead of FloCafe's, so requests without the block be
   `partner:<name>`, apart from the same system's older-format orders under `api:<name>`.
 - **Kitchen and delivery.** The payment and pickup code lead the order note. There is no address
   field, so no rider is called automatically for `fulfilled_by: "own"`.
-- **Held orders** do not expire. They are listed only under Settings → Integrations, where staff link
-  the items or discard the order. A discarded order reads back with `progress: "rejected"` and both
-  `channel_order` and `held` `null`; sending it again answers `duplicate: true` the same way, and an
-  older-format resend is `409` `order_discarded`.
+- **Held orders** do not expire. They are listed only under Settings → Integrations, where staff
+  link the items or discard the order. Linking the items later with `PUT /mappings` does not release
+  it: `held.unmapped` is then empty, and staff still press **Match and release**. A discarded order
+  reads back with `progress: "rejected"` and both `channel_order` and `held` `null`; sending it
+  again answers `duplicate: true` the same way, and an older-format resend is `409`
+  `order_discarded`.
 - **Compatibility.** In `openapi.json`, `items` of this route is now a `oneOf`, which changes the
   types a generated client has. An older FloCafe refuses `platform` with `400` `unknown_field`, and
   after going back to it, held orders from new names cannot be released until it is updated again. It
@@ -2106,6 +2108,8 @@ The `custom_api` partner connects the owner's own system. `POST /api/partners/cu
 | `POST` | `/partners/custom-api/deliveries/:id/updates` | `event_id`, `status` (`assigned`, `picked_up`, `delivered`, `cancelled`, `failed`), optional `rider_name`, `rider_phone`, `rider_vehicle`, `tracking_url`, `eta_minutes`, `proof_code`, `failure_reason`                    | `200` `{ applied, delivery }`. An `event_id` is applied once, a job never moves backwards and a finished job ignores later events (`applied: false`); an unknown job is `404`.                          |
 
 Both routes answer `409` `not_enabled` until the matching capability (`inboundOrders`, `tracking`) is on.
+
+An order sent here is read back with `GET /channel-orders?gateway_order_id=<external_order_id>` (`orders:read`) only by a key whose system name is `custom_api`; a key with another name finds nothing.
 
 ## AI providers
 

@@ -4,17 +4,16 @@
  * them, and one the sender already sent is never made twice.
  */
 import { CHANNEL_LIMITS } from '../../../shared/channel-orders';
-import { partnerById } from '../../../shared/partners';
 import { getDatabase } from '../../db';
-import {
-  ChannelOrderError,
-  getChannelOrder,
-  parseSubmission,
-  readChannelSettings,
-} from '../channel-orders';
+import { ChannelOrderError, getChannelOrder, readChannelSettings } from '../channel-orders';
 import { trackingStatus } from '../gateway/connector';
 import { PartnerError } from '../partners/credentials';
-import { ingestPartnerOrder, isBuiltIn, listPendingMappings } from '../partners/inbound';
+import {
+  channelOrderId,
+  ingestPartnerOrder,
+  isBuiltIn,
+  listPendingMappings,
+} from '../partners/inbound';
 import type { PartnerInboundItem, PartnerInboundOrder } from '../partners/types';
 import { IntegrationError } from './errors';
 import { objectInput, oneOf, optionalText, textInput } from './input';
@@ -146,15 +145,7 @@ function parseOrder(body: unknown, name: string): PartnerInboundOrder {
     fulfilled_by: fulfilledBy,
     pickup_code: optionalText(platform.pickup_code, 'platform.pickup_code', 40) ?? null,
     items: items.map(parseItem),
-    inbox_route: true,
   };
-}
-
-function channelOrderId(source: string, gatewayOrderId: string): string | undefined {
-  const row = getDatabase()
-    .prepare('SELECT id FROM channel_orders WHERE source = ? AND gateway_order_id = ?')
-    .get(source, gatewayOrderId) as { id: string } | undefined;
-  return row?.id;
 }
 
 type Held = { heldSince: string } | { discarded: true };
@@ -175,18 +166,17 @@ type Found = { id: string } | Held;
 
 /** Either format, so a connector that changes format does not make an order twice. */
 function find(name: string, gatewayOrderId: string): Found | undefined {
+  const db = getDatabase();
   const id =
-    channelOrderId(`partner:${name}`, gatewayOrderId) ??
-    channelOrderId(`api:${name}`, gatewayOrderId);
+    channelOrderId(db, `partner:${name}`, gatewayOrderId) ??
+    channelOrderId(db, `api:${name}`, gatewayOrderId);
   return id ? { id } : heldOrder(name, gatewayOrderId);
 }
 
 function view(name: string, gatewayOrderId: string, found: Found) {
   if ('id' in found) return { channel_order: getChannelOrder(found.id), held: null };
   if ('discarded' in found) return { channel_order: null, held: null };
-  const pending = listPendingMappings(getDatabase(), name).find(
-    (entry) => entry.external_order_id === gatewayOrderId,
-  );
+  const [pending] = listPendingMappings(getDatabase(), name, gatewayOrderId);
   return {
     channel_order: null,
     held: {
@@ -209,7 +199,7 @@ function reply(context: WriteContext, gatewayOrderId: string, found: Found, dupl
 export async function submitPlatformOrder(context: WriteContext, body: unknown) {
   const name = context.key.externalSystem;
   // A built-in partner's id stays with its own adapter and connection.
-  if (partnerById(name)) {
+  if (isBuiltIn(name)) {
     throw new IntegrationError(
       400,
       'reserved_name',
@@ -238,24 +228,16 @@ export async function submitPlatformOrder(context: WriteContext, body: unknown) 
 }
 
 /**
- * For the older format: an id this system already sent as a platform order is
- * answered with that order. Built-in partners keep the two apart, as before.
+ * For the older format, once the inbox has no order of its own for this id: one
+ * sent as a platform order is answered with it. Built-in partners keep the two
+ * apart, as before.
  */
-export function earlierPlatformOrder(context: WriteContext, payload: unknown) {
-  const name = context.key.externalSystem;
-  if (isBuiltIn(name)) return null;
-  // The body is checked as it would be for a new order before an existing one answers it.
-  const { gateway_order_id: gatewayOrderId } = parseSubmission(payload);
-  if (channelOrderId(`api:${name}`, gatewayOrderId)) return null;
-  const platformId = channelOrderId(`partner:${name}`, gatewayOrderId);
-  if (platformId) {
-    return filterReplyForScopes(
-      { channel_order: getChannelOrder(platformId), duplicate: true },
-      context.key.scopes,
-    );
-  }
+export function earlierPlatformOrder(name: string, gatewayOrderId: string) {
+  if (isBuiltIn(name)) return undefined;
+  const platformId = channelOrderId(getDatabase(), `partner:${name}`, gatewayOrderId);
+  if (platformId) return getChannelOrder(platformId);
   const held = heldOrder(name, gatewayOrderId);
-  if (!held) return null;
+  if (!held) return undefined;
   if ('discarded' in held) {
     throw new IntegrationError(409, 'order_discarded', 'This order was discarded by the store');
   }

@@ -25,8 +25,8 @@ export interface UnmappedRef {
   items?: { external_id: string; product_id: string | null }[];
 }
 
-/** Adapters shipped with FloCafe, which the owner connects in Settings. */
-export const isBuiltIn = (provider: string) => partnerById(provider)?.level === 'automated';
+/** Partners FloCafe knows by name; any other provider is a connector with its own key. */
+export const isBuiltIn = (provider: string) => partnerById(provider) !== undefined;
 
 /** A link menu sync made under this name; only an unambiguous, sellable one counts. */
 function syncedItem(db: Db, system: string, externalId: string): Row | undefined {
@@ -162,14 +162,14 @@ function resolve(db: Db, provider: string, items: PartnerInboundItem[]) {
   return { lines, unmapped: [...unique.values()] };
 }
 
-function handoffNote(order: PartnerInboundOrder): string {
+function handoffNote(provider: string, order: PartnerInboundOrder): string {
   const note = order.note?.trim();
   const terms = [
     order.payment === 'cod' ? 'Cash on delivery' : 'Prepaid on the platform',
     order.pickup_code ? `Pickup code ${order.pickup_code}` : '',
   ];
-  // The POS cuts a long note, so on the inbox route the payment comes first.
-  const parts = order.inbox_route ? [...terms, note] : [note, ...terms];
+  // The POS cuts a long note, so a connector's order puts the payment first.
+  const parts = isBuiltIn(provider) ? [note, ...terms] : [...terms, note];
   return parts.filter(Boolean).join(' · ').slice(0, 500);
 }
 
@@ -180,10 +180,11 @@ function releaseHeld(db: Db, provider: string, externalOrderId: string): void {
   ).run(now(), provider, externalOrderId);
 }
 
-function inboxOrder(db: Db, provider: string, externalOrderId: string) {
-  return db
+export function channelOrderId(db: Db, source: string, gatewayOrderId: string) {
+  const row = db
     .prepare('SELECT id FROM channel_orders WHERE source = ? AND gateway_order_id = ?')
-    .get(`partner:${provider}`, externalOrderId) as { id: string } | undefined;
+    .get(source, gatewayOrderId) as { id: string } | undefined;
+  return row?.id;
 }
 
 /** Takes a partner order into the channel-order inbox, or holds it until its items are mapped. */
@@ -194,33 +195,29 @@ export async function ingestPartnerOrder(
 ): Promise<IngestResult> {
   // Built-in adapters need their connection; a connector name is permitted by its API key.
   if (isBuiltIn(provider)) requireCapability(db, provider, 'inboundOrders');
-  // A discarded id stays decided, however often it is sent again.
-  const discarded = db
+  const pending = db
     .prepare(
-      `SELECT id FROM partner_pending_orders
-        WHERE provider = ? AND external_order_id = ? AND status = 'discarded'`,
+      'SELECT id, status FROM partner_pending_orders WHERE provider = ? AND external_order_id = ?',
     )
-    .get(provider, order.external_order_id) as { id: string } | undefined;
-  if (discarded) return { state: 'discarded', pending_id: discarded.id };
+    .get(provider, order.external_order_id) as { id: string; status: string } | undefined;
+  // A discarded id stays decided, however often it is sent again.
+  if (pending?.status === 'discarded') return { state: 'discarded', pending_id: pending.id };
   const { lines, unmapped } = resolve(db, provider, order.items);
   if (unmapped.length > 0) {
     // A resend of an order already received stays received, though its links broke since.
-    const arrived = inboxOrder(db, provider, order.external_order_id);
+    const arrived = channelOrderId(db, `partner:${provider}`, order.external_order_id);
     if (arrived) {
       releaseHeld(db, provider, order.external_order_id);
-      return { state: 'received', channel_order_id: arrived.id, duplicate: true };
+      return { state: 'received', channel_order_id: arrived, duplicate: true };
     }
-    const existing = db
-      .prepare('SELECT id FROM partner_pending_orders WHERE provider = ? AND external_order_id = ?')
-      .get(provider, order.external_order_id) as { id: string } | undefined;
-    const id = existing?.id ?? randomUUID();
-    if (!existing) {
+    const id = pending?.id ?? randomUUID();
+    if (!pending) {
       const held = db
         .prepare(
           "SELECT COUNT(*) AS n FROM partner_pending_orders WHERE provider = ? AND status = 'needs_mapping'",
         )
         .get(provider) as { n: number };
-      if (order.inbox_route && held.n >= CHANNEL_LIMITS.pendingTotal) {
+      if (!isBuiltIn(provider) && held.n >= CHANNEL_LIMITS.pendingTotal) {
         throw new PartnerError(429, 'There are too many orders waiting', 'inbox_full');
       }
       db.prepare(
@@ -249,13 +246,13 @@ export async function ingestPartnerOrder(
     }
     return { state: 'needs_mapping', pending_id: id, unmapped };
   }
-  const keepFacts = (channelOrderId: string) => {
+  const keepFacts = (inboxId: string) => {
     db.prepare(
       `INSERT OR IGNORE INTO partner_order_meta
          (channel_order_id, provider, external_order_id, fulfilled_by, pickup_code, payment, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).run(
-      channelOrderId,
+      inboxId,
       provider,
       order.external_order_id,
       order.fulfilled_by,
@@ -273,7 +270,7 @@ export async function ingestPartnerOrder(
       source: `partner:${provider}`,
       order_type: order.order_type,
       customer: order.customer ?? null,
-      note: handoffNote(order),
+      note: handoffNote(provider, order),
       items: lines,
     },
     { onStored: keepFacts },
@@ -282,12 +279,18 @@ export async function ingestPartnerOrder(
   return { state: 'received', channel_order_id: channel.id, duplicate };
 }
 
-export function listPendingMappings(db: Db, provider?: string) {
+/** Each order is matched again here, so a caller that wants one passes its id. */
+export function listPendingMappings(db: Db, provider?: string, externalOrderId?: string) {
+  const filters = [
+    ['provider', provider],
+    ['external_order_id', externalOrderId],
+  ].filter(([, value]) => value);
+  const where = filters.map(([column]) => ` AND ${column} = ?`).join('');
   const rows = db
     .prepare(
-      `SELECT * FROM partner_pending_orders WHERE status = 'needs_mapping' ${provider ? 'AND provider = ?' : ''} ORDER BY created_at`,
+      `SELECT * FROM partner_pending_orders WHERE status = 'needs_mapping'${where} ORDER BY created_at`,
     )
-    .all(...(provider ? [provider] : [])) as Row[];
+    .all(...filters.map(([, value]) => value)) as Row[];
   return rows.map((row) => ({
     id: row.id,
     provider: row.provider,
@@ -321,7 +324,7 @@ export function discardPendingOrder(pendingId: string): void {
       .prepare("SELECT * FROM partner_pending_orders WHERE id = ? AND status = 'needs_mapping'")
       .get(pendingId) as Row | undefined;
     if (!pending) throw new PartnerError(404, 'No held order to discard', 'not_found');
-    if (inboxOrder(db, pending.provider, pending.external_order_id)) {
+    if (channelOrderId(db, `partner:${pending.provider}`, pending.external_order_id)) {
       releaseHeld(db, pending.provider, pending.external_order_id);
       return true;
     }

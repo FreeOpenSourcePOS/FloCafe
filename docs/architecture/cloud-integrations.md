@@ -834,7 +834,8 @@ in `partner_menu_mappings` first, then in `integration_mappings`. A `channel-ord
 Neither route takes a delivery address or the platform's prices: FloCafe prices the items from its own
 catalogue. The Integration API reads an inbox order back by the sender's id
 (`GET /channel-orders?gateway_order_id=`, with `orders:read`; on the Custom API route that id is the
-`external_order_id`), and has no call to list them all, change one or cancel one. The sender can also
+`external_order_id`, and only a key whose system name is `custom_api` finds it), and has no call to
+list them all, change one or cancel one. The sender can also
 follow `channel_order.*` events through `GET /events`, with a key that has both `events:read` and
 `orders:read`, or through a webhook.
 

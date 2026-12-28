@@ -33,10 +33,12 @@ const STATUS_LABELS = {
   expired: 'statusExpired',
 } as const;
 
-const SOURCE_LABELS = { qr: 'sourceQr', api: 'sourceApi', simulator: 'sourceSimulator' } as const;
-
-/** A built-in partner by its name; a connector by the one on its key. */
-const partnerName = (id: string) => partnerById(id)?.name ?? id;
+const SOURCE_LABELS = {
+  qr: 'sourceQr',
+  api: 'sourceApi',
+  simulator: 'sourceSimulator',
+  'partner:custom_api': 'sourceCustomApi',
+} as const;
 
 export function ChannelOrderCard({
   order,
@@ -99,16 +101,15 @@ export function ChannelOrderCard({
       return quantities[index] !== item.quantity ? [{ index, quantity: quantities[index] }] : [];
     });
 
-  const source =
-    order.source === 'api' || order.source.startsWith('api:')
-      ? t('sourceApi')
-      : order.source === 'partner:custom_api'
-        ? t('sourceCustomApi')
-        : order.source.startsWith('partner:')
-          ? partnerName(order.source.slice('partner:'.length))
-          : order.source in SOURCE_LABELS
-            ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
-            : t('sourceOther');
+  // A built-in partner shows its name; a connector the one on its key.
+  const partner = order.source.startsWith('partner:') ? order.source.slice('partner:'.length) : '';
+  const source = order.source.startsWith('api:')
+    ? t('sourceApi')
+    : order.source in SOURCE_LABELS
+      ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
+      : partner
+        ? (partnerById(partner)?.name ?? partner)
+        : t('sourceOther');
   const where =
     order.order_type === 'dine_in'
       ? t('table', { table: order.table_label ?? '' })

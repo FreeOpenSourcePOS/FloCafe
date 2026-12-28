@@ -422,7 +422,7 @@ function estimate(items: ChannelOrderItem[]): number {
   return Math.round(total * 100) / 100;
 }
 
-export function parseSubmission(input: unknown): ChannelOrderSubmission {
+function parseSubmission(input: unknown): ChannelOrderSubmission {
   let body;
   try {
     body = objectInput(input, [
@@ -499,7 +499,8 @@ export async function receiveChannelOrder(
   input: unknown,
   options: {
     viaGateway?: boolean;
-    checkNewOrder?: (submission: ChannelOrderSubmission) => void;
+    /** Throws to refuse a new order, or returns the one that already answers it. */
+    checkNewOrder?: (submission: ChannelOrderSubmission) => ChannelOrder | void;
     onStored?: (channelOrderId: string) => void;
   } = {},
 ): Promise<{ order: ChannelOrder; duplicate: boolean }> {
@@ -508,11 +509,8 @@ export async function receiveChannelOrder(
   const existing = db
     .prepare('SELECT * FROM channel_orders WHERE source = ? AND gateway_order_id = ?')
     .get(submission.source, submission.gateway_order_id) as Row | undefined;
-  if (existing) {
-    return { order: model(existing), duplicate: true };
-  }
-
-  options.checkNewOrder?.(submission);
+  const earlier = existing ? model(existing) : options.checkNewOrder?.(submission);
+  if (earlier) return { order: earlier, duplicate: true };
   validateOrderItems(submission.items);
 
   const settings = readChannelSettings();

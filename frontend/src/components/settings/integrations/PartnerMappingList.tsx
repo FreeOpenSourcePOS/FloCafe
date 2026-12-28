@@ -16,6 +16,8 @@ import {
 import { INPUT_CLASS, errorMessage } from './shared';
 import { useConfirm } from '@/hooks/use-confirm';
 
+type Ref = PendingMapping['unmapped'][number];
+
 /** One-screen fix-up: match each unmatched partner item and add-on, then release the order. */
 export function PartnerMappingList({
   pending,
@@ -53,11 +55,10 @@ export function PartnerMappingList({
 
   if (pending.length === 0) return null;
 
-  const keyFor = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) =>
-    `${order.id}:${ref.kind}:${ref.external_id}`;
+  const keyFor = (order: PendingMapping, ref: Ref) => `${order.id}:${ref.kind}:${ref.external_id}`;
 
   /** Add-ons offered by every product the items carrying this add-on are matched to. */
-  const addonChoices = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) => {
+  const addonChoices = (order: PendingMapping, ref: Ref) => {
     const productIds = (ref.items ?? []).map(
       (item) => choice[`${order.id}:item:${item.external_id}`] || item.product_id || '',
     );
@@ -66,35 +67,39 @@ export function PartnerMappingList({
   };
 
   /** The current choice, dropped when a changed product no longer offers it. */
-  const chosen = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) => {
+  const chosen = (order: PendingMapping, ref: Ref) => {
     const value = choice[keyFor(order, ref)] ?? '';
     if (ref.kind === 'item') return value;
     return addonChoices(order, ref).options.some((option) => option.id === value) ? value : '';
   };
 
   /** The sizes of the chosen product; a product that has them is linked by size. */
-  const sizes = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) =>
+  const sizes = (order: PendingMapping, ref: Ref) =>
     ref.kind === 'item'
       ? (products.find((product) => product.id === chosen(order, ref))?.variants ?? [])
       : [];
 
-  const chosenSize = (order: PendingMapping, ref: PendingMapping['unmapped'][number]) => {
+  const chosenSize = (order: PendingMapping, ref: Ref) => {
     const value = variant[keyFor(order, ref)] ?? '';
     return sizes(order, ref).some((size) => size.id === value) ? value : '';
   };
 
-  const discard = async (order: PendingMapping) => {
-    const message = t('discardConfirm', { order: order.external_order_id });
-    const options = { confirmLabel: t('discardOrder'), destructive: true };
-    if (!(await confirm(message, options))) return;
+  /** Posts, then asks for the list again, whether it worked or not. */
+  const send = async (path: string, body?: unknown) => {
     setBusy(true);
     try {
-      await api.post(`/partners/mappings/pending/${order.id}/discard`);
+      await api.post(`/partners/mappings/pending/${path}`, body);
     } catch (error) {
       toast.error(errorMessage(error, t('failed')));
     }
     await onChange();
     setBusy(false);
+  };
+
+  const discard = async (order: PendingMapping) => {
+    const message = t('discardConfirm', { order: order.external_order_id });
+    const options = { confirmLabel: t('discardOrder'), destructive: true };
+    if (await confirm(message, options)) await send(`${order.id}/discard`);
   };
 
   const release = async (order: PendingMapping) => {
@@ -110,14 +115,7 @@ export function PartnerMappingList({
         ...(variantId ? { variant_id: variantId } : {}),
       };
     });
-    setBusy(true);
-    try {
-      await api.post(`/partners/mappings/pending/${order.id}/resolve`, { mappings });
-    } catch (error) {
-      toast.error(errorMessage(error, t('failed')));
-    }
-    await onChange();
-    setBusy(false);
+    await send(`${order.id}/resolve`, { mappings });
   };
 
   return (

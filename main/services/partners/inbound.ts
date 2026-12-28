@@ -110,11 +110,29 @@ function addonOffered(db: Db, productId: string, addonId: string): boolean {
   );
 }
 
+/** Each question already asked and its answer. Share one only between reads with no write between. */
+type Answers = Map<string, unknown>;
+
+function once<T>(answers: Answers, question: unknown[], ask: () => T): T {
+  const key = JSON.stringify(question);
+  if (!answers.has(key)) answers.set(key, ask());
+  return answers.get(key) as T;
+}
+
 /** Resolves every line to POS ids; anything without a mapping is reported, never guessed. */
-function resolve(db: Db, provider: string, items: PartnerInboundItem[]) {
+function resolve(
+  db: Db,
+  provider: string,
+  items: PartnerInboundItem[],
+  answers: Answers = new Map(),
+) {
+  const linked = (kind: 'item' | 'modifier', externalId: string) =>
+    once(answers, [provider, kind, externalId], () => lookup(db, provider, kind, externalId));
+  const offered = (productId: string, addonId: string) =>
+    once(answers, [productId, addonId], () => addonOffered(db, productId, addonId));
   const unmapped: UnmappedRef[] = [];
   const lines = items.map((item) => {
-    const mapping = lookup(db, provider, 'item', item.external_id);
+    const mapping = linked('item', item.external_id);
     if (!mapping?.product_id) {
       unmapped.push({
         kind: 'item',
@@ -123,10 +141,10 @@ function resolve(db: Db, provider: string, items: PartnerInboundItem[]) {
       });
     }
     const addons = (item.modifiers ?? []).flatMap((modifier) => {
-      const m = lookup(db, provider, 'modifier', modifier.external_id);
+      const m = linked('modifier', modifier.external_id);
       const productId = mapping?.product_id ? String(mapping.product_id) : null;
       // A remembered add-on that this product does not offer holds the order instead of failing it.
-      if (!m?.addon_id || (productId && !addonOffered(db, productId, String(m.addon_id)))) {
+      if (!m?.addon_id || (productId && !offered(productId, String(m.addon_id)))) {
         unmapped.push({
           kind: 'modifier',
           external_id: modifier.external_id,
@@ -155,7 +173,7 @@ function resolve(db: Db, provider: string, items: PartnerInboundItem[]) {
     ref.items = items
       .filter((item) => item.modifiers?.some((m) => m.external_id === ref.external_id))
       .map((item) => {
-        const productId = lookup(db, provider, 'item', item.external_id)?.product_id;
+        const productId = linked('item', item.external_id)?.product_id;
         return { external_id: item.external_id, product_id: productId ? String(productId) : null };
       });
   }
@@ -291,13 +309,19 @@ export function listPendingMappings(db: Db, provider?: string, externalOrderId?:
       `SELECT * FROM partner_pending_orders WHERE status = 'needs_mapping'${where} ORDER BY created_at`,
     )
     .all(...filters.map(([, value]) => value)) as Row[];
+  // Held orders repeat the same items, so the database is asked about each one once.
+  const answers: Answers = new Map();
   return rows.map((row) => ({
     id: row.id,
     provider: row.provider,
     external_order_id: row.external_order_id,
     // Recomputed, so a match remembered from another order is not asked for again.
-    unmapped: resolve(db, row.provider, (JSON.parse(row.payload_json) as PartnerInboundOrder).items)
-      .unmapped,
+    unmapped: resolve(
+      db,
+      row.provider,
+      (JSON.parse(row.payload_json) as PartnerInboundOrder).items,
+      answers,
+    ).unmapped,
     created_at: row.created_at,
   }));
 }

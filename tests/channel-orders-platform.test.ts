@@ -753,8 +753,32 @@ async function main() {
   expect(await matchAndRelease('Q-2', []), 200, 'released by staff');
   assert.equal((await read('Q-2', tableKey)).body.progress, 'received');
 
+  // ── One list answers each held order from its own links ─────────────────
+  link('rappi', '137', 'p2');
+  run(
+    `INSERT INTO partner_menu_mappings (id, provider, kind, external_id, addon_id, created_at)
+     VALUES ('rappi-addon', 'rappi', 'modifier', '130', 'a1', ?)`,
+    now(),
+  );
+  // The add-on shares its id with an item, and only the first of the two products offers it.
+  const shared = [{ external_id: '130', name: 'Extra' }];
+  const linkedLines = [item('130', { addons: shared }), item('137', { addons: shared })];
+  await send(order('Q-5', { items: linkedLines }), tableKey);
+  await send(order('Q-6', { items: [item('130')] }), stranger);
+  const offeredOnly = [item('130', { addons: shared }), item('138')];
+  await send(order('Q-7', { items: offeredOnly }), tableKey);
+  const unmappedByOrder = Object.fromEntries(
+    (await staff('GET', '/api/partners/mappings/pending')).pending.map((entry: any) => [
+      entry.external_order_id,
+      entry.unmapped.map((ref: any) => `${ref.kind} ${ref.external_id}`),
+    ]),
+  );
+  assert.deepEqual(unmappedByOrder['Q-5'], ['modifier 130']);
+  assert.deepEqual(unmappedByOrder['Q-6'], ['item 130']);
+  assert.deepEqual(unmappedByOrder['Q-7'], ['item 138']);
+
   // ── Reading one held order costs the same however many wait ─────────────
-  const statementsToRead = async (id: string) => {
+  const statementsDuring = async (work: () => Promise<unknown>) => {
     const database = db();
     const prepare = database.prepare;
     let statements = 0;
@@ -763,17 +787,28 @@ async function main() {
       return prepare.call(database, sql);
     };
     try {
-      assert.equal((await read(id, tableKey)).body.progress, 'held');
+      await work();
     } finally {
       database.prepare = prepare;
     }
     return statements;
   };
-  const alone = await statementsToRead('Q-1');
-  fillHeld('rappi', JSON.stringify({ items: [item('134')] }));
-  const crowded = await statementsToRead('Q-1');
+  const readHeld = async () => assert.equal((await read('Q-1', tableKey)).body.progress, 'held');
+  const listHeld = () => staff('GET', '/api/partners/mappings/pending');
+  const alone = await statementsDuring(readHeld);
+  const listedAlone = await statementsDuring(listHeld);
+  // The held list asks once per item and add-on, not once per line of every order.
+  // As stored, a line names its add-ons `modifiers`.
+  const storedLines = linkedLines.map((line) => ({ ...line, modifiers: shared }));
+  fillHeld('rappi', JSON.stringify({ items: storedLines }));
+  const crowded = await statementsDuring(readHeld);
+  const listedCrowded = await statementsDuring(listHeld);
   emptyFillers();
   assert.ok(crowded < alone + 20, `${alone} statements alone, ${crowded} with 100 more held`);
+  assert.ok(
+    listedCrowded < listedAlone + 20,
+    `list: ${listedAlone} statements alone, ${listedCrowded} with 100 more held`,
+  );
 
   // ── The Custom API route is read back under its own name only ───────────
   const otherName = (await createKey('my_pos')).secret;

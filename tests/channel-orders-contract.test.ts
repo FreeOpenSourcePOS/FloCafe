@@ -6,34 +6,14 @@
  *
  * Usage: node tests/run-electron-node-test.cjs tests/channel-orders-contract.test.ts
  */
-const Module = require('module');
-const originalLoad = Module._load;
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const assert = require('node:assert/strict');
-const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-inbox-contract-'));
-Module._load = function (request: string, parent: unknown, isMain: boolean) {
-  if (request === 'electron')
-    return {
-      app: { isPackaged: true, getPath: () => userData, getVersion: () => 'test' },
-      safeStorage: {
-        isEncryptionAvailable: () => true,
-        encryptString: (value: string) => Buffer.from(value, 'utf8'),
-        decryptString: (value: Buffer) => value.toString('utf8'),
-      },
-    };
-  return originalLoad.apply(this, [request, parent, isMain]);
-};
-process.env.NODE_ENV = 'test';
-process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
-delete process.env.JWT_SECRET;
-process.env.FLO_E2E_DB_PATH = path.join(userData, 'flo.db');
+const { openInbox, one, all, run } = require('./helpers/inbox-store');
+const { now } = require('./helpers/test-setup');
 
-const { seedOwnerUser, seedManagerUser, now } = require('./helpers/test-setup');
 const db_ = require('../main/db');
-const { startServer, stopServer } = require('../main/server');
-const { getServerPort } = require('../main/server-state');
+const { stopServer } = require('../main/server');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'channel-orders-contract.json');
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -62,40 +42,6 @@ function record(name: string, value: unknown) {
   };
   assert.ok(!(name in recorded), `recorded twice: ${name}`);
   recorded[name] = JSON.parse(JSON.stringify(stable(value, '')));
-}
-
-let base = '';
-let sequence = 0;
-const nextKey = () => `contract-${(sequence += 1)}`;
-const db = () => db_.getDatabase();
-const all = (sql: string, ...params: unknown[]): any[] =>
-  db()
-    .prepare(sql)
-    .all(...params);
-const one = (sql: string, ...params: unknown[]): any => all(sql, ...params)[0];
-const run = (sql: string, ...params: unknown[]) =>
-  db()
-    .prepare(sql)
-    .run(...params);
-
-async function call(
-  method: string,
-  url: string,
-  token: string,
-  body?: unknown,
-  idempotency?: string,
-) {
-  const response = await fetch(`${base}${url}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(idempotency ? { 'Idempotency-Key': idempotency } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const replayed = response.headers.get('idempotent-replayed');
-  return { status: response.status, body: (await response.json()) as any, replayed };
 }
 
 const storedRow = (id: string) =>
@@ -133,90 +79,14 @@ const lastSeq = (): number =>
   one('SELECT COALESCE(MAX(seq), 0) AS n FROM integration_events').n as number;
 
 async function main() {
-  db_.initDatabase();
-  await startServer();
-  base = `http://127.0.0.1:${getServerPort()}`;
-  const owner = seedOwnerUser(db());
-  const manager = seedManagerUser(db());
-  db_.upsertSettings({
-    country: 'US',
-    currency: 'USD',
-    timezone: 'America/New_York',
-    business_name: 'Contract Cafe',
-    service_model: 'qsr',
-    onboarding_completed: 'true',
-  });
-  const past = '2026-01-01 00:00:00';
-  run(
-    `INSERT INTO categories (id, name, created_at, updated_at) VALUES ('c1', 'Coffee', ?, ?)`,
-    past,
-    past,
+  const { owner, manager, nextKey, call, staff, accept, createKey } = await openInbox(
+    'contract',
+    'Contract Cafe',
   );
-  for (const [id, name, price, active] of [
-    ['p1', 'Latte', 4.5, 1],
-    ['p2', 'Muffin', 3, 1],
-    ['p3', 'Off menu', 2, 0],
-    ['p4', 'Sized tea', 2.5, 1],
-  ] as const) {
-    run(
-      `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
-                             stock_quantity, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, 'c1', 1, 0, 0, ?, ?, ?)`,
-      id,
-      name,
-      price,
-      active,
-      past,
-      past,
-    );
-  }
-  for (const [id, name, price, online] of [
-    ['v1', 'Small', 2.5, 4],
-    ['v2', 'Large', 3.5, null],
-  ] as const) {
-    run(
-      `INSERT INTO product_variants (id, product_id, name, price, online_price, track_inventory,
-                                     stock_quantity, recipe_multiplier, is_active, created_at,
-                                     updated_at)
-       VALUES (?, 'p4', ?, ?, ?, 0, 0, 1, 1, ?, ?)`,
-      id,
-      name,
-      price,
-      online,
-      past,
-      past,
-    );
-  }
-  run(
-    `INSERT INTO addon_groups (id, name, min_selection, max_selection, is_active, created_at,
-                               updated_at) VALUES ('g1', 'Extras', 0, 3, 1, ?, ?)`,
-    past,
-    past,
-  );
-  run(
-    `INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at)
-     VALUES ('a1', 'g1', 'Oat milk', 0.5, 1, ?, ?)`,
-    past,
-    past,
-  );
-  run(`INSERT INTO addon_group_product (product_id, addon_group_id) VALUES ('p1', 'g1')`);
-  run(`INSERT INTO tables (id, number) VALUES ('t1', 'T1'), ('t2', 'T2'), ('t3', 'T3')`);
-
-  assert.equal(
-    (await call('PUT', '/api/integrations/settings', owner.token, { api_enabled: true })).status,
-    200,
-  );
-  const createKey = async (scopes: string[], system = 'website') => {
-    const created = await call('POST', '/api/integrations/keys', owner.token, {
-      label: nextKey(),
-      external_system: system,
-      scopes,
-    });
-    assert.equal(created.status, 201, JSON.stringify(created.body));
-    return created.body.secret as string;
-  };
-  const full = await createKey(['orders:write', 'orders:read', 'events:read', 'customers:read']);
-  const narrow = await createKey(['orders:write', 'events:read']);
+  const full = (
+    await createKey('website', ['orders:write', 'orders:read', 'events:read', 'customers:read'])
+  ).secret;
+  const narrow = (await createKey('website', ['orders:write', 'events:read'])).secret;
 
   const send = (body: unknown, key = full, idempotency = nextKey()) =>
     call('POST', '/api/integrations/v1/channel-orders', key, body, idempotency);
@@ -227,13 +97,6 @@ async function main() {
       .filter((event: any) => event.type.startsWith('channel_order.'))
       .map(({ type, actor, data }: any) => ({ type, actor, data }));
   };
-  const staff = async (method: string, url: string, body?: unknown, token = manager.token) => {
-    const reply = await call(method, url, token, body);
-    assert.equal(reply.status, 200, `${url}: ${JSON.stringify(reply.body)}`);
-    return reply.body;
-  };
-  const accept = async (id: string) =>
-    (await staff('POST', `/api/channel-orders/${id}/accept`, {})).order;
 
   const takeaway = (id: string, extra: Record<string, unknown> = {}) => ({
     gateway_order_id: id,
@@ -327,7 +190,7 @@ async function main() {
   record('idempotency conflict', await send(takeaway('w-8'), full, 'contract-fixed'));
 
   // ── Refusals and limits ─────────────────────────────────────────────────
-  const refusals = await createKey(['orders:write']);
+  const refusals = (await createKey('website', ['orders:write'])).secret;
   const line = (quantity = 1) => ({ product_id: 'p1', quantity });
   const plain = (extra: Record<string, unknown>) => ({
     gateway_order_id: 'r-1',
@@ -353,7 +216,10 @@ async function main() {
     record(`refused: ${name}`, await send(body, refusals));
   }
   const most = await send(
-    plain({ gateway_order_id: 'r-50', items: Array.from({ length: 50 }, () => line()) }),
+    plain({
+      gateway_order_id: 'r-50',
+      items: Array.from({ length: 50 }, () => line()),
+    }),
     refusals,
   );
   assert.equal(most.status, 201, '50 lines are accepted');
@@ -365,7 +231,11 @@ async function main() {
   await staff('PUT', '/api/channel-orders/pause', { paused: false });
 
   for (const n of [1, 2, 3]) {
-    const waiting = plain({ gateway_order_id: `b-${n}`, order_type: 'dine_in', table_id: 't3' });
+    const waiting = plain({
+      gateway_order_id: `b-${n}`,
+      order_type: 'dine_in',
+      table_id: 't3',
+    });
     assert.equal((await send(waiting, refusals)).status, 201);
   }
   record(
@@ -395,7 +265,7 @@ async function main() {
     now(),
     now(),
   );
-  const custom = await createKey(['orders:write', 'orders:read'], 'custom_api');
+  const custom = (await createKey('custom_api', ['orders:write', 'orders:read'])).secret;
   const partnerOrder = (id: string) => ({
     external_order_id: id,
     order_type: 'delivery',

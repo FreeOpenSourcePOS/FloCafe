@@ -5,79 +5,15 @@
  *
  * Usage: node tests/run-electron-node-test.cjs tests/channel-orders-platform.test.ts
  */
-const Module = require('module');
-const originalLoad = Module._load;
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 const assert = require('node:assert/strict');
-const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-inbox-platform-'));
-Module._load = function (request: string, parent: unknown, isMain: boolean) {
-  if (request === 'electron')
-    return {
-      app: { isPackaged: true, getPath: () => userData, getVersion: () => 'test' },
-      safeStorage: {
-        isEncryptionAvailable: () => true,
-        encryptString: (value: string) => Buffer.from(value, 'utf8'),
-        decryptString: (value: Buffer) => value.toString('utf8'),
-      },
-    };
-  return originalLoad.apply(this, [request, parent, isMain]);
-};
-process.env.NODE_ENV = 'test';
-process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
-delete process.env.JWT_SECRET;
-process.env.FLO_E2E_DB_PATH = path.join(userData, 'flo.db');
+const { openInbox, past, db, one, run, count } = require('./helpers/inbox-store');
 
-const { seedOwnerUser, seedManagerUser, now } = require('./helpers/test-setup');
 const db_ = require('../main/db');
-const { startServer, stopServer } = require('../main/server');
-const { getServerPort } = require('../main/server-state');
+const { stopServer } = require('../main/server');
 const { dispatchPendingEvents, toDomainEvent } = require('../main/services/domain-events');
 const { autoDispatch } = require('../main/services/partners/auto-dispatch');
 const { PARTNERS } = require('../shared/partners');
-
-let base = '';
-let sequence = 0;
-const nextKey = () => `platform-${(sequence += 1)}`;
-const db = () => db_.getDatabase();
-const all = (sql: string, ...params: unknown[]): any[] =>
-  db()
-    .prepare(sql)
-    .all(...params);
-const one = (sql: string, ...params: unknown[]): any => all(sql, ...params)[0];
-const run = (sql: string, ...params: unknown[]) =>
-  db()
-    .prepare(sql)
-    .run(...params);
-const count = (table: string, where = '1', ...params: unknown[]): number =>
-  one(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`, ...params).n;
-
-async function call(
-  method: string,
-  url: string,
-  token: string,
-  body?: unknown,
-  idempotency?: string,
-) {
-  const response = await fetch(`${base}${url}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(idempotency ? { 'Idempotency-Key': idempotency } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  let parsed: any = text;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    // A route that does not exist answers in HTML.
-  }
-  return { status: response.status, body: parsed };
-}
+const { now, seedProduct } = require('./helpers/test-setup');
 
 function expect(
   reply: { status: number; body: any },
@@ -133,93 +69,18 @@ const older = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 async function main() {
-  db_.initDatabase();
-  await startServer();
-  base = `http://127.0.0.1:${getServerPort()}`;
-  const owner = seedOwnerUser(db());
-  const manager = seedManagerUser(db());
-  db_.upsertSettings({
-    country: 'US',
-    currency: 'USD',
-    timezone: 'America/New_York',
-    business_name: 'Platform Cafe',
-    service_model: 'qsr',
-    onboarding_completed: 'true',
-  });
-  const past = '2026-01-01 00:00:00';
-  run(
-    `INSERT INTO categories (id, name, created_at, updated_at) VALUES ('c1', 'Coffee', ?, ?)`,
-    past,
-    past,
-  );
-  for (const [id, name, price, active] of [
-    ['p1', 'Latte', 4.5, 1],
-    ['p2', 'Muffin', 3, 1],
-    ['p3', 'Off menu', 2, 0],
-    ['p4', 'Sized tea', 2.5, 1],
-    ['p5', 'Gone', 1, 1],
-  ] as const) {
-    run(
-      `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
-                             stock_quantity, is_active, created_at, updated_at)
-       VALUES (?, ?, ?, 'c1', 1, 0, 0, ?, ?, ?)`,
-      id,
-      name,
-      price,
-      active,
-      past,
-      past,
-    );
-  }
-  for (const [id, name, price, online] of [
-    ['v1', 'Small', 2.5, 4],
-    ['v2', 'Large', 3.5, null],
-  ] as const) {
-    run(
-      `INSERT INTO product_variants (id, product_id, name, price, online_price, track_inventory,
-                                     stock_quantity, recipe_multiplier, is_active, created_at,
-                                     updated_at)
-       VALUES (?, 'p4', ?, ?, ?, 0, 0, 1, 1, ?, ?)`,
-      id,
-      name,
-      price,
-      online,
-      past,
-      past,
-    );
-  }
-  run(
-    `INSERT INTO addon_groups (id, name, min_selection, max_selection, is_active, created_at,
-                               updated_at) VALUES ('g1', 'Extras', 0, 3, 1, ?, ?)`,
-    past,
-    past,
-  );
-  run(
-    `INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at)
-     VALUES ('a1', 'g1', 'Oat milk', 0.5, 1, ?, ?)`,
-    past,
-    past,
-  );
-  run(`INSERT INTO addon_group_product (product_id, addon_group_id) VALUES ('p1', 'g1')`);
-  run(`INSERT INTO tables (id, number) VALUES ('t1', 'T1')`);
-
-  expect(
-    await call('PUT', '/api/integrations/settings', owner.token, { api_enabled: true }),
-    200,
-    'enable the API',
-  );
-  const createKey = async (
-    system: string,
-    scopes = ['orders:write', 'orders:read', 'customers:read'],
-  ) => {
-    const created = await call('POST', '/api/integrations/keys', owner.token, {
-      label: nextKey(),
-      external_system: system,
-      scopes,
-    });
-    assert.equal(created.status, 201, JSON.stringify(created.body));
-    return { id: created.body.key.id as string, secret: created.body.secret as string };
-  };
+  const {
+    owner,
+    manager,
+    nextKey,
+    call,
+    staff,
+    accept,
+    createKey: issueKey,
+  } = await openInbox('platform', 'Platform Cafe');
+  seedProduct(db(), 'p5', 'c1', 'Gone', 1);
+  const createKey = (system: string, scopes = ['orders:write', 'orders:read', 'customers:read']) =>
+    issueKey(system, scopes);
   const rappi = (await createKey('rappi')).secret;
   const send = (body: unknown, key = rappi, idempotency = nextKey()) =>
     call('POST', '/api/integrations/v1/channel-orders', key, body, idempotency);
@@ -239,26 +100,37 @@ async function main() {
     expect(reply, 200, label);
     assert.deepEqual(reply.body, { data: [], next_cursor: null }, label);
   };
-  const staff = async (method: string, url: string, body?: unknown, token = manager.token) => {
-    const reply = await call(method, url, token, body);
-    expect(reply, 200, url);
-    return reply.body;
-  };
-  const accept = async (id: string) =>
-    (await staff('POST', `/api/channel-orders/${id}/accept`, {})).order;
   const posOrder = (id: number) => one('SELECT * FROM orders WHERE id = ?', id);
-  const resolve = async (externalOrderId: string, externalId: string, productId: string) => {
-    const pending = one(
-      `SELECT id FROM partner_pending_orders WHERE external_order_id = ?`,
-      externalOrderId,
-    );
-    await staff(
-      'POST',
-      `/api/partners/mappings/pending/${pending.id}/resolve`,
-      { mappings: [{ kind: 'item', external_id: externalId, product_id: productId }] },
-      owner.token,
-    );
+  const heldId = (externalOrderId: string): string =>
+    one('SELECT id FROM partner_pending_orders WHERE external_order_id = ?', externalOrderId).id;
+  const matchAndRelease = (externalOrderId: string, mappings: Record<string, unknown>[]) =>
+    call('POST', `/api/partners/mappings/pending/${heldId(externalOrderId)}/resolve`, owner.token, {
+      mappings,
+    });
+  const match = (externalId: string, productId: string, variantId?: string) => ({
+    kind: 'item',
+    external_id: externalId,
+    product_id: productId,
+    variant_id: variantId,
+  });
+  const resolve = async (externalOrderId: string, externalId: string, productId: string) =>
+    expect(await matchAndRelease(externalOrderId, [match(externalId, productId)]), 200, 'resolve');
+  /** Fills a connector's held list up to its cap. */
+  const fillHeld = (provider: string, payload = '{"items":[]}') => {
+    for (let n = 0; n < 100; n += 1) {
+      run(
+        `INSERT INTO partner_pending_orders (id, provider, external_order_id, payload_json,
+                                             unmapped_json, created_at)
+         VALUES (?, ?, ?, ?, '[]', ?)`,
+        `filler-${n}`,
+        provider,
+        `filler-${n}`,
+        payload,
+        now(),
+      );
+    }
   };
+  const emptyFillers = () => run(`DELETE FROM partner_pending_orders WHERE id LIKE 'filler-%'`);
 
   // ── A key alone is enough for a new connector name ──────────────────────
   link('rappi', '77', 'p2');
@@ -389,7 +261,9 @@ async function main() {
   const synced = await send(
     order('S-1', {
       items: [
-        item('SKU-LATTE', { addons: [{ external_id: 'SKU-OAT', name: 'Oat' }] }),
+        item('SKU-LATTE', {
+          addons: [{ external_id: 'SKU-OAT', name: 'Oat' }],
+        }),
         item('SKU-LARGE'),
       ],
     }),
@@ -450,7 +324,9 @@ async function main() {
   const pricedOrder = await accept(priced.body.channel_order.id);
   assert.equal(posOrder(pricedOrder.order_id).total, 8, 'the online price');
   const tillPriced = await send(
-    older('O-2', { items: [{ product_id: 'p4', variant_id: 'v1', quantity: 2 }] }),
+    older('O-2', {
+      items: [{ product_id: 'p4', variant_id: 'v1', quantity: 2 }],
+    }),
   );
   const tillOrder = await accept(tillPriced.body.channel_order.id);
   assert.equal(posOrder(tillOrder.order_id).total, 5, 'the till price');
@@ -577,30 +453,21 @@ async function main() {
     'inactive',
     'product_unavailable',
   );
-  for (let n = 0; n < 100; n += 1) {
-    run(
-      `INSERT INTO partner_pending_orders (id, provider, external_order_id, payload_json,
-                                           unmapped_json, created_at)
-       VALUES (?, 'rappi', ?, '{"items":[]}', '[]', ?)`,
-      `filler-${n}`,
-      `filler-${n}`,
-      now(),
-    );
-  }
+  fillHeld('rappi');
   expect(
     await send(order('Z-4', { items: [item('92')] }), tableKey),
     429,
     'too many held',
     'inbox_full',
   );
-  run(`DELETE FROM partner_pending_orders WHERE id LIKE 'filler-%'`);
+  emptyFillers();
 
   // ── A link without a size never releases an order ───────────────────────
   expect(await send(order('L-1', { items: [item('95')] }), tableKey), 201, 'unlinked item');
-  const waiting = one(`SELECT id FROM partner_pending_orders WHERE external_order_id = 'L-1'`);
+  const waiting = heldId('L-1');
   const noSize = await call(
     'POST',
-    `/api/partners/mappings/pending/${waiting.id}/resolve`,
+    `/api/partners/mappings/pending/${waiting}/resolve`,
     owner.token,
     { mappings: [{ kind: 'item', external_id: '95', product_id: 'p4' }] },
   );
@@ -650,7 +517,7 @@ async function main() {
   // ── A held order can be discarded ───────────────────────────────────────
   const unlinked = order('X-9', { items: [item('97')] });
   await send(unlinked, tableKey);
-  const stuck = one(`SELECT id FROM partner_pending_orders WHERE external_order_id = 'X-9'`);
+  const stuck = heldId('X-9');
   const discard = (id: string, token = manager.token) =>
     call('POST', `/api/partners/mappings/pending/${id}/discard`, token, {});
   run(
@@ -659,14 +526,14 @@ async function main() {
     manager.userId,
     owner.userId,
   );
-  const resolveUrl = `/api/partners/mappings/pending/${stuck.id}/resolve`;
+  const resolveUrl = `/api/partners/mappings/pending/${stuck}/resolve`;
   expect(await call('POST', resolveUrl, manager.token, { mappings: [] }), 403, 'linking');
-  expect(await discard(stuck.id), 403, 'the same permission as linking');
+  expect(await discard(stuck), 403, 'the same permission as linking');
   run('DELETE FROM user_permission_overrides WHERE user_id = ?', manager.userId);
-  expect(await discard(stuck.id), 200, 'discard');
+  expect(await discard(stuck), 200, 'discard');
   const stillWaiting = await staff('GET', '/api/partners/mappings/pending');
-  assert.ok(!stillWaiting.pending.some((entry: any) => entry.id === stuck.id));
-  expect(await discard(stuck.id), 404, 'discarded once');
+  assert.ok(!stillWaiting.pending.some((entry: any) => entry.id === stuck));
+  expect(await discard(stuck), 404, 'discarded once');
   got = await read('X-9');
   assert.deepEqual(got.body, {
     gateway_order_id: 'X-9',
@@ -683,22 +550,26 @@ async function main() {
   );
   expect(await send(older('X-9'), tableKey), 409, 'older resend', 'order_discarded');
   assert.equal(count('channel_orders', `gateway_order_id = 'X-9'`), 0);
-  assert.equal(
-    count('audit_log', `action = 'channel_order.rejected' AND entity_id = ?`, stuck.id),
-    1,
+  assert.match(
+    one(
+      `SELECT details_json FROM audit_log WHERE action = 'channel_order.rejected' AND entity_id = ?`,
+      stuck,
+    ).details_json,
+    /"held":"discarded"/,
   );
+  assert.equal(count('audit_log', `action = 'channel_order.rejected' AND entity_id = ?`, stuck), 1);
   assert.equal(
     count(
       'integration_events',
       `type = 'channel_order.rejected' AND data_json LIKE ?`,
-      `%${stuck.id}%`,
+      `%${stuck}%`,
     ),
     1,
   );
 
   await customOrder('C-9', '98');
-  const theirs9 = one(`SELECT id FROM partner_pending_orders WHERE external_order_id = 'C-9'`);
-  expect(await discard(theirs9.id), 200, 'discard a Custom API order');
+  const theirs9 = heldId('C-9');
+  expect(await discard(theirs9), 200, 'discard a Custom API order');
   link('custom_api', '98', 'p2');
   const resentCustom = await customOrder('C-9', '98');
   assert.equal(resentCustom.body.state, 'discarded', JSON.stringify(resentCustom.body));
@@ -706,16 +577,16 @@ async function main() {
 
   // ── A held order that reached the inbox cannot be discarded ─────────────
   await customOrder('C-10', '101');
-  const late = one(`SELECT id FROM partner_pending_orders WHERE external_order_id = 'C-10'`);
+  const late = heldId('C-10');
   const lateStatus = () =>
-    one('SELECT status FROM partner_pending_orders WHERE id = ?', late.id).status;
+    one('SELECT status FROM partner_pending_orders WHERE id = ?', late).status;
   link('custom_api', '101', 'p2');
   assert.equal((await customOrder('C-10', '101')).body.state, 'received');
   assert.equal(lateStatus(), 'released');
-  expect(await discard(late.id), 404, 'no longer held');
+  expect(await discard(late), 404, 'no longer held');
   // A row left behind before receiving an order closed it.
-  run(`UPDATE partner_pending_orders SET status = 'needs_mapping' WHERE id = ?`, late.id);
-  const tooLate = await discard(late.id);
+  run(`UPDATE partner_pending_orders SET status = 'needs_mapping' WHERE id = ?`, late);
+  const tooLate = await discard(late);
   assert.deepEqual([tooLate.status, tooLate.body.code], [409, 'already_received']);
   assert.equal(lateStatus(), 'released');
   assert.equal(
@@ -726,42 +597,21 @@ async function main() {
 
   const inbound = require('../main/services/partners/inbound');
   await send(order('X-10', { items: [item('100')] }), tableKey);
-  const leaving = one(`SELECT id FROM partner_pending_orders WHERE external_order_id = 'X-10'`);
-  const release = inbound.resolvePendingOrder(leaving.id, [
+  const leaving = heldId('X-10');
+  const release = inbound.resolvePendingOrder(leaving, [
     { kind: 'item', external_id: '100', product_id: 'p2' },
   ]);
-  assert.throws(() => inbound.discardPendingOrder(leaving.id), /being released/);
+  assert.throws(() => inbound.discardPendingOrder(leaving), /being released/);
   assert.equal((await release).state, 'received');
 
   // ── A staff link that stopped working is asked for again ────────────────
-  run(
-    `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
-                           stock_quantity, is_active, created_at, updated_at)
-     VALUES ('p7', 'Scone', 2, 'c1', 1, 0, 0, 1, ?, ?)`,
-    past,
-    past,
-  );
+  seedProduct(db(), 'p7', 'c1', 'Scone', 2);
   link('rappi', '110', 'p7');
   link('rappi', '111', 'p4', 'v1');
   const askedFor = async (externalOrderId: string) =>
     (await staff('GET', '/api/partners/mappings/pending')).pending
       .find((entry: any) => entry.external_order_id === externalOrderId)
       .unmapped.map((ref: any) => ref.external_id);
-  const matchAndRelease = (externalOrderId: string, mappings: Record<string, unknown>[]) => {
-    const held = one(
-      'SELECT id FROM partner_pending_orders WHERE external_order_id = ?',
-      externalOrderId,
-    );
-    return call('POST', `/api/partners/mappings/pending/${held.id}/resolve`, owner.token, {
-      mappings,
-    });
-  };
-  const match = (externalId: string, productId: string, variantId?: string) => ({
-    kind: 'item',
-    external_id: externalId,
-    product_id: productId,
-    variant_id: variantId,
-  });
   await send(order('G-1', { items: [item('110'), item('111'), item('112')] }), tableKey);
   assert.deepEqual(await askedFor('G-1'), ['112']);
   run(`UPDATE products SET deleted_at = ? WHERE id = 'p7'`, now());
@@ -816,13 +666,7 @@ async function main() {
   expect(await matchAndRelease('G-2', []), 200, 'released with the new link');
   run(`UPDATE product_variants SET is_active = 1 WHERE id = 'v1'`);
 
-  run(
-    `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
-                           stock_quantity, is_active, created_at, updated_at)
-     VALUES ('p8', 'Wrap', 5, 'c1', 1, 0, 0, 1, ?, ?)`,
-    past,
-    past,
-  );
+  seedProduct(db(), 'p8', 'c1', 'Wrap', 5);
   link('custom_api', '120', 'p8');
   assert.equal((await customOrder('C-12', '120')).body.state, 'received');
   run(`UPDATE products SET deleted_at = ? WHERE id = 'p8'`, now());
@@ -835,13 +679,7 @@ async function main() {
   assert.equal(count('partner_pending_orders', `external_order_id = 'C-12'`), 0);
 
   // ── What answers with an error instead of holding ───────────────────────
-  run(
-    `INSERT INTO products (id, name, price, category_id, requires_kitchen, track_inventory,
-                           stock_quantity, is_active, created_at, updated_at)
-     VALUES ('p6', 'Bagel', 2, 'c1', 1, 0, 0, 1, ?, ?)`,
-    past,
-    past,
-  );
+  seedProduct(db(), 'p6', 'c1', 'Bagel', 2);
   run(
     `INSERT INTO addon_groups (id, name, min_selection, max_selection, is_active, created_at,
                                updated_at) VALUES ('g2', 'Spread', 1, 1, 1, ?, ?)`,
@@ -873,38 +711,94 @@ async function main() {
   expect(unrelated, 201, "older format beside another connector's held order");
   assert.equal(unrelated.body.duplicate, false);
 
+  await send(order('X-4', { items: [item('135')] }), tableKey);
+  await send(order('X-4', { items: [item('136')] }), stranger);
+  for (const [key, externalId] of [
+    [tableKey, '135'],
+    [stranger, '136'],
+  ]) {
+    const { held: own } = (await read('X-4', key)).body;
+    assert.equal(own.unmapped[0].external_id, externalId, 'its own items under a shared id');
+  }
+
   // ── Built-in partners keep the two formats apart ────────────────────────
   const apart = await send(older('C-1'), custom);
   expect(apart, 201, 'older format after a Custom API order');
   assert.equal(apart.body.duplicate, false);
   assert.equal(apart.body.channel_order.source, 'api:custom_api');
 
-  // ── The held cap does not reach the Custom API route ────────────────────
-  for (let n = 0; n < 100; n += 1) {
-    run(
-      `INSERT INTO partner_pending_orders (id, provider, external_order_id, payload_json,
-                                           unmapped_json, created_at)
-       VALUES (?, 'custom_api', ?, '{"items":[]}', '[]', ?)`,
-      `legacy-${n}`,
-      `legacy-${n}`,
-      now(),
-    );
-  }
-  const legacy = await call(
+  // ── An unmatched add-on says which product carries it ───────────────────
+  link('rappi', '130', 'p1');
+  const extras = [{ external_id: '132', name: 'Extra' }];
+  await send(
+    order('Q-1', { items: [item('130', { addons: extras }), item('131', { addons: extras })] }),
+    tableKey,
+  );
+  const waitingOn = (await staff('GET', '/api/partners/mappings/pending')).pending.find(
+    (entry: any) => entry.external_order_id === 'Q-1',
+  );
+  assert.deepEqual(waitingOn.unmapped.find((ref: any) => ref.kind === 'modifier').items, [
+    { external_id: '130', product_id: 'p1' },
+    { external_id: '131', product_id: null },
+  ]);
+
+  // ── A link the connector adds later does not release the order ──────────
+  await send(order('Q-2', { items: [item('133')] }), tableKey);
+  await put('product', 'p2', '133');
+  const linkedLater = await send(order('Q-2', { items: [item('133')] }), tableKey);
+  assert.deepEqual(
+    [linkedLater.body.duplicate, linkedLater.body.channel_order, linkedLater.body.held.unmapped],
+    [true, null, []],
+  );
+  expect(await matchAndRelease('Q-2', []), 200, 'released by staff');
+  assert.equal((await read('Q-2', tableKey)).body.progress, 'received');
+
+  // ── Reading one held order costs the same however many wait ─────────────
+  const statementsToRead = async (id: string) => {
+    const database = db();
+    const prepare = database.prepare;
+    let statements = 0;
+    database.prepare = (sql: string) => {
+      statements += 1;
+      return prepare.call(database, sql);
+    };
+    try {
+      assert.equal((await read(id, tableKey)).body.progress, 'held');
+    } finally {
+      database.prepare = prepare;
+    }
+    return statements;
+  };
+  const alone = await statementsToRead('Q-1');
+  fillHeld('rappi', JSON.stringify({ items: [item('134')] }));
+  const crowded = await statementsToRead('Q-1');
+  emptyFillers();
+  assert.ok(crowded < alone + 20, `${alone} statements alone, ${crowded} with 100 more held`);
+
+  // ── The Custom API route is read back under its own name only ───────────
+  const otherName = (await createKey('my_pos')).secret;
+  const pushed = await call(
     'POST',
     '/api/integrations/v1/partners/custom-api/orders',
-    custom,
+    otherName,
     {
-      external_order_id: 'G-1',
+      external_order_id: 'Q-3',
       order_type: 'delivery',
       payment: 'cod',
-      items: [{ external_id: '97', name: 'Unlinked', quantity: 1 }],
+      items: [{ external_id: '77', name: 'Linked', quantity: 1 }],
     },
     nextKey(),
   );
+  assert.equal(pushed.body.state, 'received', JSON.stringify(pushed.body));
+  await unknownHere('Q-3', otherName, 'a key with another name');
+  assert.equal((await read('Q-3', custom)).body.progress, 'received');
+
+  // ── The held cap does not reach the Custom API route ────────────────────
+  fillHeld('custom_api');
+  const legacy = await customOrder('G-1', '97');
   expect(legacy, 201, 'the older partner route has no held cap');
   assert.equal(legacy.body.state, 'needs_mapping');
-  run(`DELETE FROM partner_pending_orders WHERE id LIKE 'legacy-%'`);
+  emptyFillers();
 
   // ── Scopes, revocation and customer data ────────────────────────────────
   const readOnly = (await createKey('rappi', ['orders:read'])).secret;

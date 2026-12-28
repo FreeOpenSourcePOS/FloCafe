@@ -62,9 +62,9 @@ import {
   isBillPayableForCheckout,
   isOrderCustomerEditLocked,
   isOrderItemEditLocked,
-  orderHasCollectedFunds,
   resolveOrderPaymentStatus,
 } from '@/lib/order-payment-state';
+import { orderCancelRequiresPin } from '@/lib/order-item-removal';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
 import { getPaymentCorrectionUnavailableMessage } from './CorrectPaymentMethodModal';
 import {
@@ -249,18 +249,12 @@ function OrderDetailContent({
     ? getPaymentCorrectionUnavailableMessage(tOrders, primaryCorrectionUnavailableReason)
     : undefined;
   const hasEligibleRefund = paidBills.length > 0;
-  const hasCollectedFunds = orderHasCollectedFunds(order);
   const customerEditLocked = isOrderCustomerEditLocked(order);
   const itemEditLocked = isOrderItemEditLocked(order);
   const canCheckout = canCheckoutOrder(order);
   const canSendWhatsAppReceipt =
     (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
-  const cancelRequiresPin =
-    order.status !== 'pending' ||
-    Boolean(
-      order.items?.some((i) => ['preparing', 'ready', 'served', 'completed'].includes(i.status)),
-    ) ||
-    hasCollectedFunds;
+  const cancelRequiresPin = orderCancelRequiresPin(order, canCancelItems);
 
   const hasPaidBill =
     order.bills?.some((candidate) => candidate.payment_status === 'paid') ?? isPaid;

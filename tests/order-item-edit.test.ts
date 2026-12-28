@@ -234,6 +234,133 @@ async function main() {
       );
     }
 
+    console.log('\n─── Ready-made lines on an unpaid order ───');
+    {
+      db.prepare(`INSERT INTO products (id, category_id, name, price, tax_type, is_active, sort_order, track_inventory, stock_quantity, requires_kitchen, created_at, updated_at)
+        VALUES ('prod-drink', 'cat-edit', 'Bottled drink', 100, 'none', 1, 3, 1, 50, 0, ?, ?)`).run(
+        now(),
+        now(),
+      );
+      saveRecipe(db, {
+        productId: 'prod-drink',
+        yieldQuantity: 1,
+        items: [{ supply_id: beans.id, quantity: 5, unit: 'g' }],
+      });
+      db.prepare(
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('scheduled_orders_enabled', 'true', ?)",
+      ).run(now());
+      const drinkOrder = async (extra: any = {}) => {
+        const res = await api(baseUrl, '/api/orders', {
+          method: 'POST',
+          body: {
+            type: 'takeaway',
+            items: [{ product_id: 'prod-drink', quantity: 2 }],
+            ...extra,
+          },
+          headers: ownerAuth,
+        });
+        assertEqualOrThrow(res.status, 201, 'the drink order is created');
+        return { orderId: res.data.order.id, itemId: res.data.order.items[0].id };
+      };
+      const liveLines = (orderId: any) =>
+        db
+          .prepare(
+            "SELECT * FROM order_items WHERE order_id = ? AND status NOT IN ('cancelled', 'voided')",
+          )
+          .all(orderId) as any[];
+      const editAudit = (orderId: any) =>
+        JSON.parse(
+          (
+            db
+              .prepare(
+                "SELECT details_json AS details FROM order_audit_log WHERE order_id = ? AND action = 'item_edited'",
+              )
+              .get(orderId) as any
+          ).details,
+        );
+
+      for (const quantity of [3, 1]) {
+        const drinks = stockOfProduct('prod-drink');
+        const supplies = stockOfSupply(beans.id);
+        const order = await drinkOrder();
+        // A later catalog change must not send an existing drink to the kitchen.
+        db.prepare("UPDATE products SET requires_kitchen = 1 WHERE id = 'prod-drink'").run();
+        const res = await edit(order.orderId, order.itemId, { quantity }, ownerAuth);
+        db.prepare("UPDATE products SET requires_kitchen = 0 WHERE id = 'prod-drink'").run();
+        assertEqualOrThrow(res.status, 200, `a ready-made line changes 2 -> ${quantity}`);
+        const lines = liveLines(order.orderId);
+        assertEqualOrThrow(lines.length, 1, 'the change leaves one line, not a split');
+        assertEqualOrThrow(Number(lines[0].quantity), quantity, 'the line has the new quantity');
+        assertEqualOrThrow(lines[0].status, 'served', 'the line stays out of the kitchen');
+        assertEqualOrThrow(lines[0].requires_kitchen, 0, 'the line stays ready-made');
+        assertEqualOrThrow(
+          stockOfProduct('prod-drink'),
+          drinks - quantity,
+          'product stock matches the new quantity',
+        );
+        assertEqualOrThrow(
+          stockOfSupply(beans.id),
+          supplies - quantity * 5,
+          'supplies match the new quantity',
+        );
+        assertEqualOrThrow(orderTotal(order.orderId), quantity * 100, 'the total follows');
+        assertEqualOrThrow(
+          editAudit(order.orderId).wasted_quantity,
+          undefined,
+          'no waste is recorded',
+        );
+      }
+      {
+        const drinks = stockOfProduct('prod-drink');
+        const others = stockOfProduct('prod-other');
+        const order = await drinkOrder();
+        const res = await edit(
+          order.orderId,
+          order.itemId,
+          { replacement: { product_id: 'prod-other', quantity: 1 } },
+          ownerAuth,
+        );
+        assertEqualOrThrow(res.status, 200, 'a ready-made line can be replaced');
+        assertEqualOrThrow(itemStatus(order.itemId), 'cancelled', 'the old line is cancelled');
+        assertEqualOrThrow(stockOfProduct('prod-drink'), drinks, 'the drink returns to stock');
+        assertEqualOrThrow(stockOfProduct('prod-other'), others - 1, 'the new item is deducted');
+        assertEqualOrThrow(
+          liveLines(order.orderId)[0].status,
+          'pending',
+          'a kitchen replacement goes to the kitchen',
+        );
+      }
+      {
+        const drinks = stockOfProduct('prod-drink');
+        const order = await drinkOrder({
+          scheduled_for: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().slice(0, 16),
+        });
+        const res = await edit(order.orderId, order.itemId, { quantity: 1 }, ownerAuth);
+        assertEqualOrThrow(res.status, 200, 'an unreleased ready-made line can be edited');
+        assertEqualOrThrow(liveLines(order.orderId).length, 1, 'it stays a single line');
+        assertEqualOrThrow(stockOfProduct('prod-drink'), drinks, 'unreleased stock is untouched');
+      }
+      {
+        const order = await drinkOrder();
+        seedBill(db, order.orderId, 200, 50, 'partial');
+        const drinks = stockOfProduct('prod-drink');
+        const replaced = await edit(
+          order.orderId,
+          order.itemId,
+          { replacement: { product_id: 'prod-other', quantity: 1 } },
+          ownerAuth,
+        );
+        assertEqualOrThrow(replaced.status, 400, 'no replacement once a payment is recorded');
+        const reduced = await edit(order.orderId, order.itemId, { quantity: 1 }, ownerAuth);
+        assertEqualOrThrow(reduced.status, 200, 'a partly paid line can still be reduced');
+        assertEqualOrThrow(
+          stockOfProduct('prod-drink'),
+          drinks,
+          'a paid-for drink is not returned to stock',
+        );
+      }
+    }
+
     console.log('\n─── Retry & Concurrent-Edit Safety (Idempotency + edit_version) ───');
     {
       // Regression: preparing 3 -> 5 replay stays at 5; same key with different body returns 409

@@ -17,6 +17,35 @@ export function isReadyMadeItem(item: Pick<OrderItem, 'requires_kitchen'>): bool
 }
 
 /**
+ * Whether the kitchen has started this line, so an edit wastes units and cannot replace it.
+ * A served ready-made line was never prepared; it stays freely editable until a payment is taken.
+ */
+export function isItemStarted(
+  item: Pick<OrderItem, 'status' | 'requires_kitchen'>,
+  hasCollectedFunds: boolean,
+): boolean {
+  if (item.status === 'pending') return false;
+  return !(item.status === 'served' && isReadyMadeItem(item) && !hasCollectedFunds);
+}
+
+/** Whether cancelling the whole order needs an approver PIN. The server still decides. */
+export function orderCancelRequiresPin(
+  order: RemovalOrder & Pick<Order, 'items'>,
+  canCancelItems: boolean,
+): boolean {
+  if (order.status !== 'pending' || orderHasCollectedFunds(order)) return true;
+  const unreleased = order.release_status === 'scheduled' || order.release_status === 'blocked';
+  if (unreleased) return false;
+  return Boolean(
+    order.items?.some(
+      (item) =>
+        ['preparing', 'ready', 'served', 'completed'].includes(item.status) &&
+        !(canCancelItems && !isItemStarted(item, false)),
+    ),
+  );
+}
+
+/**
  * Decides which removal control a line gets. The server still decides: not-started lines and
  * served ready-made lines are cancelled (stock restored); other started lines are voided with
  * an approver PIN. A line on an order that has collected money is shown locked, not hidden.

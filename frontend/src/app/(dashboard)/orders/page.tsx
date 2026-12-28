@@ -82,6 +82,7 @@ import {
   isScheduledOrder,
   orderHasCollectedFunds,
 } from '@/lib/order-payment-state';
+import { orderCancelRequiresPin } from '@/lib/order-item-removal';
 
 import { OrderCard } from '@/components/orders/OrderCard';
 import { BillRetentionDialog } from '@/components/orders/BillRetentionDialog';
@@ -167,16 +168,6 @@ interface CancelModal {
 
 function orderHasCollectedPayment(order: Order): boolean {
   return orderHasCollectedFunds(order);
-}
-
-function orderRequiresCancelPin(order: Order): boolean {
-  return (
-    order.status !== 'pending' ||
-    Boolean(
-      order.items?.some((i) => ['preparing', 'ready', 'served', 'completed'].includes(i.status)),
-    ) ||
-    orderHasCollectedPayment(order)
-  );
 }
 
 interface VoidItemModal {
@@ -2097,7 +2088,8 @@ export default function OrdersPage() {
   const handleCancelOrder = async () => {
     if (!cancelModal) return;
 
-    const isPinRequired = cancelModal.requiresPin || orderRequiresCancelPin(cancelModal.order);
+    const isPinRequired =
+      cancelModal.requiresPin || orderCancelRequiresPin(cancelModal.order, canCancelItems);
     const effectiveApproverId = cancelModal.approverId ?? managerApprovers.selectedApproverId;
 
     if (isPinRequired) {
@@ -2820,7 +2812,8 @@ export default function OrdersPage() {
                 </div>
               )}
 
-              {(cancelModal.requiresPin || orderRequiresCancelPin(cancelModal.order)) && (
+              {(cancelModal.requiresPin ||
+                orderCancelRequiresPin(cancelModal.order, canCancelItems)) && (
                 <div className="space-y-3">
                   <ApproverSelect
                     id="cancelApproverSelect"
@@ -2864,7 +2857,8 @@ export default function OrdersPage() {
                 onClick={handleCancelOrder}
                 disabled={
                   cancellingOrderId === cancelModal.order.id ||
-                  ((cancelModal.requiresPin || orderRequiresCancelPin(cancelModal.order)) &&
+                  ((cancelModal.requiresPin ||
+                    orderCancelRequiresPin(cancelModal.order, canCancelItems)) &&
                     (!cancelModal.overridePin ||
                       managerApprovers.loading ||
                       managerApprovers.loadFailed ||
@@ -2895,6 +2889,7 @@ export default function OrdersPage() {
         <EditOrderItemModal
           orderId={editItemTarget.order.id}
           item={editItemTarget.item}
+          hasCollectedFunds={orderHasCollectedFunds(editItemTarget.order)}
           onlinePlatformSelected={Boolean(editItemTarget.order.online_platform)}
           onClose={() => setEditItemTarget(null)}
           onSaved={() => fetchOrders(undefined, { refreshLoadedPages: true })}

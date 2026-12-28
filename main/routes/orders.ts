@@ -100,7 +100,12 @@ import {
   resolveExpectedPaymentMethodIdentity,
 } from './orders-validation';
 import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
-import { itemRemovalIsVoid } from '../services/order-item-removal';
+import {
+  isServedReadyMadeLine,
+  itemBlocksOrderCancel,
+  itemRemovalIsVoid,
+  orderHasRecordedPayment,
+} from '../services/order-item-removal';
 import { resolveOrderLevelDiscountAmount } from '../services/order-discount';
 import { clearCouponForManualDiscount } from '../services/coupons';
 import {
@@ -1136,6 +1141,8 @@ function insertOrderItems(
     preserveSelections?: boolean;
     /** Scheduled orders defer product/add-on/recipe stock depletion until release. */
     deferStockDeduction?: boolean;
+    /** Quantity edits keep a ready-made line off the KDS even if the catalog flag changed. */
+    keepReadyMade?: boolean;
   },
 ): (number | bigint)[] {
   const { tenantInfo, customer, isOnlineOrder, actorUserId } = context;
@@ -1260,6 +1267,7 @@ function insertOrderItems(
         : buildRecipeSnapshot(db, product.id, quantity, variant?.recipe_multiplier ?? 1);
     const { ingredientCost, ingredientCostKnown } =
       extractOrderItemCostFromSnapshot(recipeSnapshot);
+    const requiresKitchen = !context.keepReadyMade && productRequiresKitchen(product);
     const insertItemResult = insertItem.run(
       orderId,
       product.id,
@@ -1288,10 +1296,10 @@ function insertOrderItems(
       recipeSnapshot ? JSON.stringify(recipeSnapshot) : null,
       ingredientCost,
       ingredientCostKnown,
-      productRequiresKitchen(product) ? initialStatus : 'served',
+      requiresKitchen ? initialStatus : 'served',
       itemCreatedAt,
       itemCreatedAt,
-      productRequiresKitchen(product) ? 1 : 0,
+      requiresKitchen ? 1 : 0,
     );
     insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
     insertedItemIds.push(insertItemResult.lastInsertRowid);
@@ -1368,6 +1376,7 @@ interface EditableOrderRow extends EngineChargeOrderRow {
 interface OrderItemRow {
   id: number;
   status: string;
+  requires_kitchen: number | null;
   product_id: string;
   variant_id: string | null;
   quantity: number;
@@ -3929,14 +3938,13 @@ router.patch(
 
         // Evaluate item progress, kitchen delivery policy, and bill/payment state
         // inside the authoritative transaction.
-        const hasItemsInProgress =
-          db
-            .prepare(`
-        SELECT 1 FROM order_items
-        WHERE order_id = ? AND status IN ('preparing', 'ready', 'served', 'completed')
-        LIMIT 1
-      `)
-            .get(req.params.id) !== undefined;
+        const hasRecordedPayment = orderHasRecordedPayment(db, currentOrder.id);
+        const orderLines = db
+          .prepare('SELECT * FROM order_items WHERE order_id = ?')
+          .all(currentOrder.id) as OrderItemRow[];
+        const hasItemsInProgress = orderLines.some((line) =>
+          itemBlocksOrderCancel(currentOrder, line, authUser.userId, hasRecordedPayment),
+        );
         const statusOrder = ['pending', 'preparing', 'ready', 'served', 'completed'];
         const currentStatusIndex = statusOrder.indexOf(currentOrder.status);
 
@@ -4107,54 +4115,19 @@ router.patch(
             break;
 
           case 'cancelled': {
-            // Never restore stock on unreleased scheduled orders since stock was never deducted.
-            const eligibleItems = isUnreleasedOrderRow(currentOrder)
-              ? []
-              : (db
-                  .prepare(`
-            SELECT * FROM order_items
-            WHERE order_id = ? AND status = 'pending'
-          `)
-                  .all(req.params.id) as Array<{
-                  id: number;
-                  product_id: string;
-                  variant_id: string | null;
-                  quantity?: number;
-                  inventory_product_id: string | null;
-                  inventory_variant_id: string | null;
-                  inventory_deducted_quantity: number;
-                  recipe_snapshot: string | null;
-                  updated_at: string;
-                }>);
-
-            for (const item of eligibleItems) {
-              const inventoryTarget =
-                item.inventory_deducted_quantity > 0 ? orderItemInventoryTarget(db, item) : null;
-              if (inventoryTarget) {
-                adjustProductStock(db, {
-                  productId: inventoryTarget.productId,
-                  variantId: inventoryTarget.variantId,
-                  quantityDelta: item.inventory_deducted_quantity,
-                  movementType: 'cancel_restore',
-                  referenceType: 'order_item',
-                  referenceId: `${item.id}:${item.updated_at}`,
-                  reason: reason || 'Order cancelled',
-                  actorUserId: authUser.userId,
-                });
-              }
-              moveOrderItemAddonStock(db, orderItemAddonStockLines(db, item.id), {
-                direction: 'restore',
-                actorUserId: authUser.userId,
-                referenceId: `${item.id}:${item.updated_at}`,
-                reason: reason || 'Order cancelled',
-              });
-              const recipeSnapshot = parseRecipeSnapshot(item.recipe_snapshot);
-              if (recipeSnapshot) {
-                applyRecipeSnapshot(db, recipeSnapshot, {
-                  direction: 'restore',
-                  actorUserId: authUser.userId,
-                  referenceId: `${item.id}:${item.updated_at}`,
-                });
+            // Lines nobody prepared go back to stock; unreleased orders never deducted any.
+            for (const line of orderLines) {
+              if (
+                line.status === 'pending' ||
+                (isServedReadyMadeLine(line) && !hasRecordedPayment)
+              ) {
+                cancelOrderItemAndRestoreStock(
+                  db,
+                  line,
+                  authUser.userId,
+                  reason || 'Order cancelled',
+                  { skipStockRestore: isUnreleasedOrderRow(currentOrder) },
+                );
               }
             }
 
@@ -6484,22 +6457,7 @@ router.patch(
 
         assertScheduledOrderUnpaidForEdit(db, orderId, currentOrder);
 
-        if (
-          db
-            .prepare(`
-        SELECT 1
-        FROM bills
-        WHERE order_id = ?
-          AND NOT (COALESCE(payment_status, '') = 'paid' AND COALESCE(paid_amount, 0) = 0)
-          AND (
-            COALESCE(payment_status, 'unpaid') <> 'unpaid'
-            OR COALESCE(paid_amount, 0) > 0
-            OR (payment_details IS NOT NULL AND TRIM(payment_details) NOT IN ('', '[]', '{}', 'null'))
-          )
-        LIMIT 1
-      `)
-            .get(orderId)
-        ) {
+        if (orderHasRecordedPayment(db, orderId)) {
           throw Object.assign(new Error('Cannot cancel items on a paid or partially paid order'), {
             statusCode: 409,
           });
@@ -6924,17 +6882,20 @@ router.patch(
           throw Object.assign(new Error('Quantity is unchanged'), { statusCode: 400 });
         }
 
-        const isPendingLine = oldItem.status === 'pending';
+        const isUnpaidReadyMade =
+          isServedReadyMadeLine(oldItem) && !orderHasRecordedPayment(db, orderId);
+        // Nobody prepared these lines, so an edit supersedes them and returns their stock.
+        const isUnstartedLine = oldItem.status === 'pending' || isUnpaidReadyMade;
         const isStartedQuantityDecrease =
-          hasQuantity && newQuantity < oldQuantity && !isPendingLine;
+          hasQuantity && newQuantity < oldQuantity && !isUnstartedLine;
         const isStartedQuantityIncrease =
-          hasQuantity && newQuantity > oldQuantity && !isPendingLine;
+          hasQuantity && newQuantity > oldQuantity && !isUnstartedLine;
 
         let newItemId: number | bigint | null = null;
         let superseded = false;
         let wastedQuantity: number | undefined;
 
-        if (!hasQuantity && !isPendingLine) {
+        if (!hasQuantity && !isUnstartedLine) {
           throw Object.assign(
             new Error(
               'Cannot replace an item once kitchen preparation has started; reduce quantity or void instead',
@@ -7068,7 +7029,7 @@ router.patch(
 
           if (isStartedQuantityIncrease) {
             superseded = false;
-          } else if (isPendingLine) {
+          } else if (isUnstartedLine) {
             cancelOrderItemAndRestoreStock(db, oldItem, actorId, reason, {
               skipStockRestore: deferUnreleased,
             });
@@ -7161,6 +7122,7 @@ router.patch(
             preserveUnitPrice,
             preserveSelections: preserveStoredSelections,
             deferStockDeduction: deferUnreleased,
+            keepReadyMade: hasQuantity && isUnpaidReadyMade,
           });
           newItemId = insertedId;
           if (preserveUnitPrice) carryPriceOverride(db, oldItem.id, insertedId);

@@ -431,25 +431,27 @@ tables (`supplies`, `supply_movements`) with a signed ledger, separate from prod
 1. **Negative stock is allowed and never blocks order taking.** A rush of orders before a morning
    delivery is logged still goes through the POS. Negative balances are flagged in the UI for
    physical count reconciliation. There is no clamp and no 409.
-2. **Depletion happens when a pending line is inserted** (order creation, item append, or an item
-   edit that adds a replacement or incremental pending line), when `recipe_snapshot`, a
+2. **Depletion happens when a line is inserted on a released order** (order creation, item append,
+   or an item edit that adds a replacement or incremental line; ready-made lines included), when `recipe_snapshot`, a
    JSON copy of the scaled recipe components, is written to `order_items`. The copy is rewritten
    in place - scaled to the remaining quantity - when a started line's quantity decreases, so a
    later cancel restores only the units the line still holds and wasted units stay out of stock. Pending
-   quantity reductions scale the original line's historical recipe snapshot and inventory deduction
-   onto the new pending line rather than re-evaluating modified catalog recipes. The scale is
+   and unpaid ready-made quantity reductions scale the original line's historical recipe snapshot and inventory deduction
+   onto the new line rather than re-evaluating modified catalog recipes. The scale is
    `ingredient quantity x ordered quantity x portion / yield_quantity`, where the portion is the
    ordered variant's `recipe_multiplier`: 1 is one base recipe portion, 0.5 half, 2 double. Parent
    sales without a variant use a portion of 1, and the portion is scaled from the resolved catalog
    variant, never from the order payload.
 3. **Restoration is keyed off the snapshot, never the current recipe or portion.** Cancelling a
-   pending item (directly or by cancelling the order) restores exactly what the snapshot recorded,
+   pending item or an unpaid ready-made item (directly or by cancelling the order) restores exactly what the snapshot recorded,
    even if the recipe or the variant's portion was edited since. Cancelling a half-portion sale
    therefore returns half of every ingredient even after the variant was switched to double.
 4. **Void or reduction after preparation is physical waste.** Items voided while in progress,
    ready, served, or completed - and in-progress lines reduced by an item edit (replacing started
-   lines is disallowed) - restore neither supplies nor product stock. Only a `pending` cancel
-   (including a `pending` line superseded by an item edit) restores.
+   lines is disallowed) - restore neither supplies nor product stock. Only a cancel restores: a
+   `pending` line, or a `served` ready-made line (`requires_kitchen = 0`) on an order with no
+   recorded payment, removed directly, by cancelling the order, or superseded by an item edit.
+   Unreleased scheduled orders restore nothing because they deducted nothing.
 5. **Refunds never restore supplies**, matching product inventory behaviour.
 6. **Product stock tracking and recipe depletion are independent** and may both be active on the
    same product. A variant scales them with two different fields: `recipe_multiplier` scales the
@@ -651,6 +653,13 @@ without that permission removes it through the void path with an approver PIN. K
 were served are always voided. Orders with collected payments return `409` and the UI shows the
 remove control locked.
 
+Order cancel and item edit follow the same rule on an order with no payments. A served ready-made
+line does not make cancelling the order need an approver PIN when the actor holds
+`orders.item.cancel`, and never does on an unreleased scheduled order; its stock is restored even when
+a kitchen line on the same order needs the PIN. Editing the line replaces it or changes its quantity
+like a pending line, with no waste recorded, and a quantity edit keeps it ready-made. Once a payment
+is recorded, the line counts as started for both.
+
 When `service_model` is `hybrid`, payment timing follows the order: `dine_in` orders are paid after
 service and every other order type is prepaid. `billing_type` governs every other service model.
 
@@ -659,7 +668,7 @@ Neither section may force the other into its mode, and an item that is handed ov
 not wait for a kitchen that never sees it.
 
 **Enforced by:** `main/routes/orders.ts` (`insertOrderItems`, `POST /api/orders`, and void adjustments
-setting `requires_kitchen = 0`), `main/services/order-item-removal.ts` (cancel versus void for served lines), `main/services/refund.ts` (refund void adjustments), `main/db.ts`
+setting `requires_kitchen = 0`), `main/services/order-item-removal.ts` (cancel versus void for served lines, and which lines gate an order cancel), `main/services/refund.ts` (refund void adjustments), `main/db.ts`
 (`orderHasKitchenWorkSql`, `ACTIVE_RELEASED_KDS_ORDER_IDS_SQL`), `main/routes/kds.ts`,
 `main/kds-server.ts`, `main/services/kds.ts`, `main/routes/order-items.ts`, `main/routes/kitchen.ts`,
 `main/routes/printers.ts`, `frontend/src/hooks/usePrinter.ts`,

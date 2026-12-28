@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const { getItemRemovalState } =
+const { getItemRemovalState, isItemStarted, orderCancelRequiresPin } =
   require('../frontend/src/lib/order-item-removal') as typeof import('../frontend/src/lib/order-item-removal');
 
 type Order = Parameters<typeof getItemRemovalState>[0];
@@ -93,6 +93,30 @@ assert.equal(
   kind(paid, line('pending', 1), 'server'),
   'none',
   'a role without access still sees nothing',
+);
+
+// Item edit: only unpaid ready-made lines and pending lines are still freely editable.
+assert.equal(isItemStarted(line('pending', 1), true), false, 'pending is never started');
+assert.equal(isItemStarted(line('served', 0), false), false, 'unpaid ready-made is not started');
+assert.equal(isItemStarted(line('served', 0), true), true, 'ready-made with a payment is started');
+assert.equal(isItemStarted(line('served', 1), false), true, 'served kitchen line is started');
+
+// Whole-order cancel PIN.
+const cancelPin = (order: Order, items: Item[], canCancel = true) =>
+  orderCancelRequiresPin(
+    { ...order, items } as unknown as Parameters<typeof orderCancelRequiresPin>[0],
+    canCancel,
+  );
+const drink = line('served', 0);
+assert.equal(cancelPin(unpaid, [drink, line('pending', 1)]), false, 'drinks need no PIN');
+assert.equal(cancelPin(unpaid, [drink], false), true, 'without item cancel a drink needs a PIN');
+assert.equal(cancelPin(unpaid, [drink, line('served', 1)]), true, 'served kitchen needs a PIN');
+assert.equal(cancelPin(unpaid, [line('served')]), true, 'unknown kitchen flag needs a PIN');
+assert.equal(cancelPin(partial, [drink]), true, 'a collected payment needs a PIN');
+assert.equal(
+  cancelPin({ ...unpaid, release_status: 'scheduled' } as Order, [drink], false),
+  false,
+  'an unreleased order needs no PIN',
 );
 
 // Every surface that lists lines uses the shared control.

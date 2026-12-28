@@ -816,6 +816,7 @@ export default function ScheduledOrdersDrawer({
         <EditOrderItemModal
           orderId={editingItemTarget.order.id}
           item={editingItemTarget.item}
+          hasCollectedFunds={orderHasCollectedFunds(editingItemTarget.order)}
           onlinePlatformSelected={false}
           onBusyChange={handleEditItemBusyChange}
           onRegisterDismissHandler={registerEditItemDismiss}

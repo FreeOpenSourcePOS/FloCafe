@@ -663,6 +663,14 @@
   ],
   "fixes": [
     {
+      "id": "ready-made-cancel-edit",
+      "title": "Ready-made items blocked order changes",
+      "summary": "Cancelling an unpaid order now puts its ready-made items back in stock, and no longer asks staff who may cancel items for a manager PIN because of them. Ready-made items can also be swapped or have their quantity changed.",
+      "version": "3.22.12",
+      "code": ["main/services/order-item-removal.ts", "main/routes/orders.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1646"]
+    },
+    {
       "id": "native-digits",
       "title": "Numbers always in local digits for some countries",
       "summary": "Stores in 19 countries, for example Saudi Arabia, Egypt or Nepal, could not switch from local digits to 0-9. They now can, under Settings, Store Details.",

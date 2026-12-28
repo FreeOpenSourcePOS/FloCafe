@@ -1,7 +1,11 @@
 import type Database from 'better-sqlite3';
 import Decimal from 'decimal.js';
 import { allocateSignedMinorUnits } from './bill-item-projection';
-import { extractOrderItemCostFromSnapshot, scaleRecipeSnapshot } from './recipes';
+import {
+  extractOrderItemCostFromSnapshot,
+  scaleRecipeSnapshot,
+  type RecipeSnapshot,
+} from './recipes';
 
 /** Order line and add-on rows are copied whole, so their columns stay loosely typed. */
 type Row = Record<string, any>;
@@ -34,7 +38,7 @@ function splitField(value: unknown, share: Share): [unknown, unknown] {
 const sumOf = (entries: Row[]) =>
   entries.reduce<Decimal>((sum, entry) => sum.plus(String(entry.amount || 0)), new Decimal(0));
 
-function parseJson(raw: unknown): any {
+function parseJson<T = Row>(raw: unknown): T | null {
   if (typeof raw !== 'string') return null;
   try {
     return JSON.parse(raw);
@@ -104,11 +108,11 @@ function splitTaxSnapshot(raw: unknown, share: Share): [unknown, unknown] {
 }
 
 function splitRecipeSnapshot(raw: unknown, share: Share): [unknown, unknown] {
-  const snapshot = parseJson(raw);
+  const snapshot = parseJson<RecipeSnapshot>(raw);
   if (!snapshot || !Array.isArray(snapshot.components)) return [raw, raw];
   const moved = scaleRecipeSnapshot(snapshot, share.ratio, share.decimals);
   const minus = (total: number, part: number) => new Decimal(total).minus(part).toNumber();
-  const components = snapshot.components.map((component: Row, index: number) => {
+  const components = snapshot.components.map((component, index) => {
     const part = moved.components[index];
     return {
       ...component,
@@ -172,7 +176,7 @@ function splitColumns(item: Row, share: Share): [Row, Row] {
   set('tax_snapshot', splitTaxSnapshot(item.tax_snapshot, share));
   set('recipe_snapshot', splitRecipeSnapshot(item.recipe_snapshot, share));
   if (item.ingredient_cost !== null && item.ingredient_cost !== undefined) {
-    const snapshot = parseJson(moved.recipe_snapshot);
+    const snapshot = parseJson<RecipeSnapshot>(moved.recipe_snapshot);
     const fromRecipe = extractOrderItemCostFromSnapshot(snapshot).ingredientCost;
     set(
       'ingredient_cost',

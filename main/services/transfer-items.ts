@@ -201,7 +201,7 @@ function retotal(db: Db, orderId: number, emptied = false): void {
     taxes_enabled: getSettingValue('taxes_enabled') === 'true',
   };
   const customer = order.customer_id
-    ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(order.customer_id) as any)
+    ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(order.customer_id) as Row)
     : null;
   const totals = calculateOrderTotals(db, orderId);
   const engine = resolveEngineCharges(order, totals.subtotal, 0);

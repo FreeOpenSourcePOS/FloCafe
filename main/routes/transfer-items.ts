@@ -7,7 +7,7 @@ import { transferItems } from '../services/transfer-items';
 const router = Router();
 
 function orderWithItems(db: ReturnType<typeof getDatabase>, orderId: number) {
-  const order = parseRowJson(db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any);
+  const order = parseRowJson(db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId));
   const items = db
     .prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id')
     .all(orderId)
@@ -38,7 +38,8 @@ router.post(
       });
       notifyKdsUpdate();
       res.json(response);
-    } catch (error: any) {
+    } catch (caught) {
+      const error = caught as Error & { statusCode?: number; code?: string };
       res.locals.postHogError = error;
       const statusCode = error.statusCode || 500;
       if (statusCode >= 500) console.error('[API] Item transfer failed:', error);

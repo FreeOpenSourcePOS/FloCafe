@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Зовнішній ID замовлення",
     "orderHeld": "Замовлення відкладено для {tableName}",
     "orderHeldFor": "Замовлення відкладено для {table}",
+    "orderLabel": "Мітка замовлення",
+    "orderLabelPlaceholder": "Номер авто, пейджер, табличка або ім’я",
     "orderNotesPlaceholder": "Примітки до замовлення (необов’язково)",
     "orderNumber": "Замовлення №{number}",
     "orderPaid": "Замовлення №{number} оплачено!",

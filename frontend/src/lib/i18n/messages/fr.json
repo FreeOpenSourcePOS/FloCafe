@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "ID de commande externe",
     "orderHeld": "Commande mise en attente pour {tableName}",
     "orderHeldFor": "Commande mise en attente pour {table}",
+    "orderLabel": "Repère de commande",
+    "orderLabelPlaceholder": "Plaque, bipeur, chevalet ou nom",
     "orderNotesPlaceholder": "Notes de commande (facultatif)",
     "orderNumber": "Commande n° {number}",
     "orderPaid": "Commande n° {number} payée !",

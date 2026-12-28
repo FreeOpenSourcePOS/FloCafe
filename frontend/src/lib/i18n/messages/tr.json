@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Platform Sipariş Kodu",
     "orderHeld": "{tableName} masası için sipariş bekletildi",
     "orderHeldFor": "{table} için sipariş bekletildi",
+    "orderLabel": "Sipariş etiketi",
+    "orderLabelPlaceholder": "Plaka, çağrı cihazı, masa kartı veya ad",
     "orderNotesPlaceholder": "Sipariş notları...",
     "orderNumber": "Sipariş #{number}",
     "orderPaid": "#{number} numaralı sipariş ödendi!",

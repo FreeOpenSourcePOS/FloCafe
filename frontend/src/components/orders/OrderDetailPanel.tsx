@@ -76,6 +76,7 @@ import {
 } from './OrderCard';
 import UndoSplitButton from '@/components/pos/UndoSplitButton';
 import { HistoryButton } from '@/components/audit/EntityHistory';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
 export interface OrderDetailPanelProps {
@@ -325,6 +326,7 @@ function OrderDetailContent({
             <span className="font-bold text-lg text-foreground tracking-tight">
               #<Ltr>{order.order_number}</Ltr>
             </span>
+            <OrderLabelBadge label={order.order_label} />
             {statusBadgeInfo && (
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${statusBadgeInfo.bg} ${statusBadgeInfo.text}`}

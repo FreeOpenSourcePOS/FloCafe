@@ -60,6 +60,7 @@ import {
 } from '@/lib/order-payment-state';
 import { orderCancelRequiresPin } from '@/lib/order-item-removal';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 type OrdersKey = keyof AppConfig['Messages']['orders'];
 type WhatsAppStatusKey = keyof AppConfig['Messages']['whatsapp']['status'];
 
@@ -376,6 +377,7 @@ export function OrderCard({
             <span className="font-bold text-base text-foreground tracking-tight">
               #<Ltr>{order.order_number}</Ltr>
             </span>
+            <OrderLabelBadge label={order.order_label} />
             {statusBadgeInfo && (
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${statusBadgeInfo.bg} ${statusBadgeInfo.text}`}

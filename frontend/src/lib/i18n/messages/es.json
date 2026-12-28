@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "ID de pedido externo",
     "orderHeld": "Pedido retenido para {tableName}",
     "orderHeldFor": "Pedido guardado para {table}",
+    "orderLabel": "Etiqueta del pedido",
+    "orderLabelPlaceholder": "Matrícula, avisador, número de mesa o nombre",
     "orderNotesPlaceholder": "Notas del pedido (opcional)",
     "orderNumber": "Pedido N.º {number}",
     "orderPaid": "¡Pedido #{number} pagado!",

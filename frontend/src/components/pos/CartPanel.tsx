@@ -43,6 +43,7 @@ import { fractionalQuantityStep, roundToQuantityPrecision } from '@/lib/utils';
 import { cartLineUnitPrice, cartVariantUnitPrice } from '@/lib/cart-price';
 import { tenantCan } from '@/lib/permissions';
 import { CartPriceOverrideModal } from '@/components/pos/CartPriceOverrideModal';
+import { CartTextField, CartTextToggle } from '@/components/pos/CartTextField';
 import { OrderDetailsDrawer } from '@/components/pos/OrderDetailsDrawer';
 import { CHECKOUT_PRIMARY_CTA_CLASS } from './checkout-ui';
 import { calculateAppliedCharges } from '@/lib/charges';
@@ -250,6 +251,8 @@ export default function CartPanel({
   const priceOverrideOpen = Boolean(priceOverrideTarget);
   const [detailsDrawerOpen, setDetailsDrawerOpen] = useState(false);
   const [orderNotesExpanded, setOrderNotesExpanded] = useState(false);
+  const [orderLabelExpanded, setOrderLabelExpanded] = useState(false);
+  const showsOrderLabel = cart.orderType !== 'drive_through';
   const effectiveDetailsDrawerOpen = detailsDrawerOpen && !existingOrder;
   useEffect(() => {
     onModalOpenChange?.(priceOverrideOpen || effectiveDetailsDrawerOpen);
@@ -1134,37 +1137,26 @@ export default function CartPanel({
       >
         {/* Order Notes (shown only when non-empty or toggled open) */}
         {(cart.orderNotes.length > 0 || orderNotesExpanded) && (
-          <div className="relative flex items-center">
-            <StickyNote
-              size={13}
-              className="pointer-events-none absolute start-2 text-muted-foreground"
-            />
-            <input
-              data-testid="pos-order-notes-input"
-              type="text"
-              value={cart.orderNotes}
-              onChange={(e) => cart.setOrderNotes(e.target.value.slice(0, 200))}
-              onBlur={() => {
-                if (!cart.orderNotes.trim()) {
-                  setOrderNotesExpanded(false);
-                }
-              }}
-              placeholder={t('orderNotesPlaceholder')}
-              maxLength={200}
-              className="w-full h-7 ps-7 pe-7 text-xs border border-border bg-muted/40 rounded-md focus:outline-none focus:ring-1 focus:ring-brand/30 focus:border-brand"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                cart.setOrderNotes('');
-                setOrderNotesExpanded(false);
-              }}
-              aria-label={tCommon('clear')}
-              className="absolute end-1.5 inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X size={12} />
-            </button>
-          </div>
+          <CartTextField
+            icon={StickyNote}
+            testId="pos-order-notes-input"
+            value={cart.orderNotes}
+            placeholder={t('orderNotesPlaceholder')}
+            maxLength={200}
+            onChange={cart.setOrderNotes}
+            onCollapse={() => setOrderNotesExpanded(false)}
+          />
+        )}
+        {showsOrderLabel && (cart.orderLabel.length > 0 || orderLabelExpanded) && (
+          <CartTextField
+            icon={Tag}
+            testId="pos-cart-order-label-input"
+            value={cart.orderLabel}
+            placeholder={t('orderLabelPlaceholder')}
+            maxLength={60}
+            onChange={cart.setOrderLabel}
+            onCollapse={() => setOrderLabelExpanded(false)}
+          />
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -1175,14 +1167,19 @@ export default function CartPanel({
               </span>
             </span>
             {cart.orderNotes.length === 0 && !orderNotesExpanded && (
-              <button
-                type="button"
-                data-testid="pos-order-note-toggle-btn"
+              <CartTextToggle
+                testId="pos-order-note-toggle-btn"
+                label={orderNotesShortLabel}
                 onClick={() => setOrderNotesExpanded(true)}
-                className="inline-flex h-5 items-center gap-1 rounded border border-transparent px-1.5 text-[11px] text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
-              >
-                <span>+ {orderNotesShortLabel}</span>
-              </button>
+              />
+            )}
+            {showsOrderLabel && cart.orderLabel.length === 0 && !orderLabelExpanded && (
+              <CartTextToggle
+                testId="pos-order-label-toggle-btn"
+                icon={Tag}
+                label={t('orderLabel')}
+                onClick={() => setOrderLabelExpanded(true)}
+              />
             )}
           </span>
           <span className="ms-auto flex flex-wrap items-baseline justify-end gap-1.5 min-w-0">

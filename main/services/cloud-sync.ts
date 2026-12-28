@@ -801,6 +801,7 @@ function sanitizeOrderSnapshot(value: unknown): unknown {
   delete safe.delivery_address;
   delete safe.delivery_note;
   delete safe.special_instructions;
+  delete safe.order_label;
   delete safe.discount_reason;
   delete safe.coupon_code;
   delete safe.cancellation_reason;

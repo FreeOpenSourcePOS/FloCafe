@@ -85,6 +85,7 @@ export const PRINT_CONCEPT_IDS = [
   'receipt.date',
   'pos.tableLabel',
   'pos.customer',
+  'pos.orderLabel',
   'receipt.customerNo',
   'receipt.phone',
   'receipt.item',

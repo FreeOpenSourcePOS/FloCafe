@@ -106,7 +106,6 @@ import { PendingAppendDialog } from '@/components/orders/PendingAppendDialog';
 import { appendItemNames, findPendingAppend } from '@/lib/pending-append';
 import {
   AppendAttemptPendingError,
-  buildAppendItemsFingerprint,
   clearAppendAttempt,
   createSafeAppendAttemptStorage,
   getAppendAttemptStorageKey,
@@ -138,6 +137,7 @@ import {
   buildCartFingerprintFromState,
 } from '@/lib/order-attempt';
 import { orderTypeFields, supportsSendToPayment } from '@/lib/pos-order-types';
+import { labelChange, restoreOrderText } from '@/lib/order-label';
 import {
   buildPosSupportTicketRequestBody,
   buildPrinterOperationFailureSupportPayload,
@@ -2428,21 +2428,16 @@ export default function POSPage() {
         // Add new items to an existing order with a durable retry key.
         const newItems = cart.items.map(cartItemToOrderItem);
         const specialInstructions = cart.orderNotes || undefined;
-        const itemFingerprint = buildAppendItemsFingerprint(
-          pendingOrder.id,
-          newItems,
-          specialInstructions,
-        );
         const storage = getAppendAttemptStorage();
         const candidateOperationId = createOperationReference() || undefined;
         failureCorrelationId = candidateOperationId || null;
         let itemAttempt = getOrCreateAppendAttempt(storage, {
           userId: originUserId || '',
           orderId: pendingOrder.id,
-          fingerprint: itemFingerprint,
           createKey: newIdempotencyKey,
           items: newItems,
           specialInstructions,
+          orderLabel: labelChange(cart.orderLabel, pendingOrder.order_label),
           orderNumber: pendingOrder.order_number,
           itemNames: appendItemNames(cart.items),
           operationId: candidateOperationId,
@@ -3822,6 +3817,7 @@ export default function POSPage() {
           held.id,
           held.waivedChargeIds,
           held.optedInChargeIds,
+          held.orderLabel,
         );
       } else {
         await heldOrders.fetchHeldOrders();
@@ -3942,7 +3938,7 @@ export default function POSPage() {
     cart.setTableId(table.id);
     cart.setOrderType('dine_in');
     cart.setGuestCount(order.guest_count || 1);
-    cart.setOrderNotes(order.special_instructions || '');
+    restoreOrderText(order);
     setPendingOrder(order);
     setUserNavigatedPosView(true);
     setPosView('menu');
@@ -3971,15 +3967,14 @@ export default function POSPage() {
       const cartFingerprint = buildCurrentCartFingerprint();
       const items = cart.items.map(cartItemToOrderItem);
       const specialInstructions = order.special_instructions || undefined;
-      const fingerprint = buildAppendItemsFingerprint(order.id, items, specialInstructions);
       const storage = getAppendAttemptStorage();
       const itemAttempt = getOrCreateAppendAttempt(storage, {
         userId: originUserId || '',
         orderId: order.id,
-        fingerprint,
         createKey: newIdempotencyKey,
         items,
         specialInstructions,
+        orderLabel: cart.orderLabel.trim() || undefined,
         orderNumber: order.order_number,
         itemNames: appendItemNames(cart.items),
         operationId: operationId || undefined,
@@ -4092,7 +4087,7 @@ export default function POSPage() {
     cart.setDeliveryAddress('');
     cart.setExpectedPaymentMethod('', null);
     cart.setDeliveryNote('');
-    cart.setOrderNotes(order.special_instructions || '');
+    restoreOrderText(order);
     setPendingOrder(order);
     setUserNavigatedPosView(true);
     setPosView('menu');

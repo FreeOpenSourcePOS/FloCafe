@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "बाहरी ऑर्डर आईडी",
     "orderHeld": "{tableName} के लिए ऑर्डर रोका गया",
     "orderHeldFor": "{table} के लिए ऑर्डर रोका गया",
+    "orderLabel": "ऑर्डर लेबल",
+    "orderLabelPlaceholder": "गाड़ी नंबर, बज़र, टेंट या नाम",
     "orderNotesPlaceholder": "ऑर्डर नोट्स (वैकल्पिक)",
     "orderNumber": "ऑर्डर #{number}",
     "orderPaid": "ऑर्डर #{number} का भुगतान हो गया!",

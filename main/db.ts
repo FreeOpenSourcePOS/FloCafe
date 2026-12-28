@@ -3537,8 +3537,7 @@ function restoreCurrencyResetMenu(
       inherit_parent_tax_category: 1,
       // Add-on stock is reset for the same reason variant stock is: the reset
       // starts an empty ledger, so any restored stock would have no movement
-      // history behind it and would fail the ledger pre-check on every later
-      // restore.
+      // history behind it and would fail the ledger pre-check on every later restore.
       stock_quantity: 0,
     }));
   const addonGroupProducts = snapshot.addonGroupProducts.filter(
@@ -9849,8 +9848,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       // A historical identity marker, deliberately not a foreign key: deleting
       // or renaming the configured method must never rewrite what an order
       // said it expected. Rows that predate the column stay NULL - an old
-      // `expected_payment_method` string was never an identity and must not be
-      // guessed into one.
+      // `expected_payment_method` string was never an identity and must not be guessed into one.
       if (!getColumns(db, 'orders').includes('expected_payment_method_id')) {
         db.exec('ALTER TABLE orders ADD COLUMN expected_payment_method_id INTEGER DEFAULT NULL');
       }
@@ -10661,7 +10659,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
   ...extra.migrations141To147(() => db),
   ...extra.migration148(() => db),
   ...extra.migration149(() => db),
-  ...extra.migration150To170(() => db),
+  ...extra.migration150To171(() => db),
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */
@@ -12567,6 +12565,7 @@ export function projectKdsOrder(order: any, restricted: boolean): any {
     'type',
     'guest_count',
     'special_instructions',
+    'order_label',
     'status',
     'created_at',
     'updated_at',
@@ -12600,6 +12599,7 @@ export function projectKdsItem(item: any, restricted: boolean): any {
     'table_name',
     'order_status',
     'order_notes',
+    'order_label',
     'order_time',
   ];
   const projected = Object.fromEntries(

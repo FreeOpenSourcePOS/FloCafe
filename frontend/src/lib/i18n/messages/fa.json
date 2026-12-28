@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "شناسه سفارش خارجی",
     "orderHeld": "سفارش برای {tableName} نگه داشته شد",
     "orderHeldFor": "سفارش برای {table} نگه داشته شد",
+    "orderLabel": "برچسب سفارش",
+    "orderLabelPlaceholder": "پلاک، پیجر، شماره پایه یا نام",
     "orderNotesPlaceholder": "یادداشت سفارش (اختیاری)",
     "orderNumber": "سفارش شماره {number}",
     "orderPaid": "سفارش شماره {number} پرداخت شد!",

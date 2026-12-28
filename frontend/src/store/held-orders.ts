@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { CartItem } from '@/lib/types';
 import api from '@/lib/api';
+import { useCartStore } from '@/store/cart';
 
 const HELD_ORDERS_ENDPOINT = '/held-orders';
 
@@ -11,6 +12,7 @@ export interface HeldOrder {
   customerId: number | string | null;
   guestCount: number;
   orderNotes: string;
+  orderLabel?: string;
   /** Charge choices saved with the cart; a hold written by an older build has none. */
   waivedChargeIds?: string[];
   optedInChargeIds?: string[];
@@ -128,6 +130,9 @@ export const createHeldOrdersStore = (apiClient: HeldOrdersApiClient = api) =>
         waivedChargeIds: string[] = [],
         optedInChargeIds: string[] = [],
       ) => {
+        // Held with the cart it came from, which is still the live one here.
+        const orderLabel = useCartStore.getState().orderLabel.trim();
+        const label = orderLabel ? { orderLabel } : {};
         try {
           const { data } = await apiClient.post<HeldOrderPostResponse>(HELD_ORDERS_ENDPOINT, {
             tableId,
@@ -135,6 +140,7 @@ export const createHeldOrdersStore = (apiClient: HeldOrdersApiClient = api) =>
             customerId,
             guestCount,
             orderNotes,
+            ...label,
             waivedChargeIds,
             optedInChargeIds,
           });
@@ -149,6 +155,7 @@ export const createHeldOrdersStore = (apiClient: HeldOrdersApiClient = api) =>
                 customerId,
                 guestCount,
                 orderNotes,
+                ...label,
                 waivedChargeIds: [...waivedChargeIds],
                 optedInChargeIds: [...optedInChargeIds],
                 heldAt: new Date().toISOString(),

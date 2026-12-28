@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Externe Bestellnummer",
     "orderHeld": "Bestellung für {tableName} zurückgestellt",
     "orderHeldFor": "Bestellung für {table} zurückgestellt",
+    "orderLabel": "Bestellkennzeichen",
+    "orderLabelPlaceholder": "Kennzeichen, Pager, Aufsteller oder Name",
     "orderNotesPlaceholder": "Notizen zur Bestellung (optional)",
     "orderNumber": "Bestellung #{number}",
     "orderPaid": "Bestellung #{number} bezahlt!",

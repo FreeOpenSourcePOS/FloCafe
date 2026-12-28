@@ -8,6 +8,7 @@ import {
   validateItemNotes,
   validateOrderNotes,
   validateProductQuantity,
+  normalizeOrderLabel,
 } from './orders-validation';
 import {
   CHARGE_ID_PATTERN,
@@ -43,6 +44,7 @@ interface HeldOrderRow {
   customer_id: string | null;
   guest_count: number;
   order_notes: string | null;
+  order_label: string | null;
   waived_charge_ids: unknown;
   opted_in_charge_ids: unknown;
   created_at: string;
@@ -151,6 +153,7 @@ function validateHeldOrderInput(
   customerId: string | number | null;
   guestCount: number;
   orderNotes: string;
+  orderLabel: string | null;
   waivedChargeIds: string[];
   optedInChargeIds: string[];
 } {
@@ -185,6 +188,7 @@ function validateHeldOrderInput(
     customerId: customerId ?? null,
     guestCount: guestCount ?? 1,
     orderNotes: orderNotes ?? '',
+    orderLabel: normalizeOrderLabel(body.orderLabel),
     waivedChargeIds: sanitizeChargeSelection(body.waivedChargeIds, 'waivedChargeIds'),
     optedInChargeIds: sanitizeChargeSelection(body.optedInChargeIds, 'optedInChargeIds'),
   };
@@ -209,6 +213,7 @@ function parseStoredHeldOrder(row: HeldOrderRow): Record<string, unknown> | null
       guestCount:
         Number.isSafeInteger(row.guest_count) && row.guest_count > 0 ? row.guest_count : 1,
       orderNotes: row.order_notes || '',
+      orderLabel: row.order_label || '',
       waivedChargeIds: parseStoredChargeSelection(row.waived_charge_ids),
       optedInChargeIds: parseStoredChargeSelection(row.opted_in_charge_ids),
       heldAt: row.created_at,
@@ -266,6 +271,7 @@ router.post(
         customerId,
         guestCount,
         orderNotes,
+        orderLabel,
         waivedChargeIds,
         optedInChargeIds,
       } = input;
@@ -322,7 +328,7 @@ router.post(
           db.prepare(`
           UPDATE held_orders
           SET id = ?, items = ?, customer_id = ?, guest_count = ?, order_notes = ?,
-              waived_charge_ids = ?, opted_in_charge_ids = ?, updated_at = ?
+              order_label = ?, waived_charge_ids = ?, opted_in_charge_ids = ?, updated_at = ?
           WHERE id = ?
         `).run(
             heldOrderId,
@@ -330,6 +336,7 @@ router.post(
             verifiedCustomerId,
             guestCount || 1,
             orderNotes || '',
+            orderLabel,
             serializedWaivedChargeIds,
             serializedOptedInChargeIds,
             now(),
@@ -338,8 +345,8 @@ router.post(
         } else {
           db.prepare(`
           INSERT INTO held_orders (id, table_id, items, customer_id, guest_count, order_notes,
-                                   waived_charge_ids, opted_in_charge_ids, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   order_label, waived_charge_ids, opted_in_charge_ids, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
             heldOrderId,
             tableRow.id,
@@ -347,6 +354,7 @@ router.post(
             verifiedCustomerId,
             guestCount || 1,
             orderNotes || '',
+            orderLabel,
             serializedWaivedChargeIds,
             serializedOptedInChargeIds,
             now(),

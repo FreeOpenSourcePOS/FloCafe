@@ -25,6 +25,7 @@ import { useTranslations } from 'use-intl';
 import { useConfirm } from '@/hooks/use-confirm';
 import { Ltr } from '@/components/layout/Ltr';
 import { formatItemHeading } from '@/lib/printer/item-heading';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 
 export interface KdsKanbanBoardProps {
   orders: KdsOrder[];
@@ -271,6 +272,7 @@ const KanbanOrderCard = memo(function KanbanOrderCard({
             </Badge>
             <KdsDriveThroughBadge info={order.drive_through} />
             <KdsPartnerBadge info={order.partner} />
+            <OrderLabelBadge label={order.order_label} />
             {order.table?.name && (
               <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
             )}
@@ -371,6 +373,7 @@ function VoidedColumn({
               </Ltr>
               <KdsDriveThroughBadge info={order.drive_through} />
               <KdsPartnerBadge info={order.partner} />
+              <OrderLabelBadge label={order.order_label} />
               {order.table?.name && (
                 <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
               )}

@@ -201,6 +201,7 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
       onlinePlatform: String(order?.online_platform ?? ''),
       externalOrderId: String(order?.external_order_id ?? ''),
       deliveryAddress: String(order?.delivery_address ?? ''),
+      orderLabel: String(order?.order_label ?? ''),
       items: items.map((item) => ({
         productName: formatItemHeading(String(item?.product_name ?? ''), item?.variant_selection),
         quantity: Number(item?.quantity) || 0,
@@ -397,6 +398,7 @@ export function buildFrontendKotDocument(
       createdAt: resolveKotTicketTime(order, items, opts.isReprint),
       tableName: firstText(order.table?.name, orderShape.table_name, orderShape.tableName),
       orderType: String(order.type ?? '').trim(),
+      orderLabel: String(order.order_label ?? ''),
       customerName: firstText(
         order.customer?.name,
         orderShape.customer_name,

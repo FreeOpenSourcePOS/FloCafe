@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Lambar oda ta waje",
     "orderHeld": "An dakatar da oda don {tableName}",
     "orderHeldFor": "An dakatar da oda don {table}",
+    "orderLabel": "Alamar oda",
+    "orderLabelPlaceholder": "Lambar mota, buzzer, tanti ko suna",
     "orderNotesPlaceholder": "Bayanin oda (na zaɓi)",
     "orderNumber": "Oda #{number}",
     "orderPaid": "An biya Oda #{number}!",

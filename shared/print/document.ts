@@ -30,7 +30,11 @@
  */
 
 import { withCouponCode, type DiscountLine } from './coupon-label';
-import { toFiniteNumber, toTruncatedCount } from './document-numbers';
+import { optionalPaymentAmount, toFiniteNumber, toTruncatedCount } from './document-numbers';
+export { optionalPaymentAmount };
+import { sanitizeDeliverySlipPaymentMethod } from './delivery-slip-text';
+export { sanitizeDeliverySlipPaymentMethod };
+import { orderLabelField, orderLabelLines, type PrintedOrderLabel } from './order-label';
 import { receiptLogoHeaderFields, type ReceiptLogoHeaderFields } from './receipt-logo';
 import { formatInstagramHandle } from '../instagram';
 import type { BilingualLabel } from './bilingual';
@@ -127,6 +131,7 @@ export interface OrderSnapshot {
   readonly deliveryAddress: string;
   /** Partner-order facts (pickup code, who delivers, cash on delivery), one line each. */
   readonly partnerLines?: readonly string[];
+  readonly orderLabel?: string;
   readonly items: readonly OrderItemSnapshot[];
 }
 
@@ -518,14 +523,6 @@ function optionalDirectional(
   return directionalText(String(text), base);
 }
 
-/** Coerce a persisted optional payment amount; absent or invalid values stay undefined. */
-export function optionalPaymentAmount(value: unknown): number | undefined {
-  if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '')
-    return undefined;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : undefined;
-}
-
 /** Cash receipt rows beyond the applied payment amount. */
 export interface CashTenderProjection {
   /** Cash received: the persisted tendered amount, falling back to the applied amount. */
@@ -651,7 +648,10 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     phone: business.showCustomerPhone ? optionalDirectional(business.customerPhone, base) : null,
     address: deliveryAddress.length > 0 ? directionalText(deliveryAddress, base) : null,
     extraLines: Object.freeze(
-      (order.partnerLines ?? []).map((line) => directionalText(line, base)),
+      [
+        ...orderLabelLines(order.orderLabel, resolveSemanticLabel(labels, 'pos.orderLabel')),
+        ...(order.partnerLines ?? []),
+      ].map((line) => directionalText(line, base)),
     ),
     nameLabel: resolveSemanticLabel(labels, 'pos.customer'),
     phoneLabel: resolveSemanticLabel(labels, 'print.numberShort'),
@@ -875,6 +875,7 @@ export interface KotOrderSnapshot {
   readonly customerName?: string;
   /** Order-level notes (allergy alerts, packing instructions), when present. */
   readonly orderNotes?: string;
+  readonly orderLabel?: string;
 }
 
 /**
@@ -914,6 +915,7 @@ export interface KotHeaderBlock {
   readonly timestamp: DirectionalText;
   /** Order-level notes rendered as a highlighted banner above the items. */
   readonly orderNotes?: { readonly label: SemanticLabel; readonly text: DirectionalText } | null;
+  readonly orderLabel?: PrintedOrderLabel;
 }
 
 /** Ordered kitchen item rows with addons and preparation instructions. */
@@ -1086,16 +1088,6 @@ export function clampDeliverySlipText(
   }
   const keptText = kept.join('');
   return { text: keptText, truncatedChars: text.length - keptText.length };
-}
-
-/** Keep custom payment names bounded and safe for printer command parsers. */
-export function sanitizeDeliverySlipPaymentMethod(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  return value
-    .replace(/[\u0000-\u001f\u007f{}]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60);
 }
 
 /**
@@ -1644,6 +1636,11 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
     stationName: directionalText(String(printData.stationName ?? ''), base),
     orderNumberLabel: resolveSemanticLabel(labels, 'pos.orderNumber'),
     orderNumber: directionalText(String(printData.order?.orderNumber ?? ''), base),
+    ...orderLabelField(
+      printData.order?.orderLabel,
+      resolveSemanticLabel(labels, 'pos.orderLabel'),
+      base,
+    ),
     ...(typeof printData.showLargeOrderNumber === 'boolean'
       ? { showLargeOrderNumber: printData.showLargeOrderNumber }
       : {}),

@@ -67,7 +67,9 @@ soon as you pick one:
 - **Compact** uses less paper. It prints the station name, the date and time, the table and order
   type on one line, the items, and a short order number at the bottom.
 
-Add-ons, item notes, order notes, the customer name, and the reprint banner print on both. Kitchen
+Add-ons, item notes, order notes, the customer name, the order label, and the reprint banner print
+on both. The order label (a car plate, buzzer number or caller name typed with the order) sits near
+the top of the ticket and is printed once on the receipt. Kitchen
 tickets never show prices or totals. The short number is the counter part of a FloCafe order number,
 so `ORD-20261213-0115` prints as `Order #115`; any other number prints whole. With **Large Bold
 Order Number** off, Compact prints that line at normal size. Some blank paper at the top of a ticket

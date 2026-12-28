@@ -130,7 +130,7 @@ export interface KdsOrderItem {
   updated_at?: string;
 }
 
-export interface KdsOrder {
+export interface KdsOrder extends Pick<import('@/lib/types').Order, 'order_label'> {
   scheduled_for?: string | null;
   id: number;
   order_number: string;

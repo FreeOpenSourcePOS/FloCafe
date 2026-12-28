@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "外部注文ID",
     "orderHeld": "{tableName}の注文を保留しました",
     "orderHeldFor": "{table}の注文を保留しました",
+    "orderLabel": "注文ラベル",
+    "orderLabelPlaceholder": "車番号、呼び出しベル、卓札、名前",
     "orderNotesPlaceholder": "注文メモ（任意）",
     "orderNumber": "注文 #{number}",
     "orderPaid": "注文 #{number}の支払いが完了しました！",

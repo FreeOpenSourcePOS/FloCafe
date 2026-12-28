@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Mã đơn hàng bên ngoài",
     "orderHeld": "Đã tạm giữ đơn hàng cho {tableName}",
     "orderHeldFor": "Đã tạm giữ đơn hàng cho {table}",
+    "orderLabel": "Nhãn đơn hàng",
+    "orderLabelPlaceholder": "Biển số, thẻ rung, số bàn hoặc tên",
     "orderNotesPlaceholder": "Ghi chú đơn hàng (không bắt buộc)",
     "orderNumber": "Đơn hàng #{number}",
     "orderPaid": "Đã thanh toán đơn hàng #{number}!",

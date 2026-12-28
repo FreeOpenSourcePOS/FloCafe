@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "வெளிப்புற ஆர்டர் எண் (ID)",
     "orderHeld": "{tableName} க்காக ஆர்டர் நிறுத்தி வைக்கப்பட்டது",
     "orderHeldFor": "{table} க்காக ஆர்டர் நிறுத்தி வைக்கப்பட்டது",
+    "orderLabel": "ஆர்டர் லேபிள்",
+    "orderLabelPlaceholder": "வண்டி எண், பஸ்ஸர், டென்ட் எண் அல்லது பெயர்",
     "orderNotesPlaceholder": "ஆர்டர் குறிப்புகள் (விருப்பத்தேர்வு)",
     "orderNumber": "ஆர்டர் #{number}",
     "orderPaid": "ஆர்டர் #{number} செலுத்தப்பட்டது!",

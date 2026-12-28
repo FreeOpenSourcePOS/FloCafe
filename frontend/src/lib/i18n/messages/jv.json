@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "ID pesenan eksternal",
     "orderHeld": "Pesenan ditahan kanggo {tableName}",
     "orderHeldFor": "Pesenan ditahan kanggo {table}",
+    "orderLabel": "Label pesenan",
+    "orderLabelPlaceholder": "Plat, buzzer, nomer tenda utawa jeneng",
     "orderNotesPlaceholder": "Cathetan pesenan (opsional)",
     "orderNumber": "Pesenan #{number}",
     "orderPaid": "Pesenan #{number} lunas!",

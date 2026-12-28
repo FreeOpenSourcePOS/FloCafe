@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "หมายเลขคำสั่งซื้อภายนอก",
     "orderHeld": "พักคำสั่งซื้อไว้สำหรับ {tableName}",
     "orderHeldFor": "พักคำสั่งซื้อไว้สำหรับ {table}",
+    "orderLabel": "ป้ายออเดอร์",
+    "orderLabelPlaceholder": "ทะเบียนรถ เครื่องเรียกคิว ป้ายตั้งโต๊ะ หรือชื่อ",
     "orderNotesPlaceholder": "หมายเหตุคำสั่งซื้อ (ไม่บังคับ)",
     "orderNumber": "คำสั่งซื้อ #{number}",
     "orderPaid": "ชำระคำสั่งซื้อ #{number} แล้ว!",

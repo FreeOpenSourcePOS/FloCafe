@@ -233,6 +233,7 @@ export interface Order {
   tax_snapshot?: TaxSnapshot[] | TaxSnapshot | null;
   total: number;
   guest_count: number | null;
+  order_label?: string | null;
   special_instructions: string | null;
   online_platform?: string | null;
   external_order_id?: string | null;

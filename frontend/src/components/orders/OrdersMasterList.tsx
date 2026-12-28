@@ -7,6 +7,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { parseDbTimestamp, cn } from '@/lib/utils';
 import { orderStatusBadge, ORDER_TYPE_KEYS } from './OrderCard';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 
 function OrderTypeIcon({ type }: { type: Order['type'] }) {
   const cls = 'shrink-0 text-muted-foreground';
@@ -72,6 +73,7 @@ export function OrdersMasterList({
                 <span className="font-bold text-sm text-foreground tracking-tight min-w-0 truncate">
                   #<Ltr>{order.order_number}</Ltr>
                 </span>
+                <OrderLabelBadge label={order.order_label} />
                 {order.status !== 'cancelled' &&
                 (order.release_status === 'scheduled' || order.release_status === 'blocked') ? (
                   <span

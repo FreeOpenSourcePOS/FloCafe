@@ -426,7 +426,7 @@ router.get('/display', requireKdsEnabled, (req: Request, res: Response) => {
     let itemsQuery = `
       SELECT oi.*, o.id as order_id, o.order_number, o.type, o.status as order_status,
         o.table_id, t.number as table_name, o.special_instructions as order_notes,
-        o.created_at as order_time
+        o.order_label, o.created_at as order_time
       FROM order_items oi
       JOIN orders o ON oi.order_id = o.id
       LEFT JOIN tables t ON o.table_id = t.id
@@ -460,6 +460,7 @@ router.get('/display', requireKdsEnabled, (req: Request, res: Response) => {
           type: (item as any).type,
           order_status: (item as any).order_status,
           order_notes: (item as any).order_notes,
+          order_label: (item as any).order_label,
           order_time: (item as any).order_time,
           items: [],
         };

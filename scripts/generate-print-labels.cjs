@@ -166,6 +166,7 @@ const BORROWED_KEYS = [
   'receipt.date',
   'pos.tableLabel',
   'pos.customer',
+  'pos.orderLabel',
   'receipt.customerNo',
   'receipt.phone',
   'receipt.item',

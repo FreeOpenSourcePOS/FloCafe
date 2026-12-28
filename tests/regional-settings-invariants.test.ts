@@ -387,6 +387,16 @@ async function runIssue390(baseUrl: string) {
     'number_digits rejection message is country-scoped',
   );
 
+  setSetting(db, 'country', 'BH');
+  setSetting(db, 'currency', 'BHD');
+  const bhSave = await api(baseUrl, '/api/settings/business', {
+    method: 'PUT',
+    body: { business_name: 'BH Cafe', country: 'BH', currency: 'BHD', number_digits: 'latin' },
+    headers: owner.authHeader,
+  });
+  nodeAssert.equal(bhSave.status, 200, 'BH + number_digits "latin" returns 200');
+  nodeAssert.equal(bhSave.data.number_digits, 'latin', 'BH number_digits "latin" persists');
+
   // 2. Valid IR preferences save and keep canonical IRR storage
   setSetting(db, 'country', 'IR');
   setSetting(db, 'currency', 'IRR');

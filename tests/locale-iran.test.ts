@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  COUNTRIES,
   formatCurrency,
   formatCurrencyForTenant,
   formatMoney,
@@ -9,6 +10,7 @@ import {
   formatDateForTenant,
   getCountryByCode,
   getCurrencyUnitAdapter,
+  isLocalePreferenceSupported,
 } from '../main/countries';
 
 /**
@@ -51,14 +53,44 @@ test('IR profile exposes locale display options (data-driven UI)', () => {
   assert.deepEqual(ir.localeOptions.calendar, ['locale', 'persian', 'gregorian']);
 });
 
-test('non-IR profiles expose no localeOptions (no Settings UI bloat)', () => {
-  for (const code of ['IN', 'US', 'BR', 'AR', 'EG', 'TR', 'ZZ']) {
+test('Latin-digit countries expose no localeOptions (no Settings UI bloat)', () => {
+  for (const code of ['IN', 'US', 'BR', 'AR', 'TH', 'TR', 'ZZ']) {
     const profile = getCountryByCode(code);
     if (profile) {
       assert.equal(
         profile.localeOptions,
         undefined,
         `expected no localeOptions for ${code}, got: ${JSON.stringify(profile.localeOptions)}`,
+      );
+    }
+  }
+});
+
+test('every country with non-Latin digits can switch to Latin digits', () => {
+  const nonLatin = COUNTRIES.filter(
+    ({ locale }) => new Intl.NumberFormat(locale).resolvedOptions().numberingSystem !== 'latn',
+  );
+  assert.equal(nonLatin.length, 20);
+  for (const country of COUNTRIES) {
+    const affected = nonLatin.includes(country);
+    assert.equal(
+      isLocalePreferenceSupported('number_digits', 'latin', country.code),
+      affected,
+      country.code,
+    );
+    if (!affected) continue;
+    const local = formatNumberForTenant(1234.5, country.code);
+    assert.ok(!/[0-9]/.test(local), `${country.code} defaults to local digits, got: ${local}`);
+    const prefs = { digits: 'latin' } as const;
+    for (const text of [
+      formatNumberForTenant(1234.5, country.code, prefs),
+      formatCurrencyForTenant(1234.5, country.code, country.currency, prefs),
+      formatDateForTenant(new Date(0), country.code, country.timezone, prefs),
+    ]) {
+      assert.ok(/[0-9]/.test(text), `${country.code} shows Latin digits, got: ${text}`);
+      assert.ok(
+        !/(?![0-9])\p{Nd}/u.test(text),
+        `${country.code} has no local digits, got: ${text}`,
       );
     }
   }

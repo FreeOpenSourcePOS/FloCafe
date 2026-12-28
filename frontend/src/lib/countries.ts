@@ -1,6 +1,7 @@
 import { countryName as englishCountryName, type Country } from '@countries';
 
 export {
+  localeWithDigits,
   COUNTRIES,
   DEFAULT_COUNTRY_PROFILE,
   getCountryByCode,

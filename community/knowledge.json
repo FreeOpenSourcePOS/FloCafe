@@ -663,6 +663,14 @@
   ],
   "fixes": [
     {
+      "id": "nepal-pan",
+      "title": "Nepal bills showed TIN instead of PAN",
+      "summary": "Bills in Nepal now label the business tax ID as PAN, and a business that is not registered for VAT can enter its PAN in Settings. It prints when the tax ID is switched on for bills.",
+      "version": "unreleased",
+      "code": ["frontend/src/components/settings/StoreTaxIdField.tsx", "main/countries.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1813"]
+    },
+    {
       "id": "ready-made-cancel-edit",
       "title": "Ready-made items blocked order changes",
       "summary": "Cancelling an unpaid order now puts its ready-made items back in stock, and no longer asks staff who may cancel items for a manager PIN because of them. Ready-made items can also be swapped or have their quantity changed.",

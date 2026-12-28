@@ -2014,6 +2014,10 @@ export default function ServerStandalonePage() {
           apiClient={api || undefined}
           formatPrice={(amount) => money(amount, regional)}
           onClose={() => setMoveTableModalOpen(false)}
+          onItemsMoved={() => {
+            setMoveTableModalOpen(false);
+            Promise.all([loadAll(), loadOrder(activeTable.id)]).catch(() => {});
+          }}
           onSuccess={async (movedData) => {
             const sourceTableId = String(
               (movedData.sourceTable as Table | undefined)?.id ?? activeTable.id,

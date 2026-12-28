@@ -826,6 +826,10 @@ export default function TableCheckoutModal({
           tables={tables}
           onBusyChange={handleMoveTableBusyChange}
           onClose={() => setShowMoveModal(false)}
+          onItemsMoved={() => {
+            setShowMoveModal(false);
+            onClose();
+          }}
           onSuccess={(data) => {
             setShowMoveModal(false);
             onOrderMoved?.(data);

@@ -1461,6 +1461,11 @@ export default function TablesPage() {
         <MoveTableModal
           sourceTable={movingTable}
           tables={tables}
+          onItemsMoved={() => {
+            setMovingTable(null);
+            fetchTables();
+            fetchOrders();
+          }}
           onClose={() => setMovingTable(null)}
           onSuccess={() => {
             setMovingTable(null);

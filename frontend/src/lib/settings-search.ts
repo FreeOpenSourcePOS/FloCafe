@@ -1,3 +1,5 @@
+import { DATA_RESET_SEARCH_ENTRIES } from './settings-search-data-reset';
+
 export type SettingsTabValue =
   | 'store'
   | 'receipts-printers'
@@ -131,7 +133,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'tablesRequired',
       'tablesRequiredYes',
       'tablesRequiredNo',
-      'iranLocaleTitle',
+      'localeDisplayTitle',
     ],
     keywords: [
       'store details',
@@ -172,7 +174,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'rial',
       'toman',
       'shamsi',
-      'persian digits',
+      'persian arabic latin digits',
     ],
   },
   {
@@ -584,6 +586,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     titleKey: 'kotPrintingEnabledToggle',
     hintKey: 'kotPrintingEnabledToggleHint',
     extraKeys: [
+      'kotLayout',
       'autoPrintKot',
       'autoPrintKotHint',
       'autoPrintBill',
@@ -1035,6 +1038,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'enforcePhoneLengthHint',
       'autoLockLabel',
       'autoLockHint',
+      'itemNoteModeLabel',
       'pos:scheduledOrdersTitle',
     ],
     keywords: [
@@ -1047,6 +1051,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'validate phone digits',
       '10 digits',
       'customer selection',
+      'item notes',
     ],
   },
   {
@@ -1879,26 +1884,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     ],
     permission: 'canManageDatabase',
   },
-  {
-    id: 'initialize-database',
-    tab: 'data',
-    groupLabelKey: 'navGroupData',
-    tabLabelKey: 'tabBackupData',
-    titleKey: 'initializeDatabase',
-    hintKey: 'initializeDatabaseDescription',
-    extraKeys: ['initializeDatabaseButton'],
-    keywords: [
-      'initialize database',
-      'factory reset',
-      'wipe database',
-      'reset database',
-      'erase all data',
-      'clear database',
-      'blank install',
-      'start fresh',
-    ],
-    permission: 'canManageDatabase',
-  },
+  ...DATA_RESET_SEARCH_ENTRIES,
 
   // ─── Account: Account ──────────────────────────────────────────────────────
   {

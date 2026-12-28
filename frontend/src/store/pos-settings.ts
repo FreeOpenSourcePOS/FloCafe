@@ -1,3 +1,4 @@
+import { normalizeKotLayout, type KotLayout } from '@print/kot-layout';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Language } from '@/lib/i18n';
@@ -106,6 +107,7 @@ export interface PosSettingsState {
   billShowTableNumber: boolean;
   billShowLargeOrderNumber: boolean;
   billMergeIdenticalItems: boolean;
+  kotLayout: KotLayout;
   // Thermal printer unicode support
   printerUseUnicode: boolean;
   // Printer firmware Arabic/Persian shaping; disabled by default for generic hardware.
@@ -155,6 +157,7 @@ export interface PosSettingsState {
   setBillShowTableNumber: (v: boolean) => void;
   setBillShowLargeOrderNumber: (v: boolean) => void;
   setBillMergeIdenticalItems: (v: boolean) => void;
+  setKotLayout: (v: KotLayout) => void;
   setBillingType: (v: 'postpaid' | 'prepaid') => void;
   setServiceModel: (v: ServiceModel) => void;
   setTablesRequired: (v: boolean) => void;
@@ -196,6 +199,7 @@ export interface ReceiptSettingsHydrationData {
   billShowLargeOrderNumber?: boolean | string | null;
   bill_merge_identical_items?: boolean | string | null;
   billMergeIdenticalItems?: boolean | string | null;
+  kot_layout?: string | null;
   receipt_logo?: string | null;
   receiptLogo?: string | null;
   receipt_logo_raster?: string | null;
@@ -261,6 +265,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       billShowTableNumber: true,
       billShowLargeOrderNumber: true,
       billMergeIdenticalItems: true,
+      kotLayout: 'classic',
       printerUseUnicode: false,
       printerArabicShaping: false,
       printerTrimDecimals: false,
@@ -309,6 +314,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       setBillShowTableNumber: (v) => set({ billShowTableNumber: v }),
       setBillShowLargeOrderNumber: (v) => set({ billShowLargeOrderNumber: v }),
       setBillMergeIdenticalItems: (v) => set({ billMergeIdenticalItems: v }),
+      setKotLayout: (v) => set({ kotLayout: v }),
       setBillingType: (v) => set({ billingType: v }),
       setServiceModel: (v) => set({ serviceModel: v }),
       setTablesRequired: (v) => set({ tablesRequired: v }),
@@ -376,6 +382,9 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           const mergeItems = d.bill_merge_identical_items ?? d.billMergeIdenticalItems;
           if (mergeItems !== undefined && mergeItems !== null) {
             updates.billMergeIdenticalItems = mergeItems !== false && mergeItems !== 'false';
+          }
+          if (d.kot_layout !== undefined && d.kot_layout !== null) {
+            updates.kotLayout = normalizeKotLayout(d.kot_layout);
           }
           const logo = d.receipt_logo ?? d.receiptLogo;
           if (logo !== undefined) {

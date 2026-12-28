@@ -131,7 +131,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Payments     | Create and correct expense records                         |   ✓   |    ✓    |    —    |   —    |  —   |
 | Payments     | Record expense payments                                    |   ✓   |    ✓    |    —    |   —    |  —   |
 | Payments     | Reverse expense payments                                   |   ✓   |    ✓    |    —    |   —    |  —   |
-| Payments     | Print bills and kitchen tickets                            |   ✓   |    ✓    |    ✓    |   —    |  —   |
+| Payments     | Print bills and kitchen tickets (see **Server bill printing**) |   ✓   |    ✓    |    ✓    |   ✓    |  —   |
 | Payments     | Open a cash shift                                          |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Payments     | Close own cash shift (owner/manager can close any)         |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Customers    | View, search, and create customers                         |   ✓   |    ✓    |    ✓    |   ✓    |  —   |
@@ -358,6 +358,11 @@ HTTP.
 **Server App.** The standalone Server App is gated by `server-app.use`, shipped by default to
 `server`, `manager`, and `owner`. When the feature is disabled its routes return 404 rather than
 403, so the surface is not discoverable. It is separate from the dashboard navigation.
+
+**Server bill printing.** `printing.execute` lets the `server` role print kitchen tickets. Printing a
+bill from the POS or Orders also needs `bills.print` for that user or role, or the store-wide
+`server_app_bill_printing_enabled` setting. The Server App prints its order slip on send only while
+that setting is on, whatever permissions the user holds.
 
 **Staff management.** Managers can create and edit operational staff details by default (`staff.operational.manage`),
 but cannot modify or deactivate owner or manager accounts: that needs the protected

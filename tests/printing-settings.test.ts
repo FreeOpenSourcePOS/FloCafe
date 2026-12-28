@@ -297,6 +297,23 @@ async function main() {
       'GET /api/settings/bill_show_large_order_number returns persisted value',
     );
 
+    const business = () => api(baseUrl, '/api/settings/business', { headers: owner.authHeader });
+    assertEqual(
+      (await business()).data.kot_layout,
+      'classic',
+      'kitchen tickets default to classic',
+    );
+    const putKotLayout = (value: unknown) =>
+      api(baseUrl, '/api/settings/kot_layout', {
+        method: 'PUT',
+        headers: owner.authHeader,
+        body: { value },
+      });
+    assertEqual((await putKotLayout('tiny')).status, 400, 'an unknown kot_layout is refused');
+    assertEqual((await putKotLayout('compact')).status, 200, 'kot_layout accepts compact');
+    assertPersisted(db, 'kot_layout', 'compact', 'kot_layout persists');
+    assertEqual((await business()).data.kot_layout, 'compact', 'clients read the saved kot_layout');
+
     // Scoped read for a delegated printer specialist lacking settings.view and bills.* permissions.
     const specialistId = 'printer-specialist-001';
     db.prepare(

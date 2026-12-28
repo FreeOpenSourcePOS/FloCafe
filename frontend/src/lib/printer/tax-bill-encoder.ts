@@ -49,6 +49,7 @@ import {
 } from '@print/thermal-capabilities';
 import { rasterCapabilityEnabled } from '@print/raster';
 import { billLineItems } from '../../../../shared/bill-item-consolidation';
+import { splitCheckLabel } from '../../../../shared/split-check';
 
 export interface TaxBillOptions {
   /** 58 mm (2.5", 32 cols) or 80 mm (3.5", 42 cols). Default: 58 */
@@ -389,12 +390,11 @@ export function buildTaxBillBytes(
       language,
     ).newline();
   }
-  const dtRows = driveThroughPrintLines(
-    order,
-    labelFor('pos.dtLane'),
-    labelFor('pos.dtPlate'),
-  ).flatMap((line) => wrapPrinterText(line, cols));
-  for (const line of dtRows) {
+  const extraRows = [
+    splitCheckLabel(bill),
+    ...driveThroughPrintLines(order, labelFor('pos.dtLane'), labelFor('pos.dtPlate')),
+  ].flatMap((line) => (line ? wrapPrinterText(line, cols) : []));
+  for (const line of extraRows) {
     safePrinterText(enc, line, warnings, false, arabicShaping, undefined, cols, language).newline();
   }
   // Visibility and the last-four mask are separate decisions: the delivery

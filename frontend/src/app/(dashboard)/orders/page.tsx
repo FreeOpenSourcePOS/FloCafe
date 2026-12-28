@@ -14,9 +14,12 @@ import toast from 'react-hot-toast';
 import PaymentModal from '@/components/pos/PaymentModal';
 import CreateCustomerModal from '@/components/pos/CreateCustomerModal';
 import AddonModal from '@/components/pos/AddonModal';
+import { OrderSelectionNote } from '@/components/orders/OrderSelectionNote';
+import { useItemNoteMode } from '@/hooks/useItemNoteMode';
 import RefundModal from '@/components/orders/RefundModal';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useSplitCheckChoice } from '@/hooks/use-split-check-choice';
 import { useDiscountMessages } from '@/hooks/useDiscountMessages';
 import { extractApiErrorMessage } from '@/lib/api-error';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
@@ -61,6 +64,8 @@ import {
   type AppendAttemptStorage,
 } from '@/lib/append-attempt';
 import { appendRefusalReason } from '@/lib/append-recovery';
+import { postAppendAttempt } from '@/lib/append-request';
+import { getSplitCheckOptions } from '@/lib/split-check-options';
 import { OrdersPendingAppendDialog } from '@/components/orders/OrdersPendingAppendDialog';
 import { appendItemNames, findPendingAppend, readPendingAppend } from '@/lib/pending-append';
 import { preferChildScopedBill } from '@/lib/printer/tax-components';
@@ -72,7 +77,7 @@ import {
   getCancelOrderFailureKind,
   getOrderBills,
   isBillPayableForCheckout,
-  isOrderItemEditLocked,
+  isOrderAddItemsLocked,
   isScheduledEditLockedError,
   isScheduledOrder,
   orderHasCollectedFunds,
@@ -343,6 +348,7 @@ export default function OrdersPage() {
   // Print states
   const [generatingBill, setGeneratingBill] = useState<number | null>(null);
   const [printingBillId, setPrintingBillId] = useState<number | null>(null);
+  const itemNoteMode = useItemNoteMode();
   const [printingSlipOrderId, setPrintingSlipOrderId] = useState<number | null>(null);
   const [sendingWaOrderId, setSendingWaOrderId] = useState<number | null>(null);
   const [confirmPrintBillId, setConfirmPrintBillId] = useState<number | null>(null);
@@ -527,6 +533,7 @@ export default function OrdersPage() {
       ? normalizeFixedDiscountValue(discountModal.value, unitAdapter.maxDecimals)
       : (discountModal?.value ?? 0);
   const fmt = useFormatCurrency();
+  const { withSplitCheck, SplitCheckDialog } = useSplitCheckChoice(fmt);
   const { layout: ordersLayout } = useOrdersLayoutPreference();
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const selectedOrderIdRef = useRef<number | null>(selectedOrderId);
@@ -664,16 +671,10 @@ export default function OrdersPage() {
         if (refreshedOrder) {
           reconcileSettledTransition(refreshedOrder);
         }
-        if (refreshedOrder?.bill?.id && !fetchedBillIdsRef.current.has(refreshedOrder.bill.id)) {
-          fetchedBillIdsRef.current.add(refreshedOrder.bill.id);
-          fetchPrintHistory(refreshedOrder.bill.id);
-        }
-        if (Array.isArray(refreshedOrder?.bills)) {
-          for (const bill of refreshedOrder.bills) {
-            if (bill?.id && !fetchedBillIdsRef.current.has(bill.id)) {
-              fetchedBillIdsRef.current.add(bill.id);
-              fetchPrintHistory(bill.id);
-            }
+        for (const bill of refreshedOrder ? getOrderBills(refreshedOrder) : []) {
+          if (!fetchedBillIdsRef.current.has(bill.id)) {
+            fetchedBillIdsRef.current.add(bill.id);
+            fetchPrintHistory(bill.id);
           }
         }
         return Boolean(refreshedOrder);
@@ -897,6 +898,9 @@ export default function OrdersPage() {
   // loaded pages plus the selected snapshot; false means callers show a refresh
   // failure instead of assuming the visible data matches the server.
   const handleItemEditResolved = async (orderId: number): Promise<boolean> => {
+    // Undoing a split moves print records onto the kept bill, so read this order's again.
+    const known = [selectedOrderSnapshot, ...orders].find((o) => o?.id === orderId);
+    if (known) getOrderBills(known).forEach((b) => fetchedBillIdsRef.current.delete(b.id));
     const listRefreshed = await fetchOrders(undefined, { refreshLoadedPages: true });
     const selectedId = selectedOrderIdRef.current;
     if (selectedId === orderId) {
@@ -981,20 +985,7 @@ export default function OrdersPage() {
     pendingAttempt.operationId ||= createOperationReference() || undefined;
     appendRecoveryStartedUsersRef.current.add(activeUserId);
     addItemsAttemptRef.current = pendingAttempt;
-    api
-      .post(
-        `/orders/${pendingAttempt.orderId}/items`,
-        {
-          items: pendingAttempt.items,
-          special_instructions: pendingAttempt.specialInstructions,
-        },
-        {
-          headers: {
-            'Idempotency-Key': pendingAttempt.idempotencyKey,
-            ...operationHeaders(pendingAttempt.operationId),
-          },
-        },
-      )
+    postAppendAttempt(pendingAttempt)
       .then(async (recoveryRes) => {
         const cleared = clearAppendAttempt(getAppendAttemptStorage(), pendingAttempt!);
         if (addItemsAttemptRef.current?.idempotencyKey !== pendingAttempt!.idempotencyKey) return;
@@ -1027,7 +1018,8 @@ export default function OrdersPage() {
           operation: 'order.append',
           correlationId: pendingAttempt!.operationId || '',
         });
-        if (failure.trusted && failure.outcome === 'not_applied') {
+        const needsCheck = getSplitCheckOptions(error) !== null;
+        if (failure.trusted && failure.outcome === 'not_applied' && !needsCheck) {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), pendingAttempt!);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
@@ -1037,6 +1029,7 @@ export default function OrdersPage() {
         } else {
           setAppendOutcomeUnknown(true);
           setPendingAppend(findPendingAppend(getAppendAttemptStorage(), pendingAttempt!));
+          if (needsCheck) return;
           toast.error(
             failure.trusted && failure.outcome === 'applied'
               ? `${tPos('operationMayHaveCompleted')} ${tPos('appendCompleteCheckOrders')}`
@@ -1813,6 +1806,7 @@ export default function OrdersPage() {
           business_name: currentTenant?.business_name || tCommon('businessNameFallback'),
           currency: currentTenant?.currency || '',
           country: currentTenant?.country || '',
+          number_digits: currentTenant?.number_digits,
         },
         whatsappSendT,
         { pointsEarned: order.bill.points_earned ?? 0 },
@@ -1917,7 +1911,7 @@ export default function OrdersPage() {
   };
 
   const openAddItemsModal = (order: Order | null) => {
-    if (order && isOrderItemEditLocked(order)) {
+    if (order && isOrderAddItemsLocked(order)) {
       toast.error(tPos('scheduledEditLockedPaid'));
       return;
     }
@@ -2028,17 +2022,9 @@ export default function OrdersPage() {
       });
       addItemsAttemptRef.current = attempt;
       requestSubmitted = true;
-      const { data } = await api.post(
-        `/orders/${addItemsOrder.id}/items`,
-        {
-          items,
-        },
-        {
-          headers: {
-            'Idempotency-Key': attempt.idempotencyKey,
-            ...operationHeaders(attempt.operationId),
-          },
-        },
+      const sentAttempt = attempt;
+      const { data } = await withSplitCheck((splitBillId) =>
+        postAppendAttempt(sentAttempt, splitBillId),
       );
       const cleared = clearAppendAttempt(storage, attempt);
       addItemsAttemptRef.current = null;
@@ -2067,9 +2053,11 @@ export default function OrdersPage() {
           const cleared = clearAppendAttempt(getAppendAttemptStorage(), attempt);
           if (cleared) addItemsAttemptRef.current = null;
           setAppendOutcomeUnknown(!cleared);
-          toast.error(
-            `${appendRefusalReason(error, attempt, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
-          );
+          // Cancelling the check choice is not a failure; the items stay in the modal.
+          if (!getSplitCheckOptions(error))
+            toast.error(
+              `${appendRefusalReason(error, attempt, tPos) ?? tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`,
+            );
         } else {
           setAppendOutcomeUnknown(true);
           setPendingAppend(findPendingAppend(getAppendAttemptStorage(), attempt));
@@ -3269,15 +3257,10 @@ export default function OrdersPage() {
                           {item.addons.map((a) => a.name).join(', ')}
                         </span>
                       )}
-                      <input
-                        type="text"
-                        placeholder={tOrders('notesOptional')}
-                        value={item.special_instructions}
-                        maxLength={100}
-                        onChange={(e) =>
-                          handleUpdateSelectionNotes(item.key, e.target.value.slice(0, 100))
-                        }
-                        className="w-full text-xs text-muted-foreground bg-transparent border-0 p-0 focus:outline-none placeholder:text-muted-foreground/60"
+                      <OrderSelectionNote
+                        mode={itemNoteMode}
+                        item={item}
+                        onChange={(note) => handleUpdateSelectionNotes(item.key, note)}
                       />
                     </div>
                     <div className="flex items-center gap-1">
@@ -3333,6 +3316,7 @@ export default function OrdersPage() {
           getStorage={getAppendAttemptStorage}
           attemptRef={addItemsAttemptRef}
           setOutcomeUnknown={setAppendOutcomeUnknown}
+          withSplitCheck={withSplitCheck}
           printKitchenItems={printAppendedItemsKotIfEnabled}
           refreshOrders={() => fetchOrders(undefined, { refreshLoadedPages: true })}
           onClose={() => setPendingAppend(null)}
@@ -3364,6 +3348,7 @@ export default function OrdersPage() {
         />
       )}
       {ConfirmDialog}
+      {SplitCheckDialog}
     </div>
   );
 }

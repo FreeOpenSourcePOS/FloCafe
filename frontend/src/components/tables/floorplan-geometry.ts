@@ -55,3 +55,38 @@ export function chairPoints(capacity: number, w: number, h: number, round: boole
 export function computeCanvasAspect(placed: Table[]): number {
   return canvasAspect(placed.map((tb) => ({ x: tb.position_x!, y: tb.position_y! })));
 }
+
+// Approximate table radius in canvas-percent units by seat count
+// used for grid overlap detection.
+function tableRadius(capacity: number): number {
+  if (capacity <= 2) return 7;
+  if (capacity <= 4) return 9;
+  if (capacity <= 6) return 11;
+  if (capacity <= 8) return 14;
+  return 17;
+}
+
+// Find the first empty grid cell (5% step) starting top-left so newly added
+// tables drop into a free corner and never overlap existing ones.
+export function findNextFreePosition(
+  capacity: number,
+  others: Array<{ x: number; y: number; capacity: number }>,
+  gridStep = 5,
+): { x: number; y: number } {
+  const margin = 8; // keep tables inside the visible canvas area
+  const r = tableRadius(capacity);
+  for (let y = margin; y <= 100 - margin; y += gridStep) {
+    for (let x = margin; x <= 100 - margin; x += gridStep) {
+      let ok = true;
+      for (const o of others) {
+        const or = tableRadius(o.capacity);
+        if (Math.abs(x - o.x) < r + or && Math.abs(y - o.y) < r + or) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return { x, y };
+    }
+  }
+  return { x: 50, y: 50 }; // canvas full — drop near the centre as a last resort
+}

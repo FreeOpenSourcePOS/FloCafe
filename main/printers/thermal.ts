@@ -70,7 +70,13 @@ import {
   renderBillDocumentToCompactLines,
   renderCompactReceiptViaDocument,
 } from './document-compact';
-import { renderKotDocumentToLines, renderKotViaDocument } from './document-kot';
+import {
+  kotCutFeedLines,
+  kotSolidRuleDots,
+  renderKotDocumentToLines,
+  renderKotViaDocument,
+} from './document-kot';
+import { normalizeKotLayout, type KotLayout } from '../../shared/print/kot-layout';
 import {
   renderDeliverySlipViaDocument,
   type DeliverySlipItemRow,
@@ -1262,7 +1268,6 @@ export async function printKOT(
       currency: getSettingValue('currency') ?? undefined,
       timezone: getSettingValue('timezone') ?? undefined,
     }).timezone;
-    const tzOptions = { timeZone: timezone };
 
     const warnings: PrintWarning[] = [];
     const nativeCapabilities = nativeFallbackCapabilities(capabilities);
@@ -1278,37 +1283,35 @@ export async function printKOT(
       ...partnerTicketFields(db, dtOrder, language ?? biz?.language),
       show_large_order_number: showLargeOrderNumber,
     };
+    const layout = normalizeKotLayout(getSettingValue('kot_layout'));
+    const kotLanguage = normalizePrintLanguage(language ?? biz?.language);
+    const renderWith = (caps: ThermalPrinterCapabilities) =>
+      renderKotViaDocument(kotOrder, items, stationName, {
+        columns: cols,
+        language: kotLanguage,
+        locale,
+        timezone,
+        useUnicode,
+        arabicShaping: caps.shaping.arabic,
+        cutMode: profile.cutMode,
+        capabilities: caps,
+        layout,
+        solidRuleDots: kotSolidRuleDots(capabilities),
+      });
     let data: Buffer;
     if (rasterCapabilityEnabled(capabilities)) {
-      const documentResult = renderKotViaDocument(kotOrder, items, stationName, {
-        columns: cols,
-        language: normalizePrintLanguage(language ?? biz?.language),
-        locale,
-        timezone,
-        useUnicode,
-        arabicShaping: capabilities.shaping.arabic,
-        cutMode: profile.cutMode,
-        capabilities,
-      });
-      const nativeResult = renderKotViaDocument(kotOrder, items, stationName, {
-        columns: cols,
-        language: normalizePrintLanguage(language ?? biz?.language),
-        locale,
-        timezone,
-        useUnicode,
-        arabicShaping: nativeCapabilities.shaping.arabic,
-        cutMode: profile.cutMode,
-        capabilities: nativeCapabilities,
-      });
+      const documentResult = renderWith(capabilities);
+      const nativeResult = renderWith(nativeCapabilities);
       const rasterized = await rasterizeDocumentLines(
         documentResult.lines,
         documentResult.warnings,
         {
           useUnicode,
           cutMode: profile.cutMode,
+          cutFeedLines: kotCutFeedLines(layout),
           arabicShaping: capabilities.shaping.arabic,
           columns: cols,
-          language: normalizePrintLanguage(language ?? biz?.language),
+          language: kotLanguage,
           capabilities,
           requestPrefix: 'kot',
         },
@@ -1319,20 +1322,9 @@ export async function printKOT(
       if (rasterized.rasterFailed) warnings.push(...nativeResult.warnings);
       warnings.push(...rasterized.warnings);
     } else {
-      data = formatKOT(
-        kotOrder,
-        items,
-        stationName,
-        cols,
-        useUnicode,
-        profile.cutMode,
-        locale,
-        tzOptions,
-        warnings,
-        capabilities.shaping.arabic,
-        normalizePrintLanguage(language ?? biz?.language),
-        capabilities,
-      );
+      const result = renderWith(capabilities);
+      data = result.data;
+      warnings.push(...result.warnings);
     }
     if (hasFinancialPrintWarning(warnings)) {
       return {
@@ -2488,6 +2480,7 @@ async function rasterizeDocumentLines(
   options: {
     useUnicode: boolean;
     cutMode: PrinterCutMode;
+    cutFeedLines?: number;
     arabicShaping: boolean;
     columns: number;
     language: string;
@@ -2572,6 +2565,7 @@ async function rasterizeDocumentLines(
       options.useUnicode,
       {
         cutMode: options.cutMode,
+        cutFeedLines: options.cutFeedLines,
         arabicShaping: options.arabicShaping,
         columns: options.columns,
         language: options.language,
@@ -2696,6 +2690,7 @@ export async function rasterizeKotDocumentForWebUsb(
     useUnicode: boolean;
     arabicShaping: boolean;
     textSize?: PrinterTextSize;
+    layout?: KotLayout;
   },
 ): Promise<
   | {
@@ -2725,6 +2720,7 @@ export async function rasterizeKotDocumentForWebUsb(
     cutMode: profile.cutMode,
     capabilities,
     rasterGroups,
+    solidRuleDots: kotSolidRuleDots(capabilities),
   });
   const result = await rasterizeDocumentLines(
     lines,
@@ -2733,6 +2729,7 @@ export async function rasterizeKotDocumentForWebUsb(
       ...options,
       columns: layoutColumns,
       cutMode: profile.cutMode,
+      cutFeedLines: kotCutFeedLines(options.layout),
       capabilities,
       requestPrefix: 'webusb-kot',
     },

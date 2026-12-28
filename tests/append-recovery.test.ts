@@ -106,6 +106,25 @@ function assertBlocked(storage: MemoryStorage, userId: string, label: string) {
 }
 
 async function main() {
+  // A resend that is only asked which split check to use keeps the items; a real refusal drops them.
+  {
+    const storage = new MemoryStorage();
+    const attempt = startAppend(storage, 'split-user', 'split-order', 1, OP_A);
+    const ask = refusal(OP_A, 409);
+    Object.assign(ask.response.data, {
+      code: 'SPLIT_CHECK_REQUIRED',
+      split_checks: [{ id: 1 }, { id: 2 }],
+    });
+    const asked = await resolvePendingAppend(storage, attempt, () => Promise.reject(ask));
+    assert.equal(asked.kind, 'unknown');
+    assert.ok(readAppendAttempt(storage, { userId: 'split-user' }), 'the items stay stored');
+    const refused = await resolvePendingAppend(storage, attempt, () =>
+      Promise.reject(refusal(OP_A)),
+    );
+    assert.equal(refused.kind, 'refused');
+    assert.equal(readAppendAttempt(storage, { userId: 'split-user' }), null);
+  }
+
   // An untrusted reply keeps the attempt, blocks other adds, and says why in the ticket detail.
   {
     const storage = new MemoryStorage();

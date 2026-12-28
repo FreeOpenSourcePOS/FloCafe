@@ -66,6 +66,7 @@ import { getLogoRasterBands } from '@print/image-raster';
 import { concatBytes, encodeGsV0Band, rasterCapabilityEnabled } from '@print/raster';
 import { formatItemHeading } from './item-heading';
 import { billLineItems } from '../../../../shared/bill-item-consolidation';
+import { splitCheckLabel } from '../../../../shared/split-check';
 
 export interface ReceiptOptions {
   /** 58 mm (32 cols) or 80 mm (42 cols). Default: 58 */
@@ -1693,7 +1694,8 @@ export function buildDetailedReceiptBytes(
     ).newline();
   }
   const dtLines = driveThroughLabelledLines(order, (key) => printLabelResolver(key, primaryLang));
-  printExtraLines(enc, dtLines, safePrinterText, warnings, arabicShaping, cols);
+  const extraLines = [splitCheckLabel(bill), ...dtLines].filter(Boolean);
+  printExtraLines(enc, extraLines, safePrinterText, warnings, arabicShaping, cols);
   if (showCustomerPhone && order?.customer?.phone) {
     safePrinterText(
       enc,

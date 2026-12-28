@@ -49,6 +49,7 @@ import {
 import { getCurrencyFractionDigits } from '../countries';
 import { roundCurrencyCost } from '../services/supplies';
 import { pageTopProducts, parseTopProductsQuery } from '../services/top-products-query';
+import { busiestAndIdlestWeekday, firstOrderBusinessDate } from '../services/weekday-order-average';
 import {
   buildDailySalesExportDataset,
   DailySalesExportValidationError,
@@ -148,7 +149,7 @@ const ACTIVE_ORDER_STATUS_SQL = "o.status NOT IN ('completed', 'cancelled')";
 
 // Resolves through the country profile when the stored timezone is missing
 // or invalid, matching resolveRegionalSnapshot's own contract, instead of
-// letting bucketByLocalHourAndWeekday()/dayBoundsInTimezone() silently fall
+// letting bucketByLocalHourAndDate()/dayBoundsInTimezone() silently fall
 // back to UTC — reporting a tenant-local day or hour bucket in the wrong
 // zone produces incorrect report data. Only throws RegionalNotConfiguredError
 // when the country itself is unresolvable.
@@ -181,22 +182,22 @@ export function reportDate(value: unknown, fallback: string): string {
 }
 
 /**
- * Buckets order timestamps into local hour-of-day (0-23) and local
- * day-of-week (0=Sunday..6=Saturday), using the tenant's configured
- * timezone rather than server/UTC time — otherwise "busiest hour" would
- * reflect UTC, not when the restaurant is actually busy. SQLite has no
+ * Buckets order timestamps into local hour-of-day (0-23) and business
+ * date (YYYY-MM-DD), using the tenant's configured timezone rather than
+ * server/UTC time — otherwise "busiest hour" would reflect UTC, not when
+ * the restaurant is actually busy. SQLite has no
  * IANA timezone support (only fixed offsets), so this bucketing happens
  * in JS via Intl instead of in SQL.
  */
-function bucketByLocalHourAndWeekday(
+function bucketByLocalHourAndDate(
   timestamps: string[],
   timeZone: string,
   startTime?: string,
-): { hourCounts: number[]; dayCounts: number[] } {
+): { hourCounts: number[]; ordersByDate: Map<string, number> } {
   const hourFmt = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' });
 
   const hourCounts = new Array(24).fill(0);
-  const dayCounts = new Array(7).fill(0);
+  const ordersByDate = new Map<string, number>();
 
   for (const ts of timestamps) {
     const d = parseDbTimestamp(ts);
@@ -204,11 +205,10 @@ function bucketByLocalHourAndWeekday(
     const hour = parseInt(hourFmt.format(d), 10);
     if (hour >= 0 && hour <= 23) hourCounts[hour]++;
     const businessDate = localDateInTimezone(d, timeZone, startTime);
-    const dayIdx = new Date(`${businessDate}T12:00:00Z`).getUTCDay();
-    if (dayIdx >= 0 && dayIdx < 7) dayCounts[dayIdx]++;
+    ordersByDate.set(businessDate, (ordersByDate.get(businessDate) ?? 0) + 1);
   }
 
-  return { hourCounts, dayCounts };
+  return { hourCounts, ordersByDate };
 }
 
 /** argmax/argmin over counts, restricted to indices where include(count) is true. Returns null if nothing qualifies. */
@@ -1072,6 +1072,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
     let windowStart: string;
     let windowEnd: string | null = null;
     let days: number;
+    const today = reportToday();
+    let period: { startDate: string; endDate: string; today: string };
     if (startDateParam || endDateParam) {
       const effectiveStart = startDateParam || endDateParam!;
       const effectiveEnd = endDateParam || startDateParam!;
@@ -1081,6 +1083,7 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
       }
       windowStart = reportDayBounds(effectiveStart)[0];
       windowEnd = reportDayBounds(effectiveEnd)[1];
+      period = { startDate: effectiveStart, endDate: effectiveEnd, today };
       days = Math.max(
         1,
         Math.round(
@@ -1100,11 +1103,11 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
       // #208: "N days back" in the tenant's local calendar, with a UTC range
       // so the window filters on the index. The same timezone drives the
       // hour/day-of-week bucketing below.
-      const today = reportToday();
       const startDateValue = new Date(`${today}T00:00:00Z`);
       startDateValue.setUTCDate(startDateValue.getUTCDate() - days);
       const startDate = startDateValue.toISOString().slice(0, 10);
       [windowStart] = reportDayBounds(startDate);
+      period = { startDate, endDate: today, today };
     }
 
     // AOV — same revenue basis ("paid bills") as the existing daily-stats tile.
@@ -1187,7 +1190,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
       `)
           .all(windowStart);
 
-    // Top categories by revenue.
+    // Top categories by revenue. A void or refund keeps the original line and adds a mirror line
+    // with a negative amount but a positive quantity, so counting both would double the quantity.
     const topCategories = windowEnd
       ? db
           .prepare(`
@@ -1198,7 +1202,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
         JOIN orders o ON o.id = oi.order_id
         JOIN products p ON p.id = oi.product_id
         LEFT JOIN categories c ON c.id = p.category_id
-        WHERE o.created_at >= ? AND o.created_at < ? AND oi.status != 'cancelled'
+        WHERE o.created_at >= ? AND o.created_at < ? AND o.status != 'cancelled'
+          AND COALESCE(oi.status, 'active') NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
         GROUP BY c.id
         ORDER BY revenue DESC
         LIMIT 5
@@ -1213,7 +1218,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
         JOIN orders o ON o.id = oi.order_id
         JOIN products p ON p.id = oi.product_id
         LEFT JOIN categories c ON c.id = p.category_id
-        WHERE o.created_at >= ? AND oi.status != 'cancelled'
+        WHERE o.created_at >= ? AND o.status != 'cancelled'
+          AND COALESCE(oi.status, 'active') NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
         GROUP BY c.id
         ORDER BY revenue DESC
         LIMIT 5
@@ -1235,7 +1241,7 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
             .all(windowStart)) as { created_at: string }[]
     ).map((r) => r.created_at);
 
-    const { hourCounts, dayCounts } = bucketByLocalHourAndWeekday(
+    const { hourCounts, ordersByDate } = bucketByLocalHourAndDate(
       orderTimestamps,
       timeZone,
       tenantStartTime(),
@@ -1247,10 +1253,10 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
     const busiestHour = pickExtreme(hourCounts, 'max', (c) => c > 0);
     const idlestHour = pickExtreme(hourCounts, 'min', (c) => c > 0);
 
-    // Day-of-week zero counts ARE kept — "closed Mondays" is a real,
-    // useful signal, unlike an overnight hour with no foot traffic.
-    const busiestDay = pickExtreme(dayCounts, 'max', () => true);
-    const idlestDay = pickExtreme(dayCounts, 'min', () => true);
+    const { busiest: busiestDay, idlest: idlestDay } = busiestAndIdlestWeekday(ordersByDate, {
+      ...period,
+      firstOrderDate: firstOrderBusinessDate(db, timeZone, tenantStartTime()),
+    });
 
     res.json({
       windowDays: days,
@@ -1264,12 +1270,8 @@ router.get('/insights', requirePermission('reports.view'), (req: Request, res: R
       topCategories,
       busiestHour: busiestHour ? { hour: busiestHour.index, orderCount: busiestHour.count } : null,
       idlestHour: idlestHour ? { hour: idlestHour.index, orderCount: idlestHour.count } : null,
-      busiestDayOfWeek: busiestDay
-        ? { dayIndex: busiestDay.index, orderCount: busiestDay.count }
-        : null,
-      idlestDayOfWeek: idlestDay
-        ? { dayIndex: idlestDay.index, orderCount: idlestDay.count }
-        : null,
+      busiestDayOfWeek: busiestDay,
+      idlestDayOfWeek: idlestDay,
     });
   } catch (error: any) {
     res.locals.postHogError = error;

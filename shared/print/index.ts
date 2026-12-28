@@ -13,6 +13,7 @@ export * from './direction';
 export * from './bilingual';
 export * from './document';
 export * from './kot-items';
+export * from './kot-layout';
 export * from './kot-time';
 export * from './merchant-template';
 export * from './width';

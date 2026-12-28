@@ -612,7 +612,10 @@ export default function EditOrderItemModal({
             initialInstructions={
               effectiveReplacement?.product.id === customizingProduct.id
                 ? effectiveReplacement.instructions
-                : ''
+                : // The same product keeps its note, so it stays readable when the input is off.
+                  customizingProduct.id === item.product_id
+                  ? (item.special_instructions ?? '')
+                  : ''
             }
             mode="edit"
             onAdd={(prod, qty, addons, instructions, variant) => {

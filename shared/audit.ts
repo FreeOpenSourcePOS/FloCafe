@@ -91,6 +91,7 @@ export const AUDIT_ACTIONS = {
   // Payments, bills, refunds
   'bill.generated': action('payments', 'info', 'bill.created'),
   'bill.split': action('payments', 'notable', 'bill.created'),
+  'bill.split_undone': action('payments', 'notable', 'order.updated'),
   'bill.payment_recorded': action('payments', 'info', 'bill.payment_recorded'),
   'bill.payment_corrected': action('payments', 'critical', 'order.updated'),
   'bill.archived': action('payments', 'notable', 'order.updated'),
@@ -264,6 +265,7 @@ export const AUDIT_ACTIONS = {
   'database.restored': action('security', 'critical'),
   'database.initialized': action('security', 'critical'),
   'database.currency_reset': action('security', 'critical'),
+  'database.cleared': action('security', 'critical'),
   'demo_mode.entered': action('security', 'critical'),
   'demo_mode.exited': action('security', 'critical'),
   'demo_data.reset': action('security', 'notable'),
@@ -433,6 +435,7 @@ export const AUDIT_QUICK_FILTERS: readonly AuditQuickFilter[] = [
       'database.restored',
       'database.initialized',
       'database.currency_reset',
+      'database.cleared',
       'audit.exported',
       'audit.pruned',
     ],

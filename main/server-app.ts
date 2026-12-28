@@ -55,6 +55,7 @@ import {
 import { API_JSON_BODY_LIMIT } from './http-limits';
 import { buildCspHeader } from './csp';
 import { readPosSortSettings } from './lib/pos-sort';
+import { readItemNoteSettings } from '../shared/item-note';
 import { resolveContainedPath } from './lib/path-containment';
 import { RegionalNotConfiguredError, resolveRegionalSnapshot } from './countries';
 import {
@@ -239,6 +240,7 @@ export function startServerApp(): Promise<void> {
         currency_fraction_digits: snapshot.currencyFractionDigits,
         kds_enabled: settings.kds_enabled !== 'false',
         ...readPosSortSettings(settings),
+        ...readItemNoteSettings(settings),
       });
     });
 

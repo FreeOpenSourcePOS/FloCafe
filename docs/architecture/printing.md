@@ -217,7 +217,19 @@ merchant, browser HTML, and WebUSB/tax-bill paths), the banner renders centered,
 `#<number>` in the header block. When the formatted banner text exceeds the printable width of
 narrow or enlarged paper profiles (such as 16-column extra-large KOT), the line layout wraps without
 dropping sequence digits. Signed compliance pack receipts (`pluginReceiptLines`) intentionally omit
-the callout banner.
+the callout banner. The compact kitchen ticket has no banner: the setting sizes its footer number.
+
+### Kitchen ticket layouts
+
+The business setting `kot_layout` (`classic` or `compact`, default `classic`) selects a built-in
+layout. It is a renderer option, not part of `KotDocument`: `printKOT()` reads it for every backend
+ticket, and `usePrinter` passes the hydrated value to `buildKotBytes()`, `generateKotHtml()`, and
+the `rasterize-kot-document` IPC. `shared/print/kot-layout.ts` owns the values, the short order
+number, and the cut feed.
+
+On the backend, compact dividers are a 3-dot solid bitmap when the profile can print raster and a
+dashed text rule otherwise; the WebUSB encoder uses the native box-drawing rule. The raw ESC/POS
+paths feed four lines before the cut instead of the standard five.
 
 ## Transports
 

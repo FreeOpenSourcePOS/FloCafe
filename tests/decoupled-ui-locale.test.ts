@@ -578,6 +578,23 @@ async function runTests() {
     `Expected Spanish date in es-AR WhatsApp message, got: ${esWaMessage}`,
   );
 
+  const bahrain = {
+    ...mockArgentinaTenant,
+    country: 'BH',
+    currency: 'BHD',
+    number_digits: 'locale',
+  };
+  const localWaMessage = getWhatsAppMessage(mockBill as any, bahrain, {}, 'ar-BH');
+  assert.match(localWaMessage, /[\u0660-\u0669]/, 'shared bills default to local digits');
+  const latinWaMessage = getWhatsAppMessage(
+    mockBill as any,
+    { ...bahrain, number_digits: 'latin' },
+    {},
+    'ar-BH',
+  );
+  assert.match(latinWaMessage, /Date: .*2026/, 'the shared bill date uses Latin digits');
+  assert.doesNotMatch(latinWaMessage, /[\u0660-\u0669]/, 'no local digits once Latin is chosen');
+
   const enWaUrl = getWhatsAppShareUrl(
     mockBill as any,
     mockArgentinaTenant,

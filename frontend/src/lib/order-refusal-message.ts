@@ -62,3 +62,10 @@ export function orderRefusalMessage(
   if (!key) return null;
   return UNNAMED.includes(key) ? t(key) : (failure.serverError ?? t(key));
 }
+
+/** The server refused because another order already holds the table. */
+export function isTableTakenError(error: unknown): boolean {
+  const data = (error as { response?: { data?: { display_code?: unknown; code?: unknown } } })
+    ?.response?.data;
+  return data?.display_code === 'table_has_active_order' || data?.code === 'table_occupied';
+}

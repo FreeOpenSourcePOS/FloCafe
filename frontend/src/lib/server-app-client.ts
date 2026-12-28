@@ -1,6 +1,19 @@
+import type { ItemNoteMode } from '@/lib/item-note';
+import type { PosCategorySort, PosItemSort } from '@/lib/pos-sort';
 import axios, { type AxiosInstance } from 'axios';
 
 export const TOKEN_KEY = 'flocafe:server-app-token';
+
+export type ServerAppInfo = {
+  country: string;
+  currency: string;
+  currency_symbol: string;
+  currency_position: 'prefix' | 'suffix';
+  currency_fraction_digits: number;
+  category_sort?: PosCategorySort;
+  item_sort?: PosItemSort;
+  item_note_mode?: ItemNoteMode;
+};
 
 /** Client for the Server App's own origin, signed with this device's session. */
 export function createApi(): AxiosInstance {

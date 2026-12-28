@@ -478,6 +478,56 @@ async function main(): Promise<void> {
   );
   settings.saveAiToolSettings({ disabledReadTools: [] });
 
+  // The trend compares equal numbers of days, however the weeks fall in the range.
+  let nextSaleId = 1000;
+  const seedSales = (start: string, amounts: number[]) =>
+    amounts.forEach((amount, offset) => {
+      if (amount === 0) return;
+      const day = new Date(Date.parse(`${start}T12:00:00Z`) + offset * 86_400_000);
+      const at = day.toISOString().replace('T', ' ').slice(0, 19);
+      const id = nextSaleId++;
+      insertOrder(id, `ORD-T${id}`, 'server-r', 'completed', at);
+      insertBill(id, `B-T${id}`, id, at);
+      db.prepare('UPDATE bills SET paid_amount = ? WHERE id = ?').run(amount, id);
+    });
+  const even = Array(30).fill(1000);
+  seedSales('2021-10-01', even); // Friday
+  seedSales('2021-06-01', even); // Tuesday
+  const rising = Array.from({ length: 14 }, (_, i) => (i + 1) * 100);
+  seedSales('2022-03-01', rising);
+  seedSales('2022-05-02', [1000, 1000, 1000, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000]);
+  seedSales('2022-07-12', [1000]);
+  const trendCases: [string, string, number | null, string][] = [
+    ['2021-10-01', '2021-10-30', 0, 'even sales, short first week'],
+    ['2021-06-01', '2021-06-30', 0, 'even sales, short last week'],
+    ['2022-03-01', '2022-03-14', 175, 'rising sales: 2800 to 7700'],
+    ['2022-03-01', '2022-03-13', 200, 'odd range leaves out the middle day: 2100 to 6300'],
+    ['2022-03-01', '2022-03-02', 100, 'two days inside one week: 100 to 200'],
+    ['2022-03-01', '2022-03-01', null, 'one day has no halves'],
+    ['2022-05-02', '2022-05-15', 66.67, 'days without sales count: 3000 to 5000'],
+    ['2022-07-04', '2022-07-17', null, 'no percent from an empty first half'],
+  ];
+  for (const [start_date, end_date, expected, why] of trendCases) {
+    for (const granularity of ['day', 'week']) {
+      const { data } = run('sales_trend', { start_date, end_date, granularity });
+      assertEqualOrThrow(
+        data.halfOverHalfChangePercent,
+        expected,
+        `trend by ${granularity}, ${why}`,
+      );
+    }
+  }
+  const evenWeeks = run('sales_trend', {
+    start_date: '2021-10-01',
+    end_date: '2021-10-30',
+    granularity: 'week',
+  }).data;
+  assertEqualOrThrow(
+    evenWeeks.series.map((row: any) => `${row.date}=${row.netCollected}`).join(),
+    '2021-09-27=3000,2021-10-04=7000,2021-10-11=7000,2021-10-18=7000,2021-10-25=6000',
+    'trend still lists every week, partial ones included',
+  );
+
   closeDatabase();
   console.log('ai-read-tools: all assertions passed');
 }

@@ -75,7 +75,10 @@ import { getHttpRequestSignal, trackHttpRequestWork } from '../shutdown';
 import { asyncHandler } from '../middleware/async-handler';
 import { normalizeOptionalPhone } from '../lib/phone';
 import { MAX_PDF_HTML_BYTES, renderHtmlToPdfBuffer } from '../services/html-to-pdf';
-import { isPosCategorySort, isPosItemSort, readPosSortSettings } from '../lib/pos-sort';
+import { readPosSortSettings } from '../lib/pos-sort';
+import { choiceSettingError } from '../lib/setting-choices';
+import { normalizeKotLayout } from '../../shared/print/kot-layout';
+import { itemNoteSettingsRoutes } from './item-note-settings';
 import {
   CORE_BILL_TEMPLATES,
   isAvailableBillTemplate,
@@ -95,7 +98,6 @@ import {
   parseStoredLanguagePolicy,
   validateLanguagePolicySetting,
 } from '../lib/print-language-settings';
-import { isThemeMode } from '../title-bar-theme';
 import { VALID_SERVICE_MODELS } from '../services/service-model';
 import {
   ChargeValidationError,
@@ -188,6 +190,7 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   receipt_logo_raster: '',
   printer_trim_decimals: 'false',
   auto_print_kot: 'false',
+  kot_layout: 'classic',
   printer_use_unicode: 'false',
   printer_arabic_shaping: 'false',
   split_checks_enabled: 'false',
@@ -211,6 +214,7 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   // POS catalog ordering: 'saved' keeps the stored sort_order.
   pos_category_sort: 'saved',
   pos_item_sort: 'saved',
+  item_note_mode: 'always',
   // Idle auto-lock timeout in minutes ('0' = off).
   auto_lock_minutes: '0',
   refund_manager_enabled: 'true',
@@ -311,6 +315,7 @@ function businessShape(s: Record<string, string>) {
     bill_show_table_number: s.bill_show_table_number !== 'false',
     bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
     bill_merge_identical_items: s.bill_merge_identical_items !== 'false',
+    kot_layout: normalizeKotLayout(s.kot_layout),
     bill_show_logo: s.bill_show_logo === 'true',
     receipt_logo: s.receipt_logo || '',
     receipt_logo_raster: s.receipt_logo_raster || '',
@@ -893,6 +898,8 @@ router.get(
     }
   },
 );
+
+router.use('/item-notes', itemNoteSettingsRoutes);
 
 // ─── Customer display settings (must come BEFORE /:key wildcard) ────────────
 
@@ -2390,6 +2397,8 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'orders_layout',
   'pos_category_sort',
   'pos_item_sort',
+  'item_note_mode',
+  'kot_layout',
   'require_open_shift',
   'one_shift_per_staff',
   'auto_lock_minutes',
@@ -2741,20 +2750,11 @@ router.put(
       if (req.params.key === 'bill_template' && !isAvailableBillTemplate(value)) {
         return res.status(400).json({ error: 'Unsupported bill template' });
       }
-      if (req.params.key === 'theme_mode' && !isThemeMode(value)) {
-        return res.status(400).json({ error: 'Invalid theme_mode value' });
-      }
       if (req.params.key === 'orders_layout' && !isOrdersLayout(value)) {
         return res.status(400).json({ error: 'orders_layout must be "split" or "cards"' });
       }
-      if (req.params.key === 'pos_category_sort' && !isPosCategorySort(value)) {
-        return res.status(400).json({ error: 'pos_category_sort must be "saved" or "name"' });
-      }
-      if (req.params.key === 'pos_item_sort' && !isPosItemSort(value)) {
-        return res.status(400).json({
-          error: 'pos_item_sort must be "saved", "name", "price_asc" or "price_desc"',
-        });
-      }
+      const choiceError = choiceSettingError(String(req.params.key), value);
+      if (choiceError) return res.status(400).json({ error: choiceError });
       let valueToPersist: unknown = value;
       if (req.params.key === 'auto_lock_minutes') {
         const normalizedAutoLock = normalizeAutoLockMinutes(value);

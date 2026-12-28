@@ -9,6 +9,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ChargesSettingsCard } from '@/components/settings/ChargesSettingsCard';
 import { Toggle } from '@/components/settings/Toggle';
+import { ItemNoteModeRow } from '@/components/settings/ItemNoteModeRow';
 import {
   SettingsControlRow,
   SettingsSectionCard,
@@ -175,6 +176,7 @@ export function PosWorkflowSettingsTab({
               </select>
             }
           />
+          <ItemNoteModeRow disabled={!isAdmin} />
           <SettingsControlRow
             divided
             data-setting-section="pos-scheduled-orders"

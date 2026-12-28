@@ -34,8 +34,8 @@ When running in desktop mode (`NEXT_BUILD_MODE=desktop`), the Next.js frontend i
 
 FloCafe stores customer business data in SQLite via `better-sqlite3`.
 
-- Upgrades must never lose customer data. Never drop, truncate, or reset SQLite database tables in migrations or shortcuts, or in runtime code except through the approved currency reset flow below.
-- The only approved database reset is the owner-only, Master-PIN-gated currency reset flow at `POST /api/db-tools/currency-reset`.
+- Upgrades must never lose customer data. Never drop, truncate, or reset SQLite database tables in migrations or shortcuts, or in runtime code except through the approved flows below.
+- The approved flows are owner-only, Master-PIN-gated and take a backup first: the currency reset at `POST /api/db-tools/currency-reset`, the full reset at `POST /api/db-tools/initialize`, and clearing test transactions at `POST /api/db-tools/purge-transactions`.
 - Migrations must be forward-compatible, safe, and testable on upgrade paths.
 
 ## 6. Backend Authority

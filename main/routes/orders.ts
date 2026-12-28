@@ -127,6 +127,7 @@ import {
   preVerifyKitchenDeliveryPin,
   syncUnpaidBillsForOrder,
 } from './bills';
+import { addItemsToSplitCheck, resolveSplitTarget } from '../services/split-check-items';
 import expressRateLimit from 'express-rate-limit';
 import { randomUUID } from 'crypto';
 import {
@@ -3242,28 +3243,18 @@ router.post(
 
         assertScheduledOrderUnpaidForEdit(db, req.params.id as string, currentOrder);
 
-        if (
-          db
-            .prepare(
-              'SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1',
-            )
-            .get(req.params.id)
-        ) {
-          throw Object.assign(new Error('Items cannot be changed after a check has been split'), {
-            statusCode: 409,
-          });
-        }
         if (['completed', 'cancelled'].includes(currentOrder.status)) {
           throw Object.assign(new Error('Cannot add items to a completed or cancelled order'), {
             statusCode: 400,
           });
         }
+        const splitCheckId = resolveSplitTarget(db, currentOrder.id, body.split_bill_id);
         const settledBill = db
           .prepare(
             `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
           )
           .get(req.params.id) as { payment_status: string } | undefined;
-        if (settledBill) {
+        if (settledBill && splitCheckId === null) {
           throw Object.assign(
             new Error(
               settledBill.payment_status === 'paid'
@@ -3383,7 +3374,25 @@ router.post(
         const existingBill = db
           .prepare("SELECT * FROM bills WHERE order_id = ? AND payment_status != 'paid'")
           .get(req.params.id) as any;
-        if (existingBill) {
+        if (splitCheckId !== null) {
+          addItemsToSplitCheck(db, {
+            order: currentOrder,
+            checkId: splitCheckId,
+            itemIds: insertedItemIds,
+            source: {
+              subtotal,
+              taxAmount: taxRollup.taxAmount,
+              taxBreakdown: JSON.stringify(taxRollup.breakdowns),
+              taxSnapshot: taxRollup.snapshotJson,
+              discountAmount: newDiscountAmount,
+              deliveryCharge: currentOrder.delivery_charge || 0,
+              packagingCharge: syncedPackagingCharge,
+              serviceCharge: syncedServiceCharge,
+              chargesBreakdown: syncedChargesJson,
+              total,
+            },
+          });
+        } else if (existingBill) {
           const pack = getActiveCountryPack(tenantInfo.country);
           const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
             total,
@@ -3414,7 +3423,10 @@ router.post(
           orderId: req.params.id as string,
           actorUserId: idempotencyUserId,
           action: 'items_added',
-          details: { item_ids: insertedItemIds },
+          details: {
+            item_ids: insertedItemIds,
+            ...(splitCheckId !== null && { split_bill_id: splitCheckId }),
+          },
         });
 
         reconcileActiveOrderStatusFromItems(db, req.params.id as string, idempotencyUserId);
@@ -3434,6 +3446,7 @@ router.post(
           order: Object.assign({}, updatedOrder, { items: updatedItems }),
           added_item_ids: insertedItemIds,
           added_items: addedItems,
+          ...(splitCheckId !== null && { split_bill_id: splitCheckId }),
         };
         if (idempotencyKey && requestHash) {
           db.prepare(
@@ -3453,8 +3466,12 @@ router.post(
 
       res.json(result.response);
     } catch (error: any) {
-      res.locals.postHogError = error;
-      console.error('[API] Internal error:', error);
+      // Asking which check gets the items is a normal question, not a fault to report.
+      const asksForCheck = Boolean(error.splitChecks);
+      if (!asksForCheck) {
+        res.locals.postHogError = error;
+        console.error('[API] Internal error:', error);
+      }
       const statusCode = error.statusCode || 500;
       const message = error.statusCode ? error.message : 'Internal server error';
       const point = operationCommitted
@@ -3468,8 +3485,12 @@ router.post(
           point,
           operationCommitted ? 'applied' : 'not_applied',
           message,
+          undefined,
+          undefined,
+          { capture: !asksForCheck },
         ),
         ...(error.code ? { code: error.code } : {}),
+        ...(error.splitChecks ? { split_checks: error.splitChecks } : {}),
       });
     }
   },

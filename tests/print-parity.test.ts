@@ -33,6 +33,7 @@ import {
   formatCompactReceiptLegacy,
 } from './helpers/legacy-thermal-oracle';
 import { printLabel } from '../main/print/print-labels.generated';
+import { splitCheckLabel } from '../shared/split-check';
 import { displayCellWidth } from '../shared/print/width';
 import {
   buildBillPrintContext,
@@ -1032,10 +1033,16 @@ function run(): void {
       const deliveryOrder = { ...order, type: 'delivery', delivery_address: deliveryAddress };
       return { deliveryOrder, deliveryBill: { ...bill, order: deliveryOrder } };
     };
-    const renderAll = (deliveryAddress: string): Array<[string, string]> => {
+    const renderAll = (
+      deliveryAddress: string,
+      billFields: Record<string, unknown> = {},
+    ): Array<[string, string]> => {
       const { deliveryOrder, deliveryBill } = deliveryFixtures(deliveryAddress);
+      const splitLabel = splitCheckLabel(billFields);
+      if (splitLabel) Object.assign(deliveryOrder, { partner_lines: [splitLabel] });
       const fixture = {
         ...deliveryBill,
+        ...billFields,
         order: { ...deliveryOrder, customer: { name: 'Asha Kumar', phone: '+91 98765 43210' } },
       };
       return [
@@ -1138,6 +1145,21 @@ function run(): void {
       warn(
         normalized.includes(normalizeSemanticContent('Asha Kumar')),
         `${renderer}: keeps the customer name in the block`,
+      );
+    }
+
+    // Every path names the guest on a split check, and only on a split check.
+    const guest = { split_group_id: 'grp-1', split_label: 'Guest Seven' };
+    for (const [renderer, text] of renderAll(SHORT_ADDRESS, guest)) {
+      warn(
+        normalizeSemanticContent(text).includes(normalizeSemanticContent('Guest Seven')),
+        `${renderer}: prints the split check label`,
+      );
+    }
+    for (const [renderer, text] of renderAll(SHORT_ADDRESS, { ...guest, split_group_id: null })) {
+      warn(
+        !normalizeSemanticContent(text).includes(normalizeSemanticContent('Guest Seven')),
+        `${renderer}: an unsplit bill prints no label`,
       );
     }
 

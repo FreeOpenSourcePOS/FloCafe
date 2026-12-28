@@ -26,5 +26,5 @@
     "collapsible": true,
     "defaultOpen": true
   },
-  "instructions": "Review PRs against FloCafe core architectural invariants and guidelines documented in AGENTS.md and docs/reference/product-invariants.md. Pay particular attention to offline-first invariants, ensuring orders are never ownership-gated by user_id, respecting configurable permissions without hardcoding roles, preserving customer data across migrations (the only approved database reset is the owner Master-PIN currency-reset flow at /api/db-tools/currency-reset), and honoring the static export boundary for desktop frontend."
+  "instructions": "Review PRs against FloCafe core architectural invariants and guidelines documented in AGENTS.md and docs/reference/product-invariants.md. Pay particular attention to offline-first invariants, ensuring orders are never ownership-gated by user_id, respecting configurable permissions without hardcoding roles, preserving customer data across migrations (the only approved flows that delete data are the owner Master-PIN routes currency-reset, initialize and purge-transactions under /api/db-tools), and honoring the static export boundary for desktop frontend."
 }

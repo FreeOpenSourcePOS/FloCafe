@@ -34,6 +34,7 @@ import type { Bill, Order, OrderItem } from '@/lib/types';
 import { formatItemHeading } from './item-heading';
 import { driveThroughKotNotes, driveThroughPrintLines } from '@/lib/drive-through';
 import { billLineItems } from '../../../../shared/bill-item-consolidation';
+import { splitCheckLabel } from '../../../../shared/split-check';
 
 /** Business contact facts and visibility flags for one bill print run. */
 export interface BillBusinessOptions {
@@ -324,11 +325,11 @@ export function buildFrontendBillDocument(
     ...(opts.trimDecimals !== undefined ? { trimDecimals: opts.trimDecimals } : {}),
   });
   const laneLabel = printLabelResolver('pos.dtLane', languages[0]);
-  const partnerLines = driveThroughPrintLines(
-    bill.order,
-    laneLabel,
-    printLabelResolver('pos.dtPlate', languages[0]),
-  );
+  const plateLabel = printLabelResolver('pos.dtPlate', languages[0]);
+  const partnerLines = [
+    splitCheckLabel(bill),
+    ...driveThroughPrintLines(bill.order, laneLabel, plateLabel),
+  ].filter(Boolean);
   return buildBillDocument(
     { ...printData, order: { ...printData.order, partnerLines } },
     printContext,

@@ -121,9 +121,15 @@ test('floorplan editor: drag table onto map, save, persist after reload', async 
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(chipT1).toHaveAttribute('style', styleBefore!);
 
-  // T2 (Ground) and T3 (First) remain unplaced on their own floors
+  // T2 (Ground) and T3 (First) remain unplaced on their own floors; T3 is
+  // offered here only under the floor it is on now.
   await expect(page.getByTestId('floorplan-tray-T2')).toBeVisible();
-  await expect(page.getByTestId('floorplan-tray-T3')).toBeHidden();
+  await expect(
+    page.getByRole('group', { name: 'On First' }).getByTestId('floorplan-tray-T3'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('group', { name: 'On First' }).getByTestId('floorplan-tray-T2'),
+  ).toHaveCount(0);
 
   // Switching floors shows the other floor's tables
   await tabs.getByRole('button', { name: 'First' }).click();

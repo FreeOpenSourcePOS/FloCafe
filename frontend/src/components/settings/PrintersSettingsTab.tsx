@@ -39,6 +39,7 @@ import { printerService } from '@/lib/printer/PrinterService';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import type { PrinterTextSize } from '@print/text-size';
+import { KotTicketRows } from './KotTicketRows';
 import { LogoPrintWarning } from './LogoPrintWarning';
 import { normalizePrinterWidthValue } from '@/lib/printer/paper-width';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
@@ -1058,24 +1059,12 @@ export function PrintersSettingsTab({
                 : t('printMethodBrowserHint')}
             </p>
           </div>
-          <div
-            data-setting-section="kot-printing"
-            className="flex items-center justify-between gap-4 border-t border-border pt-4 rounded-lg"
-          >
-            <div className="flex-1 min-w-0">
-              <p className="font-medium text-foreground">{t('kotPrintingEnabledToggle')}</p>
-              <p className="text-sm text-muted-foreground">{t('kotPrintingEnabledToggleHint')}</p>
-            </div>
-            <Toggle
-              value={kotPrintingEnabledSetting}
-              label={t('kotPrintingEnabledToggle')}
-              disabled={!isAdmin || savingKotPrintingEnabled}
-              onChange={(v) => {
-                if (!isAdmin || savingKotPrintingEnabled) return;
-                void saveKotPrintingEnabled(v);
-              }}
-            />
-          </div>
+          <KotTicketRows
+            enabled={kotPrintingEnabledSetting}
+            disabled={!isAdmin}
+            saving={savingKotPrintingEnabled}
+            onEnabledChange={saveKotPrintingEnabled}
+          />
           <div
             className={`flex items-center justify-between gap-4 ${
               !kotPrintingEnabledSetting ? 'opacity-50' : ''

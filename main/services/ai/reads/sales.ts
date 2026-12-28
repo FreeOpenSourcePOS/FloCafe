@@ -128,11 +128,10 @@ export function salesTrend(_ctx: unknown, args: ToolArgs) {
   const series = [...buckets.values()]
     .sort((x, y) => x.date.localeCompare(y.date))
     .map((row) => ({ ...row, netCollected: roundMoney(row.netCollected, fractionDigits) }));
-  const half = Math.floor(series.length / 2);
-  const firstHalf = series.slice(0, half).reduce((sum, row) => sum + row.netCollected, 0);
-  const secondHalf = series
-    .slice(series.length - half)
-    .reduce((sum, row) => sum + row.netCollected, 0);
+  // Halves are counted in days because the first and last week can be partial.
+  const half = Math.floor(days.length / 2);
+  const firstHalf = days.slice(0, half).reduce((sum, day) => sum + day.netCollected, 0);
+  const secondHalf = days.slice(days.length - half).reduce((sum, day) => sum + day.netCollected, 0);
   const sorted = [...series].sort((x, y) => y.netCollected - x.netCollected);
   return {
     data: {
@@ -145,7 +144,7 @@ export function salesTrend(_ctx: unknown, args: ToolArgs) {
       totals: totals(days, fractionDigits),
       best: sorted[0] ?? null,
       worst: sorted.length > 0 ? sorted[sorted.length - 1] : null,
-      // Compares the first and last halves of the range; needs at least two buckets.
+      // Needs at least two days; an odd number of days leaves out the middle one.
       halfOverHalfChangePercent: half > 0 ? percentChange(firstHalf, secondHalf) : null,
     },
   };

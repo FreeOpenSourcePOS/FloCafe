@@ -140,6 +140,7 @@ async function main() {
       method,
       headers: {
         'Content-Type': 'application/json',
+        Connection: 'close',
         Authorization: `Bearer ${owner.token}`,
       },
       body: body === undefined ? undefined : JSON.stringify(body),

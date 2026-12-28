@@ -99,6 +99,7 @@ export interface TaxRollup {
 }
 
 import {
+  isUnexpectedlyUntaxed,
   TaxEngine,
   applyPayableRounding,
   canonical,
@@ -364,10 +365,7 @@ export interface DocumentTaxResult {
   chargeTaxes: ChargeTaxSummary;
 }
 
-/**
- * Evaluates document-scoped taxes across all items and configured charges in a
- * single TaxEngine.calculate invocation, preserving document remainder allocation.
- */
+/** Taxes all items and charges in one engine call, preserving document remainder allocation. */
 export function calculateDocumentTaxes(
   tenant: TenantInfo,
   input: DocumentTaxCalculationInput,
@@ -505,7 +503,7 @@ export function calculateDocumentTaxes(
   for (let k = 0; k < itemEntries.length; k++) {
     const line = calculation.lines[k];
     const entry = itemEntries[k];
-    if (line.taxBehavior !== 'exempt' && line.components.length === 0) {
+    if (isUnexpectedlyUntaxed(pack!, line)) {
       throw Object.assign(
         new Error(
           `Tax calculation failed: no tax rules apply to category ${line.categoryId} for business type ${tenant.business_type}`,
@@ -551,7 +549,7 @@ export function calculateDocumentTaxes(
     const k = itemEntries.length + idx;
     const line = calculation.lines[k];
     const charge = activeCharges[idx];
-    if (line.taxBehavior !== 'exempt' && line.components.length === 0) {
+    if (isUnexpectedlyUntaxed(pack!, line)) {
       throw Object.assign(
         new Error(
           `Tax calculation failed: no tax rules apply to ${charge.kind} category ${line.categoryId}`,

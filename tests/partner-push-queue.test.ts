@@ -162,6 +162,8 @@ async function main() {
   stop();
   adapter.pushAvailability = original;
   closeDatabase();
+  // The retry timer can tick after the store has closed
+  assertEqualOrThrow(await queue.processPartnerPushQueue(), 0, 'a closed database skips the retry');
   fs.rmSync(testDir, { recursive: true, force: true });
   console.log('partner push queue checks passed');
 }

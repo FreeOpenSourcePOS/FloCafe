@@ -52,6 +52,15 @@ separately where a jurisdiction does.
 A resolved category id that the pack does not define is an error, not a silent zero. The engine
 throws rather than falling through to `unclassified`.
 
+An `inclusive`, `exclusive`, or `exempt` behavior on the line wins. Otherwise (`country_default` or
+unset), the category's `defaultBehavior` applies, then the pack's `inclusivePricingDefault`.
+
+A category that no rule covers is untaxed on purpose: its lines carry no components and owe no tax.
+When a category does have rules but their conditions exclude all of them for a taxable line,
+`calculateDocumentTaxes()` refuses the transaction with HTTP 400 instead of charging no tax. It also
+refuses taxable lines under a pack with no rules at all, such as the generic fallback, so changing
+country cannot silently turn a categorized product untaxed.
+
 ## Rounding
 
 Two independent policies decide how amounts round, and they are set separately on the pack.

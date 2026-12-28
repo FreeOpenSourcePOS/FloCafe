@@ -1,12 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { callOutNameFor } from '../services/drive-through';
 import { receiptExtraLines } from '../services/receipt-extra-lines';
+import { mayPrintBills } from '../services/bill-print-access';
 import {
   getDatabase,
   now,
   attachEffectiveAddons,
   isKotPrintingEnabled,
-  isServerBillPrintingEnabled,
   parseItemJson,
 } from '../db';
 import { getOrderWithItems } from './bills';
@@ -1123,16 +1123,15 @@ router.post(
 );
 
 // POST /api/printers/print-bill — print bill via backend (desktop app).
-// `sales` gets the server role past this gate; the setting check below decides if it's actually allowed.
+// The server role also needs `bills.print` or the store-wide server bill printing setting.
 router.post(
   '/print-bill',
   requirePermission('printing.execute'),
   asyncHandler(async (req: Request, res: Response) => {
-    const authUser = (req as any).user;
-    if (authUser?.role === 'server' && !isServerBillPrintingEnabled()) {
+    if (!mayPrintBills((req as any).user)) {
       return res.status(403).json({
         error:
-          'Bill printing is disabled for the server role. An owner or manager can enable it in Settings.',
+          'Bill printing is disabled for the server role. Allow it in Staff permissions or Server App settings.',
         code: 'BILL_PRINTING_DISABLED',
       });
     }
@@ -1331,7 +1330,7 @@ router.post(
       // Resolves primary and optional secondary receipt languages from tenant policy.
       const receiptLanguages = resolveTenantReceiptLanguages(db);
       console.log('[Print Bill] Preparing receipt', { template: billTemplate || 'classic' });
-      order.partner_lines = receiptExtraLines(db, order, receiptLanguages.primary);
+      order.partner_lines = receiptExtraLines(db, order, receiptLanguages.primary, bill);
 
       if (preview === true) {
         // Previews and prints share the same document formatting pipeline.

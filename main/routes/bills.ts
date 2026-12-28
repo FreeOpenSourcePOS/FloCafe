@@ -21,6 +21,8 @@ import {
 } from '../db';
 import { asyncHandler } from '../middleware/async-handler';
 import { billRetentionRoutes } from './bill-retention';
+import { billSplitUndoRoutes } from './bill-split-undo';
+import { isSettledCheck } from '../../shared/split-check';
 import { notifyKdsUpdate, notifyOrderUpdated } from '../services/kds';
 import { printReceipt } from '../services/receipt';
 import { isOrderPrepaidById } from '../services/service-model';
@@ -165,6 +167,7 @@ import { orderTableName } from '../services/order-table-name';
 
 const router = Router();
 router.use(billRetentionRoutes);
+router.use(billSplitUndoRoutes);
 
 function structuredBillFailure(
   req: Request,
@@ -1090,7 +1093,7 @@ interface TaxSnapshotAllocationResult {
   exclusiveTaxMinors: number[] | null;
 }
 
-function allocateTaxSnapshotsWithTax(
+export function allocateTaxSnapshotsWithTax(
   sourceRaw: unknown,
   weights: number[],
   snapshotWeights?: Array<number[] | null>,
@@ -1332,7 +1335,7 @@ function getAllocatedOtherChargeTotals(
   );
 }
 
-function allocateTaxBreakdown(
+export function allocateTaxBreakdown(
   sourceBreakdownRaw: any,
   checkTaxMinors: number[],
   weights: number[],
@@ -1503,7 +1506,7 @@ function allocateTaxBreakdown(
   return result;
 }
 
-interface OrderBillSyncValues {
+export interface OrderBillSyncValues {
   subtotal: number;
   taxAmount: number;
   taxBreakdown: string | null;
@@ -1670,7 +1673,7 @@ function allocateLegacyTaxContribution(
   return { legacySourceTaxMinor, legacyTaxMinors, legacyExclusiveTaxMinors };
 }
 
-function getSplitBillAllocationWeights(
+export function getSplitBillAllocationWeights(
   db: ReturnType<typeof getDatabase>,
   orderId: number | string,
   bills: any[],
@@ -1747,7 +1750,7 @@ function getSplitBillAllocationWeights(
   };
 }
 
-function getBillItemWeights(
+export function getBillItemWeights(
   db: ReturnType<typeof getDatabase>,
   bills: any[],
   itemId: number,
@@ -1799,7 +1802,7 @@ function resolveSplitTaxAllocations(
   return { taxMinors: fallbackTaxMinors, exclusiveTaxMinors: null };
 }
 
-function getTaxBreakdownWeights(
+export function getTaxBreakdownWeights(
   sourceRaw: unknown,
   items: any[],
   itemWeights: (item: any) => number[],
@@ -1862,15 +1865,7 @@ export function syncUnpaidBillsForOrder(
     .prepare('SELECT * FROM bills WHERE order_id = ? ORDER BY id')
     .all(orderId) as any[];
   const splitBills = bills.some((bill) => bill.split_group_id);
-  const settledSplitBill = (bill: {
-    paid_amount?: number | string | null;
-    payment_status?: string;
-    total?: number | string | null;
-  }) =>
-    Number(bill.paid_amount || 0) > 0 ||
-    (bill.payment_status === 'paid' && Number(bill.total || 0) > 0) ||
-    (bill.payment_status !== 'unpaid' && bill.payment_status !== 'paid');
-  if (splitBills && bills.some(settledSplitBill)) {
+  if (splitBills && bills.some(isSettledCheck)) {
     throw Object.assign(new Error('Cannot modify an order after a split check is paid'), {
       statusCode: 409,
     });

@@ -4,6 +4,7 @@ import {
   type AppendAttemptStorage,
 } from './append-attempt';
 import { classifyOrderRequestFailure } from './order-attempt';
+import { getSplitCheckOptions } from './split-check-options';
 import { orderRefusalMessage, type OrderRefusalKey } from './order-refusal-message';
 import { isKotItemPending } from '@print/document';
 import { isTerminalItemStatus } from '../../../shared/order-item-status';
@@ -46,7 +47,10 @@ export type PendingAppendResolution =
   | { kind: 'refused'; attempt: AppendAttempt; error: unknown; cleared: boolean }
   | { kind: 'unknown'; attempt: AppendAttempt; error: unknown };
 
-/** Resends a stored attempt once with its own key and operation id; the server replays if it committed. */
+/**
+ * Resends a stored attempt once with its own key and operation id; the server replays if it committed.
+ * A reply that only asks which split check to use keeps the attempt, so the items are not lost.
+ */
 export async function resolvePendingAppend(
   storage: AppendAttemptStorage,
   attempt: AppendAttempt,
@@ -56,7 +60,7 @@ export async function resolvePendingAppend(
     const { data } = await send(attempt);
     return { kind: 'applied', attempt, data, cleared: clearAppendAttempt(storage, attempt) };
   } catch (error) {
-    return isDefinitiveAppendRefusal(error, attempt)
+    return isDefinitiveAppendRefusal(error, attempt) && !getSplitCheckOptions(error)
       ? { kind: 'refused', attempt, error, cleared: clearAppendAttempt(storage, attempt) }
       : { kind: 'unknown', attempt, error };
   }

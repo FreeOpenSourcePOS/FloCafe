@@ -206,6 +206,20 @@ function matchesRule(rule: TaxRule, input: TaxEngineInput, categoryId: string): 
   return true;
 }
 
+/** True when a taxable line got no tax and the pack does not show that this was intended. */
+export function isUnexpectedlyUntaxed(pack: CountryPack, line: TaxLineResult): boolean {
+  if (line.taxBehavior === 'exempt' || line.components.length > 0) return false;
+  const category = pack.categories.find((entry) => entry.id === line.categoryId);
+  // An uncovered category is untaxed on purpose, unless the whole pack has no rules: that is the
+  // generic fallback, and zero tax there would hide a missing tax setup.
+  return (
+    !category ||
+    pack.rules.length === 0 ||
+    category.ruleIds.length > 0 ||
+    pack.rules.some((rule) => rule.categoryIds.includes(category.id))
+  );
+}
+
 function topologicalRules(rules: TaxRule[]): TaxRule[] {
   const byId = new Map(rules.map((rule) => [rule.id, rule]));
   const visiting = new Set<string>();
@@ -270,7 +284,11 @@ function calculateRawLine(input: TaxEngineInput, line: TaxEngineLine): RawLine {
     throw new Error(`Line ${line.lineId} resolved unknown tax category ${resolution.categoryId}`);
   }
 
-  const requestedBehavior = line.taxBehavior || category?.defaultBehavior || 'country_default';
+  // 'country_default' is the unset value, so it defers to the category before the pack.
+  const requestedBehavior =
+    line.taxBehavior && line.taxBehavior !== 'country_default'
+      ? line.taxBehavior
+      : category?.defaultBehavior || 'country_default';
   const behavior: RawLine['behavior'] =
     requestedBehavior === 'country_default'
       ? input.pack.inclusivePricingDefault

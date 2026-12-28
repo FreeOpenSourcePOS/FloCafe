@@ -43,6 +43,7 @@ const {
 } = require('../main/db');
 const { getJWTSecret } = require('../main/routes/auth');
 const { reportRoutes } = require('../main/routes/reports');
+const { shiftDate } = require('../main/services/ai/reads/common');
 
 let passed = 0;
 let failed = 0;
@@ -732,6 +733,182 @@ async function main() {
         table2?.last_order_at,
         null,
         'table with only cancelled orders has null last_order_at',
+      );
+    }
+
+    console.log('\n12. Voided and refunded items excluded from top categories');
+    {
+      const today = localDateInTimezone(new Date(), 'Asia/Kolkata');
+      const cashierOrderDate = localDateInTimezone(
+        parseDbTimestamp(cashierRevenueCreatedAt),
+        'Asia/Kolkata',
+      );
+      const addBurgers = (quantity: number, sign: 1 | -1, status: string) =>
+        db
+          .prepare(`
+          INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, subtotal, tax_amount, total, status, created_at, updated_at)
+          VALUES (?, 'prod-burger', 'Burger', ?, ?, ?, 0, ?, ?, ?, ?)
+        `)
+          .run(
+            categoryOrderId,
+            sign * 200,
+            quantity,
+            sign * 200 * quantity,
+            sign * 200 * quantity,
+            status,
+            now(),
+            now(),
+          );
+      // Written the way a void and an item refund store them: the original line plus a mirror line.
+      addBurgers(2, 1, 'voided');
+      addBurgers(2, -1, 'void_adjustment');
+      addBurgers(4, 1, 'refunded');
+      addBurgers(4, -1, 'void_adjustment');
+
+      for (const query of [`start_date=${cashierOrderDate}&end_date=${today}`, 'days=30']) {
+        const insightsRes = await request(app)
+          .get(`/api/reports/insights?${query}`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+        assertEqual(insightsRes.status, 200, `insights?${query} returns 200`);
+        const categories = insightsRes.body.topCategories ?? [];
+        const food = categories.find((c: any) => c.name === 'Food');
+        const drinks = categories.find((c: any) => c.name === 'Drinks');
+        assertEqual(categories[0]?.name, 'Food', `Food stays the top category (${query})`);
+        assertEqual(food?.quantity, 2, `Food quantity leaves out voids and refunds (${query})`);
+        assertEqual(food?.revenue, 400, `Food revenue leaves out voids and refunds (${query})`);
+        // Section 11 added Tea to a cancelled order, and Tea lines with each terminal status.
+        assertEqual(drinks?.quantity, 5, `Drinks quantity leaves out a cancelled order (${query})`);
+        assertEqual(drinks?.revenue, 100, `Drinks revenue leaves out a cancelled order (${query})`);
+      }
+    }
+
+    console.log('\n13. Weekdays are compared by orders per finished day, not by total');
+    {
+      const weekdaysOf = async (query: string) => {
+        const insightsRes = await request(app)
+          .get(`/api/reports/insights?${query}`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+        assertEqual(insightsRes.status, 200, `insights?${query} returns 200`);
+        const { busiestDayOfWeek: busiest, idlestDayOfWeek: idlest } = insightsRes.body;
+        const text = (day: any) =>
+          day && `${day.dayIndex}: ${day.orderCount} orders, ${day.averageOrdersPerDay} a day`;
+        return `busiest ${text(busiest)} / idlest ${text(idlest)}`;
+      };
+      let sequence = 0;
+      const addOrders = (date: string, count: number) => {
+        for (let n = 0; n < count; n++) {
+          // 06:30 UTC is noon in Kolkata.
+          insertOrder.run(
+            `ORD-WD-${++sequence}`,
+            bucketUserId,
+            `${date} 06:30:00`,
+            `${date} 06:30:00`,
+            null,
+            null,
+          );
+        }
+      };
+
+      // 2025-11-24 (Monday) to 2025-12-23 (Tuesday) is 30 days: five Mondays and Tuesdays, four of
+      // every other weekday. Totals: Mon 25, Tue 15, Wed to Fri 16, 16, 24, Sat 20, Sun 14.
+      // The shop opened a week earlier, so a day without orders in the ranges below is a quiet day.
+      addOrders('2025-11-17', 1);
+      const perWeekday = [3.5, 5, 3, 4, 4, 6, 5];
+      for (let offset = 0; offset < 30; offset++) {
+        const date = shiftDate('2025-11-24', offset);
+        const weekday = (offset + 1) % 7;
+        const alternating = Math.floor(offset / 7) % 2 === 0 ? 0.5 : -0.5;
+        addOrders(date, perWeekday[weekday] + (weekday === 0 ? alternating : 0));
+      }
+      assertEqual(
+        await weekdaysOf('start_date=2025-11-24&end_date=2025-12-23'),
+        'busiest 5: 24 orders, 6 a day / idlest 2: 15 orders, 3 a day',
+        'Friday beats Monday although Monday has more orders in total; Tuesday is quieter than Sunday',
+      );
+      assertEqual(
+        await weekdaysOf('start_date=2025-11-24&end_date=2025-12-21'),
+        'busiest 5: 24 orders, 6 a day / idlest 2: 12 orders, 3 a day',
+        'whole weeks give the same weekdays as their totals',
+      );
+      assertEqual(
+        await weekdaysOf('start_date=2025-11-24&end_date=2025-11-26'),
+        'busiest 1: 5 orders, 5 a day / idlest 2: 3 orders, 3 a day',
+        'a Monday to Wednesday range names no weekday outside the range',
+      );
+      assertEqual(
+        await weekdaysOf('start_date=2025-11-22&end_date=2025-11-25'),
+        'busiest 1: 5 orders, 5 a day / idlest 0: 0 orders, 0 a day',
+        'a weekday in the range without orders is still the idlest',
+      );
+      assertEqual(
+        await weekdaysOf('start_date=2025-11-24&end_date=2025-12-02'),
+        'busiest 5: 6 orders, 6 a day / idlest 2: 6 orders, 3 a day',
+        'a one-off weekday is compared with one that comes up twice',
+      );
+
+      // The dashboard default: the last 30 days. The weekdays of yesterday and the day before come
+      // up five times, the others four; today's weekday also has today, which is still running.
+      db.prepare(`UPDATE orders SET status = 'cancelled'`).run();
+      const today = localDateInTimezone(new Date(), 'Asia/Kolkata');
+      const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+      const perDaysAgo = [4, 4, 5, 6, 3, 4, 4];
+      for (let daysAgo = 1; daysAgo <= 30; daysAgo++) {
+        addOrders(shiftDate(today, -daysAgo), perDaysAgo[daysAgo % 7]);
+      }
+      const threeDaysAgo = weekdayOf(shiftDate(today, -3));
+      const fourDaysAgo = weekdayOf(shiftDate(today, -4));
+      const expected30Days = `busiest ${threeDaysAgo}: 24 orders, 6 a day / idlest ${fourDaysAgo}: 12 orders, 3 a day`;
+      assertEqual(
+        await weekdaysOf('days=30'),
+        expected30Days,
+        'days=30 before the first order of today: a day without orders yet is not a quiet day',
+      );
+      assertEqual(
+        await weekdaysOf(`start_date=${today}&end_date=${today}`),
+        'busiest null / idlest null',
+        'only today: nothing finished to compare yet',
+      );
+      // 16 + 20 orders over five days would be 7.2 a day.
+      for (let n = 0; n < 20; n++) {
+        insertOrder.run(`ORD-WD-TODAY-${n}`, bucketUserId, now(), now(), null, null);
+      }
+      assertEqual(await weekdaysOf('days=30'), expected30Days, 'days=30 leaves out a busy today');
+      // The month view asks for the whole month, so its end can be in the future.
+      assertEqual(
+        await weekdaysOf(`start_date=${shiftDate(today, -4)}&end_date=${shiftDate(today, 20)}`),
+        `busiest ${threeDaysAgo}: 6 orders, 6 a day / idlest ${fourDaysAgo}: 3 orders, 3 a day`,
+        'today and the days still to come are not counted as quiet days',
+      );
+
+      // A shop whose first order was ten days ago: 5 orders a day, except 8 a day on one weekday
+      // and 2 a day on another, each of which came up twice.
+      db.prepare(`UPDATE orders SET status = 'cancelled'`).run();
+      assertEqual(
+        await weekdaysOf('days=30'),
+        'busiest null / idlest null',
+        'a shop with only cancelled orders has nothing to compare',
+      );
+      const newShopPerDaysAgo = [5, 8, 2, 5, 5, 5, 5];
+      for (let daysAgo = 1; daysAgo <= 10; daysAgo++) {
+        addOrders(shiftDate(today, -daysAgo), newShopPerDaysAgo[daysAgo % 7]);
+      }
+      const expectedNewShop = `busiest ${weekdayOf(shiftDate(today, -1))}: 16 orders, 8 a day / idlest ${weekdayOf(shiftDate(today, -2))}: 4 orders, 2 a day`;
+      assertEqual(
+        await weekdaysOf('days=30'),
+        expectedNewShop,
+        'days before the first order do not lower the averages of a new shop',
+      );
+      assertEqual(
+        await weekdaysOf(`start_date=${shiftDate(today, -20)}&end_date=${shiftDate(today, -11)}`),
+        'busiest null / idlest null',
+        'a range before the first order has nothing to compare',
+      );
+      // An empty timestamp sorts before every real one.
+      insertOrder.run('ORD-WD-UNREADABLE', bucketUserId, '', now(), null, null);
+      assertEqual(
+        await weekdaysOf('days=30'),
+        expectedNewShop,
+        'an order with an unreadable timestamp is not taken as the first order',
       );
     }
   } finally {

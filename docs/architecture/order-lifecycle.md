@@ -199,11 +199,11 @@ or combined stations:
 Three surfaces apply discounts, all gated by the discount permission for their scope and by the same
 settings:
 
-| Surface    | Endpoint                                       | Notes                                                                                                                                                                                          |
-| ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surface    | Endpoint                                       | Notes                                                                                                                                                                                                 |
+| ---------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Order      | `PATCH /api/orders/:id/discount`               | Percentage or flat amount against the item subtotal; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders return `400`.               |
 | Order item | `PATCH /api/orders/:id/items/:itemId/discount` | One line; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders or cancelled, voided, void-adjustment, or refunded items return `400`. |
-| Bill       | `POST /api/bills/:id/applyDiscount`            | Recomputes the bill and order; paid bills return `400`, split or refunded bills, completed or cancelled orders, and discounts below collected payments return `409`.                           |
+| Bill       | `POST /api/bills/:id/applyDiscount`            | Recomputes the bill and order; paid bills return `400`, split or refunded bills, completed or cancelled orders, and discounts below collected payments return `409`.                                  |
 
 Common rules, enforced in the handlers:
 
@@ -327,8 +327,17 @@ rules:
   cart remains, or `available` otherwise), and records `converted_to_takeaway` in `order_audit_log`.
 
 A split order can have multiple bills, each with its own payments and balance. An order completes
-only once every bill of the order is settled; the API reference documents split eligibility and
-limits.
+only once every bill of the order is settled. While any check is unpaid, the table checkout and the
+order detail panel print each check separately with its own items, totals, and `split_label`.
+Printing changes no payment state. `POST /api/bills/:id/undo-split` merges the checks back into the
+original bill until a payment is recorded on any of them, and audits the removed bill numbers.
+
+Items can still be added to a split order. With several open checks the request must name one
+(`split_bill_id`), otherwise it is refused with `SPLIT_CHECK_REQUIRED` and nothing is saved; with one
+open check left the items go there. While no check is paid, all checks are re-shared from the order.
+Once any check holds money, only the chosen check changes, by exactly what the order changed, and paid
+checks stay unchanged. A refunded check, or every check paid, refuses the addition. The API reference
+documents split eligibility and limits.
 
 ## Payments
 

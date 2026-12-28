@@ -310,6 +310,83 @@ async function main() {
     assertEqualOrThrow(stillThere.n, 2, 'Tables land on "Mezz"');
     console.log(`   ✓ "Mezzanine Level" → "Mezz" via ${encodedFloorEscaped}`);
 
+    console.log('\n─── Tables list in natural name order ───');
+    for (const number of ['Table10', 'Table2', 'table1', 'Table9']) {
+      db.prepare(
+        `INSERT INTO tables (id, number, capacity, floor, created_at, updated_at)
+         VALUES (?, ?, 4, 'Natural', ?, ?)`,
+      ).run(`tbl-nat-${number}`, number, now(), now());
+    }
+    const natural = await api(baseUrl, '/api/tables?floor=Natural', { headers: ownerAuth });
+    assertEqualOrThrow(
+      natural.data.tables.map((table: { name: string }) => table.name).join(','),
+      'table1,Table2,Table9,Table10',
+      'numbers inside table names sort by value',
+    );
+
+    console.log('\n─── PATCH /positions moves a table between floors ───');
+    db.prepare(
+      `INSERT INTO tables (id, number, capacity, floor, status, created_at, updated_at)
+       VALUES ('tbl-move', 'MV1', 4, NULL, 'occupied', ?, ?)`,
+    ).run(now(), now());
+    db.prepare(
+      "INSERT INTO orders (order_number, table_id, status) VALUES ('MV-O1', 'tbl-move', 'pending')",
+    ).run();
+    const orderBefore = db.prepare("SELECT * FROM orders WHERE order_number = 'MV-O1'").get();
+    const patchPositions = (position: Record<string, unknown>, headers = ownerAuth) =>
+      api(baseUrl, '/api/tables/positions', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          positions: [{ id: 'tbl-move', position_x: 20, position_y: 30, ...position }],
+        }),
+      });
+    const movedRow = () =>
+      db
+        .prepare("SELECT floor, position_x, position_y, status FROM tables WHERE id = 'tbl-move'")
+        .get() as Record<string, unknown>;
+
+    const badFloor = await patchPositions({ floor: 7 });
+    assertEqualOrThrow(badFloor.status, 400, 'a non-text floor is rejected');
+    assertEqualOrThrow(movedRow().position_x, null, 'a rejected move writes nothing');
+    const denied = await patchPositions(
+      { floor: 'Patio' },
+      { Authorization: `Bearer ${cashierToken}` },
+    );
+    assertEqualOrThrow(denied.status, 403, 'cashier cannot move tables');
+
+    const onto = await patchPositions({ floor: '  Patio ' });
+    assertEqualOrThrow(onto.status, 200, 'the move is saved');
+    assertEqualOrThrow(movedRow().floor, 'Patio', 'floor is trimmed and saved');
+    assertEqualOrThrow(movedRow().position_x, 20, 'position is saved with the floor');
+    assertEqualOrThrow(movedRow().status, 'occupied', 'status is untouched');
+    assertEqualOrThrow(
+      JSON.stringify(db.prepare("SELECT * FROM orders WHERE order_number = 'MV-O1'").get()),
+      JSON.stringify(orderBefore),
+      'the active order is untouched',
+    );
+
+    const lastFloorChanges = () => {
+      const row = db
+        .prepare(
+          "SELECT details_json FROM audit_log WHERE action = 'table.moved' ORDER BY rowid DESC",
+        )
+        .get() as { details_json: string };
+      return JSON.stringify(JSON.parse(row.details_json).floor_changes);
+    };
+    assertEqualOrThrow(
+      lastFloorChanges(),
+      JSON.stringify([{ id: 'tbl-move', previous_floor: null, floor: 'Patio' }]),
+      'the audit names both floors',
+    );
+    await patchPositions({ floor: 'Patio' });
+    assertEqualOrThrow(lastFloorChanges(), '[]', 'an unchanged floor is not a floor change');
+
+    await patchPositions({ position_x: 40 });
+    assertEqualOrThrow(movedRow().floor, 'Patio', 'omitting floor keeps it');
+    await patchPositions({ floor: null });
+    assertEqualOrThrow(movedRow().floor, null, 'null clears the floor');
+
     console.log('\n✅ All floor management scenarios passed');
   } catch (error: any) {
     console.error('\n✗ Test failed:', error?.message || error);

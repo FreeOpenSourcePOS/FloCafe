@@ -124,6 +124,8 @@ function main() {
     if (operation.method === 'DELETE') {
       assert.ok(['approve', 'screen'].includes(operation.class), `${operation.id} deletes`);
     }
+    if (operation.id === 'POST /api/bills/:id/undo-split')
+      assert.equal(operation.class, 'approve', 'undoing a split deletes checks');
     if (operation.class === 'write') {
       assert.doesNotMatch(
         operation.path,

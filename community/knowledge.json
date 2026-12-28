@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-28",
   "features": [
     {
       "id": "install",
@@ -30,12 +30,22 @@
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
     },
     {
+      "id": "item-notes",
+      "title": "Item notes",
+      "status": "shipped",
+      "summary": "Staff can type a preparation note on an item. Under Settings, POS Workflow, a store can offer it always, only on items without variants or add-ons, or never. Notes already on an order stay visible and print on kitchen tickets.",
+      "version": "3.22.12",
+      "keywords": ["note", "notes", "special instructions", "kitchen note", "hide"],
+      "code": ["shared/item-note.ts", "frontend/src/components/settings/ItemNoteModeRow.tsx"],
+      "links": ["https://flopos.com/documentation/pos/pos-basics"]
+    },
+    {
       "id": "split-payments",
       "title": "Split bills and mixed payments",
       "status": "shipped",
-      "summary": "Split a bill equally or by items, and combine cash, card, your own payment methods and loyalty points on one order.",
-      "keywords": ["divide", "tender"],
-      "code": ["main/routes/bills.ts"],
+      "summary": "Split a bill equally or by items, print each guest's check before they pay, undo a split until someone pays, add items to one guest's check after the split, and combine cash, card, your own payment methods and loyalty points on one order.",
+      "keywords": ["divide", "tender", "pre-check", "guest check", "undo split", "merge checks", "add items after split"],
+      "code": ["main/routes/bills.ts", "main/routes/bill-split-undo.ts", "main/services/split-check-items.ts"],
       "links": ["https://flopos.com/documentation/pos/payments-checkout"]
     },
     {
@@ -82,7 +92,7 @@
       "id": "floor-plan",
       "title": "Tables and floor plan",
       "status": "shipped",
-      "summary": "Draw several floors, see which tables are open, occupied or reserved, and move an order to another table.",
+      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, and move an order to another table.",
       "keywords": ["transfer table", "reservation"],
       "code": ["main/routes/tables.ts"],
       "links": [
@@ -247,7 +257,7 @@
       "title": "Coupons",
       "status": "shipped",
       "summary": "Managers create coupon offers and give out codes, shared or single-use, optionally tied to a phone number. The cashier redeems one coupon per order.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "keywords": ["voucher", "promo code"],
       "code": ["main/services/coupons.ts", "main/routes/coupons.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1849"]
@@ -311,7 +321,7 @@
       "title": "Limit what each person can sell",
       "status": "shipped",
       "summary": "Owners can limit which menu categories a cashier, server or chef can sell, by role or by person. Everyone still sees every order.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "keywords": ["counter", "bar", "restrict menu"],
       "code": ["main/services/menu-access.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1846"]
@@ -321,7 +331,7 @@
       "title": "Let staff change an item price",
       "status": "shipped",
       "summary": "Owners can now let a role or person change an item price on an order. A reason is still required. In released versions only owners can do this.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "keywords": ["custom price"],
       "code": ["main/services/item-price-override.ts"],
       "links": [
@@ -334,7 +344,7 @@
       "title": "Change stock from the Products page",
       "status": "shipped",
       "summary": "Tap the stock number on the Products page to add, remove or set stock.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/routes/products.ts"],
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1851",
@@ -346,7 +356,7 @@
       "title": "Record daily use of supplies",
       "status": "shipped",
       "summary": "Record what the kitchen used each day, and open a supply to see its value, recipes and history.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "keywords": ["consumption"],
       "code": ["main/routes/supplies.ts"],
       "links": [
@@ -359,16 +369,26 @@
       "title": "Add and edit many tables at once",
       "status": "shipped",
       "summary": "Add tables by number range, change or delete several together, and choose a table shape.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/services/bulk-tables.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1845"]
+    },
+    {
+      "id": "kitchen-ticket-layout",
+      "title": "Compact kitchen tickets",
+      "status": "shipped",
+      "summary": "Under Settings, Printers, choose a Compact kitchen ticket that uses less paper: station, date and time, table, items and a short order number. Classic stays the default. Kitchen tickets show no prices.",
+      "version": "3.22.12",
+      "keywords": ["kot", "compact", "paper", "short ticket", "layout", "kot template"],
+      "code": ["shared/print/kot-layout.ts", "frontend/src/components/settings/KotTicketRows.tsx"],
+      "links": ["https://flopos.com/documentation/printers/printer-setup"]
     },
     {
       "id": "kitchen-reprint",
       "title": "Reprint kitchen tickets",
       "status": "shipped",
       "summary": "Reprint a kitchen ticket from Orders, the waiter app or the kitchen display. Tickets that fail to print show a warning and can be sent again.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "keywords": ["kot", "lost ticket"],
       "code": ["main/services/kot-reprint.ts", "main/services/kot-retry.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1844"]
@@ -408,6 +428,16 @@
       "keywords": ["message", "digital bill"],
       "code": ["main/services/whatsapp.ts"],
       "links": ["https://flopos.com/documentation/settings/whatsapp-notifications"]
+    },
+    {
+      "id": "clear-test-transactions",
+      "title": "Clear test transactions before opening day",
+      "status": "shipped",
+      "summary": "An owner can delete practice orders, bills, shifts and loyalty points from Settings, Backup & Data, and start numbering again. The menu, staff, settings, customers and stock counts stay. It needs the Master PIN and takes a backup first.",
+      "version": "unreleased",
+      "keywords": ["go live", "delete test orders", "reset sales", "training data"],
+      "code": ["main/services/test-data-purge.ts", "main/routes/database-tools.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1450"]
     },
     {
       "id": "backups",
@@ -482,7 +512,7 @@
       "title": "Cloudflare Workers AI for the assistant",
       "status": "shipped",
       "summary": "Use your own Cloudflare account as the AI assistant’s provider. Slow replies are no longer cut off.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/services/ai/deadline.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1842"]
     },
@@ -510,7 +540,7 @@
       "title": "Connect an AI agent to the store",
       "status": "shipped",
       "summary": "Agents such as Claude Code can look up data and do everyday work through a local connection. Sensitive changes wait for a person, and money actions are finished on the normal screen.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "keywords": ["mcp", "claude"],
       "code": ["main/services/mcp"],
       "links": [
@@ -643,10 +673,34 @@
   ],
   "fixes": [
     {
+      "id": "native-digits",
+      "title": "Numbers always in local digits for some countries",
+      "summary": "Stores in 19 countries, for example Saudi Arabia, Egypt or Nepal, could not switch from local digits to 0-9. They now can, under Settings, Store Details.",
+      "version": "unreleased",
+      "code": ["main/country-locale-options.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1657"]
+    },
+    {
+      "id": "untaxed-category-order-refused",
+      "title": "Orders refused for products in a no-tax category",
+      "summary": "With taxes on, an order was refused when a product or charge used a tax category that has no tax, such as exempt or no tax. These orders now go through with no tax on that item.",
+      "version": "unreleased",
+      "code": ["main/services/tax-engine.ts", "main/services/tax.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1887"]
+    },
+    {
+      "id": "waiter-app-sound-button-overlap",
+      "title": "Sound button covered the last table in the waiter app",
+      "summary": "With a long table list, the round sound button covered the last table even after scrolling to the end, so it could not be tapped. The end of the page now stays clear of it.",
+      "version": "3.22.12",
+      "code": ["frontend/src/app/server-standalone/page.tsx"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1874"]
+    },
+    {
       "id": "refused-order-reason",
       "title": "No clear reason when an order was refused",
       "summary": "Some refused orders and added items showed only a general error. More of them now say what is wrong, such as an unavailable product, table or customer.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["frontend/src/lib/order-refusal-message.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1855"]
     },
@@ -654,7 +708,7 @@
       "id": "stuck-added-items",
       "title": "Added items stuck without a clear result",
       "summary": "If the app could not confirm that items were added, it blocked adding more. Staff can now open the order to check, try again, or discard the waiting items.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["frontend/src/lib/pending-append.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1855"]
     },
@@ -662,15 +716,49 @@
       "id": "partner-auto-accept-delivery",
       "title": "Automatically accepted partner orders lost who delivers",
       "summary": "With automatic acceptance, the order could be saved without who delivers it, and the automatically printed kitchen ticket left out the delivery partner details.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/services/partners/inbound.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1857"]
+    },
+    {
+      "id": "partner-retry-closed-database",
+      "title": "Partner retry error while the database was closed",
+      "summary": "The background retry of failed partner updates could raise an unexpected error if it ran while the database was closed, such as during a restore. It now skips that turn and tries again later.",
+      "version": "3.22.12",
+      "code": ["main/services/partners/push-queue.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1875"]
+    },
+    {
+      "id": "ai-weekly-trend",
+      "title": "AI assistant showed a rise or fall when weekly sales were even",
+      "summary": "When asked for sales by week, the assistant could compare unequal numbers of days, because the first and last week are often incomplete. The change now compares equal numbers of days.",
+      "version": "unreleased",
+      "code": ["main/services/ai/reads/sales.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/ai-assistant.md"
+      ]
+    },
+    {
+      "id": "busiest-day-average",
+      "title": "Dashboard named the wrong busiest or quietest day",
+      "summary": "Weekdays were compared by total orders, so one that came up five times in the period could beat a busier one that came up four times. They are now compared by orders per day, over finished days since the shop's first order.",
+      "version": "unreleased",
+      "code": ["main/services/weekday-order-average.ts", "main/routes/reports.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
+    },
+    {
+      "id": "top-categories-voided",
+      "title": "Dashboard counted voided and refunded items twice in top categories",
+      "summary": "On the dashboard, the number sold per category counted a voided or refunded item twice instead of leaving it out. Voided and refunded items and cancelled orders are now left out, as in top products.",
+      "version": "unreleased",
+      "code": ["main/routes/reports.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
     },
     {
       "id": "setup-time-zone",
       "title": "Wrong time zone in countries with several",
       "summary": "Setup picked one time zone per country. It now suggests the computer's zone, and Settings can save a zone that was shown but never stored.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["frontend/src/lib/countries.ts", "frontend/src/app/(dashboard)/settings/page.tsx"],
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1867",
@@ -681,7 +769,7 @@
       "id": "kitchen-screen-slow",
       "title": "Kitchen screen slowing down the till",
       "summary": "With many paid orders still on the kitchen screen, every update ran one database query per order, which could slow taking payments.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/services/kds.ts", "main/services/kds-order-extras.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1865"]
     },
@@ -689,7 +777,7 @@
       "id": "receipt-logo",
       "title": "Receipt logo sometimes missing",
       "summary": "The logo could be dropped on USB receipts, on small printers and in browser printing.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/printers"],
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/pull/1851",
@@ -700,7 +788,7 @@
       "id": "cancelled-items-print",
       "title": "Cancelled items printed on a kitchen ticket",
       "summary": "A kitchen ticket could still list items that had been cancelled.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/services/kot-reprint.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1844"]
     },
@@ -859,7 +947,7 @@
       "id": "item-note-enter",
       "title": "Enter did nothing in the item note",
       "summary": "Pressing Enter in the special instructions field, for example on a touch keyboard, did nothing. It now adds or saves the item, like the button.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["frontend/src/components/pos/AddonModal.tsx"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1866"]
     },
@@ -867,7 +955,7 @@
       "id": "held-partner-order-contacts",
       "title": "Customer details kept on held partner orders",
       "summary": "A partner order waiting for its items to be matched kept the customer name and phone for good. They are now erased after 14 days.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["main/services/contact-retention.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1858"]
     },
@@ -875,7 +963,7 @@
       "id": "error-report-card-overlap",
       "title": "The error report prompt covered settings and other controls",
       "summary": "The prompt that asks to send error reports floated over the bottom corner of the screen, so a control at the end of a page could not be clicked until the prompt was closed. It now sits below the page.",
-      "version": "unreleased",
+      "version": "3.22.12",
       "code": ["frontend/src/components/support/DiagnosticsPromptCard.tsx"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1872"]
     }
@@ -886,12 +974,6 @@
       "title": "RevFlo on Android does not accept the QR code",
       "summary": "Reported with version 3.16 on Windows: the phone app does not accept the pairing QR code. The report is still open.",
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1711"]
-    },
-    {
-      "id": "native-digits",
-      "title": "Numbers always in local digits for some countries",
-      "summary": "In some countries, for example Saudi Arabia, Egypt or Nepal, numbers can show in local digits even with the app in English.",
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1657"]
     }
   ]
 }

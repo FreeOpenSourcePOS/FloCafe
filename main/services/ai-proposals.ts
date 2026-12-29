@@ -60,6 +60,8 @@ type BatchRow = {
 
 type InverseProposalChange = AiProposalChange & {
   priorAiGenerated?: number;
+  /** Row version before this batch; undoing restores it for the batches applied earlier. */
+  priorUpdatedAt?: string | null;
 };
 
 export function aiToolRegistry(): readonly {
@@ -383,6 +385,7 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
         before: change.after,
         after: change.before,
         expectedUpdatedAt: written.updatedAt,
+        priorUpdatedAt: prior?.updatedAt ?? null,
         ...(change.field === 'image_url' ? { priorAiGenerated: prior?.priorAiGenerated ?? 0 } : {}),
       });
     }
@@ -474,6 +477,40 @@ function refreshPendingProposalTimestamps(
   }
 }
 
+/** Undoing a batch puts rows back to what earlier batches left, so those batches follow the new version. */
+function refreshEarlierBatches(
+  db: ReturnType<typeof getDatabase>,
+  batchId: string,
+  undone: readonly InverseProposalChange[],
+  nextUpdatedAt: string,
+): void {
+  const restored = new Map<string, string>();
+  for (const change of undone) {
+    if (change.priorUpdatedAt) {
+      restored.set(adapterOf(change).versionKey(change), change.priorUpdatedAt);
+    }
+  }
+  if (restored.size === 0) return;
+  const earlier = db
+    .prepare(
+      `SELECT id, inverse_json FROM ai_batches
+       WHERE undone_at IS NULL AND rowid < (SELECT rowid FROM ai_batches WHERE id = ?)`,
+    )
+    .all(batchId) as Pick<BatchRow, 'id' | 'inverse_json'>[];
+  const update = db.prepare('UPDATE ai_batches SET inverse_json = ? WHERE id = ?');
+  for (const batch of earlier) {
+    let changed = false;
+    const inverse = (JSON.parse(batch.inverse_json) as InverseProposalChange[]).map((change) => {
+      const key = proposalAdapterFor(change.entityType)?.versionKey(change);
+      const version = key === undefined ? undefined : restored.get(key);
+      if (version === undefined || change.expectedUpdatedAt !== version) return change;
+      changed = true;
+      return { ...change, expectedUpdatedAt: nextUpdatedAt };
+    });
+    if (changed) update.run(JSON.stringify(inverse), batch.id);
+  }
+}
+
 export function undoBatch(userId: string, batchId: string): void {
   const db = getDatabase();
   db.transaction(() => {
@@ -522,6 +559,7 @@ export function undoBatch(userId: string, batchId: string): void {
       }
     }
     refreshPendingProposalTimestamps(db, row.proposal_id, userId, preUndoUpdatedAt, batchTs);
+    refreshEarlierBatches(db, batchId, inverse, batchTs);
     db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=? AND user_id=?').run(
       batchTs,
       batchId,

@@ -346,7 +346,7 @@ interface EngineChargeOrderRow {
   packaging_charge?: number | null;
 }
 
-function resolveEngineCharges(
+export function resolveEngineCharges(
   order: EngineChargeOrderRow,
   subtotal: number,
   discountAmount: number,
@@ -6290,7 +6290,7 @@ function buildOrderItemEditRequestHash(params: {
   return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
 }
 
-function getAppliedItemDiscountDetails(
+export function getAppliedItemDiscountDetails(
   db: ReturnType<typeof getDatabase>,
   itemId: string | number,
 ): { discount_type: 'percentage' | 'amount'; discount_value: number; approved_by?: string } | null {

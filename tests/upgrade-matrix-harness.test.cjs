@@ -211,9 +211,10 @@ test('cdpEval bounds target discovery and websocket handshakes', async () => {
   const stalledDiscoveryPort = await listen(stalledDiscoveryServer);
 
   try {
+    // Target discovery shares this limit and has to finish first, also on a busy machine.
     await assert.rejects(
-      harness.cdpEval(targetServerPort, 'true', 50),
-      /CDP websocket handshake timed out after 50ms/,
+      harness.cdpEval(targetServerPort, 'true', 1000),
+      /CDP websocket handshake timed out after 1000ms/,
     );
     await assert.rejects(
       harness.cdpEval(stalledDiscoveryPort, 'true', 50),

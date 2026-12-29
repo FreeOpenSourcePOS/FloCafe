@@ -309,9 +309,27 @@ Router: `main/routes/tables.ts`. Full path: `/api/tables`.
 | `POST`   | `/:id/deactivate` | `ROLE_ACCESS.ownerManager` | path: `id`                                                                                                                    | `{ table }`. Soft-deactivates the table, resets `status` to `available`, clears `reservation_customer_id`, and revokes its table code. `404` when not found; `400` when already deactivated or when the table has active or held orders.                                                                                   |
 | `POST`   | `/:id/reactivate` | `ROLE_ACCESS.ownerManager` | path: `id`                                                                                                                    | -                                                                                                                                                                                                                                                                                                                          |
 | `POST`   | `/:id/move-order` | `ROLE_ACCESS.sales`        | path: `id`; body: `target_table_id`, `order_id`                                                                               | `{ order, sourceTable, targetTable }`. `400` when `target_table_id` is missing, matches `id`, or names an inactive table; `404` when either table or the active order is not found; `409` when the destination table has an active or held order or is `reserved`.                                                         |
+| `POST` | `/:id/transfer-items` | `tables.orders.move` | path: `id`; body: `target_table_id`, `order_id`, `items: [{ item_id, quantity?, expected_quantity? }]` | `{ sourceOrder, targetOrder, sourceOrderClosed }`. Moves lines, or part of their quantity, between dine-in orders. See below. |
 | `PATCH`  | `/:id/status`     | `ROLE_ACCESS.ownerManager` | path: `id`; body: `status`, `reservation_customer_id`                                                                         | `{ table }`. Updates `status` (`available`, `occupied`, `reserved`, `cleaning`, `held`), plus optional `reservation_customer_id` for `reserved`. `400` on invalid payload or deactivated table; `404` when not found; `409` when changing away from `occupied` with an active order or away from `held` with a held order. |
 
 `shape` is `square`, `rectangle`, `round`, or `null`, which derives the outline from `capacity`.
+
+`POST /:id/transfer-items` runs in one transaction. The lines join the target table's open order, or a
+new dine-in order when it has none. Each line keeps its price, discount, tax data, notes, add-ons and
+kitchen state; a partial quantity splits the row so the two parts add up to the original. Stock does
+not move and no kitchen ticket prints. Both orders and their unpaid bills are retotalled. A tax pack
+that rounds per document rounds each order on its own, so tax can differ by one minor unit. When every
+live line moves to an occupied table, the source order is closed as `cancelled` and its table freed.
+
+Send `expected_quantity`, the quantity the line had on screen, so a repeated request is refused with
+`409` `TRANSFER_STALE_ITEMS` instead of moving more.
+
+Errors: `400` for a bad item list or quantity, the same table or an inactive target; `404` for an
+unknown table, order or item (`TRANSFER_STALE_ITEMS`); `409` for a held or reserved target, a
+cancelled, voided or refunded line, every line moving to an empty table (`TRANSFER_USE_MOVE_ORDER`),
+or an order whose lines must stay (`TRANSFER_ORDER_LOCKED`): not dine-in, unreleased, discounted,
+couponed, from an online or external channel, or with a bill that is split, paid, refunded, printed or
+otherwise used.
 
 `POST /bulk` numbers tables from `start` to `end`, at most 200, as `prefix` + `separator` (`none`,
 `hyphen` or `space`) + number. Each name's `outcome` is `create`, `excluded`, `exists`, or
@@ -1715,7 +1733,7 @@ The Server App implements no business logic. It authenticates the caller, checks
 `http://127.0.0.1:<main port>/api/...`. [System overview](../architecture/overview.md#the-server-app-is-a-filtered-proxy-not-a-second-api)
 owns that boundary model; this section is the allowlist.
 
-Thirty-five routes in total, twenty-four of which forward:
+Thirty-six routes in total, twenty-five of which forward:
 
 | Method | Path                                         | Forwards to                                                                                                     |
 | ------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -1724,6 +1742,7 @@ Thirty-five routes in total, twenty-four of which forward:
 | `GET`  | `/api/products/:id/image`                    | `GET /api/products/:id/image`                                                                                   |
 | `GET`  | `/api/tables`                                | `GET /api/tables`                                                                                               |
 | `POST` | `/api/tables/:id/move-order`                 | `POST /api/tables/:id/move-order`                                                                               |
+| `POST` | `/api/tables/:id/transfer-items` | `POST /api/tables/:id/transfer-items` |
 | `GET`  | `/api/orders`                                | `GET /api/orders`                                                                                               |
 | `POST` | `/api/orders`                                | `POST /api/orders`                                                                                              |
 | `POST` | `/api/orders/:id/items`                      | `POST /api/orders/:id/items`                                                                                    |

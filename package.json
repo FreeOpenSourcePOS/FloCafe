@@ -333,7 +333,7 @@
     "test:issue-258-bill-pagination": "node tests/run-electron-node-test.cjs tests/issue-258-bill-pagination.test.ts",
     "test:regional-settings-invariants": "node tests/run-electron-node-test.cjs tests/regional-settings-invariants.test.ts",
     "test:issue-266-currency-symbol-print": "node tests/run-electron-node-test.cjs tests/issue-266-currency-symbol-print.test.ts",
-    "test:tables-string-ids": "node tests/run-electron-node-test.cjs tests/tables-string-ids.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/table-move-ui.test.ts",
+    "test:tables-string-ids": "node tests/run-electron-node-test.cjs tests/tables-string-ids.test.ts && node tests/run-electron-node-test.cjs tests/table-transfer-items.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/table-move-ui.test.ts",
     "test:issue-646-floor-management": "node tests/run-electron-node-test.cjs tests/issue-646-floor-management.test.ts",
     "test:held-orders": "node tests/run-electron-node-test.cjs tests/held-orders.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/held-orders-store.test.ts",
     "test:product-images": "node tests/run-electron-node-test.cjs tests/product-images.test.ts",

@@ -148,6 +148,7 @@ read | GET tables/:id | tables.view | Get one table
 write | PUT tables/:id | tables.manage | Change a table | number name capacity floor section position_x position_y kitchen_station_id shape
 write | POST tables/:id/deactivate | tables.manage | Deactivate a table
 write | POST tables/:id/move-order | tables.orders.move | Move an order to another table | target_table_id order_id
+write | POST tables/:id/transfer-items | tables.orders.move | Move items to another table | target_table_id order_id items
 write | POST tables/:id/reactivate | tables.manage | Reactivate a table
 write | PATCH tables/:id/status | tables.manage | Change the status of a table | status reservation_customer_id
 write | POST tables/bulk | tables.manage | Create many tables; use dry_run first | prefix separator start end exclude floor capacity shape expected dry_run

@@ -909,6 +909,64 @@ async function main(): Promise<void> {
   );
 
   // ai_proposals and ai_batches are never exported and are erased from backups.
+  // Undoing the newest batch must leave the earlier batches on that row undoable, however far apart
+  // they were applied. Stored times are one-second precise, so the clock is moved for each step.
+  const realToISOString = Date.prototype.toISOString;
+  let clock = Date.parse('2026-01-05T10:00:00Z');
+  Date.prototype.toISOString = function () {
+    return realToISOString.call(new Date(clock));
+  };
+  try {
+    seedProduct(db, 'prod-chain', 'cat-a', 'Chain', 4.5);
+    db.prepare('UPDATE products SET description = ? WHERE id = ?').run('Start', 'prod-chain');
+    const applyDescription = (text: string): string => {
+      clock += 60_000;
+      const row = productRow('prod-chain');
+      const id = proposals.createProposal(owner.userId, {
+        runId: 'run-chain',
+        modelId: 'test-model',
+        changes: [
+          {
+            tool: 'catalog.describe',
+            entityType: 'product',
+            entityId: 'prod-chain',
+            field: 'description',
+            before: row.description,
+            after: text,
+            expectedUpdatedAt: row.updated_at,
+          },
+        ],
+      });
+      return proposals.applyProposal(owner.userId, id);
+    };
+    const undo = (batch: string): number => {
+      clock += 60_000;
+      return statusOf(() => proposals.undoBatch(owner.userId, batch));
+    };
+    const first = applyDescription('One');
+    const second = applyDescription('Two');
+    const third = applyDescription('Three');
+    assertEqualOrThrow(undo(first), 409, 'an earlier batch waits for the later ones');
+    assertEqualOrThrow(undo(third), 200, 'the newest batch can be undone');
+    assertEqualOrThrow(undo(second), 200, 'then the one before it');
+    const fourth = applyDescription('Four');
+    assertEqualOrThrow(undo(fourth), 200, 'a batch applied after an undo can be undone');
+    assertEqualOrThrow(undo(first), 200, 'and the first batch still can');
+    assertEqualOrThrow(productRow('prod-chain').description, 'Start', 'the original text is back');
+
+    const before = applyDescription('Five');
+    clock += 60_000;
+    db.prepare('UPDATE products SET price = 9, updated_at = ? WHERE id = ?').run(
+      '2026-01-05 23:00:00',
+      'prod-chain',
+    );
+    const after = applyDescription('Six');
+    assertEqualOrThrow(undo(after), 200, 'the batch after a manual edit can be undone');
+    assertEqualOrThrow(undo(before), 409, 'a manual edit still blocks the batch before it');
+  } finally {
+    Date.prototype.toISOString = realToISOString;
+  }
+
   const extra = require('../main/db-extra-migrations');
   assertOrThrow(
     extra.AI_ERASE_TABLES.includes('ai_proposals') && extra.AI_ERASE_TABLES.includes('ai_batches'),

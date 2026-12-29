@@ -21,6 +21,7 @@ import {
 } from '../services/table-fields';
 import { revokeTableCode } from '../services/table-qr';
 import { bulkTableRoutes } from './bulk-tables';
+import { transferItemRoutes } from './transfer-items';
 import { compareNatural } from '../../shared/natural-sort';
 
 const router = Router();
@@ -112,6 +113,7 @@ function tableShape(
 }
 
 router.use(bulkTableRoutes);
+router.use(transferItemRoutes);
 
 router.get('/', requirePermission('tables.view'), (req: Request, res: Response) => {
   try {

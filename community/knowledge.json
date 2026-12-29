@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "features": [
     {
       "id": "install",
@@ -92,9 +92,9 @@
       "id": "floor-plan",
       "title": "Tables and floor plan",
       "status": "shipped",
-      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, and move an order to another table.",
-      "keywords": ["transfer table", "reservation"],
-      "code": ["main/routes/tables.ts"],
+      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, move an order to another table, and move single items or part of a quantity to another table.",
+      "keywords": ["transfer table", "move items", "split table", "reservation"],
+      "code": ["main/routes/tables.ts", "main/services/transfer-items.ts"],
       "links": [
         "https://flopos.com/documentation/tables/floor-plan",
         "https://flopos.com/documentation/tables/moving-tables"
@@ -669,6 +669,16 @@
       "version": "unreleased",
       "code": ["frontend/src/components/settings/StoreTaxIdField.tsx", "main/countries.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1813"]
+    },
+    {
+      "id": "ai-undo-chain",
+      "title": "Only the newest AI change could be undone",
+      "summary": "After undoing the newest AI change to a product, category, customer or setting, the earlier AI changes to it could not be undone. They now can, newest first.",
+      "version": "unreleased",
+      "code": ["main/services/ai-proposals.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/main/services/ai-proposals.ts"
+      ]
     },
     {
       "id": "ready-made-cancel-edit",

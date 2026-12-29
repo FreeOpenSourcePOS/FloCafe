@@ -215,6 +215,22 @@ function testMoveTableModalRendering() {
   );
 }
 
+function testMoveItemsToggle() {
+  const render = (onItemsMoved?: () => void) =>
+    ReactDOMServer.renderToStaticMarkup(
+      React.createElement(MoveTableModal, {
+        sourceTable: mockTable('t1', 'T1', 'occupied'),
+        tables: [mockTable('t2', 'T2', 'available')],
+        onClose: () => undefined,
+        onSuccess: () => undefined,
+        onItemsMoved,
+      }),
+    );
+  assert.ok(!render().includes('tables.moveItems'), 'no item moving without a handler');
+  assert.ok(render(() => undefined).includes('tables.moveItems'), 'offers Move items');
+  console.log('  ✓ MoveTableModal offers Move items only to callers that handle it');
+}
+
 function testMoveTableModalFilteringAndEdgeCases() {
   const source = mockTable('tbl-source', 'Source Table', 'occupied', 'Main Room', 2);
   const inactiveCandidate = mockTable(
@@ -464,6 +480,7 @@ async function main() {
   try {
     testMoveTableModalRendering();
     testMoveTableModalFilteringAndEdgeCases();
+    testMoveItemsToggle();
     testServerStandaloneMoveTableSafeguards();
     testTablePickerTreatsOpenOrderAsOccupied();
     testTableFloorViewOccupiedPrecedenceAndFloorplanScale();

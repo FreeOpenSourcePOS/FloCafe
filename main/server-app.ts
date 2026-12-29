@@ -569,6 +569,17 @@ export function startServerApp(): Promise<void> {
           `/tables/${encodeURIComponent(String(req.params.id))}/move-order`,
         ),
     );
+    app.post(
+      '/api/tables/:id/transfer-items',
+      serverAppApiRateLimit,
+      requireServerAppAuth,
+      (req, res) =>
+        forwardToMainApi(
+          req,
+          res,
+          `/tables/${encodeURIComponent(String(req.params.id))}/transfer-items`,
+        ),
+    );
     app.get('/api/orders', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/orders'),
     );

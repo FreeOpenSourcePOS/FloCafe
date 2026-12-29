@@ -85,6 +85,7 @@ export const AUDIT_ACTIONS = {
   'order_item.voided': action('orders', 'critical', 'order.item.voided'),
   'order_item.edited': action('orders', 'notable', 'order.item.edited'),
   'order_item.restored': action('orders', 'notable', 'order.item.restored'),
+  'order_item.moved': action('orders', 'notable', 'order.item.edited'),
   'held_order.saved': action('orders'),
   'held_order.deleted': action('orders'),
 
@@ -181,6 +182,7 @@ export const AUDIT_ACTIONS = {
   'table.deleted': action('tables', 'critical', 'table.deleted'),
   'table.status_changed': action('tables', 'info', 'table.status_changed'),
   'table.order_moved': action('tables', 'notable', 'table.status_changed'),
+  'table.items_moved': action('tables', 'notable', 'table.status_changed'),
   'floor.updated': action('tables', 'info', 'table.updated'),
   'floor.deleted': action('tables', 'notable', 'table.updated'),
   'kitchen_station.created': action('settings'),
@@ -381,6 +383,7 @@ export const LEGACY_ORDER_ACTIONS: Readonly<Record<string, AuditActionId>> = {
   item_voided: 'order_item.voided',
   item_edited: 'order_item.edited',
   item_restored: 'order_item.restored',
+  item_moved: 'order_item.moved',
   'bill.payment_method.corrected': 'bill.payment_corrected',
   bill_archive: 'bill.archived',
   bill_restore: 'bill.restored',

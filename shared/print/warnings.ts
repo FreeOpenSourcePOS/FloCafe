@@ -32,7 +32,7 @@ export function mergeRasterFallbackWarnings(
       field: 'raster renderer',
       text: '',
       message:
-        'Image printing failed, so accented letters were printed without their accents. Nothing is missing.',
+        'Image printing failed, so the text copy was printed. Accented letters may be printed without their accents. Nothing is missing.',
       kind: 'configuration',
     },
   ];

@@ -51,7 +51,9 @@ export function useKitchenNotice() {
           tPos('kotPrintFailed'),
           extractPrintErrorToastOptions(error),
         );
-        toast.error(`${t('kitchenNotTold')}\n${reason}`, { duration: 10_000 });
+        // A restored item's ticket is an ordinary one, which may print again by itself.
+        const message = change === 'cancelled' ? `${t('kitchenNotTold')}\n${reason}` : reason;
+        toast.error(message, { duration: 10_000 });
       }
     },
     [printKot, t, tPos],

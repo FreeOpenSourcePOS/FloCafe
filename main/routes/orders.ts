@@ -4114,7 +4114,7 @@ router.patch(
         }
 
         const kitchenItemIds =
-          status === 'cancelled' ? kitchenNoticeItemIds(db, currentOrder, orderLines) : [];
+          status === 'cancelled' ? kitchenNoticeItemIds(currentOrder, orderLines) : [];
         switch (status) {
           case 'preparing':
             db.prepare(
@@ -6560,7 +6560,7 @@ router.patch(
           approvedByUserId = pinUser.id;
         }
 
-        const kitchenItemIds = kitchenNoticeItemIds(db, currentOrder, [currentItem]);
+        const kitchenItemIds = kitchenNoticeItemIds(currentOrder, [currentItem]);
         if (isItemVoid) {
           // Record mirrored negative line to adjust bill total while preserving original item line.
           db.prepare(`
@@ -7549,7 +7549,7 @@ router.patch(
             .map(parseItemJson) as any[],
         );
         const restored = items.filter((row) => row.id === currentItem.id);
-        const kitchenItemIds = kitchenNoticeItemIds(db, currentOrder, restored);
+        const kitchenItemIds = kitchenNoticeItemIds(currentOrder, restored);
         return { updatedOrder, items, kitchenItemIds, changed: true };
       });
 

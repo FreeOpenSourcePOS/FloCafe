@@ -218,8 +218,12 @@ function accentFreeRow(
   financial: boolean,
 ): string | null {
   const native = { ...capabilities, raster: { ...capabilities.raster, enabled: false } };
-  const text = normalizeThermalText(value, native).replace(/\u2026/g, '.');
-  if (hasUnsupportedPrinterChars(text)) return null;
+  // No code page is selected for this row, so currency symbols must be ASCII too.
+  const text = normalizeCurrencyToAscii(normalizeThermalText(value, native)).replace(
+    /\u2026/g,
+    '.',
+  );
+  if (/[^\x00-\x7F]/.test(text)) return null;
   const surplus = displayCellWidth(text) - displayCellWidth(value);
   if (surplus <= 0 || !financial) return text;
   const gap = [...text.matchAll(/ {2,}/g)].at(-1);

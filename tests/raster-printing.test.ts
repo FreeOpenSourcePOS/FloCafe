@@ -3087,6 +3087,12 @@ async function run(): Promise<void> {
         );
         return { printed, refused: feWarnings.hasFinancialPrintWarning(warnings) };
       };
+      const currencyRow = printRow('Spécial \u20B999 \u20AC5        12.50');
+      assert.match(
+        JSON.stringify(currencyRow),
+        /Special Rs\.?99 (EUR|E)\S*5 +12\.50/,
+        JSON.stringify(currencyRow),
+      );
       assert.deepEqual(printRow('Œufs bœuf        1 12.50'), {
         printed: ['OEufs boeuf      1 12.50'],
         refused: false,

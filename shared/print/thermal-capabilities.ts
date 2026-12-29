@@ -174,11 +174,18 @@ function transliterateThermalText(text: string, capabilities: ThermalPrinterCapa
     hasArabicScript(text)
   )
     return withBaseMap;
-  return foldLatinPunctuation(stripLatinAccents(withBaseMap));
+  return foldLatinPunctuation(stripLatinAccents(nameLatinCurrencies(withBaseMap)));
 }
 
 function foldBaseLatin(text: string): string {
   return text.replace(/[À-ÿ]/g, (character) => LATIN_ASCII_MAP[character] ?? character);
+}
+
+/** The symbols zł and Kč become their codes, since "zl" and "Kc" would change the currency shown. */
+function nameLatinCurrencies(text: string): string {
+  return text.replace(/(?<!\p{L})(zł|Kč)(?!\p{L})/gu, (symbol) =>
+    symbol === 'zł' ? 'PLN' : 'CZK',
+  );
 }
 
 /** N° becomes No; a degree or ordinal sign after a digit stays, since "12o" could read as 120. */
@@ -229,7 +236,7 @@ export function normalizeThermalText(
       (codePage) => codePage !== 'ascii' && codePageCanRepresent(text, codePage),
     );
     if (hasNativeCodePage) return text;
-    return stripLatinAccents(foldBaseLatin(text));
+    return stripLatinAccents(nameLatinCurrencies(foldBaseLatin(text)));
   }
   return transliterateThermalText(text, capabilities);
 }

@@ -252,13 +252,13 @@ async function checkApi() {
     assert.match(kitchen.take().join(), /CANCELLED[^]*burger/);
     assert.match(bar.take().join(), /CANCELLED[^]*cola/);
 
-    // The kitchen never heard of these.
+    // One station missed its ticket: another may have it, so the cancellation still goes out.
     order = addOrder([['burger'], ['cola']]);
     db.prepare(
       `INSERT INTO kot_print_failures (order_id, station_id, station_name, item_ids, not_sent, created_at)
        VALUES (?, 'bar', 'Bar', ?, 1, ?)`,
     ).run(order.id, JSON.stringify([order.items[1]]), now());
-    assert.deepEqual(await change(`${order.id}/status`, cancelOrder), [order.items[0]]);
+    assert.deepEqual(await change(`${order.id}/status`, cancelOrder), order.items);
     order = addOrder([['burger']], 'blocked');
     assert.deepEqual(await change(`${order.id}/status`, cancelOrder), [], 'not released');
 

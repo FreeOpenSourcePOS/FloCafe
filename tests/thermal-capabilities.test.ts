@@ -7,6 +7,7 @@ import { resolveCurrencyPrefix } from '../main/printers/formatting-helpers';
 import { resolvePrinterProfile } from '../main/printers/profiles';
 import {
   GENERIC_THERMAL_CAPABILITIES,
+  LATIN_THERMAL_CAPABILITIES,
   isThermalTextRepresentable,
   normalizeThermalText,
   selectThermalCodePage,
@@ -190,6 +191,17 @@ function run(): void {
       assert.equal(resolveCurrencyPrefix('Kč', false, caps, false, 'CZK'), 'CZK');
       assert.equal(resolveCurrencyPrefix('€', false, caps, false, 'EUR'), 'EUR');
     }
+    const latinNoImage = {
+      ...LATIN_THERMAL_CAPABILITIES,
+      raster: { ...LATIN_THERMAL_CAPABILITIES.raster, enabled: false },
+    };
+    assert.equal(resolveCurrencyPrefix('zł', false, latinNoImage, false, 'PLN'), 'PLN');
+    assert.equal(resolveCurrencyPrefix('Kč', false, latinNoImage, false, 'CZK'), 'CZK');
+    assert.equal(normalizeThermalText('12,00 zł', latinNoImage), '12,00 PLN');
+    // Delivery slips format the amount and its symbol as one text.
+    assert.equal(normalizeThermalText('Do zapłaty: 12,00 zł', noImage), 'Do zaplaty: 12,00 PLN');
+    assert.equal(normalizeThermalText('Kč1 250,00', noImage), 'CZK1 250,00');
+    assert.equal(normalizeThermalText('złoty Kčs', noImage), 'zloty Kcs', 'words are not symbols');
   }
 
   const hindiOrder = { ...order, items: [{ ...order.items[0], product_name: 'किनारा' }] };

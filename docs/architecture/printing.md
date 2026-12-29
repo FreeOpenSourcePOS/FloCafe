@@ -334,8 +334,9 @@ skipped, and unsupported text on a financial row refuses the print.
 
 When raster rendering is disabled or fails, an ASCII-only printer prints Latin letters without their
 accents (`Espèces` as `Especes`, `N°` as `No`). While raster rendering works, the same text prints
-as an image with its accents. A job that falls back this way returns one `configuration` notice
-(`mergeRasterFallbackWarnings()`). Currency symbols are never reduced to plain letters: `zł` prints as
+as an image with its accents. A job that falls back because raster rendering failed returns one
+`configuration` notice (`mergeRasterFallbackWarnings()`); with raster rendering disabled there is no
+notice. Currency symbols are never reduced to plain letters: `zł` prints as
 `PLN`.
 
 When a financial row contains other text the printer cannot represent natively and raster rendering
@@ -433,8 +434,9 @@ A cancellation ticket (`isCancellation`, or `cancellation: true` on `/api/printe
 only cancelled and voided items and prints the `print.kot.cancelled` label in the same place. It
 routes to the same stations as the first ticket and shows the time of the original items.
 `kitchenNoticeItemIds()` in `main/services/kitchen-notice.ts` decides which items need one: the
-store prints kitchen tickets automatically, the order was released, the kitchen still had the item to
-make, and its ticket is not one that never reached the printer. The item cancel and order cancel
+store prints kitchen tickets automatically, the order was released, and the kitchen still had the
+item to make. A first ticket that failed at one station does not stop the cancellation, because another
+station may have it. The item cancel and order cancel
 routes return those ids as `kitchen_ticket_item_ids`, and `useKitchenNotice()` prints them from the
 Orders and POS screens. Restoring a cancelled item returns its id the same way and prints an
 ordinary ticket. Cancelling through the API alone prints nothing, and quantity edits print no

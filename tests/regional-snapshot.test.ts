@@ -4,7 +4,11 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveRegionalSnapshot, RegionalNotConfiguredError } from '../main/countries';
+import {
+  resolveRegionalSnapshot,
+  RegionalNotConfiguredError,
+  canonicalizeLocalizedAmount,
+} from '../main/countries';
 
 test('USD/2: en-US prefix, comma group, dot decimal', () => {
   const snap = resolveRegionalSnapshot({ country: 'US', currency: 'USD' });
@@ -156,4 +160,28 @@ test('currency without a matching country still derives currency-side fields', (
   const snap = resolveRegionalSnapshot({ country: 'US', currency: 'JPY' });
   assert.equal(snap.currency, 'JPY');
   assert.equal(snap.currencyFractionDigits, 0);
+});
+
+test('canonicalizeLocalizedAmount: sign before a prefix symbol parses like the suffix form', () => {
+  // Intl renders negative amounts with the sign before a prefix symbol
+  // ("-R$ 1.234,56", "-$1,234.56") and before the digits for a suffix
+  // symbol ("-1.234,56 €"). Pasting any of them back must reduce to the
+  // same plain number; the prefix forms used to return null.
+  const br = resolveRegionalSnapshot({ country: 'BR', currency: 'BRL' });
+  assert.equal(canonicalizeLocalizedAmount('-R$ 1.234,56', br), '-1234.56');
+  assert.equal(canonicalizeLocalizedAmount('R$ -1.234,56', br), '-1234.56');
+  assert.equal(canonicalizeLocalizedAmount('R$ 1.234,56', br), '1234.56');
+
+  const us = resolveRegionalSnapshot({ country: 'US', currency: 'USD' });
+  assert.equal(canonicalizeLocalizedAmount('-$1,234.56', us), '-1234.56');
+  assert.equal(canonicalizeLocalizedAmount('+$1,234.56', us), '+1234.56');
+
+  const de = resolveRegionalSnapshot({ country: 'DE', currency: 'EUR' });
+  assert.equal(canonicalizeLocalizedAmount('-1.234,56 €', de), '-1234.56');
+
+  // A second sign or a repeated/misplaced symbol still reduces to null.
+  assert.equal(canonicalizeLocalizedAmount('-R$ -1.234,56', br), null);
+  assert.equal(canonicalizeLocalizedAmount('--1.234,56', br), null);
+  assert.equal(canonicalizeLocalizedAmount('R$ 1.234,56 R$', br), null);
+  assert.equal(canonicalizeLocalizedAmount('1.234 R$ 56', br), null);
 });

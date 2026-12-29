@@ -950,15 +950,22 @@ function hasValidLocaleGrouping(
  * Reduces a locale-formatted amount (as typed, or as pasted from a
  * spreadsheet cell) to plain ASCII decimal-point notation, per the
  * snapshot's own separators — never a hardcoded '.'/','. Strips group
- * separators and one occurrence of the snapshot's own currency symbol;
- * swaps the decimal separator to '.'. Returns null for anything that
- * doesn't reduce to a plain number: unknown text, a repeated or
- * misplaced currency symbol, more than one decimal separator, or
- * grouping that doesn't match this locale's actual pattern.
+ * separators and one occurrence of the snapshot's own currency symbol
+ * (with the sign on either side of it, as Intl renders prefix-symbol
+ * locales: "-R$ 1.234,56", "-$1,234.56"); swaps the decimal separator
+ * to '.'. Returns null for anything that doesn't reduce to a plain
+ * number: unknown text, a repeated or misplaced currency symbol, more
+ * than one decimal separator, or grouping that doesn't match this
+ * locale's actual pattern.
  */
 export function canonicalizeLocalizedAmount(raw: string, format: AmountFormat): string | null {
   let cleaned = String(raw ?? '').trim();
   if (!cleaned) return null;
+
+  // The sign may precede the symbol ("-R$ 50,00") or follow it
+  // ("R$ -50,00", "-50,00 €"); accept one sign in either position.
+  let sign = /^[+-]/.test(cleaned) ? cleaned[0] : '';
+  if (sign) cleaned = cleaned.slice(1).trim();
 
   if (format.currencySymbol) {
     const symbolCount = cleaned.split(format.currencySymbol).length - 1;
@@ -970,8 +977,10 @@ export function canonicalizeLocalizedAmount(raw: string, format: AmountFormat): 
     }
   }
 
-  const sign = /^[+-]/.test(cleaned) ? cleaned[0] : '';
-  if (sign) cleaned = cleaned.slice(1);
+  if (!sign && /^[+-]/.test(cleaned)) {
+    sign = cleaned[0];
+    cleaned = cleaned.slice(1);
+  }
 
   const decimalParts = format.decimalSeparator ? cleaned.split(format.decimalSeparator) : [cleaned];
   if (decimalParts.length > 2) return null;

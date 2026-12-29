@@ -984,6 +984,13 @@
       "version": "3.22.12",
       "code": ["frontend/src/components/support/DiagnosticsPromptCard.tsx"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1872"]
+    },
+    {
+      "id": "negative-amount-prefix-symbol",
+      "title": "A pasted negative amount with the currency symbol first was rejected",
+      "summary": "Amounts copied from a spreadsheet in the form -R$ 1.234,56 or -$1,234.56 (sign before the symbol, as spreadsheets and the app itself render them) were treated as not a number on import, while the suffix form -1.234,56 € was accepted. Both forms now parse the same way.",
+      "version": "unreleased",
+      "code": ["main/countries.ts"]
     }
   ],
   "known_issues": [

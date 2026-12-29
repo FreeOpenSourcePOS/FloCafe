@@ -36,6 +36,7 @@ import {
   COMPACT_KOT_CUT_FEED_LINES,
   compactKotMetaLines,
   isKotItemPrintable,
+  kotStatusFallback,
   layoutStyledUnit,
   resolveKotTicketTime,
   shortKotOrderNumber,
@@ -55,8 +56,9 @@ import {
 /** Normalize raw order/items/station rows into an authoritative KOT snapshot. */
 export function buildKotPrintData(order: any, items: any[], stationName: string): KotPrintData {
   const isReprint = order?.is_kot_reprint === true;
+  const isCancellation = order?.is_kot_cancellation === true;
   const ticketItems = Array.isArray(items)
-    ? items.filter((item: any) => isKotItemPrintable(item?.status, isReprint))
+    ? items.filter((item: any) => isKotItemPrintable(item?.status, isReprint, isCancellation))
     : [];
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
@@ -64,12 +66,13 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
   return {
     stationName: safeLine(stationName),
     ...(isReprint ? { isReprint } : {}),
+    ...(isCancellation ? { isCancellation } : {}),
     ...(typeof order?.show_large_order_number === 'boolean'
       ? { showLargeOrderNumber: order.show_large_order_number }
       : {}),
     order: {
       orderNumber: safeLine(order?.order_number),
-      createdAt: resolveKotTicketTime(order, ticketItems, isReprint),
+      createdAt: resolveKotTicketTime(order, ticketItems, isReprint, isCancellation),
       tableName: safeLine(order?.table?.name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
@@ -343,8 +346,11 @@ function compactKotHeaderLines(
   const station = header.stationName.text.trim();
   if (station) pushLarge(safeValue(station), station);
   else pushLarge(safe(labelOf(header.banner), 'KITCHEN ORDER TICKET'), labelOf(header.banner));
-  if (header.reprintBanner) {
-    pushLarge(safe(labelOf(header.reprintBanner), 'REPRINT'), labelOf(header.reprintBanner));
+  if (header.statusBanner) {
+    pushLarge(
+      safe(labelOf(header.statusBanner), kotStatusFallback(header.statusBanner.conceptId)),
+      labelOf(header.statusBanner),
+    );
   }
 
   const printedAt = parseDbTimestamp(header.timestamp.text);
@@ -499,10 +505,10 @@ function kotHeaderLines(
   );
   sourceLines?.push(labelOf(header.banner));
   sourceControlLines?.push(lines.at(-1) ?? '');
-  if (header.reprintBanner) {
+  if (header.statusBanner) {
     const reprint = thermalSafeText(
-      labelOf(header.reprintBanner),
-      'REPRINT',
+      labelOf(header.statusBanner),
+      kotStatusFallback(header.statusBanner.conceptId),
       options.language,
       options.arabicShaping,
       options.capabilities,
@@ -518,7 +524,7 @@ function kotHeaderLines(
         ) +
         '{/DOUBLE_HEIGHT}{/BOLD}{/CENTER}',
     );
-    sourceLines?.push(labelOf(header.reprintBanner));
+    sourceLines?.push(labelOf(header.statusBanner));
     sourceControlLines?.push(lines.at(-1) ?? '');
   }
   const showLargeOrderNumber = header.showLargeOrderNumber !== false;

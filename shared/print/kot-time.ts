@@ -20,11 +20,12 @@ export function resolveKotTicketTime(
   order: { readonly created_at?: unknown; readonly released_at?: unknown } | null | undefined,
   items: readonly KotTimeItem[] | null | undefined,
   isReprint = false,
+  isCancellation = false,
 ): string {
   const orderCreatedAt = String(order?.created_at ?? '');
   let earliest: { ms: number; raw: string } | null = null;
   for (const item of items ?? []) {
-    if (!isKotItemPrintable(item?.status, isReprint)) continue;
+    if (!isKotItemPrintable(item?.status, isReprint, isCancellation)) continue;
     const ms = parseInstant(item?.created_at);
     if (Number.isNaN(ms)) continue;
     if (!earliest || ms < earliest.ms) earliest = { ms, raw: String(item.created_at) };

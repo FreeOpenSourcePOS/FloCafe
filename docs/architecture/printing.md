@@ -59,7 +59,8 @@ vocabulary is `business-header`, `document-meta`, `customer`, `item-table`, `tax
 
 `KotDocument` v1 is the same shape for a kitchen ticket, with a reduced block vocabulary:
 `kot-header` (carrying station and order metadata, an optional large bold order number callout banner,
-plus an optional order-level notes banner) and `kot-items`.
+a reprint or cancellation `statusBanner`, plus an optional order-level notes banner) and
+`kot-items`.
 
 `DeliverySlipDocument` v1 is a courier handout: `delivery-slip-header`,
 `delivery-slip-contact`, optional `delivery-slip-notes` and
@@ -331,8 +332,14 @@ does not raster at full width.
 scripts limited to `ascii`, transliteration enabled, unsupported text on a non-financial row is
 skipped, and unsupported text on a financial row refuses the print.
 
-When a financial row contains text the printer cannot represent natively and raster rendering is
-disabled or fails, FloCafe refuses the whole receipt rather than printing a total that is not the
+When raster rendering is disabled or fails, an ASCII-only printer prints Latin letters without their
+accents (`Espèces` as `Especes`, `N°` as `No`). While raster rendering works, the same text prints
+as an image with its accents. A job that falls back this way returns one `configuration` notice
+(`mergeRasterFallbackWarnings()`). Currency symbols are never reduced to plain letters: `zł` prints as
+`PLN`.
+
+When a financial row contains other text the printer cannot represent natively and raster rendering
+is disabled or fails, FloCafe refuses the whole receipt rather than printing a total that is not the
 real total. The refusal message names the affected row, explains whether raster rendering failed or
 is unavailable, confirms that nothing was sent to the printer, and suggests retrying or using
 system/browser printing:
@@ -422,6 +429,17 @@ items they pick, never cancelled or voided ones, and prints the `receipt.reprint
 banner. `isKotItemPrintable()` in `shared/print/kot-items.ts` holds that choice for every KOT path;
 the rules below are the first-ticket rules it applies by default.
 
+A cancellation ticket (`isCancellation`, or `cancellation: true` on `/api/printers/print-kot`) carries
+only cancelled and voided items and prints the `print.kot.cancelled` label in the same place. It
+routes to the same stations as the first ticket and shows the time of the original items.
+`kitchenNoticeItemIds()` in `main/services/kitchen-notice.ts` decides which items need one: the
+store prints kitchen tickets automatically, the order was released, the kitchen still had the item to
+make, and its ticket is not one that never reached the printer. The item cancel and order cancel
+routes return those ids as `kitchen_ticket_item_ids`, and `useKitchenNotice()` prints them from the
+Orders and POS screens. Restoring a cancelled item returns its id the same way and prints an
+ordinary ticket. Cancelling through the API alone prints nothing, and quantity edits print no
+ticket.
+
 `isKotItemPending()` in `shared/print/kot-items.ts` returns false for `served`, `ready`, cancelled,
 voided, and refunded items, and `isKitchenItem()` in `shared/order-item-status.ts` excludes ready-made (`requires_kitchen = 0`)
 lines. Every KOT path applies these checks so an item that never goes to the kitchen or has already
@@ -449,7 +467,8 @@ client sends it as pending. Bills and delivery slips keep the order's time.
 `dispatchKitchenTicket()` in `main/services/kot-failures.ts` sends every ticket the main process
 prints: `/api/printers/print-kot`, automatic tickets, and retries. A failed ticket becomes a row in
 `kot_print_failures` with its station and item ids; printing those items at that station removes it.
-A failed staff reprint adds no row, because the person sees the result.
+A failed staff reprint or cancellation ticket adds no row and is never retried, because the person
+sees the result.
 
 - **What counts as not printed.** `printViaNetwork()` reads the answer to the `DLE EOT 1` it sends
   after the job. When the printer answers offline, `testPrintCause()` asks again, and a confirmed
@@ -520,6 +539,10 @@ pack receipts, Z-reports, kitchen tickets, delivery slips, payment tickets, menu
 test pages on the backend, and via `paintRasterRequest` canvas fallback on browser/WebUSB encoders),
 and `whole-receipt`, which rasterizes the entire receipt and must be opted into explicitly by the
 caller.
+
+If the backend raster window is not ready in time, `ChromiumRasterRenderer` writes one line to
+`app.log` with the time each start-up step took: preload run, preload error, and page load. A step
+that did not happen reads `never`. The line has no receipt content and is not sent as telemetry.
 
 ### The diagnostic probe is not reachable from the UI
 

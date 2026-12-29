@@ -34,6 +34,8 @@ import {
   hasFinancialPrintWarning,
   makeBillTemplateFallbackWarning,
   makeFinancialPrintRefusalMessage,
+  failedRasterWarnings,
+  mergeRasterFallbackWarnings,
   type PrintWarning,
 } from '@/lib/printer/warnings';
 import api from '@/lib/api';
@@ -130,22 +132,6 @@ export function resolveActivePrinterTextSize(
         ? state.hardwarePrinter
         : (state.webusbPrinter ?? state.defaultPrinter ?? state.hardwarePrinter);
   return normalizePrinterTextSize(printer?.text_size ?? printer?.capabilities?.textSize);
-}
-
-function makeRasterFallbackWarning(detail: unknown): PrintWarning {
-  const message =
-    detail instanceof Error
-      ? detail.message
-      : typeof detail === 'string' && detail.length > 0
-        ? detail
-        : 'Raster rendering failed';
-  const financial = message.startsWith('Receipt not printed:');
-  return {
-    field: financial ? 'financial row' : 'raster renderer',
-    text: '',
-    message: `${message}. Native thermal output was used instead.`,
-    kind: financial ? 'financial' : 'configuration',
-  };
 }
 
 function resolveCoreBillTemplate(
@@ -393,7 +379,6 @@ export const usePrinterStore = create<PrinterState>()(
             billShowTableNumber,
             billShowLargeOrderNumber,
             printerPaperSize,
-            printerUseUnicode,
             printerArabicShaping,
             printerTrimDecimals,
           } = usePosSettingsStore.getState();
@@ -455,7 +440,6 @@ export const usePrinterStore = create<PrinterState>()(
                 deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
                 showTableNumber: billShowTableNumber,
                 showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
-                useUnicode: printerUseUnicode,
                 isReprint,
                 trimDecimals: printerTrimDecimals,
               },
@@ -472,7 +456,6 @@ export const usePrinterStore = create<PrinterState>()(
                 '/printers/print-bill',
                 {
                   billId: bill.id,
-                  useUnicode: printerUseUnicode,
                   arabicShaping: printerArabicShaping,
                   isReprint,
                 },
@@ -579,7 +562,6 @@ export const usePrinterStore = create<PrinterState>()(
             deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
             showTableNumber: billShowTableNumber,
             showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
-            useUnicode: printerUseUnicode,
             arabicShaping: printerArabicShaping,
             isReprint,
             trimDecimals: printerTrimDecimals,
@@ -632,7 +614,6 @@ export const usePrinterStore = create<PrinterState>()(
                     getCountryByCode(tenant.country)?.locale,
                   ),
                   trimDecimals: printerTrimDecimals,
-                  useUnicode: printerUseUnicode,
                   arabicShaping: printerArabicShaping,
                   textSize: rasterTextSize,
                   ...(tenant.timezone ? { timezone: tenant.timezone } : {}),
@@ -640,27 +621,27 @@ export const usePrinterStore = create<PrinterState>()(
               });
               if (!rasterResult.ok || !rasterResult.data) {
                 warnings.push(
-                  makeRasterFallbackWarning(rasterResult.ok ? undefined : rasterResult.error),
+                  ...failedRasterWarnings(
+                    encoderWarnings,
+                    rasterResult.ok ? undefined : rasterResult.error,
+                  ),
                 );
-                warnings.push(...encoderWarnings);
               } else {
-                if (rasterResult.warnings)
-                  warnings.push(...(rasterResult.warnings as PrintWarning[]));
-                const rasterFinancialFailed =
-                  rasterResult.warnings?.some((warning) => warning.kind === 'financial') ?? false;
+                const rasterWarnings = (rasterResult.warnings ?? []) as PrintWarning[];
+                const rasterFinancialFailed = hasFinancialPrintWarning(rasterWarnings);
                 if (
                   rasterResult.rasterSelected &&
                   !rasterResult.rasterFailed &&
                   !rasterFinancialFailed
                 ) {
                   bytes = Uint8Array.from(rasterResult.data);
+                  warnings.push(...rasterWarnings);
                 } else {
-                  warnings.push(...encoderWarnings);
+                  warnings.push(...mergeRasterFallbackWarnings(encoderWarnings, rasterWarnings));
                 }
               }
             } catch (error) {
-              warnings.push(makeRasterFallbackWarning(error));
-              warnings.push(...encoderWarnings);
+              warnings.push(...failedRasterWarnings(encoderWarnings, error));
             }
           } else {
             warnings.push(...encoderWarnings);
@@ -721,7 +702,6 @@ export const usePrinterStore = create<PrinterState>()(
           }
           throwIfTenantChanged();
           const {
-            printerUseUnicode,
             printerArabicShaping,
             printerTrimDecimals,
             printerPaperSize,
@@ -788,7 +768,6 @@ export const usePrinterStore = create<PrinterState>()(
               deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
               showTableNumber: billShowTableNumber,
               showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
-              useUnicode: printerUseUnicode,
               trimDecimals: printerTrimDecimals,
             });
             return browserWarnings;
@@ -821,7 +800,6 @@ export const usePrinterStore = create<PrinterState>()(
               deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
               showTableNumber: billShowTableNumber,
               showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
-              useUnicode: printerUseUnicode,
               arabicShaping: printerArabicShaping,
               trimDecimals: printerTrimDecimals,
               rawEscPos: true,
@@ -868,12 +846,8 @@ export const usePrinterStore = create<PrinterState>()(
           }
         };
         // Enforce master kot_printing_enabled toggle for all automatic and manual prints.
-        const {
-          kotPrintingEnabled,
-          printerUseUnicode,
-          printerArabicShaping,
-          billShowLargeOrderNumber,
-        } = usePosSettingsStore.getState();
+        const { kotPrintingEnabled, printerArabicShaping, billShowLargeOrderNumber } =
+          usePosSettingsStore.getState();
         const tenant = useAuthStore.getState().currentTenant;
         const tenantTimezone = tenant?.timezone;
         const tenantLocale = getCountryByCode(tenant?.country ?? '')?.locale ?? 'en-US';
@@ -885,7 +859,11 @@ export const usePrinterStore = create<PrinterState>()(
         const order =
           rawOrder.type === 'drive_through' ? await withDriveThroughPrint(rawOrder) : rawOrder;
         throwIfTenantChanged();
-        const eligibleKotItems = selectKotItems(opts?.items ?? order.items, opts?.isReprint);
+        const eligibleKotItems = selectKotItems(
+          opts?.items ?? order.items,
+          opts?.isReprint,
+          opts?.isCancellation,
+        );
         if (eligibleKotItems && eligibleKotItems.length === 0) {
           return [];
         }
@@ -898,7 +876,6 @@ export const usePrinterStore = create<PrinterState>()(
                 {
                   orderId: order.id,
                   ...kotRequestItems(eligibleKotItems, opts),
-                  useUnicode: printerUseUnicode,
                   arabicShaping: printerArabicShaping,
                   showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
                 },
@@ -994,8 +971,7 @@ export const usePrinterStore = create<PrinterState>()(
             );
             let output = bytes;
             if (useRaster && rasterHydrationError) {
-              warnings.push(makeRasterFallbackWarning(rasterHydrationError));
-              warnings.push(...encoderWarnings);
+              warnings.push(...failedRasterWarnings(encoderWarnings, rasterHydrationError));
             } else if (useRaster && rasterizeKotDocument && webusbPrinter) {
               try {
                 const rasterKotTextSize = normalizePrinterTextSize(
@@ -1008,6 +984,7 @@ export const usePrinterStore = create<PrinterState>()(
                     columns: layoutColumnsForTextSize(kotColumns, rasterKotTextSize),
                     language: kotLanguage,
                     isReprint: opts?.isReprint,
+                    isCancellation: opts?.isCancellation,
                     showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
                     ...((tenantTimezone ?? opts?.timezone)
                       ? { timezone: tenantTimezone ?? opts?.timezone }
@@ -1020,7 +997,6 @@ export const usePrinterStore = create<PrinterState>()(
                     locale: tenantLocale,
                     timezone: tenantTimezone ?? opts?.timezone,
                     layout: kotLayout,
-                    useUnicode: printerUseUnicode,
                     arabicShaping: printerArabicShaping,
                     textSize: rasterKotTextSize,
                   },
@@ -1028,29 +1004,29 @@ export const usePrinterStore = create<PrinterState>()(
                 throwIfTenantChanged();
                 if (!rasterResult.ok || !rasterResult.data) {
                   warnings.push(
-                    makeRasterFallbackWarning(rasterResult.ok ? undefined : rasterResult.error),
+                    ...failedRasterWarnings(
+                      encoderWarnings,
+                      rasterResult.ok ? undefined : rasterResult.error,
+                    ),
                   );
-                  warnings.push(...encoderWarnings);
                 } else {
-                  if (rasterResult.warnings)
-                    warnings.push(...(rasterResult.warnings as PrintWarning[]));
-                  const rasterFinancialFailed =
-                    rasterResult.warnings?.some((warning) => warning.kind === 'financial') ?? false;
+                  const rasterWarnings = (rasterResult.warnings ?? []) as PrintWarning[];
+                  const rasterFinancialFailed = hasFinancialPrintWarning(rasterWarnings);
                   if (
                     rasterResult.rasterSelected &&
                     !rasterResult.rasterFailed &&
                     !rasterFinancialFailed
                   ) {
                     output = Uint8Array.from(rasterResult.data);
+                    warnings.push(...rasterWarnings);
                   } else {
-                    warnings.push(...encoderWarnings);
+                    warnings.push(...mergeRasterFallbackWarnings(encoderWarnings, rasterWarnings));
                   }
                 }
               } catch (error) {
                 if (isPrintCancelledOnTenantChangeError(error)) throw error;
                 throwIfTenantChanged();
-                warnings.push(makeRasterFallbackWarning(error));
-                warnings.push(...encoderWarnings);
+                warnings.push(...failedRasterWarnings(encoderWarnings, error));
               }
             } else {
               warnings.push(...encoderWarnings);
@@ -1092,6 +1068,7 @@ export const usePrinterStore = create<PrinterState>()(
             language: kotLanguage,
             stationName: opts?.stationName ?? 'Kitchen',
             isReprint: opts?.isReprint,
+            isCancellation: opts?.isCancellation,
             timezone: tenantTimezone ?? opts?.timezone,
             showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
             layout: kotLayout,
@@ -1139,7 +1116,6 @@ export const usePrinterStore = create<PrinterState>()(
         try {
           reservedPopup = printerService.reserveBrowserPrintWindow();
           const {
-            printerUseUnicode,
             printerArabicShaping,
             billDeliveryShowCustomerPhoneAlways,
             billShowCustomerPhone,
@@ -1188,7 +1164,6 @@ export const usePrinterStore = create<PrinterState>()(
                 '/printers/print-delivery-slip',
                 {
                   orderId: order.id,
-                  useUnicode: printerUseUnicode,
                   arabicShaping: printerArabicShaping,
                 },
               );

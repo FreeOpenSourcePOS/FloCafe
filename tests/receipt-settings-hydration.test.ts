@@ -4,7 +4,7 @@
  * Verifies that:
  * 1. Receipt display settings (business address, phone, tax registration number,
  *    footer message, logo, and visibility flags) are hydrated into posSettings.
- * 2. Terminal-local hardware printer settings (paper size, print mode, device, unicode)
+ * 2. Terminal-local hardware printer settings (paper size, print mode, device)
  *    remain strictly preserved and untouched during hydration.
  * 3. Clearing or updating fields updates posSettings accurately.
  * 4. Browser print generation (generateBillHtml) receives hydrated settings and renders
@@ -135,7 +135,6 @@ async function runTests() {
     autoPrintBill: true,
     whatsappShareEnabled: false,
     defaultPrintMode: 'web',
-    printerUseUnicode: true,
     printerArabicShaping: true,
     printerTrimDecimals: true,
   });
@@ -214,7 +213,6 @@ async function runTests() {
   assertEqualOrThrow(updatedState.autoPrintBill, true, 'autoPrintBill preserved');
   assertEqualOrThrow(updatedState.whatsappShareEnabled, false, 'whatsappShareEnabled preserved');
   assertEqualOrThrow(updatedState.defaultPrintMode, 'web', 'defaultPrintMode preserved');
-  assertEqualOrThrow(updatedState.printerUseUnicode, true, 'printerUseUnicode preserved');
   assertEqualOrThrow(updatedState.printerArabicShaping, true, 'printerArabicShaping preserved');
   assertEqualOrThrow(updatedState.printerTrimDecimals, true, 'printerTrimDecimals preserved');
 

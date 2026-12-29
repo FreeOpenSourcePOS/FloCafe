@@ -910,7 +910,6 @@ export function registerIpcHandlers(
       typeof options.currency !== 'string' ||
       typeof options.currencySymbol !== 'string' ||
       typeof options.trimDecimals !== 'boolean' ||
-      typeof options.useUnicode !== 'boolean' ||
       typeof options.arabicShaping !== 'boolean' ||
       (options.timezone !== undefined && typeof options.timezone !== 'string') ||
       (options.textSize !== undefined && !isPrinterTextSize(options.textSize))
@@ -954,7 +953,6 @@ export function registerIpcHandlers(
       (options.timezone !== undefined && typeof options.timezone !== 'string') ||
       (options.textSize !== undefined && !isPrinterTextSize(options.textSize)) ||
       (options.layout !== undefined && !isKotLayout(options.layout)) ||
-      typeof options.useUnicode !== 'boolean' ||
       typeof options.arabicShaping !== 'boolean'
     ) {
       return { ok: false, error: 'Invalid raster KOT options' };

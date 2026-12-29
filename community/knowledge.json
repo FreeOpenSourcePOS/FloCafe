@@ -164,7 +164,7 @@
       "id": "receipt-printing",
       "title": "Receipt and kitchen printing",
       "status": "shipped",
-      "summary": "Prints on 58mm, 76mm and 80mm ESC/POS printers over USB, network or the system print queue. Logos do not print on 76mm impact printers, and scripts such as Arabic or Hindi need a printer that supports them.",
+      "summary": "Prints on 58mm, 76mm and 80mm ESC/POS printers by USB, network or system queue. No logos on 76mm impact printers. Arabic or Hindi need a printer that supports them. Accented letters print without accents if a printer cannot show them.",
       "keywords": ["thermal printer", "epson", "xprinter", "bluetooth", "lan"],
       "code": ["main/printers"],
       "links": [
@@ -402,6 +402,17 @@
       "keywords": ["kot", "lost ticket"],
       "code": ["main/services/kot-reprint.ts", "main/services/kot-retry.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1844"]
+    },
+    {
+      "id": "kitchen-cancellation-ticket",
+      "title": "Kitchen cancellation tickets",
+      "status": "shipped",
+      "summary": "When kitchen tickets print automatically, cancelling an item or order the kitchen still has to make prints a CANCELLED ticket at the same station. Ready and served items print none. Changing a quantity does not print a ticket.",
+      "keywords": ["kot", "void", "cancel order"],
+      "code": ["main/services/kitchen-notice.ts", "frontend/src/hooks/useKitchenNotice.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/printing.md"
+      ]
     },
     {
       "id": "audit-log",

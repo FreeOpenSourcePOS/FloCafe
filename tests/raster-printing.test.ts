@@ -3033,9 +3033,79 @@ async function run(): Promise<void> {
         height: 1,
         getContext: () => null,
       }));
+      const accentTaxWarn: any[] = [];
+      const accentTaxText = Buffer.from(
+        feTaxBill.buildTaxBillBytes(
+          webusbBill as any,
+          webusbTenant as any,
+          { paperWidth: 58, capabilities: webusbCaps },
+          accentTaxWarn,
+        ),
+      ).toString('latin1');
+      assert.equal(feWarnings.hasFinancialPrintWarning(accentTaxWarn), false);
+      assert.equal(
+        accentTaxWarn.filter((warning) => warning.field === 'raster renderer').length,
+        1,
+        'one notice covers every accent-free row',
+      );
+      assert.ok(accentTaxText.includes('Burrito de Camaron'));
+      assert.match(accentTaxText, /550\.00/);
+
+      // Desktop app with a USB printer: the main process refused, but the native bytes are complete.
+      const refusal = 'Receipt not printed: a financial row contains unsupported printer text';
+      assert.deepEqual(
+        feWarnings.failedRasterWarnings([], refusal).map((warning) => warning.kind),
+        ['configuration'],
+      );
+      assert.equal(
+        feWarnings.hasFinancialPrintWarning(
+          feWarnings.failedRasterWarnings(
+            [{ field: 'receipt line', text: 'किनारा', message: 'dropped', kind: 'line' }],
+            refusal,
+          ),
+        ),
+        true,
+        'a native copy that dropped any row still refuses the job',
+      );
+
+      const printRow = (value: string) => {
+        const printed: string[] = [];
+        const warnings: any[] = [];
+        const enc = { text: (row: string) => (printed.push(row), enc), raw: () => enc };
+        feWarnings.safePrinterText(
+          enc,
+          value,
+          warnings,
+          false,
+          false,
+          undefined,
+          24,
+          'fr',
+          true,
+          false,
+          webusbCaps,
+        );
+        return { printed, refused: feWarnings.hasFinancialPrintWarning(warnings) };
+      };
+      assert.deepEqual(printRow('Œufs bœuf        1 12.50'), {
+        printed: ['OEufs boeuf      1 12.50'],
+        refused: false,
+      });
+      assert.deepEqual(
+        printRow('Œufs bœuf cœur  12.50'),
+        { printed: [], refused: true },
+        'a row that would no longer fit is refused, not wrapped through its amount',
+      );
+
       const failedTaxWarn: any[] = [];
       feTaxBill.buildTaxBillBytes(
-        webusbBill as any,
+        {
+          ...webusbBill,
+          order: {
+            ...webusbBill.order,
+            items: [{ ...webusbBill.order.items[0], product_name: 'किनारा' }],
+          },
+        } as any,
         webusbTenant as any,
         { paperWidth: 58, capabilities: webusbCaps },
         failedTaxWarn,
@@ -3252,13 +3322,13 @@ async function run(): Promise<void> {
           failedCanvasKotWarn,
         ),
       ).toString('latin1');
-      assert.ok(failedCanvasKotWarn.length > 0);
-      assert.ok(failedCanvasKotText.includes('KITCHEN ORDER TICKET'));
-      assert.ok(failedCanvasKotText.includes('Station: [UNSUPPORTED]'));
-      assert.ok(failedCanvasKotText.includes('Order #[UNSUPPORTED]'));
-      assert.ok(failedCanvasKotText.includes('Table: [UNSUPPORTED]'));
-      assert.ok(failedCanvasKotText.includes('Type: DINE IN'));
-      assert.ok(failedCanvasKotText.includes('Customer: [UNSUPPORTED]'));
+      assert.deepEqual(
+        failedCanvasKotWarn.map((warning) => warning.kind),
+        ['configuration'],
+      );
+      for (const row of ['Izgara & Sis', '#SUBE-14', 'Bahce Koesesi 3', 'Cagri Sahin'])
+        assert.equal(failedCanvasKotText.split(row).length, 2, `${row} prints exactly once`);
+      assert.equal(failedCanvasKotText.includes('[UNSUPPORTED]'), false);
 
       const failedDetailedWarn: any[] = [];
       feReceipt.buildDetailedReceiptBytes(
@@ -3267,7 +3337,7 @@ async function run(): Promise<void> {
         { paperWidth: 80, capabilities: webusbCaps, languages: ['tr'] },
         failedDetailedWarn,
       );
-      assert.equal(feWarnings.hasFinancialPrintWarning(failedDetailedWarn), true);
+      assert.equal(feWarnings.hasFinancialPrintWarning(failedDetailedWarn), false);
     } finally {
       feWarnings.setBrowserRasterCanvasFactory(undefined);
     }
@@ -3321,7 +3391,7 @@ async function run(): Promise<void> {
     __language: 'tr',
   };
 
-  // Without raster capability, buildZReportBody refuses Turkish financial rows fail-closed
+  // Without raster capability, Turkish financial rows print accent-free with every amount kept
   const nativeOnlyZWarnings: any[] = [];
   const nativeOnlyZBody = buildZReportBody(
     turkishZSnapshot,
@@ -3336,13 +3406,10 @@ async function run(): Promise<void> {
     },
     nativeOnlyZWarnings,
   );
-  assert.equal(nativeOnlyZBody.length, 0);
-  assert.equal(hasFinancialPrintWarning(nativeOnlyZWarnings), true);
-  assert.ok(
-    makeFinancialPrintRefusalMessage(nativeOnlyZWarnings).includes(
-      'financial row contains unsupported printer text',
-    ),
-  );
+  assert.deepEqual(nativeOnlyZWarnings, []);
+  const nativeOnlyZText = escPosToText(nativeOnlyZBody);
+  assert.match(nativeOnlyZText, /KDV %10 \(Icecek & Gida\)\s+\S*75[.,]00/);
+  assert.match(nativeOnlyZText, /Cagri Sahin[^]*750[.,]00/);
 
   // printZReport and printPaymentTicket fail closed when regional settings are unconfigured instead of defaulting to US/USD/UTC
   const unconfiguredZ = await printZReport(
@@ -3550,7 +3617,7 @@ async function run(): Promise<void> {
     destroySharedRasterRenderer();
   }
 
-  // When raster renderer fails on Turkish Z-report or payment ticket, both fail closed
+  // When the raster renderer fails, Turkish prints accent-free and other scripts fail closed
   const failingIpc = new EventEmitter();
   const failingWebContents = Object.assign(new EventEmitter(), {
     loadURL: async () => {
@@ -3600,30 +3667,36 @@ async function run(): Promise<void> {
       },
       turkishSettings,
     );
-    assert.equal(failedZ.ok, false);
-    assert.equal(failedZ.bytes, undefined);
-    assert.equal(hasFinancialPrintWarning(failedZ.warnings ?? []), true);
-    assert.ok(String(failedZ.detail).includes('Raster rendering failed'));
-
-    const failedTicket = await printPaymentTicket(
-      {
-        id: 1480,
-        order_number: 'ORD-TR-1480',
-        type: 'dine_in',
-        total: 350,
-      },
-      [{ product_name: 'Künefe & Şöbiyet', quantity: 1, total: 350 }],
-      {
-        targetPrinter: {
-          id: 'tr-webusb-80',
-          name: 'Generic 80mm',
-          connection_type: 'webusb',
-          paper_width: '80mm',
-          profile_id: 'generic-escpos-80',
-        },
-        settings: turkishSettings,
-      },
+    assert.equal(failedZ.ok, true);
+    assert.match(escPosToText(failedZ.bytes!), /Cagri Sahin 5 kez\s+TRY750,00/);
+    assert.deepEqual(
+      (failedZ.warnings ?? []).map((warning) => warning.kind),
+      ['configuration'],
     );
+
+    const printFailingTicket = (productName: string) =>
+      printPaymentTicket(
+        { id: 1480, order_number: 'ORD-TR-1480', type: 'dine_in', total: 350 },
+        [{ product_name: productName, quantity: 1, total: 350 }],
+        {
+          targetPrinter: {
+            id: 'tr-webusb-80',
+            name: 'Generic 80mm',
+            connection_type: 'webusb',
+            paper_width: '80mm',
+            profile_id: 'generic-escpos-80',
+          },
+          settings: turkishSettings,
+        },
+      );
+    const accentTicket = await printFailingTicket('Künefe & Şöbiyet');
+    assert.equal(accentTicket.ok, true);
+    assert.match(
+      escPosToText(Buffer.from(accentTicket.bytes!)),
+      /1x Kuenefe & Soebiyet\s+TRY350,00/,
+    );
+
+    const failedTicket = await printFailingTicket('किनारा');
     assert.equal(failedTicket.ok, false);
     assert.equal(hasFinancialPrintWarning(failedTicket.warnings ?? []), true);
     assert.ok(String(failedTicket.detail).includes('Raster rendering failed'));

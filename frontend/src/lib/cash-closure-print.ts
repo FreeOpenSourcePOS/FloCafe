@@ -42,9 +42,16 @@ export async function printXReport(
   options: { successMessage: string; unknownErrorMessage: string },
 ): Promise<boolean> {
   try {
-    const res = await api.post('/reports/x-report/print', null, {
-      params: { date: params.date, ...(params.sessionId ? { session_id: params.sessionId } : {}) },
-    });
+    const res = await api.post(
+      '/reports/x-report/print',
+      {},
+      {
+        params: {
+          date: params.date,
+          ...(params.sessionId ? { session_id: params.sessionId } : {}),
+        },
+      },
+    );
     if (res.data?.webusb && Array.isArray(res.data.bytes)) {
       await printerService.print(Uint8Array.from(res.data.bytes));
       toast.success(options.successMessage);

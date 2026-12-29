@@ -92,6 +92,7 @@ import CorrectPaymentMethodModal from '@/components/orders/CorrectPaymentMethodM
 import EditOrderItemModal from '@/components/orders/EditOrderItemModal';
 import { PriceOverrideModal } from '@/components/orders/PriceOverrideModal';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
+import { useKitchenNotice, type KitchenNoticeResponse } from '@/hooks/useKitchenNotice';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { Overlay } from '@/components/ui/overlay';
@@ -207,6 +208,7 @@ function OrdersTableQuerySync({
 export default function OrdersPage() {
   const { currentTenant, user } = useAuthStore();
   const { printBill, printDeliverySlip, printKot } = usePrinterStore();
+  const sendKitchenNotice = useKitchenNotice();
   const heldOrdersStore = useHeldOrdersStore();
   const router = useRouter();
   const cartStore = useCartStore();
@@ -217,7 +219,6 @@ export default function OrdersPage() {
     kotPrintingEnabled,
     setAutoPrintKot,
     setKotPrintingEnabled,
-    printerUseUnicode,
     printerArabicShaping,
   } = usePosSettingsStore();
   const tOrders = useTranslations('orders');
@@ -1680,7 +1681,6 @@ export default function OrdersPage() {
         text: string;
       }>('/printers/print-bill', {
         billId,
-        useUnicode: printerUseUnicode,
         arabicShaping: printerArabicShaping,
         isReprint,
         preview: true,
@@ -1713,10 +1713,14 @@ export default function OrdersPage() {
     )
       return;
     try {
-      await api.patch(`/orders/${orderId}/items/${itemId}/cancel`, {
-        reason: tOrders('removedByManager'),
-      });
+      const { data } = await api.patch<KitchenNoticeResponse>(
+        `/orders/${orderId}/items/${itemId}/cancel`,
+        {
+          reason: tOrders('removedByManager'),
+        },
+      );
       toast.success(tOrders('itemRemoved'));
+      void sendKitchenNotice(data, 'cancelled');
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
       toast.error(
@@ -1743,12 +1747,16 @@ export default function OrdersPage() {
     }
     setVoidingItem(true);
     try {
-      await api.patch(`/orders/${voidItemModal.orderId}/items/${voidItemModal.itemId}/cancel`, {
-        reason: tOrders('removedByManager'),
-        override_pin: voidItemModal.overridePin || undefined,
-        approver_id: effectiveApproverId || undefined,
-      });
+      const { data } = await api.patch<KitchenNoticeResponse>(
+        `/orders/${voidItemModal.orderId}/items/${voidItemModal.itemId}/cancel`,
+        {
+          reason: tOrders('removedByManager'),
+          override_pin: voidItemModal.overridePin || undefined,
+          approver_id: effectiveApproverId || undefined,
+        },
+      );
       toast.success(tOrders('itemVoided'));
+      void sendKitchenNotice(data, 'cancelled');
       setVoidItemModal(null);
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
@@ -1766,8 +1774,11 @@ export default function OrdersPage() {
   const restoreItem = async (orderId: number, itemId: number) => {
     if (!canRestoreItems) return;
     try {
-      await api.patch(`/orders/${orderId}/items/${itemId}/restore`);
+      const { data } = await api.patch<KitchenNoticeResponse>(
+        `/orders/${orderId}/items/${itemId}/restore`,
+      );
       toast.success(tOrders('itemRestored'));
+      void sendKitchenNotice(data, 'restored');
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
       if (isScheduledEditLockedError(error)) {
@@ -2108,17 +2119,21 @@ export default function OrdersPage() {
     const cancelledOrderId = cancelModal.order.id;
     setCancellingOrderId(cancelledOrderId);
     try {
-      await api.patch(`/orders/${cancelledOrderId}/status`, {
-        status: 'cancelled',
-        reason: cancelModal.reason || undefined,
-        free_table: cancelModal.freeTable,
-        override_pin: cancelModal.overridePin || undefined,
-        approver_id:
-          isPinRequired && cancelModal.overridePin && effectiveApproverId
-            ? effectiveApproverId
-            : undefined,
-      });
+      const { data } = await api.patch<KitchenNoticeResponse>(
+        `/orders/${cancelledOrderId}/status`,
+        {
+          status: 'cancelled',
+          reason: cancelModal.reason || undefined,
+          free_table: cancelModal.freeTable,
+          override_pin: cancelModal.overridePin || undefined,
+          approver_id:
+            isPinRequired && cancelModal.overridePin && effectiveApproverId
+              ? effectiveApproverId
+              : undefined,
+        },
+      );
       toast.success(tOrders('orderCancelled'));
+      void sendKitchenNotice(data, 'cancelled');
       setCancelModal(null);
       invalidateInFlightOrderReads(cancelledOrderId);
       if (ordersLayout === 'split' && selectedOrderIdRef.current === cancelledOrderId) {

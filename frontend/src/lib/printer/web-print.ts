@@ -98,8 +98,6 @@ export interface WebPrintOptions {
   showTableNumber?: boolean;
   /** Print the Order Number in a large bold callout banner on customer receipts. */
   showLargeOrderNumber?: boolean;
-  /** Ignored for browser receipts: HTML uses locale currency formatting and code fallback. */
-  useUnicode?: boolean;
   /** Show a large "REPRINT" banner so a reprinted bill can't be mistaken for the original. */
   isReprint?: boolean;
   /** Hide trailing .00 on printed amounts while keeping non-zero decimals. */

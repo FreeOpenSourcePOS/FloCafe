@@ -102,7 +102,6 @@ export type PrintingForm = {
   autoPrintKot: boolean;
   autoPrintBill: boolean;
   whatsappShareEnabled: boolean;
-  printerUseUnicode: boolean;
   printerArabicShaping: boolean;
   printerTrimDecimals: boolean;
   receiptPrimaryLanguage: string;
@@ -1111,22 +1110,6 @@ export function PrintersSettingsTab({
                 if (!canEditPrintingOptions) return;
                 markHydrationTouched('autoPrintBill');
                 setPrintingForm((p) => ({ ...p, autoPrintBill: v }));
-              }}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <p className="font-medium text-foreground">{t('printerUnicode')}</p>
-              <p className="text-sm text-muted-foreground">{t('printerUnicodeHint')}</p>
-            </div>
-            <Toggle
-              value={printingForm.printerUseUnicode}
-              label={t('printerUnicode')}
-              disabled={!canEditPrintingOptions}
-              onChange={(v) => {
-                if (!canEditPrintingOptions) return;
-                markHydrationTouched('printerUseUnicode');
-                setPrintingForm((p) => ({ ...p, printerUseUnicode: v }));
               }}
             />
           </div>

@@ -1045,7 +1045,7 @@ console.log('\n✅ Test 1c: Unsupported financial receipt text refuses before tr
   }
 
   const accentedWarnings: any[] = [];
-  formatReceipt(
+  const accentedData = formatReceipt(
     { ...fixtureOrder, items: [{ ...fixtureOrder.items[0], product_name: 'Café Crème' }] },
     fixtureBill,
     { ...fixtureBusiness, country: 'IN', currency_symbol: '₹', show_tax_breakdown: false },
@@ -1059,8 +1059,8 @@ console.log('\n✅ Test 1c: Unsupported financial receipt text refuses before tr
     'en',
   );
   assert(
-    'backend accented item labels are treated as financial content',
-    hasFinancialPrintWarning(accentedWarnings),
+    'backend accented item labels print without accents instead of refusing the receipt',
+    accentedWarnings.length === 0 && escPosToText(accentedData).includes('Cafe Creme'),
   );
 
   const bhdWarnings: any[] = [];
@@ -2447,7 +2447,7 @@ console.log(
     {
       order_number: 'ORD-MERCHANT-1350',
       created_at: '2026-08-21 18:42:00',
-      items: [{ product_name: 'Burrito de Camarón', quantity: 1, unit_price: 550, total: 550 }],
+      items: [{ product_name: 'किनारा', quantity: 1, unit_price: 550, total: 550 }],
     },
     {
       bill_number: 'BILL-MERCHANT-1350',
@@ -2481,7 +2481,7 @@ console.log(
   const refusalMsg = makeFinancialPrintRefusalMessage(merchantNativeWarnings);
   assert(
     'financial refusal message names the affected row and states nothing was printed',
-    refusalMsg.includes('Burrito de Camarón') &&
+    refusalMsg.includes('किनारा') &&
       refusalMsg.includes('Nothing was printed, so no amount is missing') &&
       refusalMsg.includes('system/browser printing'),
     refusalMsg,

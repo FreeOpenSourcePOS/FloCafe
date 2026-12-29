@@ -614,6 +614,9 @@ function installCheckoutComponentMocks(
         useWhatsAppReady: () => false,
       };
     }
+    if (request === '@/hooks/useKitchenNotice') {
+      return { useKitchenNotice: () => async () => {} };
+    }
     if (request === '@/hooks/useManagerApprovers') {
       return {
         useManagerApprovers: () => ({

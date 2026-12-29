@@ -8,6 +8,7 @@ import { extractApiErrorMessage } from '@/lib/api-error';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
+import { useKitchenNotice, type KitchenNoticeResponse } from '@/hooks/useKitchenNotice';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import type { OrderItem } from '@/lib/types';
 import { Overlay } from '@/components/ui/overlay';
@@ -28,6 +29,7 @@ export function useOrderItemRemoval(orderId: number, onChanged: () => void) {
   const tCommon = useTranslations('common');
   const { confirm, ConfirmDialog } = useConfirm();
   const approvers = useManagerApprovers();
+  const sendKitchenNotice = useKitchenNotice();
   const [voidTarget, setVoidTarget] = useState<VoidTarget | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -40,10 +42,14 @@ export function useOrderItemRemoval(orderId: number, onChanged: () => void) {
     )
       return;
     try {
-      await api.patch(`/orders/${orderId}/items/${item.id}/cancel`, {
-        reason: t('removedByManager'),
-      });
+      const { data } = await api.patch<KitchenNoticeResponse>(
+        `/orders/${orderId}/items/${item.id}/cancel`,
+        {
+          reason: t('removedByManager'),
+        },
+      );
       toast.success(t('itemRemoved'));
+      void sendKitchenNotice(data, 'cancelled');
     } catch (error) {
       toast.error(extractApiErrorMessage(error, t('removeItemFailed')));
     }
@@ -59,12 +65,16 @@ export function useOrderItemRemoval(orderId: number, onChanged: () => void) {
     }
     setBusy(true);
     try {
-      await api.patch(`/orders/${orderId}/items/${voidTarget.itemId}/cancel`, {
-        reason: t('removedByManager'),
-        override_pin: voidTarget.pin,
-        approver_id: approverId,
-      });
+      const { data } = await api.patch<KitchenNoticeResponse>(
+        `/orders/${orderId}/items/${voidTarget.itemId}/cancel`,
+        {
+          reason: t('removedByManager'),
+          override_pin: voidTarget.pin,
+          approver_id: approverId,
+        },
+      );
       toast.success(t('itemVoided'));
+      void sendKitchenNotice(data, 'cancelled');
       setVoidTarget(null);
     } catch (error) {
       toast.error(extractApiErrorMessage(error, t('voidItemFailed')));

@@ -530,8 +530,6 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'printMethodEscpos',
       'printMethodBrowser',
       'printMethodBrowserHint',
-      'printerUnicode',
-      'printerUnicodeHint',
       'printerArabicShaping',
       'printerArabicShapingHint',
       'trimDecimals',

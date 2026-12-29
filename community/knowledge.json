@@ -663,6 +663,14 @@
   ],
   "fixes": [
     {
+      "id": "nepal-pan",
+      "title": "Nepal bills showed TIN instead of PAN",
+      "summary": "Bills in Nepal now label the business tax ID as PAN, and a business that is not registered for VAT can enter its PAN in Settings. It prints when the tax ID is switched on for bills.",
+      "version": "unreleased",
+      "code": ["frontend/src/components/settings/StoreTaxIdField.tsx", "main/countries.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1813"]
+    },
+    {
       "id": "ai-undo-chain",
       "title": "Only the newest AI change could be undone",
       "summary": "After undoing the newest AI change to a product, category, customer or setting, the earlier AI changes to it could not be undone. They now can, newest first.",

@@ -45,6 +45,12 @@ test('IR country profile properties', () => {
   assert.equal(ir.taxIdFormat, undefined, 'No tax ID format should be enforced for IR');
 });
 
+test('Nepal prints PAN as the business tax ID', () => {
+  const np = getCountryByCode('NP');
+  assert.ok(np, 'NP country profile should exist');
+  assert.equal(np.taxIdLabel, 'PAN');
+});
+
 test('SY country profile properties', () => {
   const sy = getCountryByCode('SY');
   assert.ok(sy, 'SY country profile should exist');

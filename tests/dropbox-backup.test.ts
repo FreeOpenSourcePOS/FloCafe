@@ -43,7 +43,9 @@ const {
   initTestDb,
   now,
 } = require('./helpers/test-setup');
+const { remapListenPort } = require('./helpers/remap-listen-port');
 const {
+  DROPBOX_REDIRECT_PORT,
   DROPBOX_RESTORE_CONFIRMATION,
   dropbox,
   getDropboxErrorCode,
@@ -69,6 +71,7 @@ type RemoteEntry = {
 
 const remote = new Map<string, Buffer>();
 let clientCalls = 0;
+let callbackPort = 0;
 const client = {
   async getCurrentAccount() {
     clientCalls += 1;
@@ -250,7 +253,7 @@ async function failureCases(tokenDir: string): Promise<void> {
 
   openExternal = async () => {
     const state = encodeURIComponent('é'.repeat(43));
-    http.get(`http://127.0.0.1:53134/oauth2callback?code=x&state=${state}`, (res: any) =>
+    http.get(`http://127.0.0.1:${callbackPort}/oauth2callback?code=x&state=${state}`, (res: any) =>
       res.resume(),
     );
   };
@@ -1031,7 +1034,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       openExternal = async (authUrl: string) => {
         const state = new URL(authUrl).searchParams.get('state') || '';
         callbackDone = (async () => {
-          const callbackUrl = `http://127.0.0.1:53134/oauth2callback?code=auth-code&state=${encodeURIComponent(state)}`;
+          const callbackUrl = `http://127.0.0.1:${callbackPort}/oauth2callback?code=auth-code&state=${encodeURIComponent(state)}`;
           const response = await prevFetch(callbackUrl);
           callbackStatus = response.status;
           callbackBody = await response.text();
@@ -1058,7 +1061,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       );
       await dropbox.disconnect();
 
-      // Aborting connect while server.listen is pending must not open external URL or leak port 53134.
+      // Aborting connect while server.listen is pending must not open external URL or leak the callback port.
       let openedAfterAbort = false;
       openExternal = async () => {
         openedAfterAbort = true;
@@ -1081,13 +1084,13 @@ async function hardeningCases(tokenDir: string): Promise<void> {
         'aborted loopback connect does not invoke openExternal',
       );
 
-      // Verify port 53134 is still free after the aborted connect.
+      // Verify the callback port is still free after the aborted connect.
       let rebindStatus = 0;
       let rebindDone: Promise<void> = Promise.resolve();
       openExternal = async () => {
         rebindDone = (async () => {
           const response = await prevFetch(
-            'http://127.0.0.1:53134/oauth2callback?code=x&state=bad',
+            `http://127.0.0.1:${callbackPort}/oauth2callback?code=x&state=bad`,
           );
           rebindStatus = response.status;
           await response.text();
@@ -1102,7 +1105,7 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       assertEqualOrThrow(
         badStateCode,
         'reauth_required',
-        'subsequent connect binds port 53134 cleanly after aborted connect',
+        'subsequent connect binds the callback port cleanly after aborted connect',
       );
       assertEqualOrThrow(rebindStatus, 200, 'error callback also flushes HTTP 200 cleanly');
     } finally {
@@ -1330,6 +1333,7 @@ async function main() {
   console.log('FloCafe Dropbox backup tests');
   // A promise that never settles must not let the process exit green.
   process.exitCode = 1;
+  callbackPort = await remapListenPort(DROPBOX_REDIRECT_PORT);
   initTestDb();
   setDropboxClientFactoryForTests(() => client);
 

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "features": [
     {
       "id": "install",
@@ -92,9 +92,9 @@
       "id": "floor-plan",
       "title": "Tables and floor plan",
       "status": "shipped",
-      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, and move an order to another table.",
-      "keywords": ["transfer table", "reservation"],
-      "code": ["main/routes/tables.ts"],
+      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, move an order to another table, and move single items or part of a quantity to another table.",
+      "keywords": ["transfer table", "move items", "split table", "reservation"],
+      "code": ["main/routes/tables.ts", "main/services/transfer-items.ts"],
       "links": [
         "https://flopos.com/documentation/tables/floor-plan",
         "https://flopos.com/documentation/tables/moving-tables"

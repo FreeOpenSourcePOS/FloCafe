@@ -134,7 +134,7 @@ async function testSustainedUnresponsiveWaitThenReloadFlow(): Promise<void> {
   const powerMonitor = new EventEmitter();
   let fakeNow = 5_000;
   const dialogs: RecoveryMessageBoxOptions[] = [];
-  const responses = [0, 1]; // First click Wait (0), second click Reload Screen (1).
+  const answers: Array<(value: { response: number }) => void> = [];
   const diagnostics: Array<{ event: RendererUnresponsiveDiagnostic; durationMs: number }> = [];
 
   const controller = attachRendererUnresponsiveRecovery(win, {
@@ -144,8 +144,8 @@ async function testSustainedUnresponsiveWaitThenReloadFlow(): Promise<void> {
     getLanguage: () => 'fr-FR',
     showMessageBox: async (_w, opts) => {
       dialogs.push(opts);
-      const next = responses.shift() ?? 0;
-      return { response: next };
+      // Each prompt stays open until the test answers it, so a slow machine cannot open the next one.
+      return new Promise((resolve) => answers.push(resolve));
     },
     onDiagnostic: (event, durationMs) => diagnostics.push({ event, durationMs }),
   });
@@ -153,13 +153,14 @@ async function testSustainedUnresponsiveWaitThenReloadFlow(): Promise<void> {
   wcEmitter.emit('unresponsive');
   fakeNow += 11_000;
   await waitFor(() => dialogs.length >= 1);
-  await wait(5);
 
   assert.equal(dialogs.length, 1, 'sustained unresponsiveness opens localized dialog');
   assert.equal(dialogs[0].title, "L'écran ne répond pas");
   assert.deepEqual(dialogs[0].buttons, ['Attendre', "Recharger l'écran"]);
   assert.equal(dialogs[0].defaultId, 0, 'Wait is non-destructive default');
   assert.equal(dialogs[0].cancelId, 0, 'Cancel/Escape maps to Wait');
+  answers[0]({ response: 0 });
+  await waitFor(() => diagnostics.length >= 1);
   assert.equal(getReloadCalls(), 0, 'Wait keeps current screen without reloading');
   assert.equal(diagnostics.length, 1);
   assert.deepEqual(diagnostics[0].event.facts, {
@@ -170,9 +171,10 @@ async function testSustainedUnresponsiveWaitThenReloadFlow(): Promise<void> {
   // Timer re-armed after Wait; second prompt user chooses Reload Screen (1).
   fakeNow += 20_000;
   await waitFor(() => dialogs.length >= 2);
-  await wait(5);
 
   assert.equal(dialogs.length, 2, 'prompt re-arms when renderer remains unresponsive after Wait');
+  answers[1]({ response: 1 });
+  await waitFor(() => getReloadCalls() >= 1);
   assert.equal(getReloadCalls(), 1, 'Reload Screen reloads only the renderer webContents');
   assert.equal(
     win.isDestroyed(),

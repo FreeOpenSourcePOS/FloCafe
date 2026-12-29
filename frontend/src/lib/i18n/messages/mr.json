@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "बाह्य ऑर्डर आयडी",
     "orderHeld": "{tableName} साठी ऑर्डर होल्ड केली",
     "orderHeldFor": "{table} साठी ऑर्डर होल्ड केली",
+    "orderLabel": "ऑर्डर लेबल",
+    "orderLabelPlaceholder": "गाडी नंबर, बझर, टेंट किंवा नाव",
     "orderNotesPlaceholder": "ऑर्डर टीपा (ऐच्छिक)",
     "orderNumber": "ऑर्डर #{number}",
     "orderPaid": "ऑर्डर #{number} चे पेमेंट झाले!",

@@ -154,8 +154,9 @@ registerRemovalAdapter('customer', {
     anonymizeCustomerProfileData(db, id);
     const deliveries = db
       .prepare(
-        `UPDATE orders SET delivery_address = NULL, delivery_note = NULL, updated_at = ?
-         WHERE customer_id = ? AND (delivery_address IS NOT NULL OR delivery_note IS NOT NULL)`,
+        `UPDATE orders SET delivery_address = NULL, delivery_note = NULL, order_label = NULL, updated_at = ?
+         WHERE customer_id = ?
+           AND (delivery_address IS NOT NULL OR delivery_note IS NOT NULL OR order_label IS NOT NULL)`,
       )
       .run(timestamp, id).changes;
     // Message text and numbers are erased, including unlinked messages to the same phone.

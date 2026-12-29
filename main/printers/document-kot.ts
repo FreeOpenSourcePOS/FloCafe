@@ -73,6 +73,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
       tableName: safeLine(order?.table?.name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
+      orderLabel: safeLine(order?.order_label).trim(),
       orderNotes: safeMultiline(
         [order?.special_instructions, order?.order_notes, order?.orderNotes, order?.notes]
           .find((val: unknown) => typeof val === 'string' && val.trim().length > 0)
@@ -265,6 +266,33 @@ function kotOrderNoteLines(
   });
 }
 
+/** The order label, large and bold, wrapped so none of it is cut off. */
+function kotOrderLabelLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  if (!header.orderLabel) return [];
+  const caption = thermalSafeText(
+    labelOf(header.orderLabel.label),
+    'Label',
+    options.language,
+    options.arabicShaping,
+    options.capabilities,
+  );
+  const wrapped: string[] = [];
+  pushWrapped(
+    wrapped,
+    `${caption}: ${header.orderLabel.value.text}`,
+    options.columns,
+    options.language,
+    options.capabilities,
+  );
+  return wrapped.map((source) => ({
+    line: `{DOUBLE_HEIGHT}{BOLD}${source}{/BOLD}{/DOUBLE_HEIGHT}`,
+    source,
+  }));
+}
+
 /** Feed before the cut for a layout; undefined keeps the standard feed. */
 export function kotCutFeedLines(layout: KotLayout | undefined): number | undefined {
   return layout === 'compact' ? COMPACT_KOT_CUT_FEED_LINES : undefined;
@@ -332,6 +360,8 @@ function compactKotHeaderLines(
     line: `{CENTER}${fit(safe(dateTime, formatPrintedAt('en-US-u-nu-latn')))}{/CENTER}`,
     source: dateTime,
   });
+
+  lines.push(...kotOrderLabelLines(header, options));
 
   const table = header.table
     ? safe(
@@ -560,6 +590,11 @@ function kotHeaderLines(
   );
   sourceLines?.push(labelOf(header.orderNumberLabel).replace('{number}', header.orderNumber.text));
   sourceControlLines?.push(lines.at(-1) ?? '');
+  for (const { line, source } of kotOrderLabelLines(header, options)) {
+    lines.push(line);
+    sourceLines?.push(source);
+    sourceControlLines?.push(line);
+  }
   if (table) {
     lines.push(
       truncateShapedLine(

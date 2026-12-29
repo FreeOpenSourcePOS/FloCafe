@@ -2398,6 +2398,7 @@ export default function OrdersPage() {
                             held.id,
                             held.waivedChargeIds,
                             held.optedInChargeIds,
+                            held.orderLabel,
                           );
                           router.push('/pos');
                         } else {

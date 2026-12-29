@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Идентификатор внешнего заказа",
     "orderHeld": "Заказ приостановлен для стола {tableName}",
     "orderHeldFor": "Заказ приостановлен для стола {table}",
+    "orderLabel": "Метка заказа",
+    "orderLabelPlaceholder": "Номер авто, пейджер, табличка или имя",
     "orderNotesPlaceholder": "Примечания к заказу (необязательно)",
     "orderNumber": "Заказ №{number}",
     "orderPaid": "Заказ №{number} оплачен!",

@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "외부 주문 ID",
     "orderHeld": "{tableName} 테이블 주문이 보류되었습니다",
     "orderHeldFor": "{table} 테이블 주문이 보류되었습니다",
+    "orderLabel": "주문 라벨",
+    "orderLabelPlaceholder": "차량 번호, 진동벨, 번호표 또는 이름",
     "orderNotesPlaceholder": "주문 메모 (선택)",
     "orderNumber": "주문 #{number}",
     "orderPaid": "주문 #{number} 결제 완료!",

@@ -54,6 +54,25 @@ export function validateOrderNotes(db: SettingsLookup, notes: string | null | un
   );
 }
 
+const MAX_ORDER_LABEL_LENGTH = 60;
+
+/** Cleaned temporary order label; blank is null, non-text or over-long is refused with 400. */
+export function normalizeOrderLabel(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw diagnosticError('order_label must be a string', 'ORDER_LABEL_INVALID', 400);
+  }
+  const label = value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+  if (label.length > MAX_ORDER_LABEL_LENGTH) {
+    throw diagnosticError(
+      `order_label exceeds maximum length of ${MAX_ORDER_LABEL_LENGTH} characters`,
+      'ORDER_LABEL_TOO_LONG',
+      400,
+    );
+  }
+  return label || null;
+}
+
 export function validateItemNotes(db: SettingsLookup, notes: string | null | undefined): void {
   validateNoteLength(
     db,

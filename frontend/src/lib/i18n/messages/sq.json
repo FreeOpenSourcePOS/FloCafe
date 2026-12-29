@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "ID-ja e porosisë së jashtme",
     "orderHeld": "Porosia e mbajtur për {tableName}",
     "orderHeldFor": "Porosi është mbajtur për {table}",
+    "orderLabel": "Etiketa e porosisë",
+    "orderLabelPlaceholder": "Targa, sinjalizuesi, numri i tendës ose emri",
     "orderNotesPlaceholder": "Shënimet e porosisë (opsionale)",
     "orderNumber": "Porosi #{number}",
     "orderPaid": "Porosia nr. {number} u pagua!",

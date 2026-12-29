@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "ID ordine esterno",
     "orderHeld": "Ordine sospeso per {tableName}",
     "orderHeldFor": "Ordine sospeso per {table}",
+    "orderLabel": "Etichetta ordine",
+    "orderLabelPlaceholder": "Targa, cercapersone, segnaposto o nome",
     "orderNotesPlaceholder": "Note ordine (facoltativo)",
     "orderNumber": "Ordine n. {number}",
     "orderPaid": "Ordine n. {number} pagato!",

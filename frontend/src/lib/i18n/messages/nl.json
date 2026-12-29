@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Externe bestellings-ID",
     "orderHeld": "Bestelling voor {tableName} vasthouden",
     "orderHeldFor": "Bestelling voor {table} vasthouden",
+    "orderLabel": "Bestellabel",
+    "orderLabelPlaceholder": "Kenteken, pieper, tafelbordje of naam",
     "orderNotesPlaceholder": "Bestelnotities (optioneel)",
     "orderNumber": "Bestelling #{number}",
     "orderPaid": "Bestelling #{number} betaald!",

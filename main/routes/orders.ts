@@ -96,6 +96,7 @@ import {
   validateProductQuantity,
   validateDeliveryAddress,
   validateDeliveryNote,
+  normalizeOrderLabel,
   resolveExpectedPaymentMethod,
   resolveExpectedPaymentMethodIdentity,
 } from './orders-validation';
@@ -849,6 +850,7 @@ router.get(
         }
         const udfClause = `(
         orders_search_contains(orders.order_number, ?)
+        OR orders_search_contains(orders.order_label, ?)
         OR EXISTS (
           SELECT 1 FROM customers AS search_customer
           WHERE search_customer.id = orders.customer_id
@@ -872,6 +874,7 @@ router.get(
             // full orders scan while preserving full parity across phone formats.
             candidateClause = `(
               orders.id IN (SELECT rowid FROM orders_search_fts WHERE orders_search_fts MATCH ?)
+              OR orders.id IN (SELECT id FROM orders WHERE order_label IS NOT NULL)
               OR orders.customer_id IN (
                 SELECT id FROM customers
                 WHERE (phone_digits IS NOT NULL AND orders_search_digits_contains(phone_digits, ?))
@@ -883,6 +886,7 @@ router.get(
           } else {
             candidateClause = `(
               orders.id IN (SELECT rowid FROM orders_search_fts WHERE orders_search_fts MATCH ?)
+              OR orders.id IN (SELECT id FROM orders WHERE order_label IS NOT NULL)
               OR orders.customer_id IN (
                 SELECT id FROM customers WHERE rowid IN (
                   SELECT rowid FROM customers_search_fts WHERE customers_search_fts MATCH ?
@@ -893,11 +897,11 @@ router.get(
           }
 
           wheres.push(`(${candidateClause} AND ${udfClause})`);
-          params.push(...candidateParams, search, search);
+          params.push(...candidateParams, search, search, search);
           if (isPhoneSearch) params.push(phoneDigits, phoneDigits);
         } else {
           wheres.push(udfClause);
-          params.push(search, search);
+          params.push(search, search, search);
           if (isPhoneSearch) params.push(phoneDigits, phoneDigits);
         }
       }
@@ -1791,8 +1795,8 @@ router.get(
 
       if (search) {
         const searchPattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
-        sql += ` AND (o.order_number LIKE ? ESCAPE '\\' OR t.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\')`;
-        params.push(searchPattern, searchPattern, searchPattern, searchPattern);
+        sql += ` AND (o.order_number LIKE ? ESCAPE '\\' OR t.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\' OR o.order_label LIKE ? ESCAPE '\\')`;
+        params.push(searchPattern, searchPattern, searchPattern, searchPattern, searchPattern);
       }
 
       if (cursor) {
@@ -2170,6 +2174,15 @@ router.post(
           .status(400)
           .json(orderRefusal(req, 'delivery_note must be a string', 'invalid_delivery_note'));
       }
+      let orderLabel: string | null;
+      try {
+        // Drive-through keeps its own plate field.
+        orderLabel = normalizeOrderLabel(type === 'drive_through' ? null : req.body.order_label);
+      } catch (err: unknown) {
+        return res
+          .status(400)
+          .json(orderRefusal(req, (err as Error).message, 'invalid_order_label'));
+      }
       // Courier-only details: other order types never store them.
       const isDelivery = type === 'delivery';
       const deliveryNote =
@@ -2485,13 +2498,13 @@ router.post(
 
         const orderResult = db
           .prepare(`
-        INSERT INTO orders (order_number, table_id, customer_id, user_id, type, delivery_address, expected_payment_method, expected_payment_method_id, delivery_note, guest_count, special_instructions,
+        INSERT INTO orders (order_number, table_id, customer_id, user_id, type, delivery_address, expected_payment_method, expected_payment_method_id, delivery_note, guest_count, special_instructions, order_label,
           packaging_charge, delivery_charge, packaging_tax_category_id, delivery_tax_category_id,
           service_charge, service_charge_tax_category_id, online_platform, external_order_id,
           scheduled_for, release_status, released_at, release_blocked_reason,
           checkout_stage, dispatch_policy,
           status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 'pending', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 'pending', ?, ?)
       `)
           .run(
             orderNumber,
@@ -2505,6 +2518,7 @@ router.post(
             deliveryNote,
             guest_count || null,
             special_instructions || null,
+            orderLabel,
             pkgCharge,
             delCharge,
             chargeContext.packaging_tax_category_id,
@@ -3171,7 +3185,14 @@ router.post(
       const idempotencyUserId = String((req as any).user.userId);
       const requestHash = idempotencyKey
         ? createHash('sha256')
-            .update(JSON.stringify({ order_id: req.params.id, items, special_instructions }))
+            .update(
+              JSON.stringify({
+                order_id: req.params.id,
+                items,
+                special_instructions,
+                order_label: body.order_label,
+              }),
+            )
             .digest('hex')
         : null;
 
@@ -3287,6 +3308,7 @@ router.post(
           if (special_instructions !== undefined) {
             validateOrderNotes(db, special_instructions);
           }
+          normalizeOrderLabel(body.order_label);
         } catch (err: unknown) {
           throw Object.assign(
             new Error(err instanceof Error ? err.message : 'Invalid order item'),
@@ -3425,6 +3447,13 @@ router.post(
             billRoundOff,
             now(),
             existingBill.id,
+          );
+        }
+
+        if (body.order_label !== undefined && currentOrder.type !== 'drive_through') {
+          db.prepare('UPDATE orders SET order_label = ? WHERE id = ?').run(
+            normalizeOrderLabel(body.order_label),
+            req.params.id,
           );
         }
 

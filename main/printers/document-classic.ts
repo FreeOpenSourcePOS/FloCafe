@@ -137,6 +137,7 @@ export function buildBillPrintData(
       onlinePlatform: safeLine(order?.online_platform),
       externalOrderId: safeLine(order?.external_order_id),
       deliveryAddress: safeMultiline(order?.delivery_address),
+      orderLabel: safeLine(order?.order_label),
       partnerLines: partnerLinesOf(order, safeLine),
       items: items.map((item: any) => ({
         productName: safeLine(

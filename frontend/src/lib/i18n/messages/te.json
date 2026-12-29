@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "బాహ్య ఆర్డర్ ఐడి",
     "orderHeld": "{tableName} కోసం ఆర్డర్ హోల్డ్ చేయబడింది",
     "orderHeldFor": "{table} కోసం ఆర్డర్ హోల్డ్ చేయబడింది",
+    "orderLabel": "ఆర్డర్ లేబుల్",
+    "orderLabelPlaceholder": "వాహన నంబర్, బజర్, టెంట్ లేదా పేరు",
     "orderNotesPlaceholder": "ఆర్డర్ గమనికలు (ఐచ్ఛికం)",
     "orderNumber": "ఆర్డర్ #{number}",
     "orderPaid": "ఆర్డర్ #{number} చెల్లించబడింది!",

@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "رقم الطلب الخارجي",
     "orderHeld": "تم تعليق الطلب الخاص بـ {tableName}",
     "orderHeldFor": "تم تعليق الطلب الخاص بـ {table}",
+    "orderLabel": "ملصق الطلب",
+    "orderLabelPlaceholder": "لوحة السيارة أو رقم الجرس أو الخيمة أو الاسم",
     "orderNotesPlaceholder": "ملاحظات الطلب (اختياري)",
     "orderNumber": "الطلب رقم #{number}",
     "orderPaid": "تم دفع قيمة الطلب رقم #{number}!",

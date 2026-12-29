@@ -132,6 +132,8 @@ export interface AppendAttempt {
   operationId?: string;
   items: unknown[];
   specialInstructions?: string;
+  /** Present only when this append also changes the label; '' clears it. */
+  orderLabel?: string;
   orderNumber?: string;
   /** Display only: never part of the request, fingerprint or key. */
   itemNames?: string[];
@@ -259,11 +261,13 @@ export function createSafeAppendAttemptStorage(
 interface AppendAttemptOptions {
   userId: string;
   orderId: number | string;
-  fingerprint: string;
+  /** Derived from the request fields when not given. */
+  fingerprint?: string;
   createKey: () => string;
   operationId?: string;
   items: unknown[];
   specialInstructions?: string;
+  orderLabel?: string;
   orderNumber?: string;
   itemNames?: string[];
   now?: number;
@@ -276,11 +280,13 @@ export function buildAppendItemsFingerprint(
   orderId: number | string,
   items: unknown[],
   specialInstructions?: string,
+  orderLabel?: string,
 ): string {
   return JSON.stringify({
     order_id: String(orderId),
     items,
     special_instructions: specialInstructions || undefined,
+    order_label: orderLabel,
   });
 }
 
@@ -340,6 +346,7 @@ function normalizeAppendFingerprint(fingerprint: string): string | null {
       order_id?: unknown;
       items?: unknown;
       special_instructions?: unknown;
+      order_label?: unknown;
     };
     if (
       (typeof payload.order_id !== 'string' && typeof payload.order_id !== 'number') ||
@@ -352,6 +359,7 @@ function normalizeAppendFingerprint(fingerprint: string): string | null {
       typeof payload.special_instructions === 'string'
         ? payload.special_instructions || undefined
         : undefined,
+      typeof payload.order_label === 'string' ? payload.order_label : undefined,
     );
   } catch {
     return null;
@@ -781,13 +789,17 @@ export function getOrCreateAppendAttempt(
   const now = options.now ?? Date.now();
   const maxAgeMs = options.maxAgeMs ?? APPEND_ATTEMPT_MAX_AGE_MS;
   const orderId = String(options.orderId);
+  const fingerprint =
+    options.fingerprint ??
+    buildAppendItemsFingerprint(
+      orderId,
+      options.items,
+      options.specialInstructions,
+      options.orderLabel,
+    );
   const prior = readUserAttempt(storage, options.userId, now, maxAgeMs);
 
-  if (
-    prior &&
-    prior.attempt.orderId === orderId &&
-    prior.attempt.fingerprint === options.fingerprint
-  ) {
+  if (prior && prior.attempt.orderId === orderId && prior.attempt.fingerprint === fingerprint) {
     return prior.attempt;
   }
 
@@ -804,11 +816,12 @@ export function getOrCreateAppendAttempt(
   const attempt: AppendAttempt = {
     userId: options.userId,
     orderId,
-    fingerprint: options.fingerprint,
+    fingerprint,
     idempotencyKey,
     operationId: options.operationId,
     items: options.items,
     specialInstructions: options.specialInstructions,
+    orderLabel: options.orderLabel,
     orderNumber: options.orderNumber,
     itemNames: options.itemNames,
     createdAt: now,

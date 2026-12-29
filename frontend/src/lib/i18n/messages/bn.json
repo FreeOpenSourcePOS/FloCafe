@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "বাহ্যিক অর্ডার আইডি",
     "orderHeld": "{tableName} টেবিলের অর্ডার স্থগিত করা হয়েছে",
     "orderHeldFor": "{table} টেবিলের অর্ডার স্থগিত করা হয়েছে",
+    "orderLabel": "অর্ডার লেবেল",
+    "orderLabelPlaceholder": "গাড়ির নম্বর, বাজার, টেন্ট বা নাম",
     "orderNotesPlaceholder": "অর্ডার নোট (ঐচ্ছিক)",
     "orderNumber": "অর্ডার #{number}",
     "orderPaid": "অর্ডার #{number} পরিশোধিত হয়েছে!",

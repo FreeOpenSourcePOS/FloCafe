@@ -945,3 +945,24 @@ export function migration150To170(getDb: () => Database.Database): Entry[] {
     { version: 170, name: 'add_mcp_tokens', up: () => mcpTokens(getDb()) },
   ];
 }
+
+/** Migration 171: optional temporary order label, carried through held carts. */
+export function orderLabel(db: Database.Database): void {
+  for (const table of ['orders', 'held_orders']) {
+    const columns = db.pragma(`table_info(${table})`) as { name: string }[];
+    if (!columns.some((column) => column.name === 'order_label')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN order_label TEXT`);
+    }
+  }
+  // Keeps the label arm of order search off a full scan.
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_orders_order_label ON orders(order_label) WHERE order_label IS NOT NULL',
+  );
+}
+
+export function migration150To171(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To170(getDb),
+    { version: 171, name: 'add_order_label', up: () => orderLabel(getDb()) },
+  ];
+}

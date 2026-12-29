@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "بیرونی آرڈر ID",
     "orderHeld": "آرڈر {tableName} کے لیے روک گیا",
     "orderHeldFor": "آرڈر {table} کے لیے روک گیا",
+    "orderLabel": "آرڈر لیبل",
+    "orderLabelPlaceholder": "گاڑی نمبر، بزر، ٹینٹ یا نام",
     "orderNotesPlaceholder": "آرڈر نوٹس (اختیاری)",
     "orderNumber": "آرڈر #{number}",
     "orderPaid": "آرڈر #{number} ادا ہو گیا!",

@@ -54,6 +54,7 @@ import {
 } from './print-failure-facts';
 import { receiptChargeLines } from '../../shared/charges';
 import { billLineItems } from '../../shared/bill-item-consolidation';
+import { orderLabelText } from '../../shared/print/order-label';
 import type { PrintConceptId } from '../../shared/print/concepts';
 import {
   declaredTemplateChargeRows,
@@ -3409,6 +3410,11 @@ function escposLineTemplateV1Lines(
         capabilities,
       ),
     );
+  const orderLabel = orderLabelText(order.order_label);
+  if (orderLabel) {
+    const text = safePrinterText(`${printLabel(lang, 'pos.orderLabel')}: ${orderLabel}`);
+    pushWrapped(lines, normalize(text), cols, lang, capabilities);
+  }
   // The heading marks these as the customer's details, so a receipt that also
   // prints the store address cannot read as carrying a second business address.
   const deliveryAddress = String(order?.delivery_address ?? '').trim();

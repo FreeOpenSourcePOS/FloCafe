@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "外部訂單號",
     "orderHeld": "訂單已為 {tableName} 掛起",
     "orderHeldFor": "訂單已為 {table} 掛起",
+    "orderLabel": "訂單標籤",
+    "orderLabelPlaceholder": "車牌、取餐呼叫器、桌牌或姓名",
     "orderNotesPlaceholder": "訂單備註（選填）",
     "orderNumber": "訂單 #{number}",
     "orderPaid": "訂單 #{number} 已支付！",

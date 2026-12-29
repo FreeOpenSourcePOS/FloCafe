@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "External na order ID",
     "orderHeld": "Naka-hold ang order para sa {tableName}",
     "orderHeldFor": "Naka-hold ang order para sa {table}",
+    "orderLabel": "Label ng order",
+    "orderLabelPlaceholder": "Plaka, buzzer, tent number o pangalan",
     "orderNotesPlaceholder": "Mga tala sa order (opsyonal)",
     "orderNumber": "Order #{number}",
     "orderPaid": "Bayad na ang Order #{number}!",

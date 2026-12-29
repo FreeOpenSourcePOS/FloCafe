@@ -40,6 +40,16 @@
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
     },
     {
+      "id": "order-label",
+      "title": "Temporary order label",
+      "status": "shipped",
+      "summary": "Staff can type a car plate, buzzer number or caller name on an order without a table or customer. It shows on orders and kitchen screens and prints on kitchen tickets and receipts.",
+      "version": "unreleased",
+      "keywords": ["order label", "buzzer", "tent number", "car plate", "caller name"],
+      "code": ["shared/print/order-label.ts", "main/routes/orders.ts"],
+      "links": ["https://flopos.com/documentation/pos/pos-basics"]
+    },
+    {
       "id": "split-payments",
       "title": "Split bills and mixed payments",
       "status": "shipped",
@@ -589,14 +599,6 @@
       "status": "planned",
       "summary": "Separate open orders on one table are not built yet. Splitting the bill works today.",
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1445"]
-    },
-    {
-      "id": "order-label",
-      "title": "Quick label on any order",
-      "status": "planned",
-      "summary": "A free label such as a buzzer number on any order is not built yet. Drive-through orders can carry a car number.",
-      "keywords": ["buzzer", "pager"],
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1720"]
     },
     {
       "id": "upi-qr-bill",

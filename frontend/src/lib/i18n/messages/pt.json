@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "ID do pedido externo",
     "orderHeld": "Pedido segurado para {tableName}",
     "orderHeldFor": "Pedido segurado para {table}",
+    "orderLabel": "Identificação do pedido",
+    "orderLabelPlaceholder": "Placa, pager, número de mesa ou nome",
     "orderNotesPlaceholder": "Observações do pedido (opcional)",
     "orderNumber": "Pedido #{number}",
     "orderPaid": "Pedido #{number} pago!",

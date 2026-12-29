@@ -19,6 +19,7 @@ import { ORDER_TYPE_LABEL_KEYS, type OrderType } from '@/lib/order-types';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { formatItemHeading } from '@/lib/printer/item-heading';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 
 export interface KdsTabsViewProps {
   orders: KdsOrder[];
@@ -126,6 +127,7 @@ export function KdsTabsView({ orders, updating, updateItemStatus, onReprint }: K
                   </Badge>
                   <KdsDriveThroughBadge info={order.drive_through} />
                   <KdsPartnerBadge info={order.partner} />
+                  <OrderLabelBadge label={order.order_label} />
                   {order.table?.name && (
                     <Badge variant="secondary">{t('tableLabel', { name: order.table.name })}</Badge>
                   )}

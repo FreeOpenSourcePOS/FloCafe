@@ -2,6 +2,7 @@
 import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import type { Order } from '@/lib/types';
 import { LANGUAGES, type Language } from '@/lib/i18n/languages';
+import { orderLabelText } from '@print/order-label';
 import { columnsForReceiptPaperSize, displayCellWidth } from '@print/width';
 import {
   configureEncoderTextSize,
@@ -198,6 +199,7 @@ export function buildKotBytes(
     writeKotHeaderText(dateTime(`${locale}-u-nu-latn`), dateTime('en-US'), {
       centered: true,
     });
+    writeOrderLabel();
 
     enc.align('left').bold(true);
     const table = order.table
@@ -260,6 +262,33 @@ export function buildKotBytes(
       `${label('pos.customer')}: ${customerName}`,
       `Customer: ${thermalSafeMetadataValue(customerName, language, arabicShaping, opts.capabilities)}`,
     );
+  };
+
+  const writeOrderLabel = (): void => {
+    const value = orderLabelText(order.order_label);
+    if (!value) return;
+    const caption = thermalSafeHeaderText(
+      label('pos.orderLabel'),
+      'Label',
+      language,
+      arabicShaping,
+      opts.capabilities,
+    );
+    const text = normalizeThermalText(`${caption}: ${value}`, thermalCapabilities);
+    enc.align('left').bold(true).height(2);
+    for (const line of wrapPrinterText(text, cols)) {
+      safePrinterText(
+        enc,
+        line,
+        warnings,
+        false,
+        arabicShaping,
+        undefined,
+        cols,
+        language,
+      ).newline();
+    }
+    enc.height(1);
   };
 
   const writeClassicHeader = (): void => {
@@ -329,6 +358,7 @@ export function buildKotBytes(
       formatOrderNumber(label('pos.orderNumber'), orderNumber),
       `Order #${thermalSafeMetadataValue(orderNumber, language, arabicShaping, opts.capabilities)}`,
     );
+    writeOrderLabel();
 
     if (order.table) {
       const tableName = String(order.table.name);

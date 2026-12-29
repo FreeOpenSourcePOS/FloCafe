@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "ਬਾਹਰੀ ਆਰਡਰ ID",
     "orderHeld": "{tableName} ਲਈ ਆਰਡਰ ਹੋਲਡ ਕੀਤਾ ਗਿਆ",
     "orderHeldFor": "{table} ਲਈ ਆਰਡਰ ਹੋਲਡ ਕੀਤਾ ਗਿਆ",
+    "orderLabel": "ਆਰਡਰ ਲੇਬਲ",
+    "orderLabelPlaceholder": "ਗੱਡੀ ਨੰਬਰ, ਬਜ਼ਰ, ਟੈਂਟ ਜਾਂ ਨਾਮ",
     "orderNotesPlaceholder": "ਆਰਡਰ ਨੋਟਸ (ਵਿਕਲਪਿਕ)",
     "orderNumber": "ਆਰਡਰ #{number}",
     "orderPaid": "ਆਰਡਰ #{number} ਦਾ ਭੁਗਤਾਨ ਹੋ ਗਿਆ!",

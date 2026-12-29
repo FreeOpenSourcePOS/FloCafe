@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "External order ID",
     "orderHeld": "Order held for {tableName}",
     "orderHeldFor": "Order held for {table}",
+    "orderLabel": "Order label",
+    "orderLabelPlaceholder": "Plate, buzzer, tent or name",
     "orderNotesPlaceholder": "Order notes (optional)",
     "orderNumber": "Order #{number}",
     "orderPaid": "Order #{number} paid!",

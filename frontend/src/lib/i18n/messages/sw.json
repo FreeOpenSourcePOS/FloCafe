@@ -1090,6 +1090,8 @@
     "externalOrderIdPlaceholder": "Kitambulisho cha oda ya nje",
     "orderHeld": "Oda imeshikiliwa kwa {tableName}",
     "orderHeldFor": "Oda imeshikiliwa kwa {table}",
+    "orderLabel": "Lebo ya oda",
+    "orderLabelPlaceholder": "Namba ya gari, buzzer, hema au jina",
     "orderNotesPlaceholder": "Maelezo ya oda (hiari)",
     "orderNumber": "Oda #{number}",
     "orderPaid": "Oda #{number} imelipwa!",

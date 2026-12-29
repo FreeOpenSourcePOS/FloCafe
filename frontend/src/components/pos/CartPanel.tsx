@@ -1159,8 +1159,8 @@ export default function CartPanel({
           />
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span>
+          <span className="flex min-w-0 flex-1 basis-28 items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="shrink-0">
               {t('items')}{' '}
               <span className="ms-0.5 font-semibold text-foreground tabular-nums">
                 {cart.itemCount()}

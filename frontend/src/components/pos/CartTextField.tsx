@@ -72,10 +72,10 @@ export function CartTextToggle({
       data-testid={testId}
       onClick={onClick}
       aria-label={Icon ? label : undefined}
-      title={Icon ? label : undefined}
-      className="inline-flex h-5 items-center gap-1 rounded border border-transparent px-1.5 text-[11px] text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
+      title={label}
+      className="inline-flex h-5 min-w-0 items-center gap-1 rounded border border-transparent px-1.5 text-[11px] text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
     >
-      {Icon ? <Icon size={13} /> : <span>+ {label}</span>}
+      {Icon ? <Icon size={13} className="shrink-0" /> : <span className="truncate">+ {label}</span>}
     </button>
   );
 }

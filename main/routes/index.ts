@@ -24,6 +24,7 @@ import { kitchenRoutes } from './kitchen';
 import { customerRoutes, parseCustomer, getWalletBalance } from './customers';
 import { customerProfileRoutes } from './customer-profile';
 import { driveThroughRoutes } from './drive-through';
+import { orderTypeSettingsRoutes } from './order-type-settings';
 import { orderTypeReportRoutes } from './order-type-report';
 import { staffRoutes } from './staff';
 import { settingsRoutes } from './settings';
@@ -151,8 +152,9 @@ export function registerRoutes(app: Express): void {
   app.use('/api/drive-through', driveThroughRoutes);
   app.use('/api/staff', staffRoutes); // users with POS roles
   app.use('/api/users', staffRoutes); // same router, dual-mounted
-  // Registered before the settings wildcard, which would otherwise swallow it.
+  // Registered before the settings wildcard, which would otherwise swallow them.
   app.use('/api/settings/diagnostics-prompt', diagnosticsPromptRoutes);
+  app.use('/api/settings/order-types', orderTypeSettingsRoutes);
   app.use('/api/review-prompt', reviewPromptRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/payment-methods', paymentMethodRoutes);

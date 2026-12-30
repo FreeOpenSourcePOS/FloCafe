@@ -136,7 +136,7 @@ import {
   resolveRetryScheduledFor,
   buildCartFingerprintFromState,
 } from '@/lib/order-attempt';
-import { orderTypeFields, supportsSendToPayment } from '@/lib/pos-order-types';
+import { orderTypeFields, supportsSendToPayment, useTablesInUse } from '@/lib/pos-order-types';
 import { labelChange, restoreOrderText } from '@/lib/order-label';
 import {
   buildPosSupportTicketRequestBody,
@@ -356,7 +356,6 @@ export default function POSPage() {
     autoPrintBill,
     billingType,
     serviceModel,
-    tablesRequired,
     posHomeView,
     posFloorLayout,
     kotPrintingEnabled,
@@ -370,6 +369,7 @@ export default function POSPage() {
     setPrinterUseUnicode,
     setPrinterArabicShaping,
   } = usePosSettingsStore();
+  const tablesRequired = useTablesInUse();
   const { open: leftSidebarOpen } = useSidebar();
   const t = useTranslations('pos');
   const tSettings = useTranslations('settings');
@@ -3894,7 +3894,8 @@ export default function POSPage() {
   const handleFloorSelectFree = async (table: Table) => {
     if (isOrderSubmitInFlight()) return;
     if (!(await leaveOrderForFloorTarget('dine_in', table.id))) return;
-    if (cart.orderType !== 'dine_in') cart.setOrderType('dine_in');
+    // `cart` predates a reset above, so its type cannot be trusted here.
+    cart.setOrderType('dine_in');
     const reservedCustomer =
       table.status === 'reserved' && table.reservation_customer_id
         ? {

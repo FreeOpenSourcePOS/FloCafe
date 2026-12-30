@@ -739,6 +739,7 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
         loadItems: () => undefined,
       }),
     },
+    '@/lib/pos-order-types': { useTablesInUse: () => true },
     '@/store/pos-settings': {
       usePosSettingsStore: () => ({
         setTablesRequired,

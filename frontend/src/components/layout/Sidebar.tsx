@@ -53,7 +53,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useThemeModeToggle } from '@/hooks/useThemeModeToggle';
 import type { PermissionId } from '@shared/permissions';
 import { tenantCan } from '@/lib/permissions';
-import { useDriveThroughConfig } from '@/lib/pos-order-types';
+import { useOrderTypes } from '@/lib/pos-order-types';
 import { AccentThemePicker } from '@/components/layout/AccentTheme';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
@@ -308,10 +308,11 @@ export default function AppSidebar() {
   }, [canUseChannelOrders, clearChannelOrders, currentTenant?.id, refreshChannelOrders, user?.id]);
 
   const businessType = currentTenant?.business_type || 'restaurant';
-  const driveThrough = useDriveThroughConfig();
+  const orderTypes = useOrderTypes();
   const navItems = ALL_NAV_ITEMS.filter((item) => {
-    if (item.href === '/tables' && !tablesRequired) return false;
-    if (item.href === '/drive-through' && !driveThrough.enabled) return false;
+    if (item.href === '/tables' && !(tablesRequired && orderTypes.includes('dine_in')))
+      return false;
+    if (item.href === '/drive-through' && !orderTypes.includes('drive_through')) return false;
     // Hide KDS settings navigation when KDS is disabled.
     if (item.href === '/settings?tab=kds' && !kdsEnabled) return false;
     // WhatsApp integration not enabled on this tenant → hide the nav entry.

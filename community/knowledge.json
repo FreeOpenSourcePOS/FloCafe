@@ -305,6 +305,17 @@
       ]
     },
     {
+      "id": "order-types",
+      "title": "Choose your order types",
+      "status": "shipped",
+      "summary": "In Settings, POS Workflow, the owner turns dine-in, takeaway, delivery, online and drive-through on or off and picks the type new orders start with. The order screen shows only the types that are on.",
+      "keywords": ["default order type", "hide dine-in", "takeaway only", "simple screen"],
+      "code": ["main/services/order-type-settings.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
+      ]
+    },
+    {
       "id": "drive-through",
       "title": "Drive-through",
       "status": "shipped",

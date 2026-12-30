@@ -1007,6 +1007,16 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
 
   // ─── Operations: POS Workflow ──────────────────────────────────────────────
   {
+    id: 'pos-order-types',
+    tab: 'pos',
+    groupLabelKey: 'navGroupOperations',
+    tabLabelKey: 'posWorkflow',
+    titleKey: 'orderTypesTitle',
+    hintKey: 'orderTypesHint',
+    extraKeys: ['defaultOrderType', 'dtSettingsTitle'],
+    keywords: ['order types', 'default order type', 'dine in', 'takeaway', 'drive through'],
+  },
+  {
     id: 'pos-display',
     tab: 'pos',
     groupLabelKey: 'navGroupOperations',

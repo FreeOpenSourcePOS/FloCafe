@@ -166,6 +166,8 @@ read | GET settings/offline-mode | settings.view | Whether Offline mode is on
 approve | PUT settings/offline-mode | offline-mode.manage | Turn Offline mode on or off | offline_mode
 read | GET settings/order-numbering | settings.view | Order and invoice numbering
 approve | PUT settings/order-numbering | settings.manage | Change order and invoice numbering | order_number_prefix order_number_include_date order_number_reset_daily invoice_number_prefix invoice_number_include_period invoice_number_reset_period invoice_financial_year_start_month invoice_financial_year_start_day
+read | GET settings/order-types | settings.view/orders.create/orders.status.update | Order types offered and the default one
+approve | PUT settings/order-types | settings.manage | Choose the order types offered and the default one | enabled default
 read | GET settings/orders_layout | settings.view/orders.read/orders.create | Layout of the orders page
 read | GET settings/item-notes | settings.view/orders.read/orders.create | Where staff can type an item note
 read | GET settings/pos-sort | settings.view/orders.read/orders.create | Sort order of the sales screen

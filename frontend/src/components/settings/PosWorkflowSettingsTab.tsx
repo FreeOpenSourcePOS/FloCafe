@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { normalizeAutoLockMinutesValue, usePosSettingsStore } from '@/store/pos-settings';
 import { Ltr } from '@/components/layout/Ltr';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { OrderTypesSettingsCard } from '@/components/settings/OrderTypesSettingsCard';
 import { ChargesSettingsCard } from '@/components/settings/ChargesSettingsCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { ItemNoteModeRow } from '@/components/settings/ItemNoteModeRow';
@@ -68,6 +69,8 @@ export function PosWorkflowSettingsTab({
 
   return (
     <SettingsTabShell>
+      <OrderTypesSettingsCard />
+
       <SettingsSectionCard data-setting-section="pos-display">
         <SettingsSectionHeader
           icon={<Monitor size={20} />}

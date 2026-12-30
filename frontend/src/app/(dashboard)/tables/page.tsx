@@ -42,7 +42,7 @@ import { ShapeSelect } from '@/components/tables/ShapeSelect';
 import { TableBulkBar } from '@/components/tables/TableBulkBar';
 import { BULK_TABLES_MAX } from '@shared/bulk-tables';
 import type { TableShape } from '@shared/table-layout';
-import { usePosSettingsStore } from '@/store/pos-settings';
+import { useTablesInUse } from '@/lib/pos-order-types';
 import { posTableStatus } from '@/lib/pos-home-view';
 
 const statusColors: Record<string, string> = {
@@ -117,7 +117,7 @@ export default function TablesPage() {
   const canManageTables = tenantCan(currentTenant, 'tables.manage');
   const canReadOrders = tenantCan(currentTenant, 'orders.read');
   const canMoveTable = tenantCan(currentTenant, 'tables.orders.move');
-  const tablesRequired = usePosSettingsStore((s) => s.tablesRequired);
+  const tablesRequired = useTablesInUse();
   const canStartOrder =
     tenantCan(currentTenant, 'orders.create') &&
     tenantCan(currentTenant, 'pos.use') &&

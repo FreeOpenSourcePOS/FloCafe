@@ -25,6 +25,7 @@ import { startTour } from '@/lib/tour/engine';
 import { tourForRoute } from '@/lib/tour/tours';
 import { cn, normalizePathname } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
+import { useTablesInUse } from '@/lib/pos-order-types';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { searchCommandPalette } from './catalog';
 import { CommandPaletteResults } from './CommandPaletteResults';
@@ -104,7 +105,7 @@ export default function CommandPalette() {
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const user = useAuthStore((s) => s.user);
   const lock = useAuthStore((s) => s.lock);
-  const tablesRequired = usePosSettingsStore((s) => s.tablesRequired);
+  const tablesRequired = useTablesInUse();
   const kdsEnabled = usePosSettingsStore((s) => s.kdsEnabled);
   const whatsappEnabled = usePosSettingsStore((s) => s.whatsappEnabled);
   const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);

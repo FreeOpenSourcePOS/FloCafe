@@ -3,6 +3,7 @@ import { EMPTY_DRIVE_THROUGH, type DriveThroughDraft } from '@/lib/drive-through
 import type { Customer, Product, Addon, CartItem, ProductVariant } from '@/lib/types';
 import { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 import { cartLineUnitPrice, normalizeOverridePrice } from '@/lib/cart-price';
+import { useOrderTypesStore } from './order-types';
 import { onSessionBoundary } from './session-events';
 
 export { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
@@ -99,7 +100,7 @@ interface CartState {
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
   addCount: 0,
-  orderType: 'dine_in',
+  orderType: useOrderTypesStore.getState().default,
   tableId: null,
   heldOrderId: null,
   customerId: null,
@@ -300,7 +301,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       customer: null,
       customerSource: null,
       guestCount: 1,
-      orderType: 'dine_in',
+      orderType: useOrderTypesStore.getState().default,
       driveThrough: { ...EMPTY_DRIVE_THROUGH },
       deliveryAddress: '',
       expectedPaymentMethod: '',

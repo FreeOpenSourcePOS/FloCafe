@@ -28,6 +28,7 @@ import {
   orderTypeIcons,
   supportsSendToPayment,
   useDriveThroughConfig,
+  useOrderTypes,
   type OrderType,
 } from '@/lib/pos-order-types';
 import type { CustomPaymentMethod } from '@/lib/payment-methods';
@@ -272,7 +273,7 @@ export default function CartPanel({
     Partial<Record<OrderType, boolean>>
   >({});
   const dtConfig = useDriveThroughConfig();
-  const typeShown = makeTypeFilter(isRestaurant, dtConfig.enabled);
+  const typeShown = makeTypeFilter(isRestaurant, useOrderTypes(), cart.orderType);
   const orderTypeLabels: Record<OrderType, string> = {
     dine_in: t('orderTypeDineIn'),
     takeaway: t('orderTypeTakeaway'),
@@ -589,7 +590,7 @@ export default function CartPanel({
             </div>
           )}
 
-        {!hideOrderTypeTabs && (
+        {!hideOrderTypeTabs && visibleOrderTypes.length > 1 && (
           <TooltipProvider delayDuration={150}>
             <div
               ref={orderTypeTrackRef}

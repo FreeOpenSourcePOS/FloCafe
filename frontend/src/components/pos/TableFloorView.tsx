@@ -7,6 +7,7 @@ import type { Table } from '@/lib/types';
 import { resolveFloorTableStatus, type PosFloorLayout } from '@/lib/pos-home-view';
 import { TABLE_STATUS_LABEL_KEYS } from '@/lib/i18n';
 import { useHeldOrdersStore } from '@/store/held-orders';
+import { useOrderTypesStore } from '@/store/order-types';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { Ltr } from '@/components/layout/Ltr';
@@ -129,6 +130,17 @@ export default function TableFloorView({
   const formatCurrency = useFormatCurrency();
   const canvasRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
+  const orderTypes = useOrderTypesStore((s) => s.enabled);
+  const startButtons = [
+    {
+      type: 'takeaway',
+      icon: ShoppingBag,
+      label: t('orderTypeTakeaway'),
+      onStart: onStartTakeaway,
+    },
+    { type: 'delivery', icon: Bike, label: t('orderTypeDelivery'), onStart: onStartDelivery },
+    { type: 'online', icon: Globe, label: t('orderTypeOnline'), onStart: onStartOnline },
+  ] as const;
 
   const floors = useMemo(
     () => Array.from(new Set(tables.map((tb) => tb.floor?.trim() || ''))),
@@ -342,30 +354,19 @@ export default function TableFloorView({
           ))}
         </div>
         <div className="ms-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onStartTakeaway}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand"
-          >
-            <ShoppingBag size={16} />
-            {t('orderTypeTakeaway')}
-          </button>
-          <button
-            type="button"
-            onClick={onStartDelivery}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand"
-          >
-            <Bike size={16} />
-            {t('orderTypeDelivery')}
-          </button>
-          <button
-            type="button"
-            onClick={onStartOnline}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand"
-          >
-            <Globe size={16} />
-            {t('orderTypeOnline')}
-          </button>
+          {startButtons
+            .filter(({ type }) => orderTypes.includes(type))
+            .map(({ type, icon: Icon, label, onStart }) => (
+              <button
+                key={type}
+                type="button"
+                onClick={onStart}
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand"
+              >
+                <Icon size={16} />
+                {label}
+              </button>
+            ))}
         </div>
       </div>
 

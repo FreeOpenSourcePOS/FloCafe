@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-29",
+  "updated": "2026-12-30",
   "features": [
     {
       "id": "install",
@@ -44,7 +44,7 @@
       "title": "Temporary order label",
       "status": "shipped",
       "summary": "Staff can type a car plate, buzzer number or caller name on an order without a table or customer. It shows on orders and kitchen screens and prints on kitchen tickets and receipts.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "keywords": ["order label", "buzzer", "tent number", "car plate", "caller name"],
       "code": ["shared/print/order-label.ts", "main/routes/orders.ts"],
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
@@ -310,7 +310,7 @@
       "status": "shipped",
       "summary": "In Settings, POS Workflow, the owner turns dine-in, takeaway, delivery, online and drive-through on or off and picks the type new orders start with. The order screen shows only the types that are on.",
       "keywords": ["default order type", "hide dine-in", "takeaway only", "simple screen"],
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["main/services/order-type-settings.ts"],
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
@@ -420,7 +420,7 @@
       "title": "Kitchen cancellation tickets",
       "status": "shipped",
       "summary": "When kitchen tickets print automatically, cancelling an item or order the kitchen still has to make prints a CANCELLED ticket at the same station. Ready and served items print none. Changing a quantity does not print a ticket.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "keywords": ["kot", "void", "cancel order"],
       "code": ["main/services/kitchen-notice.ts", "frontend/src/hooks/useKitchenNotice.ts"],
       "links": [
@@ -468,7 +468,7 @@
       "title": "Clear test transactions before opening day",
       "status": "shipped",
       "summary": "An owner can delete practice orders, bills, shifts and loyalty points from Settings, Backup & Data, and start numbering again. The menu, staff, settings, customers and stock counts stay. It needs the Master PIN and takes a backup first.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "keywords": ["go live", "delete test orders", "reset sales", "training data"],
       "code": ["main/services/test-data-purge.ts", "main/routes/database-tools.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1450"]
@@ -689,10 +689,26 @@
   ],
   "fixes": [
     {
+      "id": "x-report-print",
+      "title": "The X-report print button failed",
+      "summary": "Printing an X-report failed with \"Malformed JSON request body\". It now prints on network, system queue and browser USB printers.",
+      "version": "3.23.0",
+      "code": ["frontend/src/lib/cash-closure-print.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1897"]
+    },
+    {
+      "id": "accented-receipt-refused",
+      "title": "Receipts with accented letters were refused",
+      "summary": "On a printer with no accented letters, a receipt with é or è was refused when image printing failed. It now prints with plain letters instead. Amounts do not change, and receipts in other scripts are still refused.",
+      "version": "3.23.0",
+      "code": ["shared/print/thermal-capabilities.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1897"]
+    },
+    {
       "id": "nepal-pan",
       "title": "Nepal bills showed TIN instead of PAN",
       "summary": "Bills in Nepal now label the business tax ID as PAN, and a business that is not registered for VAT can enter its PAN in Settings. It prints when the tax ID is switched on for bills.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["frontend/src/components/settings/StoreTaxIdField.tsx", "main/countries.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1813"]
     },
@@ -700,7 +716,7 @@
       "id": "ai-undo-chain",
       "title": "Only the newest AI change could be undone",
       "summary": "After undoing the newest AI change to a product, category, customer or setting, the earlier AI changes to it could not be undone. They now can, newest first.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["main/services/ai-proposals.ts"],
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/main/services/ai-proposals.ts"
@@ -718,7 +734,7 @@
       "id": "native-digits",
       "title": "Numbers always in local digits for some countries",
       "summary": "Stores in 19 countries, for example Saudi Arabia, Egypt or Nepal, could not switch from local digits to 0-9. They now can, under Settings, Store Details.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["main/country-locale-options.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1657"]
     },
@@ -726,7 +742,7 @@
       "id": "untaxed-category-order-refused",
       "title": "Orders refused for products in a no-tax category",
       "summary": "With taxes on, an order was refused when a product or charge used a tax category that has no tax, such as exempt or no tax. These orders now go through with no tax on that item.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["main/services/tax-engine.ts", "main/services/tax.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1887"]
     },
@@ -774,7 +790,7 @@
       "id": "ai-weekly-trend",
       "title": "AI assistant showed a rise or fall when weekly sales were even",
       "summary": "When asked for sales by week, the assistant could compare unequal numbers of days, because the first and last week are often incomplete. The change now compares equal numbers of days.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["main/services/ai/reads/sales.ts"],
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/ai-assistant.md"
@@ -784,7 +800,7 @@
       "id": "busiest-day-average",
       "title": "Dashboard named the wrong busiest or quietest day",
       "summary": "Weekdays were compared by total orders, so one that came up five times in the period could beat a busier one that came up four times. They are now compared by orders per day, over finished days since the shop's first order.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["main/services/weekday-order-average.ts", "main/routes/reports.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
     },
@@ -792,7 +808,7 @@
       "id": "top-categories-voided",
       "title": "Dashboard counted voided and refunded items twice in top categories",
       "summary": "On the dashboard, the number sold per category counted a voided or refunded item twice instead of leaving it out. Voided and refunded items and cancelled orders are now left out, as in top products.",
-      "version": "unreleased",
+      "version": "3.23.0",
       "code": ["main/routes/reports.ts"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
     },

@@ -25,7 +25,7 @@ import {
   type PrintWarning,
 } from './warnings';
 import { printLabelResolver } from './print-document';
-import { isKotItemPrintable } from '@print/kot-items';
+import { isKotItemPrintable, kotStatusConcept, kotStatusFallback } from '@print/kot-items';
 import {
   COMPACT_KOT_CUT_FEED_LINES,
   compactKotMetaLines,
@@ -59,6 +59,8 @@ export interface KotOptions {
   layout?: KotLayout;
   /** Staff-requested reprint: marks the ticket and lets finished items print again. */
   isReprint?: boolean;
+  /** Tells the kitchen to stop cancelled items; prints only those. */
+  isCancellation?: boolean;
   /** Selected thermal text capabilities; defaults to generic ESC/POS safety. */
   capabilities?: ThermalPrinterCapabilities;
 }
@@ -142,11 +144,12 @@ export function buildKotBytes(
         cols,
         language,
       );
-      if (attemptWarnings.length === 0) {
+      const known = new Set(warnings?.map((warning) => warning.message));
+      warnings?.push(...attemptWarnings.filter((warning) => !known.has(warning.message)));
+      if (!attemptWarnings.some((warning) => warning.kind === 'line')) {
         enc.newline();
         return;
       }
-      warnings?.push(...attemptWarnings);
     }
     if (options?.isBanner) {
       const bannerWidth = displayCellWidth(printableFallback) * 2 <= cols ? 2 : 1;
@@ -169,9 +172,15 @@ export function buildKotBytes(
   configureEncoderTextSize(enc, textSize);
 
   const showLargeOrderNumber = opts.showLargeOrderNumber !== false;
-  const ticketTime = resolveKotTicketTime(order, order.items, opts.isReprint);
+  const ticketTime = resolveKotTicketTime(order, order.items, opts.isReprint, opts.isCancellation);
   const timeZone = opts.timezone ? { timeZone: opts.timezone } : undefined;
   const orderType = resolveOrderType(order.type, language);
+
+  const statusConcept = kotStatusConcept(opts);
+  const statusBanner: [string, string] | null = statusConcept && [
+    label(statusConcept),
+    kotStatusFallback(statusConcept),
+  ];
 
   const writeCompactHeader = (): void => {
     const station = String(opts.stationName ?? '').trim();
@@ -183,8 +192,8 @@ export function buildKotBytes(
         : 'KITCHEN ORDER TICKET',
       { centered: true },
     );
-    if (opts.isReprint) {
-      writeKotHeaderText(label('receipt.reprint'), 'REPRINT', {
+    if (statusBanner) {
+      writeKotHeaderText(...statusBanner, {
         centered: true,
       });
     }
@@ -297,8 +306,8 @@ export function buildKotBytes(
     writeKotHeaderText(label('print.kot.banner'), 'KITCHEN ORDER TICKET', {
       isBanner: true,
     });
-    if (opts.isReprint)
-      writeKotHeaderText(label('receipt.reprint'), 'REPRINT', {
+    if (statusBanner)
+      writeKotHeaderText(...statusBanner, {
         isBanner: true,
       });
     enc.width(1).height(1).bold(false);
@@ -447,7 +456,7 @@ export function buildKotBytes(
 
   for (const item of items) {
     // Skip items that are already served or ready.
-    if (!isKotItemPrintable(item.status, opts.isReprint)) {
+    if (!isKotItemPrintable(item.status, opts.isReprint, opts.isCancellation)) {
       continue;
     }
 

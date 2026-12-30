@@ -29,6 +29,7 @@
  * by #449.
  */
 
+import { kotStatusConcept, type KotTicketMarks } from './kot-items';
 import { withCouponCode, type DiscountLine } from './coupon-label';
 import { optionalPaymentAmount, toFiniteNumber, toTruncatedCount } from './document-numbers';
 export { optionalPaymentAmount };
@@ -849,8 +850,6 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
 // KOT document variant (kitchen order ticket) — #443
 // ---------------------------------------------------------------------------
 
-export { isKotItemPending } from './kot-items';
-
 /** One add-on under a KOT item row; quantity is display-only kitchen truth. */
 export interface KotAddonSnapshot {
   readonly name: string;
@@ -882,12 +881,11 @@ export interface KotOrderSnapshot {
  * Normalized authoritative values for one kitchen ticket. Pure snapshot —
  * no live rows; callers normalize before building.
  */
-export interface KotPrintData {
+export interface KotPrintData extends KotTicketMarks {
   readonly stationName: string;
   readonly order: KotOrderSnapshot;
   readonly items: readonly KotItemSnapshot[];
   readonly showLargeOrderNumber?: boolean;
-  readonly isReprint?: boolean;
 }
 
 /** Ticket header: banner, station, order number, table, type, optional customer, time. */
@@ -895,7 +893,7 @@ export interface KotHeaderBlock {
   readonly kind: 'kot-header';
   readonly direction: TextDirection;
   readonly banner: SemanticLabel;
-  readonly reprintBanner?: SemanticLabel;
+  readonly statusBanner?: SemanticLabel;
   readonly stationLabel: SemanticLabel;
   readonly stationName: DirectionalText;
   readonly orderNumberLabel: SemanticLabel;
@@ -1552,7 +1550,7 @@ function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
   if (value.kind === 'kot-header') {
     return (
       isSemanticLabel(value.banner) &&
-      (value.reprintBanner === undefined || isSemanticLabel(value.reprintBanner)) &&
+      (value.statusBanner === undefined || isSemanticLabel(value.statusBanner)) &&
       isSemanticLabel(value.stationLabel) &&
       isDirectionalText(value.stationName) &&
       isSemanticLabel(value.orderNumberLabel) &&
@@ -1627,11 +1625,12 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
 
   const labels: LabelContext = { ctx: printContext, primary };
 
+  const statusConcept = kotStatusConcept(printData);
   const header: KotHeaderBlock = Object.freeze({
     kind: 'kot-header',
     direction: base,
     banner: resolveSemanticLabel(labels, 'print.kot.banner'),
-    ...(printData.isReprint && { reprintBanner: resolveSemanticLabel(labels, 'receipt.reprint') }),
+    ...(statusConcept && { statusBanner: resolveSemanticLabel(labels, statusConcept) }),
     stationLabel: resolveSemanticLabel(labels, 'print.kot.station'),
     stationName: directionalText(String(printData.stationName ?? ''), base),
     orderNumberLabel: resolveSemanticLabel(labels, 'pos.orderNumber'),

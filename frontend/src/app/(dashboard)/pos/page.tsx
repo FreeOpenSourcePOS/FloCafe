@@ -366,7 +366,6 @@ export default function POSPage() {
     setPosFloorLayout,
     setKotPrintingEnabled,
     setAutoPrintKot,
-    setPrinterUseUnicode,
     setPrinterArabicShaping,
   } = usePosSettingsStore();
   const tablesRequired = useTablesInUse();
@@ -1889,19 +1888,6 @@ export default function POSPage() {
           })
           .catch(() => {});
         api
-          .get('/settings/printer_use_unicode')
-          .then((res) => {
-            if (cancelled) return;
-            const setting = res.data.setting;
-            if (
-              setting?.updated_at != null &&
-              (setting.value === 'true' || setting.value === 'false')
-            ) {
-              setPrinterUseUnicode(setting.value === 'true');
-            }
-          })
-          .catch(() => {});
-        api
           .get('/settings/printer_arabic_shaping')
           .then((res) => {
             if (cancelled) return;
@@ -1955,7 +1941,6 @@ export default function POSPage() {
     setPosFloorLayout,
     setKotPrintingEnabled,
     setAutoPrintKot,
-    setPrinterUseUnicode,
     setPrinterArabicShaping,
   ]);
 

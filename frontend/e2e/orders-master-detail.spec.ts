@@ -2196,6 +2196,8 @@ test('post-checkout completion banner supports Print, Next Order, and View in Co
   );
   await expect(detailPanel.getByText(`#${secondOrder.order_number}`)).toBeVisible();
 
+  // A printer left by another spec can fail this print. The toast stays while the pointer is on it.
+  await page.mouse.move(0, 0);
   // Cross-status search fallback: searching a paid order while on Unpaid offers "Show matching orders in All".
   await page.getByRole('button', { name: 'Unpaid', exact: true }).click();
   const searchInput = page.getByPlaceholder('Search by order number, name, or phone…');

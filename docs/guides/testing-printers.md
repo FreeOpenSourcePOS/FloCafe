@@ -100,7 +100,7 @@ message contract.
 ### Procedure
 
 1. With raster fallback disabled or unavailable, give the store a bill that renders an
-   unrepresentable character on a financial row, on a profile whose native capabilities are ASCII
+   unrepresentable non-Latin character (Hindi, for example) on a financial row, on a profile whose native capabilities are ASCII
    only.
 2. Attempt to print the receipt on the thermal printer.
 3. Attempt the same receipt through system or browser printing.
@@ -114,6 +114,7 @@ message contract.
 - The non-financial variant of the same content, such as a note or an address line, prints with the
   unrepresentable text skipped, because the capability policy skips non-financial rows and refuses
   financial ones when raster is unavailable.
+- An accented Latin item name, such as `Café Crème`, prints as `Cafe Creme` with its amount intact.
 - System or browser printing still produces a receipt, so the merchant has a fallback.
 
 ## Test 4: kitchen ticket routing

@@ -14,6 +14,30 @@ export function hasFinancialPrintWarning(warnings: readonly PrintWarning[]): boo
   return warnings.some((warning) => warning.kind === 'financial');
 }
 
+/**
+ * Warnings for a job whose native text copy prints because image output failed. If that copy
+ * dropped nothing, the image failures become one notice; otherwise they keep refusing the job.
+ */
+export function mergeRasterFallbackWarnings(
+  native: readonly PrintWarning[],
+  raster: readonly PrintWarning[],
+): PrintWarning[] {
+  const dropsText = (warning: PrintWarning): boolean =>
+    warning.kind === 'line' || warning.kind === 'financial';
+  if (!raster.some(dropsText) || native.some(dropsText)) return [...native, ...raster];
+  return [
+    ...native,
+    ...raster.filter((warning) => !dropsText(warning)),
+    {
+      field: 'raster renderer',
+      text: '',
+      message:
+        'Image printing failed, so the text copy was printed. Accented letters may be printed without their accents. Nothing is missing.',
+      kind: 'configuration',
+    },
+  ];
+}
+
 /** Fail-closed refusal: names the row, why neither text nor image output worked, and what to try. */
 /** `includeRowText: false` leaves out the row (amounts, item names) for reports that leave the machine. */
 export function makeFinancialPrintRefusalMessage(

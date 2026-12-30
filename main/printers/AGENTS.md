@@ -34,7 +34,7 @@ Root invariants and repository-wide rules live in [AGENTS.md](../../AGENTS.md).
   cells), never `String.length`, so combining marks and Indic/RTL scripts do not misalign or split.
 - **Financial safety:** When a financial row contains text a printer cannot represent natively and
   raster fallback is disabled or fails, refuse the whole receipt rather than dropping digits or
-  printing an incomplete total.
+  printing an incomplete total. Latin text is the exception: it prints without accents.
 - **Impact printers:** Profiles with `raster.enabled: false` (such as `escpos-impact-76`) must
   never emit `{RAW_BYTES:...}` logos, QR bitmaps, or text raster bands.
 - **Labels:** Never hand-edit `main/print/print-labels.generated.ts`. Update

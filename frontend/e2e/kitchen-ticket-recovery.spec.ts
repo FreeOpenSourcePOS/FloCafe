@@ -2,6 +2,7 @@ import net, { type AddressInfo } from 'node:net';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { E2E_BASE_URL, E2E_KDS_BASE_URL, E2E_SERVER_APP_BASE_URL } from './helpers/urls';
 import { E2E_PASSWORD, getE2eToken } from './helpers/test-auth';
+import { openOrderOverflowMenu, overlay } from './ops-admin/helpers';
 
 const headers = {
   Authorization: `Bearer ${getE2eToken('e2e-manager', 'manager@flo.local', 'manager')}`,
@@ -186,4 +187,55 @@ test('a ticket that never reached the printer stays on screen until it prints', 
   const tickets = printer.tickets.filter((ticket) => ticket.includes(order.order_number));
   expect(tickets).toHaveLength(1);
   expect(tickets[0]).not.toContain('REPRINT');
+});
+
+test('cancelling an order prints a cancellation ticket, or says the kitchen was not told', async ({
+  page,
+}) => {
+  // Saving auto_print_kot would outlive this test and switch it off for later specs, so the server's
+  // answer for a store that has it on is filled in here. tests/kot-cancellation.test.ts covers the rule.
+  await page.route('**/api/orders/*/status', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    expect(body.kitchen_ticket_item_ids).toEqual([]);
+    const ids = body.order.items.map((item: { id: number }) => item.id);
+    await route.fulfill({ response, json: { ...body, kitchen_ticket_item_ids: ids } });
+  });
+
+  const cancel = async (orderNumber: string) => {
+    await page.goto(`${E2E_BASE_URL}/orders`);
+    await page
+      .getByRole('button')
+      .filter({ hasText: `#${orderNumber}` })
+      .first()
+      .click();
+    await openOrderOverflowMenu(page);
+    await page.getByRole('menuitem', { name: /^Cancel$/ }).click();
+    await overlay(page)
+      .getByRole('button', { name: /Confirm Cancel/i })
+      .click();
+    await expect(page.getByText(/Order cancelled successfully/i).first()).toBeVisible();
+  };
+
+  try {
+    await page.goto(`${E2E_BASE_URL}/auth/login`);
+    await page.locator('#email').fill('manager@flo.local');
+    await page.locator('#password').fill(E2E_PASSWORD);
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL('**/pos/**', { timeout: 20000 });
+
+    let order = await createOrder(page.request);
+    await cancel(order.order_number);
+    await expect.poll(() => printer.tickets.length).toBe(1);
+    expect(printer.tickets[0]).toContain('CANCELLED');
+    expect(printer.tickets[0]).toContain(order.order_number);
+
+    order = await createOrder(page.request);
+    await printer.stop();
+    await cancel(order.order_number);
+    await expect(page.getByText(/Tell the kitchen about this change/).first()).toBeVisible();
+  } finally {
+    await printer.stop();
+    await printer.start();
+  }
 });

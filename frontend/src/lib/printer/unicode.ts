@@ -2,7 +2,7 @@
 import {
   GENERIC_THERMAL_CAPABILITIES,
   normalizeThermalText as normalizeThermalTextByCapabilities,
-  selectThermalCodePage,
+  representableCurrencySymbol,
   type ThermalPrinterCapabilities,
 } from '@print/thermal-capabilities';
 import { normalizeCurrencyToAscii, resolveAsciiCurrencyFallback } from '@print/currency';
@@ -57,11 +57,8 @@ export function resolveEncoderCurrency(
   const fallbackCurrency = /^[\x00-\x7F]+$/.test(asciiFallback) ? asciiFallback : currencyCode;
   const hasSymbol = normalizedCurrency.trim().length > 0;
   if (capabilities) {
-    const normalizedForCapabilities = normalizeThermalText(normalizedCurrency, capabilities);
     return padCurrencyPrefix(
-      hasSymbol && selectThermalCodePage(normalizedForCapabilities, capabilities) !== null
-        ? normalizedForCapabilities
-        : fallbackCurrency,
+      representableCurrencySymbol(normalizedCurrency, capabilities) ?? fallbackCurrency,
     );
   }
   if (!rawEscPos) {

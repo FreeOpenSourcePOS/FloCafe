@@ -1136,12 +1136,12 @@ router.post(
       });
     }
     try {
-      const { billId, orderId, useUnicode = false, isReprint = false, preview = false } = req.body;
+      const { billId, orderId, isReprint = false, preview = false } = req.body;
       // Renderer's global "Arabic/Persian shaping" setting (#437). Only an
       // explicit boolean overrides the printer profile's declared capability.
       const arabicShapingOverride =
         typeof req.body?.arabicShaping === 'boolean' ? req.body.arabicShaping : undefined;
-      console.log('[Print Bill] Request received', { useUnicode, isReprint, preview });
+      console.log('[Print Bill] Request received', { isReprint, preview });
 
       if (!billId && !orderId) {
         console.log('[Print Bill] Rejected: missing bill or order reference');
@@ -1339,7 +1339,7 @@ router.post(
           bill,
           business,
           billTemplate || 'classic',
-          useUnicode,
+          false,
           isReprint,
           arabicShapingOverride,
           receiptLanguages.primary,
@@ -1361,7 +1361,7 @@ router.post(
         bill,
         business,
         billTemplate || 'classic',
-        useUnicode,
+        false,
         isReprint,
         getHttpRequestSignal(req),
         arabicShapingOverride,
@@ -1426,7 +1426,7 @@ router.post(
       });
     }
     try {
-      const { orderId, stationName, items, useUnicode = false } = req.body;
+      const { orderId, stationName, items } = req.body;
       // Global text shaping setting; explicit boolean overrides printer profile capability.
       const arabicShapingOverride =
         typeof req.body?.arabicShaping === 'boolean' ? req.body.arabicShaping : undefined;
@@ -1446,7 +1446,8 @@ router.post(
       const orderItems: any[] = order ? getEffectiveOrderItems(db, orderId) : [];
       const reprint = prepareKotReprint(db, req.body, order, orderItems);
       if (reprint?.error) return res.status(reprint.status ?? 409).json({ error: reprint.error });
-      if (reprint?.items) holdKotRetry(db, orderId, reprint.items);
+      if (reprint?.items && req.body.cancellation !== true)
+        holdKotRetry(db, orderId, reprint.items);
       const kotSourceItems = reprint?.items ?? selectKotSourceItems(items, orderItems);
       if (order && kotSourceItems.length === 0) {
         return res.json({ success: true, skipped: true, warnings: [] });
@@ -1491,7 +1492,7 @@ router.post(
             order,
             kotSourceItems,
             station,
-            useUnicode,
+            false,
             undefined,
             getHttpRequestSignal(req),
             arabicShapingOverride,
@@ -1513,7 +1514,7 @@ router.post(
             order,
             group.items,
             group.stationName,
-            useUnicode,
+            false,
             group.printer || undefined,
             getHttpRequestSignal(req),
             arabicShapingOverride,
@@ -1609,7 +1610,7 @@ router.post(
   requirePermission('printing.execute'),
   asyncHandler(async (req: Request, res: Response) => {
     try {
-      const { orderId, useUnicode = false } = req.body;
+      const { orderId } = req.body;
       const arabicShapingOverride =
         typeof req.body?.arabicShaping === 'boolean' ? req.body.arabicShaping : undefined;
 
@@ -1688,7 +1689,7 @@ router.post(
           // standing record; the slip records which one it printed.
           address: order.delivery_address || customer?.address || '',
         },
-        useUnicode,
+        false,
         undefined,
         getHttpRequestSignal(req),
         arabicShapingOverride,
@@ -1730,7 +1731,7 @@ router.post(
     try {
       const orderId = req.body.orderId || req.body.order_id;
       const printerId = req.body.printerId || req.body.printer_id;
-      const { useUnicode = false, preview = false } = req.body;
+      const { preview = false } = req.body;
       if (!orderId) {
         return res.status(400).json({ error: 'orderId is required' });
       }
@@ -1820,7 +1821,6 @@ router.post(
         items,
         {
           balance: Number(balance),
-          useUnicode,
           targetPrinter: printer,
           signal: getHttpRequestSignal(req),
           preview: Boolean(preview),
@@ -1963,7 +1963,6 @@ export async function printStoredKot(
   if (isReprint) order.is_kot_reprint = true;
 
   const kotLanguage = resolveTenantKotLanguage(db);
-  const useUnicode = tenantSettingValue(db, 'printer_use_unicode') === 'true';
   const arabicShapingSetting = tenantSettingValue(db, 'printer_arabic_shaping');
   const arabicShapingOverride =
     arabicShapingSetting !== undefined ? arabicShapingSetting === 'true' : undefined;
@@ -1984,7 +1983,7 @@ export async function printStoredKot(
       order as Parameters<typeof printKOTDetailed>[0],
       group.items,
       group.stationName,
-      useUnicode,
+      false,
       group.printer || undefined,
       undefined,
       arabicShapingOverride,

@@ -6,7 +6,7 @@ import {
 import { classifyOrderRequestFailure } from './order-attempt';
 import { getSplitCheckOptions } from './split-check-options';
 import { orderRefusalMessage, type OrderRefusalKey } from './order-refusal-message';
-import { isKotItemPending } from '@print/document';
+import { isKotItemPending } from '@print/kot-items';
 import { isTerminalItemStatus } from '../../../shared/order-item-status';
 import type { Order } from './types';
 

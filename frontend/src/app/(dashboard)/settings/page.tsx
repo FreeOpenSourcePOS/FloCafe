@@ -1405,7 +1405,6 @@ export default function SettingsPage() {
     autoPrintKot: posSettings.autoPrintKot,
     autoPrintBill: posSettings.autoPrintBill,
     whatsappShareEnabled: posSettings.whatsappShareEnabled,
-    printerUseUnicode: posSettings.printerUseUnicode,
     printerArabicShaping: posSettings.printerArabicShaping,
     printerTrimDecimals: posSettings.printerTrimDecimals,
     receiptPrimaryLanguage:
@@ -1517,7 +1516,6 @@ export default function SettingsPage() {
           : { primary: zReportPrimary, additional: [] as const };
       const printingPayload = {
         auto_print_kot: formSnapshot.autoPrintKot,
-        printer_use_unicode: formSnapshot.printerUseUnicode,
         printer_arabic_shaping: formSnapshot.printerArabicShaping,
         printer_trim_decimals: formSnapshot.printerTrimDecimals,
         bill_language_policy: billLanguagePolicy,
@@ -1549,7 +1547,6 @@ export default function SettingsPage() {
       posSettings.setAutoPrintKot(formSnapshot.autoPrintKot);
       posSettings.setAutoPrintBill(formSnapshot.autoPrintBill);
       posSettings.setWhatsappShareEnabled(formSnapshot.whatsappShareEnabled);
-      posSettings.setPrinterUseUnicode(formSnapshot.printerUseUnicode);
       posSettings.setPrinterArabicShaping(formSnapshot.printerArabicShaping);
       posSettings.setPrinterTrimDecimals(formSnapshot.printerTrimDecimals);
       posSettings.setBillLanguagePolicy(billLanguagePolicy);
@@ -2473,7 +2470,6 @@ export default function SettingsPage() {
         [string, keyof PrintingForm, ((enabled: boolean) => void) | undefined]
       > = [
         ['auto_print_kot', 'autoPrintKot', posSettings.setAutoPrintKot],
-        ['printer_use_unicode', 'printerUseUnicode', posSettings.setPrinterUseUnicode],
         ['printer_arabic_shaping', 'printerArabicShaping', posSettings.setPrinterArabicShaping],
         ['printer_trim_decimals', 'printerTrimDecimals', posSettings.setPrinterTrimDecimals],
         ['bill_show_logo', 'billShowLogo', posSettings.setBillShowLogo],

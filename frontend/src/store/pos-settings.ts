@@ -109,7 +109,6 @@ export interface PosSettingsState {
   billMergeIdenticalItems: boolean;
   kotLayout: KotLayout;
   // Thermal printer unicode support
-  printerUseUnicode: boolean;
   // Printer firmware Arabic/Persian shaping; disabled by default for generic hardware.
   printerArabicShaping: boolean;
   // Receipt amount formatting
@@ -163,7 +162,6 @@ export interface PosSettingsState {
   setTablesRequired: (v: boolean) => void;
   setPosHomeView: (v: PosHomeView) => void;
   setPosFloorLayout: (v: PosFloorLayout) => void;
-  setPrinterUseUnicode: (v: boolean) => void;
   setPrinterArabicShaping: (v: boolean) => void;
   setPrinterTrimDecimals: (v: boolean) => void;
   setKdsEnabled: (v: boolean) => void;
@@ -266,7 +264,6 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       billShowLargeOrderNumber: true,
       billMergeIdenticalItems: true,
       kotLayout: 'classic',
-      printerUseUnicode: false,
       printerArabicShaping: false,
       printerTrimDecimals: false,
       kdsEnabled: true,
@@ -320,7 +317,6 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       setTablesRequired: (v) => set({ tablesRequired: v }),
       setPosHomeView: (v) => set({ posHomeView: v }),
       setPosFloorLayout: (v) => set({ posFloorLayout: v }),
-      setPrinterUseUnicode: (v) => set({ printerUseUnicode: v }),
       setPrinterArabicShaping: (v) => set({ printerArabicShaping: v }),
       setPrinterTrimDecimals: (v) => set({ printerTrimDecimals: v }),
       setKdsEnabled: (v) => set({ kdsEnabled: v }),

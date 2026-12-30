@@ -191,7 +191,6 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   printer_trim_decimals: 'false',
   auto_print_kot: 'false',
   kot_layout: 'classic',
-  printer_use_unicode: 'false',
   printer_arabic_shaping: 'false',
   split_checks_enabled: 'false',
   card_transaction_id_required: 'false',
@@ -2499,7 +2498,6 @@ const OPTIONAL_PRINTING_BOOLEAN_KEYS = [
   'bill_show_large_order_number',
   'bill_merge_identical_items',
   'auto_print_kot',
-  'printer_use_unicode',
   'printer_arabic_shaping',
 ] as const;
 
@@ -2530,7 +2528,6 @@ function parseCashDrawerPulseMethods(raw: string | undefined): string[] {
 function printingShape(s: Record<string, string>) {
   return {
     auto_print_kot: s.auto_print_kot === 'true',
-    printer_use_unicode: s.printer_use_unicode === 'true',
     printer_arabic_shaping: s.printer_arabic_shaping === 'true',
     printer_trim_decimals: s.printer_trim_decimals === 'true',
     bill_language_policy: parseStoredLanguagePolicy(

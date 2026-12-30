@@ -1084,7 +1084,6 @@ async function runTests(): Promise<void> {
           autoPrintKot: false,
           autoPrintBill: false,
           whatsappShareEnabled: false,
-          printerUseUnicode: true,
           printerArabicShaping: false,
           printerTrimDecimals: false,
           receiptPrimaryLanguage: 'inherit',

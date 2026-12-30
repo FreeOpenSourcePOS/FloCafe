@@ -101,6 +101,7 @@ import {
   resolveExpectedPaymentMethodIdentity,
 } from './orders-validation';
 import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
+import { kitchenNoticeItemIds } from '../services/kitchen-notice';
 import {
   isServedReadyMadeLine,
   itemBlocksOrderCancel,
@@ -3818,7 +3819,7 @@ router.patch(
 
       const nowStr = now();
 
-      const { updatedOrder, orderItems, table, changed } = withTxn(() => {
+      const { updatedOrder, orderItems, table, kitchenItemIds, changed } = withTxn(() => {
         const currentOrder = db
           .prepare('SELECT * FROM orders WHERE id = ?')
           .get(req.params.id) as any;
@@ -3934,6 +3935,7 @@ router.patch(
             updatedOrder: parseRowJson(currentOrder),
             orderItems: items,
             table: tableObj,
+            kitchenItemIds: [],
             changed: false,
           };
         }
@@ -4111,6 +4113,8 @@ router.patch(
           approvedByUserId = user.id;
         }
 
+        const kitchenItemIds =
+          status === 'cancelled' ? kitchenNoticeItemIds(currentOrder, orderLines) : [];
         switch (status) {
           case 'preparing':
             db.prepare(
@@ -4217,7 +4221,7 @@ router.patch(
           ? (db.prepare('SELECT * FROM tables WHERE id = ?').get(updatedOrder.table_id) as any)
           : null;
         const table = tableRow2 ? { ...tableRow2, name: tableRow2.number } : null;
-        return { updatedOrder, orderItems, table, changed: true };
+        return { updatedOrder, orderItems, table, kitchenItemIds, changed: true };
       });
 
       if (changed) {
@@ -4228,7 +4232,10 @@ router.patch(
         }
       }
 
-      res.json({ order: Object.assign({}, updatedOrder, { items: orderItems, table }) });
+      res.json({
+        order: Object.assign({}, updatedOrder, { items: orderItems, table }),
+        ...(status === 'cancelled' ? { kitchen_ticket_item_ids: kitchenItemIds } : {}),
+      });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
@@ -6480,6 +6487,7 @@ router.patch(
             updatedOrder: currentOrder,
             items,
             orderCancelled: currentOrder.status === 'cancelled',
+            kitchenItemIds: [],
             changed: false,
           };
         }
@@ -6552,6 +6560,7 @@ router.patch(
           approvedByUserId = pinUser.id;
         }
 
+        const kitchenItemIds = kitchenNoticeItemIds(currentOrder, [currentItem]);
         if (isItemVoid) {
           // Record mirrored negative line to adjust bill total while preserving original item line.
           db.prepare(`
@@ -6734,6 +6743,7 @@ router.patch(
           updatedOrder,
           items,
           orderCancelled,
+          kitchenItemIds,
           changed: true,
         };
       });
@@ -6745,7 +6755,10 @@ router.patch(
           notifyKdsUpdate();
         }
       }
-      res.json({ order: { ...result.updatedOrder, items: result.items } });
+      res.json({
+        order: { ...result.updatedOrder, items: result.items },
+        kitchen_ticket_item_ids: result.kitchenItemIds,
+      });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[Orders] Cancel item error:', error);
@@ -7391,7 +7404,7 @@ router.patch(
               .all(orderId)
               .map(parseItemJson) as any[],
           );
-          return { updatedOrder: currentOrder, items, changed: false };
+          return { updatedOrder: currentOrder, items, kitchenItemIds: [], changed: false };
         }
         assertMayAddToOrder(actorId, {
           id: currentItem.product_id,
@@ -7535,7 +7548,9 @@ router.patch(
             .all(orderId)
             .map(parseItemJson) as any[],
         );
-        return { updatedOrder, items, changed: true };
+        const restored = items.filter((row) => row.id === currentItem.id);
+        const kitchenItemIds = kitchenNoticeItemIds(currentOrder, restored);
+        return { updatedOrder, items, kitchenItemIds, changed: true };
       });
 
       if (result.changed) {
@@ -7545,7 +7560,10 @@ router.patch(
           notifyKdsUpdate();
         }
       }
-      res.json({ order: { ...result.updatedOrder, items: result.items } });
+      res.json({
+        order: { ...result.updatedOrder, items: result.items },
+        kitchen_ticket_item_ids: result.kitchenItemIds,
+      });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[Orders] Restore item error:', error);

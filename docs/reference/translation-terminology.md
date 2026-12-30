@@ -60,10 +60,9 @@ The same NFC requirement is enforced for `ha.json`, `jv.json`, `mr.json`, `ne.js
 ## Albanian and Vietnamese on thermal and impact printers
 
 `GENERIC_THERMAL_CAPABILITIES` (`scripts: ['ascii']`) in `shared/print/thermal-capabilities.ts`
-transliterates only through the fixed `LATIN_ASCII_MAP`, so Albanian `Ç`/`ç` and `Ë`/`ë` become
-`C`/`c` and `E`/`e`, and German umlauts (`Ä`/`Ö`/`Ü`/`ß`) fold the same way. Characters outside
-that map remain unrepresentable on `GENERIC_THERMAL_CAPABILITIES` unless raster rendering is
-enabled.
+folds Albanian `Ç`/`ç` and `Ë`/`ë` to `C`/`c` and `E`/`e`, and German umlauts (`Ä`/`Ö`/`Ü`/`ß`),
+through the fixed `LATIN_ASCII_MAP`. While raster rendering is enabled, characters outside that map
+print as an image. When it is off or has failed, all accented Latin letters lose their accents.
 
 `LATIN_THERMAL_CAPABILITIES` (`scripts: ['ascii', 'latin']`) covers Latin-script printers with
 `cp437`, `cp850`, `cp858`, and `windows1252` code pages plus fallback transliteration. Native
@@ -90,7 +89,8 @@ can represent a Latin-script string on `LATIN_THERMAL_CAPABILITIES` (and raster 
 handling it), `normalizeThermalText()` applies `LATIN_ASCII_MAP`, `LATIN_EXTENDED_ASCII_MAP`
 (`Æ/æ`, `Œ/œ`, `Ø/ø`, `Ł/ł`, `Đ/đ`, `Ð/ð`, `Þ/þ`, `Ğ/ğ`, `İ/ı`, `Ş/ş`, `Ơ/ơ`, `Ư/ư`), and Unicode
 NFD `\p{Diacritic}` stripping on Latin characters so non-raster Latin profiles (such as
-`escpos-impact-76`) fold those strings to ASCII (`cp437`). A translation is free to use the full
+`escpos-impact-76`) fold those strings to ASCII (`cp437`). ASCII-only printers fold the same way, plus
+common punctuation such as `N°` and `’`, but only when raster rendering is off or has failed. A translation is free to use the full
 character set; the printer path handles the reduction or raster fallback.
 
 ## Print capability is owned by the printer profile

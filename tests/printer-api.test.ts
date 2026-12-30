@@ -582,10 +582,12 @@ async function runTests() {
   {
     let transportConnections = 0;
     let transportBytes = 0;
+    let transportText = '';
     const transportServer = net.createServer((socket) => {
       transportConnections++;
       socket.on('data', (chunk) => {
         transportBytes += chunk.length;
+        transportText += chunk.toString('latin1');
       });
     });
     await new Promise<void>((resolve, reject) => {
@@ -713,6 +715,53 @@ async function runTests() {
       !JSON.stringify(diagnostic).includes('کافه'),
       'no receipt text enters the automatic diagnostic capture',
     );
+
+    // This process has no BrowserWindow, so image printing fails exactly like a dead raster surface.
+    const accentReceipt = (template: string, columns: string) => {
+      db.prepare('UPDATE printers SET paper_width = ?').run(columns);
+      return printReceipt(
+        {
+          order_number: 'ORD-ACCENT',
+          created_at: '2026-01-01 12:00:00',
+          items: [{ product_name: 'Œufs brouillés à la crème', quantity: 2, total: 1234.5 }],
+        },
+        {
+          bill_number: 'INV-ACCENT',
+          subtotal: 1234.5,
+          discount_amount: 0,
+          tax_amount: 0,
+          total: 1234.5,
+          payment_details: JSON.stringify([{ method: 'cash', amount: 1234.5 }]),
+        },
+        { name: 'Café Zoé', country: 'FR', currency: 'EUR', show_tax_breakdown: false },
+        template,
+        false,
+        false,
+        undefined,
+        false,
+        'fr',
+      );
+    };
+    for (const template of ['classic', 'compact'])
+      for (const width of ['58mm', '80mm']) {
+        transportText = '';
+        const printed = await accentReceipt(template, width);
+        await new Promise<void>((resolve) => setTimeout(resolve, 50));
+        const label = `${template}/${width}`;
+        assert(printed.ok === true, `${label}: French cash receipt prints (${printed.detail})`);
+        assert(
+          transportText.includes('Especes') && transportText.includes('OEufs'),
+          `${label}: accented words print as plain letters`,
+        );
+        assert(
+          (transportText.match(/1\s?234,50/g) ?? []).length >= 3,
+          `${label}: item, total and payment amounts all print`,
+        );
+        assert(
+          printed.warnings?.length === 1 && printed.warnings[0].kind === 'configuration',
+          `${label}: staff see one notice`,
+        );
+      }
     await new Promise<void>((resolve, reject) =>
       transportServer.close((error) => (error ? reject(error) : resolve())),
     );

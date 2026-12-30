@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { formatKOT, escPosToText } from '../main/printers/thermal';
 import { printLabel } from '../main/print/print-labels.generated';
 import { LANGUAGES as LANGUAGE_REGISTRY } from '../frontend/src/lib/i18n/languages';
+import {
+  GENERIC_THERMAL_CAPABILITIES,
+  normalizeThermalText,
+} from '../shared/print/thermal-capabilities';
 
 const languages = [
   'en',
@@ -261,12 +265,12 @@ async function run(): Promise<void> {
     assert.match(thermalText, /Main Kitchen/, `${language}: thermal station remains visible`);
     assert.match(
       thermalText,
-      /(?:Time|Hora|Uhrzeit|Saat|Oras|Heure|Ora|時刻|时间|시간|Waktu|Tijd|সময়|Thời gian|Lokaci|Wektu|Muda)/,
+      /(?:Time|Hora|Uhrzeit|Saat|Oras|Heure|Ora|時刻|时间|시간|Waktu|Tijd|সময়|Thoi gian|Lokaci|Wektu|Muda)/,
       `${language}: thermal time remains visible`,
     );
     assert.match(
       thermalText,
-      /KITCHEN ORDER TICKET|COMANDA DE COCINA|KUECHENBESTELLSCHEIN|BON DE COMMANDE CUISINE|COMANDA DE COZINHA|BIGLIETTO ORDINE DI CUCINA|キッチン伝票|厨房订单|廚房訂單|주방 주문지|TIKET PESANAN DAPUR|KEUKENBESTELBON|রান্নাঘরের অর্ডার টিকিট|POROSI E KUZHINES|PHIẾU BẾP|TAKARDAR ODAR GIRKI|TIKET PESENAN PAWON|TIKETI YA ODA YA JIKONI/,
+      /KITCHEN ORDER TICKET|COMANDA DE COCINA|KUECHENBESTELLSCHEIN|BON DE COMMANDE CUISINE|COMANDA DE COZINHA|BIGLIETTO ORDINE DI CUCINA|キッチン伝票|厨房订单|廚房訂單|주방 주문지|TIKET PESANAN DAPUR|KEUKENBESTELBON|রান্নাঘরের অর্ডার টিকিট|POROSI E KUZHINES|PHIEU BEP|MUTFAK SIPARIS FISI|TAKARDAR ODAR GIRKI|TIKET PESENAN PAWON|TIKETI YA ODA YA JIKONI/,
       `${language}: thermal banner remains visible`,
     );
     if (language !== 'sq') {
@@ -290,7 +294,10 @@ async function run(): Promise<void> {
       />> Less sugar/,
       `${language}: thermal preserves special-instruction marker`,
     );
-    const localizedCustomerLine = `${printLabel(language, 'pos.customer')}: Asha Kumar`;
+    const localizedCustomerLine = normalizeThermalText(
+      `${printLabel(language, 'pos.customer')}: Asha Kumar`,
+      GENERIC_THERMAL_CAPABILITIES,
+    );
     const thermalCustomerLine = /[^\x00-\x7F]/.test(localizedCustomerLine)
       ? 'Customer: Asha Kumar'
       : localizedCustomerLine;
@@ -813,15 +820,15 @@ async function run(): Promise<void> {
 
   const shapedMetadataOrder = {
     ...order,
-    order_number: 'ORD-Café-001',
-    table: { name: 'Table Café' },
-    customer: { name: 'Customer Café' },
+    order_number: 'ORD-कैफ़े-001',
+    table: { name: 'Table कैफ़े' },
+    customer: { name: 'Customer कैफ़े' },
   };
   const shapedMetadataThermalText = escPosToText(
     formatKOT(
       shapedMetadataOrder,
       shapedMetadataOrder.items,
-      'Kitchen Café',
+      'Kitchen कैफ़े',
       42,
       false,
       'full',
@@ -854,7 +861,7 @@ async function run(): Promise<void> {
       {
         paperWidth: 58,
         language: 'en',
-        stationName: 'Kitchen Café',
+        stationName: 'Kitchen कैफ़े',
         locale: 'en-US',
         timezone: 'UTC',
         arabicShaping: true,

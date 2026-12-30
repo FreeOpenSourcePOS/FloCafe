@@ -114,6 +114,7 @@ import {
 import {
   hasFinancialPrintWarning,
   makeFinancialPrintRefusalMessage,
+  mergeRasterFallbackWarnings,
 } from '../../shared/print/warnings';
 import {
   columnsForPaperWidth as columnsForConfiguredPaperWidth,
@@ -1320,8 +1321,8 @@ export async function printKOT(
       );
       data =
         rasterized.rasterSelected && !rasterized.rasterFailed ? rasterized.data : nativeResult.data;
-      if (rasterized.rasterFailed) warnings.push(...nativeResult.warnings);
-      warnings.push(...rasterized.warnings);
+      const nativeWarnings = rasterized.rasterFailed ? nativeResult.warnings : [];
+      warnings.push(...mergeRasterFallbackWarnings(nativeWarnings, rasterized.warnings));
     } else {
       const result = renderWith(capabilities);
       data = result.data;
@@ -1451,7 +1452,7 @@ export async function printDeliverySlip(
         // The native bytes are going to the printer, so its warnings are the
         // ones staff must see, or an unrepresentable address reports success.
         data = nativeResult.data;
-        warnings.push(...nativeResult.warnings, ...rasterized.warnings);
+        warnings.push(...mergeRasterFallbackWarnings(nativeResult.warnings, rasterized.warnings));
       }
     } else {
       const nativeResult = renderWith(capabilities);
@@ -1817,7 +1818,7 @@ export async function printPaymentTicket(
         warnings.push(...rasterized.warnings);
       } else {
         data = nativeData;
-        warnings.push(...nativeWarnings, ...rasterized.warnings);
+        warnings.push(...mergeRasterFallbackWarnings(nativeWarnings, rasterized.warnings));
       }
     } else {
       const nativeDoc = buildTicketDocument(capabilities);
@@ -2609,7 +2610,6 @@ export async function rasterizePrintDocumentForWebUsb(
     currency: string;
     currencySymbol: string;
     trimDecimals: boolean;
-    useUnicode: boolean;
     arabicShaping: boolean;
     timezone?: string;
     textSize?: PrinterTextSize;
@@ -2640,6 +2640,7 @@ export async function rasterizePrintDocumentForWebUsb(
     template === 'compact'
       ? renderBillDocumentToCompactLines(document, {
           ...options,
+          useUnicode: false,
           columns: layoutColumns,
           preserveCurrencySymbol: true,
           cutMode: profile.cutMode,
@@ -2649,6 +2650,7 @@ export async function rasterizePrintDocumentForWebUsb(
         })
       : renderBillDocumentToClassicLines(document, {
           ...options,
+          useUnicode: false,
           columns: layoutColumns,
           preserveCurrencySymbol: true,
           cutMode: profile.cutMode,
@@ -2661,6 +2663,7 @@ export async function rasterizePrintDocumentForWebUsb(
     [],
     {
       ...options,
+      useUnicode: false,
       columns: layoutColumns,
       cutMode: profile.cutMode,
       capabilities,
@@ -2688,7 +2691,6 @@ export async function rasterizeKotDocumentForWebUsb(
     language: string;
     locale: string;
     timezone?: string;
-    useUnicode: boolean;
     arabicShaping: boolean;
     textSize?: PrinterTextSize;
     layout?: KotLayout;
@@ -2717,6 +2719,7 @@ export async function rasterizeKotDocumentForWebUsb(
   const rasterGroups: RasterSemanticLineGroup[] = [];
   const lines = renderKotDocumentToLines(document, {
     ...options,
+    useUnicode: false,
     columns: layoutColumns,
     cutMode: profile.cutMode,
     capabilities,
@@ -2728,6 +2731,7 @@ export async function rasterizeKotDocumentForWebUsb(
     [],
     {
       ...options,
+      useUnicode: false,
       columns: layoutColumns,
       cutMode: profile.cutMode,
       cutFeedLines: kotCutFeedLines(options.layout),
@@ -2792,7 +2796,10 @@ async function rasterizeReceiptIfEnabled(
     document.rasterGroups,
   );
   if (result.rasterFailed) {
-    return { ...prepared, warnings: [...prepared.warnings, ...result.warnings] };
+    return {
+      ...prepared,
+      warnings: mergeRasterFallbackWarnings(prepared.warnings, result.warnings),
+    };
   }
   return result.rasterSelected || document.lines.some((line) => line.startsWith('{RAW_BYTES:'))
     ? { ...prepared, data: result.data, warnings: result.warnings }
@@ -4930,7 +4937,7 @@ export async function printZReport(
         warnings.push(...rasterized.warnings);
       } else {
         baseBody = nativeBody;
-        warnings.push(...nativeWarnings, ...rasterized.warnings);
+        warnings.push(...mergeRasterFallbackWarnings(nativeWarnings, rasterized.warnings));
       }
     } else {
       baseBody = buildZReportBody(

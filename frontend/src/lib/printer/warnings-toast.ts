@@ -27,7 +27,8 @@ export function showPrintWarningsToast(warnings: PrintWarning[]): void {
   const lineWarnings = printableWarnings.filter((warning) => warning.kind !== 'configuration');
   const templateWarnings = printableWarnings.filter((warning) => warning.kind === 'configuration');
   const sections: string[] = [];
-  if (templateWarnings.length > 0) sections.push(t('printWarnings.templateFallback'));
+  if (templateWarnings.some((warning) => warning.field === 'bill_template'))
+    sections.push(t('printWarnings.templateFallback'));
   if (lineWarnings.length > 0) {
     const hasArabic = lineWarnings.some((warning) => hasArabicScript(warning.text));
     sections.push(t('printWarnings.title', { count: lineWarnings.length }));

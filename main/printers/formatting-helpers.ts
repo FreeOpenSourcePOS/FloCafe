@@ -19,6 +19,7 @@ import {
   isThermalTextRepresentable,
   mergeThermalCapabilities,
   normalizeThermalText as normalizeThermalTextByCapabilities,
+  representableCurrencySymbol,
   selectThermalCodePage,
   type ThermalPrinterCapabilities,
 } from '../../shared/print/thermal-capabilities';
@@ -594,9 +595,6 @@ export function resolveCurrencyPrefix(
   const normalizedSymbol = preserveConfiguredSymbol ? symbol : symbol === 'ریال' ? 'IRR' : symbol;
   if (preserveConfiguredSymbol) return normalizedSymbol;
   const isAsciiSafe = /^[\x00-\x7F]+$/.test(normalizedSymbol);
-  const normalizedForCapabilities = capabilities
-    ? normalizeThermalTextByCapabilities(normalizedSymbol, capabilities)
-    : normalizedSymbol;
   const fallbackCurrency = currencyCode || normalizedSymbol.slice(0, 3).toUpperCase() || 'Rs';
   const candidateFallback =
     resolveAsciiCurrencyFallback(normalizedSymbol, currencyCode) || fallbackCurrency;
@@ -604,10 +602,7 @@ export function resolveCurrencyPrefix(
     ? candidateFallback
     : currencyCode || '';
   const rawPrefix = capabilities
-    ? normalizedSymbol.trim().length > 0 &&
-      selectThermalCodePage(normalizedForCapabilities, capabilities) !== null
-      ? normalizedForCapabilities
-      : mappedFallback
+    ? (representableCurrencySymbol(normalizedSymbol, capabilities) ?? mappedFallback)
     : normalizedSymbol.trim().length > 0 && (useUnicode || isAsciiSafe)
       ? normalizedSymbol
       : mappedFallback;

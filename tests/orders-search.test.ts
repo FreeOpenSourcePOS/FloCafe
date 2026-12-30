@@ -302,10 +302,10 @@ test('OrdersPage renders Load More and fetches the next page when search is empt
       usePosSettingsStore: () => ({
         setTablesRequired,
         autoPrintBill: false,
-        printerUseUnicode: true,
         printerArabicShaping: false,
       }),
     },
+    '@/hooks/useKitchenNotice': { useKitchenNotice: () => async () => {} },
     '@/hooks/usePrinter': {
       usePrinterStore: () => ({
         printBill: async () => ({ success: true }),
@@ -744,10 +744,10 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
       usePosSettingsStore: () => ({
         setTablesRequired,
         autoPrintBill: false,
-        printerUseUnicode: true,
         printerArabicShaping: false,
       }),
     },
+    '@/hooks/useKitchenNotice': { useKitchenNotice: () => async () => {} },
     '@/hooks/usePrinter': {
       usePrinterStore: () => ({
         printBill: async () => ({ success: true }),
@@ -1586,10 +1586,10 @@ test('OrdersPage unified tabs, conditional table filter, clear filters, cross-ta
       usePosSettingsStore: () => ({
         setTablesRequired,
         autoPrintBill: false,
-        printerUseUnicode: true,
         printerArabicShaping: false,
       }),
     },
+    '@/hooks/useKitchenNotice': { useKitchenNotice: () => async () => {} },
     '@/hooks/usePrinter': {
       usePrinterStore: Object.assign(
         () => ({
@@ -2554,10 +2554,10 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
       usePosSettingsStore: () => ({
         setTablesRequired: () => undefined,
         autoPrintBill: false,
-        printerUseUnicode: true,
         printerArabicShaping: false,
       }),
     },
+    '@/hooks/useKitchenNotice': { useKitchenNotice: () => async () => {} },
     '@/hooks/usePrinter': {
       usePrinterStore: Object.assign(
         () => ({

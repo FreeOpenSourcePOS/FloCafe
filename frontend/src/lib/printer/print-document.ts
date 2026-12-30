@@ -351,6 +351,7 @@ export function buildFrontendKotDocument(
     timezone?: string;
     showLargeOrderNumber?: boolean;
     isReprint?: boolean;
+    isCancellation?: boolean;
   },
 ): KotDocument {
   const orderShape = order as Order & {
@@ -390,12 +391,13 @@ export function buildFrontendKotDocument(
   const printData: KotPrintData = {
     stationName: String(opts.stationName ?? ''),
     ...(opts.isReprint ? { isReprint: true } : {}),
+    ...(opts.isCancellation ? { isCancellation: true } : {}),
     ...(typeof opts.showLargeOrderNumber === 'boolean'
       ? { showLargeOrderNumber: opts.showLargeOrderNumber }
       : {}),
     order: {
       orderNumber: String(order.order_number ?? ''),
-      createdAt: resolveKotTicketTime(order, items, opts.isReprint),
+      createdAt: resolveKotTicketTime(order, items, opts.isReprint, opts.isCancellation),
       tableName: firstText(order.table?.name, orderShape.table_name, orderShape.tableName),
       orderType: String(order.type ?? '').trim(),
       orderLabel: String(order.order_label ?? ''),
@@ -417,7 +419,7 @@ export function buildFrontendKotDocument(
       ),
     },
     items: items
-      .filter((item) => isKotItemPrintable(item.status, opts.isReprint))
+      .filter((item) => isKotItemPrintable(item.status, opts.isReprint, opts.isCancellation))
       .map((item) => ({
         productName: formatItemHeading(String(item.product_name ?? ''), item.variant_selection),
         quantity: Number(item.quantity) || 0,

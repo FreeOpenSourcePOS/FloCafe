@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 
 import { buildEscPos, escPosToText, formatKOT } from '../main/printers/thermal';
+import { printLabel } from '../main/print/print-labels.generated';
+import { PRINT_CONCEPT_IDS } from '../shared/print/concepts';
+import { resolveCurrencyPrefix } from '../main/printers/formatting-helpers';
 import { resolvePrinterProfile } from '../main/printers/profiles';
 import {
   GENERIC_THERMAL_CAPABILITIES,
+  LATIN_THERMAL_CAPABILITIES,
   isThermalTextRepresentable,
   normalizeThermalText,
   selectThermalCodePage,
@@ -113,16 +117,92 @@ function run(): void {
     isThermalTextRepresentable('Burrito de Camarón 1 $550', generic.capabilities),
     false,
   );
-  const genericCamaronWarnings: any[] = [];
-  const genericCamaronBytes = buildEscPos(
-    ['Burrito de Camarón 1 $550'],
-    false,
-    { capabilities: generic.capabilities, financialLineRanges: [{ lineIndex: 0, lineCount: 1 }] },
-    genericCamaronWarnings,
-  );
-  assert.equal(genericCamaronWarnings.length, 1);
-  assert.equal(genericCamaronWarnings[0].kind, 'financial');
-  assert.equal(genericCamaronBytes.length, 0);
+  const buildGenericFinancialLine = (line: string) => {
+    const warnings: any[] = [];
+    const bytes = buildEscPos(
+      [line],
+      false,
+      { capabilities: generic.capabilities, financialLineRanges: [{ lineIndex: 0, lineCount: 1 }] },
+      warnings,
+    );
+    return { text: bytes.toString('latin1'), warnings };
+  };
+  const genericCamaron = buildGenericFinancialLine('Burrito de Camarón 1 $550');
+  assert.deepEqual(genericCamaron.warnings, []);
+  assert.ok(genericCamaron.text.includes('Burrito de Camaron 1 $550'));
+  // Letters without a plain form, other scripts and mixed Arabic lines still refuse the row.
+  for (const line of [
+    'किनारा 1 $550',
+    'Café ½ $550',
+    'Vin 12° $550',
+    'Café کافه $550',
+    'Кофе é $550',
+  ]) {
+    const refused = buildGenericFinancialLine(line);
+    assert.equal(refused.warnings[0]?.kind, 'financial', line);
+    assert.equal(refused.text, '', line);
+  }
+
+  // Accents are dropped only once image output is off; with it on they still need an image.
+  for (const id of ['generic-escpos-80', 'generic-escpos-58']) {
+    const { capabilities } = resolvePrinterProfile({ profile_id: id });
+    const noImage = { ...capabilities, raster: { ...capabilities.raster, enabled: false } };
+    const samples: Array<[string, string]> = [
+      ['Espèces', 'Especes'],
+      ['café', 'cafe'],
+      ['cafe\u0301', 'cafe'],
+      ['Jalapeño à la Côte', 'Jalapeno a la Cote'],
+      ['Œufs Łódź Çorba', 'OEufs Lodz Corba'],
+      ['N° de facture', 'No de facture'],
+      ['Pedido N.º 7', 'Pedido N.o 7'],
+      ['¡Gracias!', 'Gracias!'],
+      ['Test d’imprimante', "Test d'imprimante"],
+    ];
+    for (const [text, plain] of samples) {
+      assert.equal(isThermalTextRepresentable(text, capabilities), false, text);
+      assert.equal(normalizeThermalText(text, capabilities), text);
+      assert.equal(isThermalTextRepresentable(text, noImage), true, text);
+      assert.equal(normalizeThermalText(text, noImage), plain);
+    }
+    // Every shipped label in a Latin-script language must survive without image printing.
+    for (const language of [
+      'en',
+      'es',
+      'de',
+      'tr',
+      'fil',
+      'fr',
+      'it',
+      'pt',
+      'id',
+      'nl',
+      'sq',
+      'vi',
+    ])
+      for (const concept of PRINT_CONCEPT_IDS)
+        assert.match(
+          normalizeThermalText(printLabel(language, concept), noImage),
+          /^[\x00-\x7F]*$/,
+          `${language} ${concept}`,
+        );
+    // Currency letters are never stripped: zł is PLN, not "zl".
+    for (const caps of [capabilities, noImage]) {
+      assert.equal(resolveCurrencyPrefix('zł', false, caps, false, 'PLN'), 'PLN');
+      assert.equal(resolveCurrencyPrefix('Kč', false, caps, false, 'CZK'), 'CZK');
+      assert.equal(resolveCurrencyPrefix('€', false, caps, false, 'EUR'), 'EUR');
+    }
+    const latinNoImage = {
+      ...LATIN_THERMAL_CAPABILITIES,
+      raster: { ...LATIN_THERMAL_CAPABILITIES.raster, enabled: false },
+    };
+    assert.equal(resolveCurrencyPrefix('zł', false, latinNoImage, false, 'PLN'), 'PLN');
+    assert.equal(resolveCurrencyPrefix('Kč', false, latinNoImage, false, 'CZK'), 'CZK');
+    assert.equal(normalizeThermalText('12,00 zł', latinNoImage), '12,00 PLN');
+    // Delivery slips format the amount and its symbol as one text.
+    assert.equal(normalizeThermalText('Do zapłaty: 12,00 zł', noImage), 'Do zaplaty: 12,00 PLN');
+    assert.equal(normalizeThermalText('Kč1 250,00', noImage), 'CZK1 250,00');
+    assert.equal(normalizeThermalText('złoty Kčs', noImage), 'zloty Kcs', 'words are not symbols');
+  }
 
   const hindiOrder = { ...order, items: [{ ...order.items[0], product_name: 'किनारा' }] };
   const hindiWarnings: any[] = [];

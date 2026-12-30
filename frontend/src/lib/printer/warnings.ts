@@ -17,7 +17,7 @@ import {
   type RasterTextLayout,
 } from '@print/raster';
 import { paintRasterRequest, type RasterCanvas } from '@print/raster-canvas';
-import type { PrintWarning } from '@print/warnings';
+import { mergeRasterFallbackWarnings, type PrintWarning } from '@print/warnings';
 import { displayCellWidth, wrapToDisplayCells } from '@print/width';
 import { sanitizePrinterErrorDetail } from '../operation-failure';
 import {
@@ -56,6 +56,30 @@ export function makePrintWarning(text: string, isStoreName = false): PrintWarnin
   return { field, text, message: `${label} was not printed because ${why}: ${text}`, kind: 'line' };
 }
 
+function makeRasterFallbackWarning(detail: unknown): PrintWarning {
+  const message =
+    detail instanceof Error
+      ? detail.message
+      : typeof detail === 'string' && detail.length > 0
+        ? detail
+        : 'Raster rendering failed';
+  const financial = message.startsWith('Receipt not printed:');
+  return {
+    field: financial ? 'financial row' : 'raster renderer',
+    text: '',
+    message: `${message}. Native thermal output was used instead.`,
+    kind: financial ? 'financial' : 'configuration',
+  };
+}
+
+/** Warnings for native bytes that print because the main process returned no raster result. */
+export function failedRasterWarnings(
+  native: readonly PrintWarning[],
+  detail: unknown,
+): PrintWarning[] {
+  return mergeRasterFallbackWarnings(native, [makeRasterFallbackWarning(detail)]);
+}
+
 function billTemplateSource(value: unknown): 'core' | 'non-core' {
   let selection: unknown = value;
   if (typeof selection === 'string') {
@@ -77,7 +101,11 @@ function billTemplateSource(value: unknown): 'core' | 'non-core' {
   return selection === 'classic' || selection === 'compact' ? 'core' : 'non-core';
 }
 
-export { hasFinancialPrintWarning, makeFinancialPrintRefusalMessage } from '@print/warnings';
+export {
+  hasFinancialPrintWarning,
+  makeFinancialPrintRefusalMessage,
+  mergeRasterFallbackWarnings,
+} from '@print/warnings';
 
 export function makeBillTemplateFallbackWarning(value: unknown): PrintWarning | null {
   if (billTemplateSource(value) === 'core') return null;
@@ -177,6 +205,30 @@ function boundShapedText(text: string, maxCols?: number): string {
 export function wrapPrinterText(text: string, maxCols: number): string[] {
   if (maxCols <= 0) return [text];
   return wrapToDisplayCells(text, maxCols);
+}
+
+/**
+ * The row without accents, for when its image cannot be drawn. In a financial row, letters that
+ * expand (œ to oe) take space from the gap before the amount. Null when other text remains or the
+ * amount would wrap.
+ */
+function accentFreeRow(
+  value: string,
+  capabilities: ThermalPrinterCapabilities,
+  financial: boolean,
+): string | null {
+  const native = { ...capabilities, raster: { ...capabilities.raster, enabled: false } };
+  // No code page is selected for this row, so currency symbols must be ASCII too.
+  const text = normalizeCurrencyToAscii(normalizeThermalText(value, native)).replace(
+    /\u2026/g,
+    '.',
+  );
+  if (/[^\x00-\x7F]/.test(text)) return null;
+  const surplus = displayCellWidth(text) - displayCellWidth(value);
+  if (surplus <= 0 || !financial) return text;
+  const gap = [...text.matchAll(/ {2,}/g)].at(-1);
+  if (!gap || gap[0].length <= surplus) return null;
+  return text.slice(0, gap.index) + text.slice(gap.index + surplus);
 }
 
 /** Writes value to an encoder if characters are representable, recording a warning otherwise. */
@@ -281,28 +333,33 @@ export function safePrinterText<T extends { text(value: string): T }>(
           },
           canvasFactory,
         );
+        let failure: string;
         if (rasterResult.ok) {
           try {
             const rasterBytes = encodeRasterUnits([rasterResult.unit], thermalCapabilities);
             return (enc as { raw: (data: Uint8Array) => T }).raw(rasterBytes);
           } catch (error) {
             const detail = error instanceof Error ? error.message : String(error);
-            warnings?.push({
-              field: financial ? 'financial row' : isStoreName ? 'store name' : 'receipt line',
-              text: value.trim(),
-              message: `Raster rendering failed: ${detail}`,
-              kind: financial ? 'financial' : 'line',
-            });
-            return enc;
+            failure = `Raster rendering failed: ${detail}`;
           }
+        } else {
+          failure = `Raster rendering failed (${rasterResult.code}): ${rasterResult.detail}`;
         }
-        warnings?.push({
+        const failureWarning: PrintWarning = {
           field: financial ? 'financial row' : isStoreName ? 'store name' : 'receipt line',
           text: value.trim(),
-          message: `Raster rendering failed (${rasterResult.code}): ${rasterResult.detail}`,
+          message: failure,
           kind: financial ? 'financial' : 'line',
-        });
-        return enc;
+        };
+        const accentFree = accentFreeRow(sanitized, thermalCapabilities, financial);
+        if (accentFree === null) {
+          warnings?.push(failureWarning);
+          return enc;
+        }
+        for (const notice of mergeRasterFallbackWarnings([], [failureWarning]))
+          if (!warnings?.some((warning) => warning.message === notice.message))
+            warnings?.push(notice);
+        return enc.text(accentFree);
       }
       const warning = makePrintWarning(value, isStoreName);
       if (financial) warning.kind = 'financial';

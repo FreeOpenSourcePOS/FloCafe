@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import log from 'electron-log/main';
 import { GENERIC_THERMAL_CAPABILITIES } from '../shared/print/thermal-capabilities';
 import {
   createPrintRasterRenderer,
@@ -197,6 +198,40 @@ async function financialRowStillReportedWhenBothAttemptsFail(): Promise<void> {
   destroySharedRasterRenderer();
 }
 
+async function readinessTimeoutLogsTheStepReached(): Promise<void> {
+  const originalWarn = log.warn;
+  const logged: string[] = [];
+  log.warn = (line: string) => void logged.push(line);
+  try {
+    for (const reached of ['nothing', 'preload', 'loaded']) {
+      destroySharedRasterRenderer();
+      const ipc = new EventEmitter();
+      const renderer = getSharedRasterRenderer({
+        timeoutMs: 30,
+        ipc: ipc as any,
+        windowFactory: () => {
+          const win = fakeWindow({ autoReady: false }, ipc, []);
+          setImmediate(() => {
+            if (reached === 'nothing') return;
+            ipc.emit('flo:raster-preload', { sender: win.contents });
+            if (reached === 'loaded') win.contents.emit('did-finish-load');
+          });
+          return win as any;
+        },
+      });
+      assert.equal((await renderer.render(request(`step-${reached}`))).ok, false);
+      assert.equal(ipc.listenerCount('flo:raster-preload'), 0, 'listeners are removed');
+    }
+  } finally {
+    log.warn = originalWarn;
+    destroySharedRasterRenderer();
+  }
+  assert.equal(logged.length, 3);
+  assert.match(logged[0], /preload_ms=never preload_error_ms=never page_loaded_ms=never$/);
+  assert.match(logged[1], /preload_ms=\d+ preload_error_ms=never page_loaded_ms=never$/);
+  assert.match(logged[2], /preload_ms=\d+ preload_error_ms=never page_loaded_ms=\d+$/);
+}
+
 async function main(): Promise<void> {
   await sharedRendererIsReplacedAfterReadinessTimeout();
   await retrySucceedsOnFreshRenderer();
@@ -204,6 +239,7 @@ async function main(): Promise<void> {
   await nonReadinessFailuresAreNotRetried();
   await concurrentPrintsBothRecover();
   await financialRowStillReportedWhenBothAttemptsFail();
+  await readinessTimeoutLogsTheStepReached();
   await sleep(0);
 }
 

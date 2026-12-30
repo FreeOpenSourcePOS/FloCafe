@@ -11,6 +11,7 @@ import {
   ORDER_TYPES,
   applyOrderTypeSettings,
   orderTypeIcons,
+  orderTypeLabelKeys,
   type OrderType,
 } from '@/lib/pos-order-types';
 import { useAuthStore } from '@/store/auth';
@@ -22,14 +23,6 @@ import {
   SettingsSectionCard,
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
-
-const TYPE_LABELS = {
-  dine_in: 'orderTypeDineIn',
-  takeaway: 'orderTypeTakeaway',
-  delivery: 'orderTypeDelivery',
-  online: 'orderTypeOnline',
-  drive_through: 'orderTypeDriveThrough',
-} as const satisfies Record<OrderType, string>;
 
 /** One place to choose how the store serves customers and which type new orders start with. */
 export function OrderTypesSettingsCard() {
@@ -88,13 +81,13 @@ export function OrderTypesSettingsCard() {
                 title={
                   <span className="flex items-center gap-2">
                     <Icon size={16} aria-hidden="true" />
-                    {tPos(TYPE_LABELS[type])}
+                    {tPos(orderTypeLabelKeys[type])}
                   </span>
                 }
                 control={
                   <Toggle
                     value={on}
-                    label={tPos(TYPE_LABELS[type])}
+                    label={tPos(orderTypeLabelKeys[type])}
                     dataTestId={`setting-order-type-${type}`}
                     // The last type stays on: the POS always needs one.
                     disabled={!isOwner || !settings || saving || (on && enabled.length === 1)}
@@ -124,7 +117,7 @@ export function OrderTypesSettingsCard() {
               >
                 {enabled.map((type) => (
                   <option key={type} value={type}>
-                    {tPos(TYPE_LABELS[type])}
+                    {tPos(orderTypeLabelKeys[type])}
                   </option>
                 ))}
               </select>

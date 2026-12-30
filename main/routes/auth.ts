@@ -18,6 +18,8 @@ import {
 import { getJWTSecret } from '../security/jwt-secret';
 import { seedSetupProfile } from '../setup/seed-data';
 import { authorizeMasterPin, isMasterPinAvailable, setMasterPin } from '../services/master-pin';
+import * as orderTypes from '../services/order-type-settings';
+import { getPendingCurrencyReset } from '../services/pending-currency-reset';
 import {
   authRateLimit,
   loginAuthRateLimit,
@@ -182,27 +184,6 @@ function buildLocalTenant(db: ReturnType<typeof getDatabase>, userId: string, us
 
 function getUserCount(db: ReturnType<typeof getDatabase>): number {
   return (db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number }).count;
-}
-
-type PendingCurrencyReset = { country: string; currency: string; timezone: string };
-
-function getPendingCurrencyReset(db: ReturnType<typeof getDatabase>): PendingCurrencyReset | null {
-  try {
-    const row = db
-      .prepare("SELECT value FROM _flo_meta WHERE key = 'currency_reset_pending'")
-      .get() as { value?: string } | undefined;
-    if (!row?.value) return null;
-    const parsed = JSON.parse(row.value) as Partial<PendingCurrencyReset>;
-    if (
-      typeof parsed.country !== 'string' ||
-      typeof parsed.currency !== 'string' ||
-      typeof parsed.timezone !== 'string'
-    )
-      return null;
-    return { country: parsed.country, currency: parsed.currency, timezone: parsed.timezone };
-  } catch {
-    return null;
-  }
 }
 
 export function normalizeEmail(email: unknown): string {
@@ -1730,6 +1711,7 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       email_product_updates,
       email_marketing,
       product_analytics_level,
+      order_types,
     } = req.body;
     // Without a choice the store shares anonymously and the owner is asked after setup.
     const analyticsLevel = parseProductAnalyticsLevel(product_analytics_level);
@@ -1828,6 +1810,8 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid service model' });
     }
 
+    if (order_types !== undefined) orderTypes.assertSetupOrderTypes(db, order_types);
+
     // New installs start with cloud coordination enabled.
     const cloudSyncEnabled = true;
     let normalizedCloudServerUrl: string | undefined;
@@ -1922,6 +1906,8 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
         cloud_services_disabled_by_user: 'false',
       });
 
+      if (order_types !== undefined) orderTypes.saveOrderTypeSettings(db, order_types);
+
       if (!pendingCurrencyReset) {
         seedSetupProfile(
           db,
@@ -1986,6 +1972,8 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
   } catch (error: any) {
     res.locals.postHogError = error;
     console.error('[Auth] Setup error:', error);
+    if (error instanceof orderTypes.OrderTypeSettingsError)
+      return res.status(error.statusCode).json({ error: error.message, code: error.code });
     const message = error.message || 'Setup failed';
     const status = message.includes('already complete')
       ? 403

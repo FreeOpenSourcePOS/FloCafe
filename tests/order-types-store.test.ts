@@ -19,6 +19,19 @@ const {
   makeTypeFilter,
 } = require('../frontend/src/lib/pos-order-types');
 const { useCartStore } = require('../frontend/src/store/cart');
+const { serviceModelFor } = require('../frontend/src/lib/setup-service-model');
+
+// Setup derives the store's flow from every possible choice of types and dine-in payment.
+for (let mask = 1; mask < 1 << ORDER_TYPES.length; mask++) {
+  const types = ORDER_TYPES.filter((_: string, i: number) => mask & (1 << i));
+  const dineIn = types.includes('dine_in');
+  assert.equal(serviceModelFor(types, 'first'), 'qsr', `paid first: ${types}`);
+  assert.equal(
+    serviceModelFor(types, 'after'),
+    !dineIn ? 'qsr' : types.length === 1 ? 'finedine' : 'hybrid',
+    `paid after: ${types}`,
+  );
+}
 
 const cart = () => useCartStore.getState();
 const shown = (enabled: string[], current?: string, restaurant = true) =>

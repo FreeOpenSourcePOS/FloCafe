@@ -348,7 +348,7 @@
     "test:migration-v80-cash-drawer-pulse": "node tests/run-electron-node-test.cjs tests/migration-v80-cash-drawer-pulse.test.ts",
     "test:migration-v142-cash-closure-extras": "node tests/run-electron-node-test.cjs tests/migration-v142-cash-closure-extras.test.ts",
     "test:drive-through": "node tests/run-electron-node-test.cjs tests/drive-through-customer-profile.test.ts",
-    "test:order-types": "node tests/run-electron-node-test.cjs tests/order-type-settings.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/order-types-store.test.ts",
+    "test:order-types": "node tests/run-electron-node-test.cjs tests/order-type-settings.test.ts && node tests/run-electron-node-test.cjs tests/setup-order-types.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/order-types-store.test.ts",
     "test:drive-through-orders": "node tests/run-electron-node-test.cjs tests/drive-through-orders-api.test.ts",
     "test:demo-drive-through-seed": "node tests/run-electron-node-test.cjs tests/demo-drive-through-seed.test.ts",
     "test:birthday-messages": "node tests/run-electron-node-test.cjs tests/birthday-messages.test.ts",

@@ -53,8 +53,8 @@ export function getOrderTypeSettings(db: Db): OrderTypeSettings {
   };
 }
 
-/** Accepts `enabled` and `default`, each optional; call inside a transaction. */
-export function saveOrderTypeSettings(db: Db, body: unknown): OrderTypeSettings {
+/** Every rule for a change, without writing: `enabled` and `default` are each optional. */
+export function validateOrderTypeSettings(db: Db, body: unknown) {
   const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const current = getOrderTypeSettings(db);
   let enabled = current.enabled;
@@ -86,7 +86,19 @@ export function saveOrderTypeSettings(db: Db, body: unknown): OrderTypeSettings 
         'held_orders_exist',
       );
   }
-  const preferred = (input.default as OrderTypeId | undefined) ?? current.default;
+  return { enabled, preferred: (input.default as OrderTypeId | undefined) ?? current.default };
+}
+
+/** First-run setup sends the whole choice, so anything but an object is refused. */
+export function assertSetupOrderTypes(db: Db, body: unknown): void {
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    throw new OrderTypeSettingsError(400, 'order_types must be an object', 'order_types_invalid');
+  validateOrderTypeSettings(db, body);
+}
+
+/** Call inside a transaction. */
+export function saveOrderTypeSettings(db: Db, body: unknown): OrderTypeSettings {
+  const { enabled, preferred } = validateOrderTypeSettings(db, body);
   const next = {
     hidden: VALID_ORDER_TYPES.filter((t) => t !== 'drive_through' && !enabled.includes(t)),
     default: enabled.includes(preferred) ? preferred : enabled[0],

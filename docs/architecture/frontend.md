@@ -187,6 +187,14 @@ turned off (a reorder, for example) still shows that tab. With one type enabled 
 With dine-in off, the Tables page and table selection are hidden too, so dine-in cannot be turned off
 while held table orders exist.
 
+The last step of first-run setup
+([`OrderTypesStep`](../../frontend/src/components/setup/OrderTypesStep.tsx)) asks which types the
+store offers (dine-in and takeaway start ticked), the default, and, with dine-in, whether guests pay
+when they order or after they eat. [`serviceModelFor`](../../frontend/src/lib/setup-service-model.ts)
+turns the answer into `service_model`: `finedine` for dine-in only paid after, `hybrid` for dine-in
+paid after alongside other types, and `qsr` otherwise. Completing setup also replaces the choices
+this computer kept locally.
+
 ### The Tables page starts orders and arranges floors
 
 On `/tables`, an active table that is `available` or `reserved` (and has no open order) offers

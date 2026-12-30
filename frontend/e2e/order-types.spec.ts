@@ -48,7 +48,12 @@ test('the owner picks the order types and the POS follows', async ({ page }) => 
 
     // One type left: its switch locks and the POS needs no tabs.
     await page.goto(`${BASE}/settings?tab=pos`);
+    // The switch flips before the save returns, and leaving the page would cancel it.
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().endsWith('/api/settings/order-types'),
+    );
     await type('drive_through').click();
+    expect((await saved).status()).toBe(200);
     await expect(type('drive_through')).toHaveAttribute('aria-checked', 'false');
     await expect(type('takeaway')).toBeDisabled();
     await expect(card.getByTestId('setting-default-order-type')).toHaveValue('takeaway');

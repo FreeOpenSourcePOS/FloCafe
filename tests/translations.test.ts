@@ -896,13 +896,10 @@ const FIL_INTENTIONAL_IDENTICAL = new Set<string>([
   'setup.cloudUrlLabel',
   'setup.demoLabel',
   'setup.expressLabel',
-  'setup.finedineLabel',
   'setup.languagePersian',
   'setup.languagePortuguese',
   'setup.password',
   'setup.pinLabel',
-  'setup.qsrDesc',
-  'setup.qsrLabel',
   'setup.timezoneLabel',
   'staff.passwordPlaceholder',
   'staff.roleManager',
@@ -1047,7 +1044,6 @@ const DE_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.whatsapp',
   'setup.demoLabel',
   'setup.expressLabel',
-  'setup.finedineLabel', // FloCafe product flow name
   'setup.pinLabel',
   'staff.roleManager',
   'support.menuLabel', // same loanword in German
@@ -1172,10 +1168,8 @@ const IT_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.whatsapp', // brand
   'setup.demoLabel', // Italian uses "Demo"
   'setup.expressLabel', // Italian uses "Express"
-  'setup.finedineLabel', // FloCafe product flow name
   'setup.password', // Italian uses "Password"
   'setup.pinLabel', // technical acronym
-  'setup.qsrLabel', // industry acronym
   'staff.passwordPlaceholder', // Italian uses "Password"
   'support.email', // Italian uses "Email"
   'tables.floorplanAuto', // Italian uses "Auto"
@@ -1236,9 +1230,7 @@ const RU_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationLastError',
   'settings.tabWhatsapp',
   'settings.whatsapp',
-  'setup.finedineLabel',
   'setup.ownerEmailPlaceholder',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'update.downloadingBadge',
@@ -1328,11 +1320,9 @@ const UR_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.unicode',
   'settings.whatsapp',
   'setup.expressLabel',
-  'setup.finedineLabel',
   'setup.languageEnglish',
   'setup.ownerEmailPlaceholder',
   'setup.pinLabel',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'update.downloadingBadge',
@@ -1401,9 +1391,7 @@ const JA_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
-  'setup.finedineLabel',
   'setup.ownerEmailPlaceholder',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'update.downloadingBadge',
@@ -1476,7 +1464,6 @@ const ZH_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
-  'setup.finedineLabel',
   'setup.ownerEmailPlaceholder',
   'setup.pinLabel',
   'tax.auditCreateOverride',
@@ -1573,10 +1560,8 @@ const KO_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
-  'setup.finedineLabel',
   'setup.ownerEmailPlaceholder',
   'setup.pinLabel',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'update.downloadingBadge',
@@ -1608,7 +1593,6 @@ const ID_INTENTIONAL_IDENTICAL = new Set<string>([
   'common.brandName',
   'common.logoAlt',
   'settings.revflo',
-  'setup.finedineLabel',
   'auth.email',
   'auth.recoverPinLabel',
   'expenses.status', // "Status" is the Indonesian word
@@ -1693,7 +1677,6 @@ const ID_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.numberDigitsLatin',
   'setup.demoLabel',
   'setup.expressLabel',
-  'setup.qsrLabel',
   'permissionMatrix.areas.menu',
   'support.email',
   'tax.auditCreateOverride',
@@ -1833,7 +1816,6 @@ const NL_INTENTIONAL_IDENTICAL = new Set<string>([
   'setup.demoLabel',
   'setup.ownerEmailPlaceholder',
   'setup.pinLabel',
-  'setup.qsrLabel',
   'staff.roleManager',
   'staff.roleServer',
   'permissionMatrix.areas.menu',
@@ -1918,7 +1900,6 @@ const HI_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp',
   'settings.whatsapp',
   'setup.ownerEmailPlaceholder',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'update.downloadingBadge',
@@ -1966,7 +1947,6 @@ const BN_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder',
   'settings.registrationLastError',
   'setup.ownerEmailPlaceholder',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'whatsapp.connect.pairingPhonePlaceholder',
@@ -2054,10 +2034,8 @@ const SQ_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.whatsapp',
   'setup.demoLabel',
   'setup.expressLabel',
-  'setup.finedineLabel',
   'setup.ownerEmailPlaceholder',
   'setup.pinLabel',
-  'setup.qsrLabel',
   'settings.paymentMethodUpi',
   'support.email',
   'tax.auditCreateOverride',
@@ -2149,10 +2127,8 @@ const VI_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.whatsapp',
   'setup.demoLabel',
   'setup.expressLabel',
-  'setup.finedineLabel',
   'setup.ownerEmailPlaceholder',
   'setup.pinLabel',
-  'setup.qsrLabel',
   'support.email',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
@@ -2231,10 +2207,8 @@ const TH_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
-  'setup.finedineLabel',
   'setup.ownerEmailPlaceholder',
   'setup.pinLabel',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'update.downloadingBadge',
@@ -2300,9 +2274,7 @@ const NE_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.portPlaceholder',
   'settings.registrationLastError',
   'settings.revflo',
-  'setup.finedineLabel',
   'setup.pinLabel',
-  'setup.qsrLabel',
   'tax.auditCreateOverride',
   'tax.auditUpdateOverride',
   'update.downloadingBadge',
@@ -2384,10 +2356,8 @@ const HA_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp', // brand name
   'settings.unicode', // technical encoding standard
   'settings.whatsapp', // brand name
-  'setup.finedineLabel', // product flow proper name
   'setup.ownerEmailPlaceholder', // email address placeholder
   'setup.pinLabel', // acronym
-  'setup.qsrLabel', // acronym
   'tax.auditCreateOverride', // audit trail formula
   'tax.auditUpdateOverride', // audit trail formula
   'update.downloadingBadge', // symbol + percentage formula
@@ -2473,9 +2443,7 @@ const JV_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.unicode', // technical standard name
   'settings.whatsapp', // brand
   'setup.demoLabel', // product flow mode name
-  'setup.finedineLabel', // product flow mode name
   'setup.pinLabel', // technical acronym
-  'setup.qsrLabel', // industry acronym
   'tax.auditCreateOverride', // pure format: {entityType} {entityId} → {categoryId}
   'tax.auditUpdateOverride', // pure format: {entityType} {entityId}: {before} → {after}
   'update.downloadingBadge', // pure format: ↓ {percent}%
@@ -2557,9 +2525,7 @@ const MR_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.revflo', // RevFlo product brand name
   'settings.tabWhatsapp', // WhatsApp brand name
   'settings.whatsapp', // WhatsApp brand name
-  'setup.finedineLabel', // FineDine product flow name
   'setup.ownerEmailPlaceholder', // sample owner email placeholder
-  'setup.qsrLabel', // QSR restaurant flow acronym
   'tax.auditCreateOverride', // technical audit arrow template {entityType} {entityId} → {categoryId}
   'tax.auditUpdateOverride', // technical audit transition template {entityType} {entityId}: {before} → {after}
   'update.downloadingBadge', // download progress badge ↓ {percent}%
@@ -2645,10 +2611,8 @@ const SW_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp', // product name "WhatsApp"
   'settings.unicode', // technical standard "Unicode"
   'settings.whatsapp', // product name "WhatsApp"
-  'setup.finedineLabel', // product mode name "FineDine"
   'setup.ownerEmailPlaceholder', // example email "owner@restaurant.com"
   'setup.pinLabel', // technical acronym "PIN"
-  'setup.qsrLabel', // industry acronym "QSR"
   'tax.auditCreateOverride', // pure format "{entityType} {entityId} → {categoryId}"
   'tax.auditUpdateOverride', // pure format "{entityType} {entityId}: {before} → {after}"
   'update.downloadingBadge', // symbol + placeholder "↓ {percent}%"
@@ -2716,7 +2680,6 @@ const PA_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp', // proper brand name "WhatsApp"
   'settings.whatsapp', // proper brand name "WhatsApp"
   'setup.ownerEmailPlaceholder', // technical sample email literal
-  'setup.qsrLabel', // industry service model acronym "QSR"
   'tax.auditCreateOverride', // machine-readable audit template "{entityType} {entityId} → {categoryId}"
   'tax.auditUpdateOverride', // machine-readable audit template "{entityType} {entityId}: {before} → {after}"
   'update.downloadingBadge', // progress badge template "↓ {percent}%"
@@ -2791,7 +2754,6 @@ const TE_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp', // brand name
   'settings.whatsapp', // brand name
   'setup.ownerEmailPlaceholder', // example email placeholder
-  'setup.qsrLabel', // industry acronym
   'tax.auditCreateOverride', // pure format: {entityType} {entityId} → {categoryId}
   'tax.auditUpdateOverride', // pure format: {entityType} {entityId}: {before} → {after}
   'update.downloadingBadge', // pure format: ↓ {percent}%
@@ -2915,9 +2877,7 @@ const UK_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.tabWhatsapp', // brand name: WhatsApp
   'settings.unicode', // technical standard: Unicode
   'settings.whatsapp', // brand name: WhatsApp
-  'setup.finedineLabel', // FloCafe flow name: FineDine
   'setup.ownerEmailPlaceholder', // example email: owner@restaurant.com
-  'setup.qsrLabel', // industry acronym: QSR
   'tax.auditCreateOverride', // pure format: {entityType} {entityId} → {categoryId}
   'tax.auditUpdateOverride', // pure format: {entityType} {entityId}: {before} → {after}
   'update.downloadingBadge', // pure format: ↓ {percent}%

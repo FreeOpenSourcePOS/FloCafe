@@ -19,6 +19,14 @@ export const orderTypeIcons: Record<OrderType, typeof UtensilsCrossed> = {
   drive_through: Car,
 };
 
+export const orderTypeLabelKeys = {
+  dine_in: 'orderTypeDineIn',
+  takeaway: 'orderTypeTakeaway',
+  delivery: 'orderTypeDelivery',
+  online: 'orderTypeOnline',
+  drive_through: 'orderTypeDriveThrough',
+} as const satisfies Record<OrderType, string>;
+
 /** Shows the enabled types plus the cart's own, so a resumed order never sits on a hidden type. */
 export const makeTypeFilter =
   (isRestaurant: boolean, enabled: readonly OrderType[], current?: OrderType) =>

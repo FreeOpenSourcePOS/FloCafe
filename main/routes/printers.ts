@@ -26,6 +26,7 @@ import {
   printMenuDocument,
   validateNetworkPrinterTarget,
 } from '../printers/thermal';
+import { testPageStore } from '../printers/test-page-price';
 import { isUnsafeCupsPrinterName } from '../printers/print-failure-facts';
 import {
   discoverHandler,
@@ -688,7 +689,7 @@ router.post(
         tenantLanguage(db),
         timezone,
         capabilities,
-        { rasterProbe: req.body?.rasterProbe === true },
+        { rasterProbe: req.body?.rasterProbe === true, store: testPageStore(db) },
       );
       let result: { ok: boolean; detail?: string; failureClass?: string } = { ok: false };
 
@@ -838,6 +839,7 @@ router.post(
         tenantLanguage(db),
         timezone,
         capabilities,
+        { store: testPageStore(db) },
       );
       let result: { ok: boolean; detail?: string; failureClass?: string } = { ok: false };
 

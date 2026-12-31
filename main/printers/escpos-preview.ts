@@ -45,6 +45,10 @@ export function escPosToText(data: Buffer | Uint8Array): string {
       i += 3;
       continue;
     }
+    if (byte === 0x1d && bytes[i + 1] === 0x57) {
+      i += 4;
+      continue;
+    }
     if (byte === 0x1d && bytes[i + 1] === 0x56) {
       flushLine();
       const mode = bytes[i + 2];

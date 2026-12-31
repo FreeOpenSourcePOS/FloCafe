@@ -153,6 +153,8 @@ const PRINT_NAMESPACE_KEYS = [
   'print.test.networkUsb',
   'print.test.columns',
   'print.test.wrapHint',
+  'print.test.price',
+  'print.test.priceHint',
   'print.test.success',
 ];
 

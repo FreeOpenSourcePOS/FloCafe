@@ -761,6 +761,8 @@ export function buildEscPos(
       if (!useLegacyUnicode && activeCodePage !== 'ascii') {
         buf.push(0x1b, 0x74, escPosCodePageId(activeCodePage));
       }
+      const areaDots = capabilities.printAreaDots;
+      if (areaDots) buf.push(0x1d, 0x57, areaDots & 0xff, areaDots >> 8);
       continue;
     }
 
@@ -824,7 +826,10 @@ export function buildEscPos(
       }
     }
     const textWithoutSupportedCurrency = stripCurrencyTokens(printableLine);
-    const selectedCodePage = selectThermalCodePage(textWithoutSupportedCurrency, capabilities);
+    // Prefer a page that also has the currency symbol, or the symbol is encoded as "?".
+    const selectedCodePage =
+      selectThermalCodePage(printableLine, capabilities) ??
+      selectThermalCodePage(textWithoutSupportedCurrency, capabilities);
     if (/[^\x00-\x7F]/.test(textWithoutSupportedCurrency)) {
       const arabicOnly =
         capabilities.shaping.arabic &&

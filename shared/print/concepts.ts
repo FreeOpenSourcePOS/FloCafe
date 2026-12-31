@@ -81,6 +81,8 @@ export const PRINT_CONCEPT_IDS = [
   'print.test.networkUsb',
   'print.test.columns',
   'print.test.wrapHint',
+  'print.test.price',
+  'print.test.priceHint',
   'print.test.success',
   'receipt.billNumber',
   'receipt.date',

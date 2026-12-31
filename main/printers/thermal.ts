@@ -52,6 +52,7 @@ import {
   windowsQueuePort,
   type QueuePort,
 } from './print-failure-facts';
+import { testPagePrice, type TestPageStore } from './test-page-price';
 import { receiptChargeLines } from '../../shared/charges';
 import { billLineItems } from '../../shared/bill-item-consolidation';
 import { orderLabelText } from '../../shared/print/order-label';
@@ -4341,6 +4342,7 @@ function buildTestPageLines(
   language?: string,
   timezone?: string,
   capabilities?: ThermalPrinterCapabilities,
+  store?: TestPageStore,
 ): { width: number; lang: string; lines: string[] } {
   const width = columnsForPaperWidth(paperWidth) || 48;
   const lang = normalizePrintLanguage(language);
@@ -4349,6 +4351,7 @@ function buildTestPageLines(
   const bar = '='.repeat(width);
   const ruler = Array.from({ length: width }, (_, i) => String((i + 1) % 10)).join('');
   const edgeProbe = 'X'.repeat(width);
+  const price = testPagePrice(store, capabilities);
   const lines = [
     '{INIT}',
     '{CENTER}{BOLD}' + label('print.test.title') + '{/BOLD}{/CENTER}',
@@ -4362,6 +4365,13 @@ function buildTestPageLines(
     ruler,
     edgeProbe,
     bar,
+    ...(price
+      ? [
+          `${label('print.test.price')}: ${price}`,
+          ...wrapText(label('print.test.priceHint'), width),
+          bar,
+        ]
+      : []),
     `${label('print.time')}: ${new Date().toLocaleString('en-US-u-nu-latn', timezone ? { timeZone: timezone } : undefined)}`,
     '',
     bar,
@@ -4378,15 +4388,17 @@ export function buildTestPage(
   language?: string,
   timezone?: string,
   capabilities?: ThermalPrinterCapabilities,
+  store?: TestPageStore,
 ): Buffer {
   const { width, lang, lines } = buildTestPageLines(
     paperWidth,
     language,
     timezone,
     capabilities ? nativeFallbackCapabilities(capabilities) : undefined,
+    store,
   );
   if (!capabilities || !rasterCapabilityEnabled(capabilities))
-    return buildEscPos(lines, false, { cutMode, language: lang, columns: width });
+    return buildEscPos(lines, false, { cutMode, language: lang, columns: width, capabilities });
   // Explicit shaping capability prevents raster profile passing unshaped Arabic to text.
   const textData = buildEscPos(lines.slice(0, -1), false, {
     cutMode,
@@ -4422,17 +4434,24 @@ export async function renderTestPage(
   language?: string,
   timezone?: string,
   capabilities?: ThermalPrinterCapabilities,
-  options?: { rasterProbe?: boolean },
+  options?: { rasterProbe?: boolean; store?: TestPageStore },
 ): Promise<Buffer> {
   const fallback = buildTestPage(
     paperWidth,
     cutMode,
     language,
     timezone,
-    options?.rasterProbe ? capabilities : undefined,
+    options?.rasterProbe || !capabilities ? capabilities : nativeFallbackCapabilities(capabilities),
+    options?.store,
   );
   if (!capabilities || !rasterCapabilityEnabled(capabilities)) return fallback;
-  const { width, lang, lines } = buildTestPageLines(paperWidth, language, timezone, capabilities);
+  const { width, lang, lines } = buildTestPageLines(
+    paperWidth,
+    language,
+    timezone,
+    capabilities,
+    options?.store,
+  );
   const targetLines = options?.rasterProbe ? lines.slice(0, -1) : lines;
   const rasterized = await rasterizeDocumentLines(targetLines, [], {
     useUnicode: false,

@@ -326,6 +326,10 @@ raw ESC/POS thermal printers.
 that width is narrower than the profile's hardware, so a 42-column configuration on 80 mm hardware
 does not raster at full width.
 
+At 36 columns or fewer on wider hardware (58 mm paper in an 80 mm printer), it also sets
+`printAreaDots`. `buildEscPos()` then sends `GS W` after every reset, so the printer centres text, QR
+codes, and logos on the configured width instead of on 80 mm. Other configurations send no `GS W`.
+
 ### Capabilities and refusal
 
 `GENERIC_THERMAL_CAPABILITIES` is the conservative baseline: ASCII only, no shaping, representable
@@ -338,6 +342,9 @@ as an image with its accents. A job that falls back because raster rendering fai
 `configuration` notice (`mergeRasterFallbackWarnings()`); with raster rendering disabled there is no
 notice. Currency symbols are never reduced to plain letters: `zł` prints as
 `PLN`.
+
+`buildEscPos()` chooses the code page for a line from the whole line, currency symbol included, so
+`€` prints from a page that contains it.
 
 When a financial row contains other text the printer cannot represent natively and raster rendering
 is disabled or fails, FloCafe refuses the whole receipt rather than printing a total that is not the
@@ -556,6 +563,12 @@ capability-gated printer testing. It is referenced from exactly one place, the
 the renderer sends it. Treat the band specification in the
 [printer testing guide](../guides/testing-printers.md) as the design record for a diagnostic path,
 not as a feature a merchant can reach today.
+
+### Test page price
+
+The test page prints a sample price in the store's currency (`main/printers/test-page-price.ts`). It
+uses the receipt's `resolveCurrencyPrefix()`, `formatCurrency()`, and printer capabilities, so a
+symbol that prints wrong on receipts also prints wrong on the test page.
 
 ## Contributing: adding a print concept
 

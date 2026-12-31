@@ -97,6 +97,7 @@ const SPEC_PARAM_COUNT = new Map<number, number>([
   [0x1c2e, 2], // FS . a b     Kanji character mode
   [0x1d21, 1], // GS ! n       character size
   [0x1d56, 1], // GS V m       cut paper
+  [0x1d57, 2], // GS W nL nH   print area width
 ]);
 
 /**

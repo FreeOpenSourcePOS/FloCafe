@@ -114,7 +114,8 @@ The flow is worth knowing before you change it, because several details are load
 - **Disconnecting revokes the token with Google**, by POSTing it to
   `https://oauth2.googleapis.com/revoke`. It does not only clear local UI state. A revocation that
   cannot be confirmed is recorded as an unconfirmed revocation and retried rather than being
-  silently treated as done.
+  silently treated as done. An `invalid_token` reply counts as confirmed, because the merchant already
+  removed access in their Google account.
 - **Uploaded backups are the same artifact local backups produce.** There is no separate Drive
   export path, so a Drive copy and a local copy of the same moment are the same database file.
 - **Pre-existing Drive files without FloCafe app properties are preserved.** They are excluded from

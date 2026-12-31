@@ -29,7 +29,8 @@
  * by #449.
  */
 
-import { kotStatusConcept, type KotTicketMarks } from './kot-items';
+import { cancelledByField, kotStatusConcept } from './kot-items';
+import type { KotTicketMarks, PrintedCanceller } from './kot-items';
 import { withCouponCode, type DiscountLine } from './coupon-label';
 import { optionalPaymentAmount, toFiniteNumber, toTruncatedCount } from './document-numbers';
 export { optionalPaymentAmount };
@@ -914,6 +915,7 @@ export interface KotHeaderBlock {
   /** Order-level notes rendered as a highlighted banner above the items. */
   readonly orderNotes?: { readonly label: SemanticLabel; readonly text: DirectionalText } | null;
   readonly orderLabel?: PrintedOrderLabel;
+  readonly cancelledBy?: PrintedCanceller;
 }
 
 /** Ordered kitchen item rows with addons and preparation instructions. */
@@ -1544,6 +1546,10 @@ export function isPrintDocument(value: unknown): value is PrintDocument {
   );
 }
 
+function isLabelledName(value: unknown): boolean {
+  return isRecord(value) && isSemanticLabel(value.label) && isDirectionalText(value.name);
+}
+
 function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
   if (!isRecord(value) || !isDirection(value.direction) || typeof value.kind !== 'string')
     return false;
@@ -1557,19 +1563,14 @@ function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
       isDirectionalText(value.orderNumber) &&
       (value.showLargeOrderNumber === undefined ||
         typeof value.showLargeOrderNumber === 'boolean') &&
-      (value.table === null ||
-        (isRecord(value.table) &&
-          isSemanticLabel(value.table.label) &&
-          isDirectionalText(value.table.name))) &&
+      (value.table === null || isLabelledName(value.table)) &&
+      (value.cancelledBy === undefined || isLabelledName(value.cancelledBy)) &&
       (value.orderType === null ||
         (isRecord(value.orderType) &&
           isSemanticLabel(value.orderType.label) &&
           isDirectionalText(value.orderType.value) &&
           typeof value.orderType.code === 'string')) &&
-      (value.customer === null ||
-        (isRecord(value.customer) &&
-          isSemanticLabel(value.customer.label) &&
-          isDirectionalText(value.customer.name))) &&
+      (value.customer === null || isLabelledName(value.customer)) &&
       isSemanticLabel(value.timeLabel) &&
       isDirectionalText(value.timestamp) &&
       (value.orderNotes === undefined ||
@@ -1631,6 +1632,7 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
     direction: base,
     banner: resolveSemanticLabel(labels, 'print.kot.banner'),
     ...(statusConcept && { statusBanner: resolveSemanticLabel(labels, statusConcept) }),
+    ...cancelledByField(printData, resolveSemanticLabel(labels, 'print.kot.cancelledBy'), base),
     stationLabel: resolveSemanticLabel(labels, 'print.kot.station'),
     stationName: directionalText(String(printData.stationName ?? ''), base),
     orderNumberLabel: resolveSemanticLabel(labels, 'pos.orderNumber'),

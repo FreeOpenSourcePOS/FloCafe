@@ -66,7 +66,9 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
   return {
     stationName: safeLine(stationName),
     ...(isReprint ? { isReprint } : {}),
-    ...(isCancellation ? { isCancellation } : {}),
+    ...(isCancellation
+      ? { isCancellation, cancelledBy: safeLine(order?.kot_cancellation?.by).trim() }
+      : {}),
     ...(typeof order?.show_large_order_number === 'boolean'
       ? { showLargeOrderNumber: order.show_large_order_number }
       : {}),
@@ -296,6 +298,27 @@ function kotOrderLabelLines(
   }));
 }
 
+/** Who cancelled the items, on a cancellation ticket. */
+function kotCancelledByLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  if (!header.cancelledBy) return [];
+  const { columns, language, arabicShaping, capabilities } = options;
+  const name = header.cancelledBy.name.text;
+  const source = `${labelOf(header.cancelledBy.label)}: ${name}`;
+  const text = thermalSafeText(
+    source,
+    `Cancelled by: ${thermalSafeMetadataValue(name, language, arabicShaping, capabilities)}`,
+    language,
+    arabicShaping,
+    capabilities,
+  );
+  return [
+    { line: truncateShapedLine(text, columns, arabicShaping, language, capabilities), source },
+  ];
+}
+
 /** Feed before the cut for a layout; undefined keeps the standard feed. */
 export function kotCutFeedLines(layout: KotLayout | undefined): number | undefined {
   return layout === 'compact' ? COMPACT_KOT_CUT_FEED_LINES : undefined;
@@ -396,7 +419,7 @@ function compactKotHeaderLines(
       source: customer,
     });
   }
-  lines.push(...kotOrderNoteLines(header, options));
+  lines.push(...kotCancelledByLines(header, options), ...kotOrderNoteLines(header, options));
   return lines;
 }
 
@@ -658,6 +681,11 @@ function kotHeaderLines(
   );
   sourceLines?.push(`${labelOf(header.timeLabel)}: ${time}`);
   sourceControlLines?.push(lines.at(-1) ?? '');
+  for (const { line, source } of kotCancelledByLines(header, options)) {
+    lines.push(line);
+    sourceLines?.push(source);
+    sourceControlLines?.push(line);
+  }
   const noteLines = kotOrderNoteLines(header, options);
   if (noteLines.length > 0) noteLines.unshift({ line: '', source: '' });
   for (const { line, source } of noteLines) {

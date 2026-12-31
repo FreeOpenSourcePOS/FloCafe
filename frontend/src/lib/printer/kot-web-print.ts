@@ -264,6 +264,10 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
   const customerHtml = order.customer?.name
     ? `<p style="margin:2px 0;">${escapeHtml(tr('pos.customer'))}: ${directionalValue(directionalText(String(order.customer.name), base), base)}</p>`
     : '';
+  const cancelledBy = opts.isCancellation ? order.kot_cancellation?.by : '';
+  const cancelledByHtml = cancelledBy
+    ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.cancelledBy'))}: ${directionalValue(directionalText(cancelledBy, base), base)}</p>`
+    : '';
   const orderLabel = orderLabelText(order.order_label);
   const orderLabelHtml = orderLabel
     ? `<p style="margin:2px 0;font-size:${headingFontSize};font-weight:800;">${escapeHtml(tr('pos.orderLabel'))}: ${directionalValue(directionalText(orderLabel, base), base)}</p>`
@@ -290,6 +294,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
       <p style="margin:0;text-align:center;">${escapeHtml(printedAt)}</p>${orderLabelHtml}
       ${meta ? `<p style="margin:0;font-weight:bold;">${meta}</p>` : ''}
       ${customerHtml}
+      ${cancelledByHtml}
       ${notesHtml}
       ${rule}
       ${itemRows}
@@ -310,6 +315,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
       ${orderType ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.type'))}: ${escapeHtml(orderType)}</p>` : ''}
       ${customerHtml}
       <p style="margin:2px 0;">${escapeHtml(`${tr('print.time')}: ${formatTime(createdAt, locale, timezone ? { timeZone: timezone } : undefined)}`)}</p>
+      ${cancelledByHtml}
       ${notesHtml}
       <hr style="border:1px dashed #000;margin:${padding} 0;">
       ${itemRows}

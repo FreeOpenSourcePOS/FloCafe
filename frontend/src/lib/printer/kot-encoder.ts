@@ -404,6 +404,13 @@ export function buildKotBytes(
 
   if (compact) writeCompactHeader();
   else writeClassicHeader();
+  const cancelledBy = opts.isCancellation ? order.kot_cancellation?.by : '';
+  if (cancelledBy) {
+    writeKotHeaderText(
+      `${label('print.kot.cancelledBy')}: ${cancelledBy}`,
+      `Cancelled by: ${thermalSafeMetadataValue(cancelledBy, language, arabicShaping, opts.capabilities)}`,
+    );
+  }
 
   const orderShape = order as Order & {
     order_notes?: unknown;

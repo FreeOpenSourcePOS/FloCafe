@@ -101,7 +101,7 @@ import {
   resolveExpectedPaymentMethodIdentity,
 } from './orders-validation';
 import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
-import { kitchenNoticeItemIds } from '../services/kitchen-notice';
+import { kitchenCancellationFields, kitchenNoticeItemIds } from '../services/kitchen-notice';
 import {
   isServedReadyMadeLine,
   itemBlocksOrderCancel,
@@ -4234,7 +4234,9 @@ router.patch(
 
       res.json({
         order: Object.assign({}, updatedOrder, { items: orderItems, table }),
-        ...(status === 'cancelled' ? { kitchen_ticket_item_ids: kitchenItemIds } : {}),
+        ...(status === 'cancelled'
+          ? kitchenCancellationFields(getDatabase(), updatedOrder.id, kitchenItemIds)
+          : {}),
       });
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -6757,7 +6759,7 @@ router.patch(
       }
       res.json({
         order: { ...result.updatedOrder, items: result.items },
-        kitchen_ticket_item_ids: result.kitchenItemIds,
+        ...kitchenCancellationFields(getDatabase(), result.updatedOrder.id, result.kitchenItemIds),
       });
     } catch (error: any) {
       res.locals.postHogError = error;

@@ -2,6 +2,7 @@ import type { Language } from '@/lib/i18n';
 import type { CurrencyDisplay, DigitMode, CalendarMode } from '@/lib/countries';
 import type { PermissionId } from '../../../shared/permissions';
 import type { TableShape } from '../../../shared/table-layout';
+import type { KotCancellation } from '../../../shared/print/kot-items';
 
 export interface User {
   id: number;
@@ -234,6 +235,8 @@ export interface Order {
   total: number;
   guest_count: number | null;
   order_label?: string | null;
+  /** Set only while printing a cancellation ticket. */
+  kot_cancellation?: KotCancellation | null;
   special_instructions: string | null;
   online_platform?: string | null;
   external_order_id?: string | null;

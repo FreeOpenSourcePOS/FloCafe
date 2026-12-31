@@ -45,6 +45,8 @@ export interface ThermalPrinterCapabilities {
   };
   /** Additive raster contract; disabled for all unverified shipped profiles. */
   readonly raster: ThermalRasterCapabilities;
+  /** Print area to set when the paper is narrower than the printer; absent leaves it alone. */
+  readonly printAreaDots?: number;
   /** Per-printer text enlargement; absent means normal. */
   readonly textSize?: PrinterTextSize;
 }

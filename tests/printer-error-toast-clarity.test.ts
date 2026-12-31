@@ -10,6 +10,7 @@ import {
   sanitizePrinterErrorDetail,
   toPrinterOperationError,
 } from '../frontend/src/lib/operation-failure';
+import { initialPaperChoice, sendsPaperWidth } from '../frontend/src/lib/printer-paper-size';
 
 const mod = moduleApi as unknown as { _resolveFilename: (...args: any[]) => string };
 const originalResolveFilename = mod._resolveFilename;
@@ -563,9 +564,9 @@ async function runTests(): Promise<void> {
       'LanPrinterDiscovery forwards printer.model in onAdd',
     );
     assert(
-      /!editingPrinterId\s*&&\s*!paperWidthTouched\s*&&\s*!printerForm\.profile_id/.test(
+      /paper_width:\s*sendsPaperWidth\(printerForm, paperChoice, !editingPrinterId\)/.test(
         printersTabSrc,
-      ),
+      ) && !sendsPaperWidth({ profile_id: '', paper_width: 'cols-42' }, initialPaperChoice, true),
       'savePrinterHw omits default paper_width on new auto-profile add',
     );
 

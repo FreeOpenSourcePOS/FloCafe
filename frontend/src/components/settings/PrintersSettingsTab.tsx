@@ -41,6 +41,13 @@ import toast from 'react-hot-toast';
 import type { PrinterTextSize } from '@print/text-size';
 import { KotTicketRows } from './KotTicketRows';
 import { LogoPrintWarning } from './LogoPrintWarning';
+import { PrinterPaperFields } from './PrinterPaperFields';
+import {
+  initialPaperChoice,
+  sendsPaperWidth,
+  SHIPPED_PROFILE_IDS,
+  type PaperChoice,
+} from '@/lib/printer-paper-size';
 import { normalizePrinterWidthValue } from '@/lib/printer/paper-width';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
@@ -145,14 +152,6 @@ export interface TemplateCard {
     | 'billTemplateMerchantCloned';
 }
 
-const SHIPPED_PROFILE_IDS = new Set([
-  'escpos-impact-76',
-  'epson-tm-series',
-  'xprinter-xp-v320m-v330m',
-  'generic-escpos-80',
-  'generic-escpos-58',
-]);
-
 const emptyPrinterForm: PrinterForm = {
   name: '',
   connection_type: 'network',
@@ -215,7 +214,7 @@ export function PrintersSettingsTab({
   const canEditPrintingOptions = canManagePrinters && printingHydrated && !printingHydrationFailed;
 
   const [printerForm, setPrinterForm] = useState<PrinterForm>(emptyPrinterForm);
-  const [paperWidthTouched, setPaperWidthTouched] = useState(false);
+  const [paperChoice, setPaperChoice] = useState<PaperChoice>(initialPaperChoice);
   const [showPrinterForm, setShowPrinterForm] = useState(false);
   const [editingPrinterId, setEditingPrinterId] = useState<string | null>(null);
   const [savingPrinter, setSavingPrinter] = useState(false);
@@ -324,7 +323,7 @@ export function PrintersSettingsTab({
   const openAddPrinter = () => {
     if (!canManagePrinters) return;
     setPrinterForm(emptyPrinterForm);
-    setPaperWidthTouched(false);
+    setPaperChoice(initialPaperChoice);
     setEditingProfileName(null);
     setEditingPrinterId(null);
     setShowPrinterForm(true);
@@ -341,7 +340,7 @@ export function PrintersSettingsTab({
       text_size: p.text_size ?? 'normal',
       profile_id: p.configured_profile_id || '',
     });
-    setPaperWidthTouched(false);
+    setPaperChoice(initialPaperChoice);
     setEditingProfileName(p.profile_name || null);
     setEditingPrinterId(p.id);
     setShowPrinterForm(true);
@@ -360,10 +359,9 @@ export function PrintersSettingsTab({
         connection_type: printerForm.connection_type,
         ip_address: printerForm.connection_type === 'network' ? printerForm.ip_address : undefined,
         port: printerForm.connection_type === 'network' ? Number(printerForm.port) : undefined,
-        paper_width:
-          !editingPrinterId && !paperWidthTouched && !printerForm.profile_id
-            ? undefined
-            : printerForm.paper_width,
+        paper_width: sendsPaperWidth(printerForm, paperChoice, !editingPrinterId)
+          ? printerForm.paper_width
+          : undefined,
         text_size: printerForm.text_size,
         profile_id: printerForm.profile_id || null,
       };
@@ -801,94 +799,15 @@ export function PrintersSettingsTab({
                 </div>
               )}
 
-              <div className="md:col-span-2">
-                <label className="block text-xs text-muted-foreground mb-1">
-                  {t('printerProfile')}
-                </label>
-                <select
-                  value={printerForm.profile_id}
-                  onChange={(e) => {
-                    const nextProfileId = e.target.value;
-                    setPrinterForm((p) => ({
-                      ...p,
-                      profile_id: nextProfileId,
-                      paper_width:
-                        !paperWidthTouched && nextProfileId === 'escpos-impact-76'
-                          ? 'cols-32'
-                          : !paperWidthTouched && nextProfileId === 'generic-escpos-58'
-                            ? 'cols-32'
-                            : !paperWidthTouched &&
-                                (nextProfileId === 'epson-tm-series' ||
-                                  nextProfileId === 'xprinter-xp-v320m-v330m')
-                              ? 'cols-48'
-                              : !paperWidthTouched && nextProfileId === 'generic-escpos-80'
-                                ? 'cols-42'
-                                : p.paper_width,
-                    }));
-                  }}
-                  className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
-                >
-                  <option value="">{t('printerProfileAuto')}</option>
-                  {editingPrinterId &&
-                    printerForm.profile_id &&
-                    !SHIPPED_PROFILE_IDS.has(printerForm.profile_id) && (
-                      <option value={printerForm.profile_id}>
-                        {editingProfileName || printerForm.profile_id}
-                      </option>
-                    )}
-                  <option value="escpos-impact-76">{t('printerProfileImpact76')}</option>
-                  <option value="epson-tm-series">{t('printerProfileEpsonTm')}</option>
-                  <option value="xprinter-xp-v320m-v330m">{t('printerProfileXprinter')}</option>
-                  <option value="generic-escpos-80">{t('printerProfileGeneric80')}</option>
-                  <option value="generic-escpos-58">{t('printerProfileGeneric58')}</option>
-                </select>
-                {printerForm.profile_id === 'escpos-impact-76' && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {t('printerProfileImpactHint')}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1">
-                  {t('paperWidth')}
-                </label>
-                <select
-                  value={printerForm.paper_width}
-                  onChange={(e) => {
-                    setPaperWidthTouched(true);
-                    setPrinterForm((p) => ({ ...p, paper_width: e.target.value }));
-                  }}
-                  className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
-                >
-                  <option value="cols-32">{t('printColumns32')}</option>
-                  <option value="cols-36">{t('printColumns36')}</option>
-                  <option value="cols-40">{t('printColumns40')}</option>
-                  <option value="cols-42">{t('printColumns42')}</option>
-                  <option value="cols-44">{t('printColumns44')}</option>
-                  <option value="cols-48">{t('printColumns48')}</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1">
-                  {t('printerTextSize')}
-                </label>
-                <select
-                  value={printerForm.text_size}
-                  onChange={(e) =>
-                    setPrinterForm((p) => ({
-                      ...p,
-                      text_size: e.target.value as PrinterTextSize,
-                    }))
-                  }
-                  className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
-                >
-                  <option value="normal">{t('printerTextSizeNormal')}</option>
-                  <option value="large">{t('printerTextSizeLarge')}</option>
-                  <option value="extra_large">{t('printerTextSizeExtraLarge')}</option>
-                </select>
-              </div>
+              <PrinterPaperFields
+                key={editingPrinterId ?? 'new'}
+                form={printerForm}
+                choice={paperChoice}
+                isNew={!editingPrinterId}
+                savedProfileName={editingProfileName}
+                onChange={(patch) => setPrinterForm((p) => ({ ...p, ...patch }))}
+                onChoice={setPaperChoice}
+              />
             </div>
 
             <div className="mt-4 flex gap-2">

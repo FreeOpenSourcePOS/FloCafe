@@ -40,6 +40,19 @@
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
     },
     {
+      "id": "printer-paper-size",
+      "title": "Printer paper size and type",
+      "status": "shipped",
+      "summary": "In Settings, Printers, pick the 58mm or 80mm paper size separately from the printer type. FloCafe sets the characters per line, which you can change under Advanced.",
+      "version": "unreleased",
+      "keywords": ["paper size", "58mm", "80mm", "characters per line", "text cut off"],
+      "code": [
+        "frontend/src/lib/printer-paper-size.ts",
+        "frontend/src/components/settings/PrinterPaperFields.tsx"
+      ],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/printers.md"]
+    },
+    {
       "id": "order-label",
       "title": "Temporary order label",
       "status": "shipped",
@@ -706,6 +719,36 @@
     }
   ],
   "fixes": [
+    {
+      "id": "prepaid-zero-total",
+      "title": "Pay-first checkout could not finish a zero total",
+      "summary": "When a store takes payment first, an order that came to zero, from a free item, a 100% discount or a coupon for the full price, stopped with an error and stayed unpaid. It now completes.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/prepaid-payment-request.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/order-lifecycle.md"
+      ]
+    },
+    {
+      "id": "euro-question-mark",
+      "title": "Euro sign printed as a question mark",
+      "summary": "On Epson, Xprinter and other printers with Latin letters, € printed as ?. It now prints as €. Test Print also shows a sample price, so a wrong symbol is seen before service.",
+      "version": "unreleased",
+      "code": ["main/printers/formatting-helpers.ts", "main/printers/test-page-price.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/printing.md"
+      ]
+    },
+    {
+      "id": "narrow-paper-centering",
+      "title": "Centered lines too far right on 58mm paper",
+      "summary": "With 58mm paper in an 80mm printer, the store name, address and footer printed too far right. FloCafe now tells the printer how wide the paper is.",
+      "version": "unreleased",
+      "code": ["main/printers/profiles.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/printing.md"
+      ]
+    },
     {
       "id": "nepal-pan",
       "title": "Nepal bills showed TIN instead of PAN",

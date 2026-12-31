@@ -17,8 +17,8 @@ FloCafe prints receipts and kitchen order tickets from the desktop app. Configur
 | USB / OS Queue | Direct USB printers and OS-managed print queues  | A configured OS print queue (Windows Spooler, or CUPS via **System Settings > Printers & Scanners** on macOS including Mac App Store builds) |
 | WebUSB         | A browser-connected printer                      | A compatible browser and a user-selected device; the browser sends the print bytes                                                           |
 
-Set the printer profile and printable columns to match the hardware (see
-[printer profiles and paper width](#printer-profiles-and-paper-width)). The first configured printer
+Set the paper size and printer type to match the hardware (see
+[printer type and paper size](#printer-type-and-paper-size)). The first configured printer
 becomes the default; choose a different default in Settings when another printer should receive
 ordinary receipts. Keep **Print Method** set to **ESCPOS (USB / Network Thermal Printer)** for
 USB, Network, and WebUSB receipt printers; **Browser Print (any printer)** opens the browser print
@@ -102,14 +102,24 @@ Choose the codes, change the design and preview it, then print a slip on a recei
 needed before codes can be printed. Replacing a code makes the one already printed stop working.
 [Printing architecture](architecture/printing.md#table-qr-slips) explains how the slip is made.
 
-## Printer profiles and paper width
+## Printer type and paper size
 
-When adding or editing a printer in **Settings > Printers**, choose a **Printer Type / Profile** or
-leave it on **Auto-detect from printer name**, and set the printable column width (`32`, `36`, `40`,
-`42`, `44`, or `48` columns). Selecting a profile sets its default column width unless you override
-it manually.
-The `76mm Impact / Dot-Matrix (Epson TM-U220, Bixolon SRP-275)` profile (`escpos-impact-76`) uses
-32-column text mode and omits bitmap logos, QR graphics, and raster bands.
+When adding or editing a printer in **Settings > Printers**, select the **Paper Size**, **58mm**
+(narrow roll) or **80mm** (wide roll), then the **Printer type**: **Auto-detect from printer name**,
+**Epson TM Series**, **Xprinter**, **Generic thermal (ESC/POS)**, or **76mm impact / dot-matrix**.
+
+The form shows the resulting characters per line. A 58mm roll uses 32. An 80mm roll uses 48 for
+Epson and Xprinter and 42 otherwise. If text is cut off or wraps wrongly, open **Advanced** and set
+**Characters per line** to `32`, `36`, `40`, `42`, `44`, or `48`.
+
+On a new printer, changing the type updates the characters per line unless you set them by hand. On a
+saved printer, changing the type keeps them; only selecting the other paper size or setting them by
+hand changes them.
+
+The **76mm impact / dot-matrix** type (`escpos-impact-76`, such as Epson TM-U220 or Bixolon SRP-275)
+has no paper size choice, starts at 32 characters per line on a new printer, and omits bitmap logos,
+QR graphics, and raster bands. If a saved printer changed to this type has more than 32 characters per
+line, **Advanced** opens so you can set 32.
 
 When **Settings > Printers** detects OS queues that do not accept raw ESC/POS commands (such as Star
 `TSP100` / `TSP143` / `SP700` / `mC-Print`, Epson `EcoTank` / `WorkForce` / `Stylus` inkjets, label
@@ -255,6 +265,8 @@ print requests are sent.
 ### Quick checks
 
 1. Use **Settings > Printers > Test Print** to verify printer connectivity before live service.
+   It also prints a sample price in your currency. If the symbol looks wrong, choose another printer
+   type.
 2. Keep FloCafe's local API and network printers confined to your private business network. The
    plain-HTTP local API is unencrypted; see
    [authentication and authorization](architecture/authentication-and-authorization.md).

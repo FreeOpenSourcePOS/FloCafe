@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import type { PrinterTextSize } from '@print/text-size';
 import {
@@ -12,6 +12,7 @@ import {
   EPSON_PROFILE_ID,
   GENERIC_TYPE,
   IMPACT_PROFILE_ID,
+  impactWidthTooWide,
   paperRollOf,
   SHIPPED_PROFILE_IDS,
   typeOptionOf,
@@ -48,8 +49,11 @@ export function PrinterPaperFields({
   const roll = paperRollOf(form.paper_width);
   const columns = columnsOf(form.paper_width);
   const isImpact = form.profile_id === IMPACT_PROFILE_ID;
+  const tooWide = impactWidthTooWide(form);
+  const [advancedOpen, setAdvancedOpen] = useState(tooWide);
 
   const apply = (result: { fields: PaperFields; choice: PaperChoice }) => {
+    if (impactWidthTooWide(result.fields)) setAdvancedOpen(true);
     onChange(result.fields);
     onChoice(result.choice);
   };
@@ -108,7 +112,9 @@ export function PrinterPaperFields({
           <option value={IMPACT_PROFILE_ID}>{t('printerProfileImpact76')}</option>
         </select>
         {isImpact && (
-          <p className="mt-1 text-xs text-muted-foreground">{t('printerProfileImpactHint')}</p>
+          <p className={cn('mt-1 text-xs', tooWide ? 'text-amber-600' : 'text-muted-foreground')}>
+            {t('printerProfileImpactHint')}
+          </p>
         )}
         <p aria-live="polite" className="mt-1 text-xs text-muted-foreground tabular-nums">
           {t('printerCharsPerLineCurrent', { cols: String(columns) })}
@@ -131,7 +137,11 @@ export function PrinterPaperFields({
         </select>
       </div>
 
-      <details className="md:col-span-2">
+      <details
+        className="md:col-span-2"
+        open={advancedOpen}
+        onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+      >
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-foreground">
           {t('printerAdvanced')}
         </summary>

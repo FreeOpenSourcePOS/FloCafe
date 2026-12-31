@@ -800,6 +800,7 @@ export function PrintersSettingsTab({
               )}
 
               <PrinterPaperFields
+                key={editingPrinterId ?? 'new'}
                 form={printerForm}
                 choice={paperChoice}
                 isNew={!editingPrinterId}

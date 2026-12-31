@@ -118,7 +118,8 @@ hand changes them.
 
 The **76mm impact / dot-matrix** type (`escpos-impact-76`, such as Epson TM-U220 or Bixolon SRP-275)
 has no paper size choice, starts at 32 characters per line on a new printer, and omits bitmap logos,
-QR graphics, and raster bands.
+QR graphics, and raster bands. If a saved printer changed to this type has more than 32 characters per
+line, **Advanced** opens so you can set 32.
 
 When **Settings > Printers** detects OS queues that do not accept raw ESC/POS commands (such as Star
 `TSP100` / `TSP143` / `SP700` / `mC-Print`, Epson `EcoTank` / `WorkForce` / `Stylus` inkjets, label

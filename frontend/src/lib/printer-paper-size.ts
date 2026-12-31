@@ -53,6 +53,10 @@ export const typeOptionOf = (profileId: string): string =>
 const genericIdFor = (roll: PaperRoll): string =>
   roll === 58 ? GENERIC_58_PROFILE_ID : GENERIC_80_PROFILE_ID;
 
+/** An impact printer fits 32 characters; a wider saved width is kept, so the form points it out. */
+export const impactWidthTooWide = (fields: PaperFields): boolean =>
+  fields.profile_id === IMPACT_PROFILE_ID && columnsOf(fields.paper_width) > 32;
+
 /** A generic id follows the paper size; every other id is left alone. */
 const profileForRoll = (profileId: string, roll: PaperRoll): string =>
   typeOptionOf(profileId) === GENERIC_TYPE ? genericIdFor(roll) : profileId;

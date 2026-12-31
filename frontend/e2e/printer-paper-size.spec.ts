@@ -115,6 +115,8 @@ test('changing the type of a saved printer keeps its paper width', async ({ page
   await type.selectOption('escpos-impact-76');
   await expect(form.getByRole('group', { name: 'Paper Size' })).toHaveCount(0);
   await expect(form.getByText('Characters per line: 42')).toBeVisible();
+  const columns = form.getByLabel('Characters per line', { exact: true });
+  await expect(columns).toBeVisible();
   await type.selectOption('epson-tm-series');
   await save(page, 'Update');
   expect(await findPrinter(request, name)).toMatchObject({

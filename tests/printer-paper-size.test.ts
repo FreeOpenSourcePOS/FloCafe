@@ -8,6 +8,7 @@ import {
   chooseColumns,
   chooseRoll,
   chooseType,
+  impactWidthTooWide,
   GENERIC_TYPE,
   initialPaperChoice,
   paperRollOf,
@@ -101,5 +102,10 @@ assert.equal(sendsPaperWidth(start, initialPaperChoice, false), true);
 assert.equal(sendsPaperWidth(fields(EPSON, 'cols-48'), initialPaperChoice, true), true);
 assert.equal(sendsPaperWidth(start, chooseRoll(start, initialPaperChoice, 80).choice, true), true);
 assert.equal(sendsPaperWidth(manual.fields, manual.choice, true), true);
+
+// A saved width too wide for an impact printer is pointed out, not changed.
+assert.equal(impactWidthTooWide(fields(IMPACT, 'cols-42')), true);
+assert.equal(impactWidthTooWide(fields(IMPACT, 'cols-32')), false);
+assert.equal(impactWidthTooWide(fields(EPSON, 'cols-48')), false);
 
 console.log('printer paper size rules: OK');

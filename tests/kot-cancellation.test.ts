@@ -65,6 +65,7 @@ function checkRenderers() {
     order_number: 'C-1',
     type: 'takeaway',
     created_at: '2026-01-01 03:00:00',
+    kot_cancellation: { at: '2026-01-01 05:17:00', by: 'Rosa Díaz' },
     items: [
       item(1, 'Dropped cake', 'cancelled'),
       item(2, 'Voided soup', 'voided'),
@@ -77,12 +78,20 @@ function checkRenderers() {
       { ...order, is_kot_cancellation: true },
       order.items,
       'Kitchen',
-      { columns: 42, language, layout, useUnicode: false, arabicShaping: false, cutMode: 'full' },
+      {
+        columns: 42,
+        language,
+        layout,
+        timezone: 'UTC',
+        useUnicode: false,
+        arabicShaping: false,
+        cutMode: 'full',
+      },
     );
     assert.equal(isKotDocument(document), true, 'the document stays valid');
     return escPosToText(data);
   };
-  const opts = { isCancellation: true, language: 'en' };
+  const opts = { isCancellation: true, language: 'en', timezone: 'UTC' };
   for (const layout of layouts) {
     const tickets: Record<string, string> = {
       backend: backend('en', layout),
@@ -98,12 +107,18 @@ function checkRenderers() {
       assert.match(ticket, /Voided soup/, `${name} ${layout}: a voided item prints`);
       assert.doesNotMatch(ticket, /Live salad/, `${name} ${layout}: a live item never prints`);
       assert.doesNotMatch(ticket, /REPRINT/, `${name} ${layout}: it is no reprint`);
+      assert.match(ticket, /Cancelled by[^]*Rosa D/, `${name} ${layout}: it names who cancelled`);
+      assert.match(ticket, /0?5:17/, `${name} ${layout}: it shows when they cancelled`);
+      assert.doesNotMatch(ticket, /0?4:00/, `${name} ${layout}: not the original item time`);
     }
     // A printer that cannot print the label's script must still say the item is cancelled.
     assert.match(backend('hi', layout), /CANCELLED/);
     assert.match(backend('fr', layout), /ANNULE/);
   }
-  assert.doesNotMatch(generateKotHtml(order, { language: 'en' }), /CANCELLED|Dropped cake/);
+  assert.doesNotMatch(generateKotHtml(order, { language: 'en' }), /CANCELLED|Dropped cake|Rosa/);
+  const unnamed = { ...order, kot_cancellation: null };
+  assert.doesNotMatch(generateKotHtml(unnamed, opts), /Cancelled by/);
+  assert.match(generateKotHtml(unnamed, opts), /4:00/, 'without an audit row the item time stays');
 
   assert.deepEqual(
     selectKotItems(order.items, false, true).map((entry: any) => entry.id),
@@ -181,7 +196,8 @@ async function checkApi() {
     );
     return { id, items };
   };
-  const { authHeader } = seedOwnerUser(db);
+  const { authHeader, userId: ownerId } = seedOwnerUser(db);
+  db.prepare("UPDATE users SET name = 'Rosa Owner' WHERE id = ?").run(ownerId);
   const { userId: managerId } = seedManagerUser(db);
   const { baseUrl, server } = await startServer(
     createApp({ '/api/printers': printerRoutes, '/api/orders': orderRoutes }),
@@ -190,9 +206,11 @@ async function checkApi() {
     const res = await api(baseUrl, url, { method, body, headers: authHeader });
     return { status: res.status, data: res.data };
   };
+  let lastCancellation: { at: string; by: string } | null | undefined;
   const change = async (url: string, body: unknown = {}): Promise<number[]> => {
     const res = await call('PATCH', `/api/orders/${url}`, body);
     assert.equal(res.status, 200, JSON.stringify(res.data));
+    lastCancellation = res.data.kot_cancellation;
     return res.data.kitchen_ticket_item_ids;
   };
   const print = (orderId: number, itemIds: number[]) =>
@@ -211,6 +229,8 @@ async function checkApi() {
     assert.equal(others.length, 0);
     assert.match(ticket, /CANCELLED/);
     assert.match(ticket, /cola/);
+    assert.equal(lastCancellation?.by, 'Rosa Owner');
+    assert.match(ticket, /Cancelled by: Rosa Owner/, 'the ticket names who cancelled');
     assert.doesNotMatch(ticket, /burger/, 'a live item the client names is not cancelled');
     assert.deepEqual(
       await change(`${order.id}/items/${cola}/cancel`),
@@ -235,6 +255,8 @@ async function checkApi() {
     assert.equal((await print(order.id, [order.items[0]])).status, 200);
     [ticket] = kitchen.take();
     assert.match(ticket, /CANCELLED/);
+    // The approving manager did not cancel it.
+    assert.match(ticket, /Cancelled by: Rosa Owner/);
     assert.equal(ticket.match(/burger/g)?.length, 1, 'the void adjustment row does not print');
 
     // A whole order: only what the kitchen still has to make, each at its own station.
@@ -249,7 +271,7 @@ async function checkApi() {
     const told = await change(`${order.id}/status`, cancelOrder);
     assert.deepEqual(told, order.items.slice(0, 2));
     assert.equal((await print(order.id, told)).status, 200, 'a cancelled order can print');
-    assert.match(kitchen.take().join(), /CANCELLED[^]*burger/);
+    assert.match(kitchen.take().join(), /CANCELLED[^]*Cancelled by: Rosa Owner[^]*burger/);
     assert.match(bar.take().join(), /CANCELLED[^]*cola/);
 
     // One station missed its ticket: another may have it, so the cancellation still goes out.

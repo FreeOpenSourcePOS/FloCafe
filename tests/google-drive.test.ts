@@ -2089,7 +2089,7 @@ async function main(): Promise<void> {
     globalThis.fetch = (async (input, init) => {
       revokeRequestUrl = String(input);
       revokeRequestBody = String(init?.body || '');
-      return { ok: false };
+      return new Response('{"error":"server_error"}', { status: 503 });
     }) as typeof fetch;
     const failedDisconnectStatus = await gd.googleDrive.disconnect();
     assert.equal(
@@ -2210,8 +2210,49 @@ async function main(): Promise<void> {
     console.log(
       '   ✓ disconnect retains tokens after failed revoke and deletes them after a successful retry',
     );
+
+    // Access removed in the Google account first: Google refuses the dead token, and that is final.
+    fs.writeFileSync(tokenPath, JSON.stringify({ refresh_token: 'dead-token' }));
+    globalThis.fetch = (async () =>
+      new Response('{"error":"invalid_request"}', { status: 400 })) as typeof fetch;
+    assert.equal((await gd.googleDrive.disconnect()).revoke_status, 'unconfirmed');
+    assert.equal(fs.existsSync(tokenPath), true, 'another refusal still keeps the token');
+    globalThis.fetch = (async () =>
+      new Response('{"error":"invalid_token"}', { status: 400 })) as typeof fetch;
+    const alreadyRevoked = await gd.googleDrive.disconnect();
+    assert.equal(alreadyRevoked.revoke_status, 'confirmed', 'a dead token counts as revoked');
+    assert.equal(alreadyRevoked.auth_state, 'disconnected', 'the owner can connect again');
+    assert.equal(fs.existsSync(tokenPath), false, 'the dead token is deleted');
+    console.log('   ✓ disconnect finishes when access was already removed at Google');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+
+  // ── the reason behind an 'unknown' backup failure reaches the log ──
+  {
+    const log = require('electron-log');
+    const originalError = log.error;
+    const lines: string[] = [];
+    log.error = (...args: unknown[]) => lines.push(args.join(' '));
+    const service = gd.googleDrive as any;
+    const { getAuthorizedClient } = service;
+    service.getAuthorizedClient = async () => {
+      throw Object.assign(new Error('Bad field, access_token=ya29.secret-value'), {
+        response: { status: 400, data: { error: { errors: [{ reason: 'invalidArgument' }] } } },
+      });
+    };
+    try {
+      const failed = await service.runBackup(new AbortController().signal, 'manual');
+      assert.equal(failed.last_error, 'unknown', 'the interface still gets only the safe code');
+    } finally {
+      service.getAuthorizedClient = getAuthorizedClient;
+      log.error = originalError;
+    }
+    const line = lines.find((entry) => entry.includes('Backup failed')) ?? '';
+    assert.match(line, /"status":400/);
+    assert.match(line, /"reason":"invalidArgument"/);
+    assert.doesNotMatch(line, /secret-value/, 'no token reaches the log');
+    console.log('   ✓ a failed backup logs its cause without tokens');
   }
 
   // ── backup failure audit outcome and event ─────────────────────────

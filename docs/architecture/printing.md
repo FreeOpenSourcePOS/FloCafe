@@ -432,12 +432,17 @@ the rules below are the first-ticket rules it applies by default.
 
 A cancellation ticket (`isCancellation`, or `cancellation: true` on `/api/printers/print-kot`) carries
 only cancelled and voided items and prints the `print.kot.cancelled` label in the same place. It
-routes to the same stations as the first ticket and shows the time of the original items.
+routes to the same stations as the first ticket. Its time is when the items were cancelled, and the
+`print.kot.cancelledBy` line names the signed-in person who cancelled them, not a manager who only
+approved it. `kotCancellation()` in `main/services/kitchen-notice.ts` reads both from
+`order_audit_log`. Without an audit row the ticket falls back to the time of the original items and
+names nobody.
 `kitchenNoticeItemIds()` in `main/services/kitchen-notice.ts` decides which items need one: the
 store prints kitchen tickets automatically, the order was released, and the kitchen still had the
 item to make. A first ticket that failed at one station does not stop the cancellation, because another
 station may have it. The item cancel and order cancel
-routes return those ids as `kitchen_ticket_item_ids`, and `useKitchenNotice()` prints them from the
+routes return those ids as `kitchen_ticket_item_ids`, with `kot_cancellation` (`at` and `by`) for
+printers the browser drives, and `useKitchenNotice()` prints them from the
 Orders and POS screens. Restoring a cancelled item returns its id the same way and prints an
 ordinary ticket. Cancelling through the API alone prints nothing, and quantity edits print no
 ticket.
@@ -459,7 +464,7 @@ without failing (`{ success: true, skipped: true, warnings: [] }` on `/api/print
 The time on a kitchen ticket comes from `resolveKotTicketTime()` in `shared/print/kot-time.ts`: the
 earliest valid `created_at` among the items printing on that ticket, falling back to the order's
 `created_at`, and never before the order's `released_at`. A later batch therefore shows its own time
-and a reprint of it matches; every KOT path above uses the helper. `/api/printers/print-kot` takes
+and a reprint of it matches; a cancellation ticket shows the cancellation time instead. Every KOT path above uses the helper. `/api/printers/print-kot` takes
 `created_at` only from stored rows: a requested item that matches none prints, but its
 client-supplied time is ignored. An item cancelled in its stored row does not print even when the
 client sends it as pending. Bills and delivery slips keep the order's time.

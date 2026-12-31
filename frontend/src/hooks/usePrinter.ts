@@ -943,6 +943,7 @@ export const usePrinterStore = create<PrinterState>()(
                   ...response.data.order,
                   items,
                   drive_through: orderForPrint.drive_through,
+                  kot_cancellation: orderForPrint.kot_cancellation,
                 };
               } catch (error) {
                 if (isPrintCancelledOnTenantChangeError(error)) throw error;

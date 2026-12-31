@@ -32,6 +32,7 @@ export const PRINT_CONCEPT_IDS = [
   'print.kot.title',
   'print.kot.banner',
   'print.kot.cancelled',
+  'print.kot.cancelledBy',
   'print.kot.station',
   'print.kot.type',
   'print.kot.noPendingItems',

@@ -391,7 +391,9 @@ export function buildFrontendKotDocument(
   const printData: KotPrintData = {
     stationName: String(opts.stationName ?? ''),
     ...(opts.isReprint ? { isReprint: true } : {}),
-    ...(opts.isCancellation ? { isCancellation: true } : {}),
+    ...(opts.isCancellation
+      ? { isCancellation: true, cancelledBy: order.kot_cancellation?.by ?? '' }
+      : {}),
     ...(typeof opts.showLargeOrderNumber === 'boolean'
       ? { showLargeOrderNumber: opts.showLargeOrderNumber }
       : {}),

@@ -33,6 +33,7 @@ import { isOfflineMode } from './offline-mode';
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from '../middleware/security';
 import { clearJWTSecretCache } from '../security/jwt-secret';
 import { recordStandaloneAudit } from './audit-log';
+import { isTokenRevoked, logDriveFailure, providerStatus, withDriveCause } from './drive-errors';
 
 type OAuth2Client = InstanceType<typeof googleAuth.OAuth2>;
 type DriveClient = ReturnType<typeof drive>;
@@ -382,12 +383,6 @@ function createDriveError(code: DriveErrorCode, retryable = false): DriveError {
   return error;
 }
 
-function providerStatus(error: unknown): number | null {
-  const candidate = error as { response?: { status?: unknown }; status?: unknown } | null;
-  const status = candidate?.response?.status ?? candidate?.status;
-  return typeof status === 'number' && Number.isInteger(status) ? status : null;
-}
-
 function isMissingDestinationError(error: unknown): boolean {
   const candidate = error as { destination_missing?: unknown } | null;
   return candidate?.destination_missing === true || providerStatus(error) === 404;
@@ -458,7 +453,7 @@ function classifyDriveError(error: unknown): DriveError {
     code === 'offline' ||
     code === 'rate_limited' ||
     (status !== null && [408, 500, 502, 503, 504].includes(status));
-  return createDriveError(code, retryable);
+  return withDriveCause(createDriveError(code, retryable), error);
 }
 
 function getTokenFilePath(): string {
@@ -2014,7 +2009,7 @@ class GoogleDriveService {
             body: new URLSearchParams({ token }).toString(),
             signal: requestSignal(signal, 8_000),
           });
-          revokeStatus = response.ok ? 'confirmed' : 'unconfirmed';
+          revokeStatus = (await isTokenRevoked(response)) ? 'confirmed' : 'unconfirmed';
         } catch (error) {
           if (signal.aborted) throw error;
           revokeStatus = 'unconfirmed';
@@ -2717,10 +2712,11 @@ class GoogleDriveService {
     } catch (error) {
       const missingDestination = isMissingDestinationError(error);
       const classified = missingDestination
-        ? createDriveError('destination_required')
+        ? withDriveCause(createDriveError('destination_required'), error)
         : classifyDriveError(error);
       if (classified.code === 'cancelled' && this.stopping)
         throw createDriveShutdownError('Google Drive backup');
+      if (classified.code !== 'cancelled') logDriveFailure('Backup', classified);
       pending = parsePending(this.readSettings().google_drive_pending_upload);
       if (!pending) removeStagingFile(stagedPath);
       const discardPending = classified.code === 'local_file_missing';

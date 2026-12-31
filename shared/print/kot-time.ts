@@ -1,4 +1,4 @@
-import { isKotItemPrintable } from './kot-items';
+import { isKotItemPrintable, type KotCancellation } from './kot-items';
 
 interface KotTimeItem {
   readonly status?: unknown;
@@ -14,14 +14,24 @@ function parseInstant(value: unknown): number {
 
 /**
  * Time printed on a kitchen ticket: the earliest valid created_at among the items printing on it,
- * else the order's created_at, and never before the order's release. Returns the original string.
+ * else the order's created_at, and never before the order's release. A cancellation ticket shows when
+ * the items were cancelled, when that is known. Returns the original string.
  */
 export function resolveKotTicketTime(
-  order: { readonly created_at?: unknown; readonly released_at?: unknown } | null | undefined,
+  order:
+    | {
+        readonly created_at?: unknown;
+        readonly released_at?: unknown;
+        readonly kot_cancellation?: KotCancellation | null;
+      }
+    | null
+    | undefined,
   items: readonly KotTimeItem[] | null | undefined,
   isReprint = false,
   isCancellation = false,
 ): string {
+  const cancelledAt = isCancellation ? order?.kot_cancellation?.at : undefined;
+  if (cancelledAt && !Number.isNaN(parseInstant(cancelledAt))) return cancelledAt;
   const orderCreatedAt = String(order?.created_at ?? '');
   let earliest: { ms: number; raw: string } | null = null;
   for (const item of items ?? []) {

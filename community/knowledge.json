@@ -67,8 +67,20 @@
       "title": "Split bills and mixed payments",
       "status": "shipped",
       "summary": "Split a bill equally or by items, print each guest's check before they pay, undo a split until someone pays, add items to one guest's check after the split, and combine cash, card, your own payment methods and loyalty points on one order.",
-      "keywords": ["divide", "tender", "pre-check", "guest check", "undo split", "merge checks", "add items after split"],
-      "code": ["main/routes/bills.ts", "main/routes/bill-split-undo.ts", "main/services/split-check-items.ts"],
+      "keywords": [
+        "divide",
+        "tender",
+        "pre-check",
+        "guest check",
+        "undo split",
+        "merge checks",
+        "add items after split"
+      ],
+      "code": [
+        "main/routes/bills.ts",
+        "main/routes/bill-split-undo.ts",
+        "main/services/split-check-items.ts"
+      ],
       "links": ["https://flopos.com/documentation/pos/payments-checkout"]
     },
     {
@@ -322,7 +334,13 @@
       "title": "Choose your order types",
       "status": "shipped",
       "summary": "Pick dine-in, takeaway, delivery, online or drive-through in first-time setup or Settings, POS Workflow, and the type new orders start with. The order screen shows only those.",
-      "keywords": ["default order type", "hide dine-in", "takeaway only", "simple screen", "first-time setup"],
+      "keywords": [
+        "default order type",
+        "hide dine-in",
+        "takeaway only",
+        "simple screen",
+        "first-time setup"
+      ],
       "version": "unreleased",
       "code": ["main/services/order-type-settings.ts"],
       "links": [
@@ -343,7 +361,7 @@
       "id": "roles",
       "title": "Staff roles and permissions",
       "status": "shipped",
-      "summary": "Owner, manager, cashier, server and chef roles. Owners can change what each role or person may do, and staff sign in with a password or PIN.",
+      "summary": "Owner, manager, cashier, server and chef roles. Owners can change what each role or person may do, and staff sign in with a password or PIN. Owners change their own login email from Settings, Account.",
       "keywords": ["users", "pin", "access"],
       "code": ["shared/permissions.ts", "main/services/authorization.ts"],
       "links": [
@@ -432,7 +450,7 @@
       "id": "kitchen-cancellation-ticket",
       "title": "Kitchen cancellation tickets",
       "status": "shipped",
-      "summary": "When kitchen tickets print automatically, cancelling an item or order the kitchen still has to make prints a CANCELLED ticket at the same station. Ready and served items print none. Changing a quantity does not print a ticket.",
+      "summary": "When kitchen tickets print automatically, cancelling an item or order still being made prints a CANCELLED ticket at the same station, with the time and who cancelled. Ready and served items and quantity changes print none.",
       "version": "unreleased",
       "keywords": ["kot", "void", "cancel order"],
       "code": ["main/services/kitchen-notice.ts", "frontend/src/hooks/useKitchenNotice.ts"],
@@ -490,7 +508,7 @@
       "id": "backups",
       "title": "Backups",
       "status": "shipped",
-      "summary": "Automatic local copies and optional scheduled backups to Google Drive or Dropbox. A backup can be restored on another computer.",
+      "summary": "Automatic local copies and optional scheduled backups to Google Drive or Dropbox. A backup can be restored on another computer. If you removed FloCafe in your Google account, disconnect it in FloCafe and connect again.",
       "keywords": ["restore", "move computer", "data loss"],
       "code": ["main/services/local-backup.ts", "main/services/cloud-backup.ts"],
       "links": [

@@ -11,12 +11,14 @@ import {
 } from '@/lib/printer/warnings';
 import { showPrintWarningsToast } from '@/lib/printer/warnings-toast';
 import type { Order } from '@/lib/types';
+import type { KotCancellation } from '@print/kot-items';
 
 /** Response of the item cancel, item restore and order status routes. */
 export interface KitchenNoticeResponse {
   order: Order;
   /** Items the kitchen must hear about; the server leaves out those it was never told of. */
   kitchen_ticket_item_ids?: number[];
+  kot_cancellation?: KotCancellation | null;
 }
 
 /** Prints the kitchen ticket for items just cancelled or restored. Never throws. */
@@ -40,7 +42,7 @@ export function useKitchenNotice() {
           : data.order;
         const items = (data.order.items ?? []).filter((item) => ids.has(item.id));
         const warnings = await printKot(
-          { ...header, items },
+          { ...header, items, kot_cancellation: data.kot_cancellation },
           { items, isCancellation: change === 'cancelled' },
         );
         showPrintWarningsToast(warnings);

@@ -1,8 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { Request, Response } from 'express';
 import { isKitchenItem } from '../../shared/order-item-status';
-import { isKotItemCancelled, isKotItemPrintable } from '../../shared/print';
+import { isKotItemCancelled, isKotItemPrintable, type KotCancellation } from '../../shared/print';
 import { getDatabase, getSettingValue } from '../db';
+import { kotCancellation } from './kitchen-notice';
 import { routeItemsToStations, type KotGroup } from './station-routing';
 
 type StoredItem = {
@@ -31,7 +32,15 @@ type KotReprint<T extends StoredItem> = {
 export function prepareKotReprint<T extends StoredItem>(
   db: Database.Database,
   body: Record<string, unknown>,
-  order: { status?: unknown; is_kot_reprint?: boolean; is_kot_cancellation?: boolean } | undefined,
+  order:
+    | {
+        id?: string | number;
+        status?: unknown;
+        is_kot_reprint?: boolean;
+        is_kot_cancellation?: boolean;
+        kot_cancellation?: KotCancellation | null;
+      }
+    | undefined,
   storedItems: T[],
 ): KotReprint<T> | undefined {
   const isCancellation = body.cancellation === true;
@@ -59,8 +68,14 @@ export function prepareKotReprint<T extends StoredItem>(
         : 'There are no items to reprint',
       status: 409,
     };
-  if (isCancellation) order.is_kot_cancellation = true;
-  else order.is_kot_reprint = true;
+  if (isCancellation) {
+    order.is_kot_cancellation = true;
+    order.kot_cancellation = kotCancellation(
+      db,
+      order.id ?? '',
+      items.map((item) => item.id),
+    );
+  } else order.is_kot_reprint = true;
   return { items, groups };
 }
 

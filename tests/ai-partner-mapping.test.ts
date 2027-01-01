@@ -167,6 +167,28 @@ async function main(): Promise<void> {
     variant_id: 'var-large',
   });
   assertOrThrow(!badVariant.ok, 'a variant of another product is refused');
+  const noVariant = await executor.executeTool(ctx('mgr-m'), 'partners.map_item', {
+    pending_id: held.pending_id,
+    external_id: 'x1',
+    product_id: 'prod-latte',
+  });
+  assertOrThrow(!noVariant.ok, 'a product with variants needs one before approval');
+  // A switched-off size is neither suggested nor offered for approval.
+  db.prepare("UPDATE product_variants SET is_active = 0 WHERE id = 'var-large'").run();
+  const without = suggestions.suggestItemMappings(db);
+  assertEqualOrThrow(
+    without.suggestions.find((s: any) => s.external_id === 'x1').candidates[0].variant_id,
+    null,
+    'a switched-off size is not suggested',
+  );
+  const offSize = await executor.executeTool(ctx('mgr-m'), 'partners.map_item', {
+    pending_id: held.pending_id,
+    external_id: 'x1',
+    product_id: 'prod-latte',
+    variant_id: 'var-large',
+  });
+  assertOrThrow(!offSize.ok, 'a switched-off size is refused before approval');
+  db.prepare("UPDATE product_variants SET is_active = 1 WHERE id = 'var-large'").run();
   assertEqualOrThrow(mappings(), 0, 'refusals wrote nothing');
 
   const convFor = new Set<string>();

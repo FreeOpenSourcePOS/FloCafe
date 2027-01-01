@@ -57,6 +57,7 @@ import {
   submitChannelOrder,
   type WriteContext,
 } from '../services/integrations/orders';
+import { readInboxOrder } from '../services/integrations/platform-orders';
 import {
   filterReplyForScopes,
   getCustomer,
@@ -142,8 +143,14 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     method: 'get',
     path: '/store',
     scope: null,
-    summary: 'Store name, currency, time settings, menu write version and the scopes of this key',
-    read: (_req, key) => ({ ...storeInfo(), menu_write_version: 1, scopes: [...key.scopes] }),
+    summary:
+      'Store name, currency, time settings, menu write and platform order versions, and the scopes of this key',
+    read: (_req, key) => ({
+      ...storeInfo(),
+      menu_write_version: 1,
+      platform_orders_version: 1,
+      scopes: [...key.scopes],
+    }),
   },
   {
     method: 'get',
@@ -298,10 +305,20 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     write: (context, req) => payOrder(context, id(req), req.body),
   },
   {
+    method: 'get',
+    path: '/channel-orders',
+    scope: 'orders:read',
+    summary:
+      "Inbox orders by the sender's id, with how far each has got, as {data, next_cursor}; data is empty for an unknown id",
+    query: ['gateway_order_id'],
+    read: (req, key) => readInboxOrder(key, req.query.gateway_order_id),
+  },
+  {
     method: 'post',
     path: '/channel-orders',
     scope: 'orders:write',
-    summary: 'Submit an order to the channel inbox for staff review or auto-accept',
+    summary:
+      'Submit an order to the channel inbox for staff review or auto-accept; a delivery platform connector uses this route with platform',
     created: true,
     body: {
       gateway_order_id: text,
@@ -314,16 +331,48 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
       table_id: text,
       customer: { type: 'object', properties: { name: text, phone: text } },
       note: text,
-      items: list({
+      platform: {
         type: 'object',
-        required: ['product_id', 'quantity'],
+        description:
+          "Marks a delivery platform's order: every item then takes the sender's external_id and name (not product_id) and the source is partner:<external_system>, which cannot be a built-in partner id. A delivery order takes fulfilled_by platform or own; a takeaway order takes customer_pickup",
+        required: ['payment', 'fulfilled_by'],
         properties: {
-          product_id: text,
-          variant_id: text,
-          quantity: number,
-          special_instructions: text,
-          addons: list({ type: 'object', properties: { id: text, quantity: number } }),
+          payment: { type: 'string', enum: ['prepaid', 'cod'] },
+          fulfilled_by: { type: 'string', enum: ['platform', 'own', 'customer_pickup'] },
+          pickup_code: text,
         },
+      },
+      items: list({
+        oneOf: [
+          {
+            type: 'object',
+            description: "Without platform: the store's product ids",
+            required: ['product_id', 'quantity'],
+            properties: {
+              product_id: text,
+              variant_id: text,
+              quantity: number,
+              special_instructions: text,
+              addons: list({ type: 'object', properties: { id: text, quantity: number } }),
+            },
+          },
+          {
+            type: 'object',
+            description: "With platform: the sender's own ids",
+            required: ['external_id', 'name'],
+            properties: {
+              external_id: text,
+              name: text,
+              quantity: number,
+              special_instructions: text,
+              addons: list({
+                type: 'object',
+                required: ['external_id', 'name'],
+                properties: { external_id: text, name: text, quantity: number },
+              }),
+            },
+          },
+        ],
       }),
     },
     required: ['gateway_order_id', 'order_type', 'items'],
@@ -333,7 +382,8 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     method: 'post',
     path: '/partners/custom-api/orders',
     scope: 'orders:write',
-    summary: 'Push an order from your own system into the partner hub (Custom API partner)',
+    summary:
+      'Push an order from your own system into the partner hub (Custom API partner). A delivery platform connector uses POST /channel-orders with platform instead',
     created: true,
     body: {
       external_order_id: text,

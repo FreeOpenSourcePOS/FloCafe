@@ -272,7 +272,7 @@ Per dettagli su creazione, validazione e schema dei pacchetti, consulta la [guid
 
 ## Sviluppo
 
-L'ambiente di sviluppo locale richiede Node.js 22.12 o versione successiva:
+L'ambiente di sviluppo locale richiede Node.js 22.22.2 o versione successiva:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

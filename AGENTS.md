@@ -64,7 +64,7 @@ implementation must not violate.
 
 ## Commands
 
-FloCafe requires **Node.js 22 or later**.
+FloCafe requires **Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 and later**.
 
 ```sh
 npm run clean            # Kill processes holding ports 3001, 3002, 3003

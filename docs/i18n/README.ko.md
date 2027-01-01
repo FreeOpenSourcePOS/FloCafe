@@ -272,7 +272,7 @@ FloCafe는 범용 세금 계산 엔진을 내장하고 있으며, 지역별 규�
 
 ## 개발
 
-로컬 개발 환경에는 Node.js 22.12 이상이 필요합니다:
+로컬 개발 환경에는 Node.js 22.22.2 이상이 필요합니다:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

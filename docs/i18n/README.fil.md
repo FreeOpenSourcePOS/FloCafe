@@ -272,7 +272,7 @@ Tingnan ang [gabay sa tax packs](../../docs/reference/tax-packs.md) para sa mga 
 
 ## Pag-develop
 
-Kinakailangan ang Node.js 22.12 o mas bago para sa lokal na pag-develop:
+Kinakailangan ang Node.js 22.22.2 o mas bago para sa lokal na pag-develop:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

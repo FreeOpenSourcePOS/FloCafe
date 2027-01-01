@@ -6112,5 +6112,14 @@
     "customerLimitReached": "Deze klant heeft deze coupon al gebruikt.",
     "noItems": "Geen enkel artikel in deze bestelling komt in aanmerking voor een coupon.",
     "belowMinimum": "De bestelling ligt onder het minimum voor deze coupon."
+  },
+  "revfloNudge": {
+    "buttonAria": "RevFlo op uw telefoon instellen",
+    "title": "Uw zaak op uw telefoon",
+    "body": "RevFlo toont uw live verkoop en rapporten op uw telefoon. Koppel om te beginnen een telefoon aan deze computer.",
+    "setUp": "RevFlo instellen",
+    "later": "Misschien later",
+    "never": "Niet meer vragen",
+    "closeAria": "Sluiten"
   }
 }

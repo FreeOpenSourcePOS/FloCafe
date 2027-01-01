@@ -6112,5 +6112,14 @@
     "customerLimitReached": "Mteja huyu tayari ametumia kuponi hii.",
     "noItems": "Hakuna bidhaa kwenye oda hii inayokubali kuponi.",
     "belowMinimum": "Oda iko chini ya kiwango cha chini cha kuponi hii."
+  },
+  "revfloNudge": {
+    "buttonAria": "Weka RevFlo kwenye simu yako",
+    "title": "Ona duka lako kwenye simu",
+    "body": "RevFlo inaonyesha mauzo ya moja kwa moja na ripoti kwenye simu yako. Oanisha simu na kompyuta hii ili kuanza.",
+    "setUp": "Weka RevFlo",
+    "later": "Labda baadaye",
+    "never": "Usiulize tena",
+    "closeAria": "Funga"
   }
 }

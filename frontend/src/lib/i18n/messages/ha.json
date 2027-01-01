@@ -6112,5 +6112,14 @@
     "customerLimitReached": "Wannan abokin ciniki ya riga ya yi amfani da wannan takarda.",
     "noItems": "Babu kaya a wannan oda da ke karɓar takardar rangwame.",
     "belowMinimum": "Odar ta yi ƙasa da mafi ƙarancin wannan takarda."
+  },
+  "revfloNudge": {
+    "buttonAria": "Saita RevFlo a wayarka",
+    "title": "Duba shagonka a wayarka",
+    "body": "RevFlo yana nuna tallace-tallacenka kai tsaye da rahotanni a wayarka. Haɗa waya da wannan kwamfutar don farawa.",
+    "setUp": "Saita RevFlo",
+    "later": "Wataƙila daga baya",
+    "never": "Kada a sake tambaya",
+    "closeAria": "Rufe"
   }
 }

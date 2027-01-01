@@ -768,6 +768,28 @@ page asks for an update. Orders, billing, KDS and printing do not depend on it.
 A restore deletes every `connect_*` setting, so the restored store starts disabled and unenrolled
 and the phones are paired again.
 
+**Activation nudge.** A store that has never paired a phone sees a RevFlo button in the title bar
+and an occasional card; both open the RevFlo card in Settings. The rules are in
+[`shared/revflo-nudge.ts`](../../shared/revflo-nudge.ts) and
+[`main/services/revflo-nudge.ts`](../../main/services/revflo-nudge.ts).
+
+- *Activation* is the `revflo_activated` setting, written when a phone pairs or the paired-phone list
+  is not empty. A store without it is recognised from a named phone or a `connect.device_paired`
+  audit entry. It removes both surfaces for good, even if the phones are later revoked. Turning
+  FloConnect on without pairing is not activation.
+- *Audience:* `mobile-access.manage`, and also the owner with `cloud.manage` while FloConnect is off.
+  Neither surface appears when FloConnect cannot run, or before onboarding completes. The button
+  also hides while the cart has items and on kitchen, standalone and customer-facing screens.
+- *Card:* `REVFLO_NUDGE_DEFAULTS` holds the thresholds and the maintainer kill switch. The card uses
+  the same screen checks as the [review card](review-prompts.md) and also stays off the Mobile Access tab.
+- *One at a time:* the review card, this card, the sponsor thank-you, diagnostics and What's New
+  share the lock in [`proactive-surface.ts`](../../frontend/src/lib/proactive-surface.ts). If the
+  review and RevFlo cards are ready together, the one that loses is not queued behind the other; it
+  is checked again on a page change after 15 minutes.
+- *State* is the `revflo_nudge_state` setting. `GET /api/revflo-nudge/eligibility` reads it and
+  `POST /api/revflo-nudge/events` records `shown`, `accepted`, `snoozed` or `declined`, with `409`
+  from anyone who is not eligible. `accepted` only snoozes; `declined` stops the card, not the button.
+
 **Live reports.** `CloudSyncService.runCommand()` in
 [`main/services/cloud-sync.ts`](../../main/services/cloud-sync.ts) serves five live report commands
 for FloAdmin commands and, through the same builders, FloConnect (`report.dashboard`, `report.hourly`, `report.sales`, `report.items`, `report.payments`),

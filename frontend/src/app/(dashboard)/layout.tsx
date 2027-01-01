@@ -25,6 +25,8 @@ import api from '@/lib/api';
 import { SupportFloCafeButton, SupportFloCafeHost } from '@/components/support/SupportFloCafe';
 import { ReviewFloCafeButton } from '@/components/review/ReviewFloCafe';
 import ReviewPromptHost from '@/components/review/ReviewPromptHost';
+import { RevfloNudgeButton } from '@/components/revflo/RevfloNudgeButton';
+import RevfloNudgeHost from '@/components/revflo/RevfloNudgeHost';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
@@ -114,6 +116,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="md:hidden flex items-center px-2 py-1.5 border-b border-border bg-card shrink-0">
               <SidebarTrigger className="size-8" aria-label="Open navigation" />
               <div className="ms-auto flex items-center gap-1">
+                <RevfloNudgeButton />
                 <ReviewFloCafeButton />
                 <SupportFloCafeButton />
               </div>
@@ -146,6 +149,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <UpdateAvailableDialog />
         <SupportFloCafeHost />
         <ReviewPromptHost />
+        <RevfloNudgeHost />
         {!isPos && <ProductAnalyticsDialog />}
         <ConnectPairingPrompt />
         <CommandPalette />

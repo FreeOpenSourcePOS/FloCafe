@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth';
 import { tenantCan } from '@/lib/permissions';
 import { useCartStore } from '@/store/cart';
+import { useProactiveSurface } from '@/lib/proactive-surface';
 import { shouldShowDiagnosticsPrompt } from '@shared/diagnostics-prompt';
 
 interface PromptState {
@@ -41,8 +42,10 @@ export default function DiagnosticsPromptCard() {
   const shownSent = useRef(false);
   const path = normalizePathname(pathname);
   // Hidden, not dismissed, on the selling screens and while an order is in progress.
-  const visible =
-    open && !hasItems && !['/pos', '/kds', '/tables'].includes(path) && !path.startsWith('/orders');
+  const visible = useProactiveSurface(
+    'diagnostics',
+    open && !hasItems && !['/pos', '/kds', '/tables'].includes(path) && !path.startsWith('/orders'),
+  );
 
   useEffect(() => {
     if (!token || !canManage || checkedThisLaunch) return;

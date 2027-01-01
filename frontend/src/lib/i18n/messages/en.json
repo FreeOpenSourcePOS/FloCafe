@@ -6112,5 +6112,14 @@
     "customerLimitReached": "This customer has already used this coupon.",
     "noItems": "No item on this order can take a coupon.",
     "belowMinimum": "The order is below the minimum for this coupon."
+  },
+  "revfloNudge": {
+    "buttonAria": "Set up RevFlo on your phone",
+    "title": "See your store on your phone",
+    "body": "RevFlo shows your live sales and reports on your phone. Pair a phone with this computer to start.",
+    "setUp": "Set up RevFlo",
+    "later": "Maybe later",
+    "never": "Don't ask again",
+    "closeAria": "Close"
   }
 }

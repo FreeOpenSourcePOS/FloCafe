@@ -17,6 +17,7 @@ import {
 import { useAuthStore } from '@/store/auth';
 import { useCartStore } from '@/store/cart';
 import { tenantCan } from '@/lib/permissions';
+import { useProactiveSurface } from '@/lib/proactive-surface';
 import { LANGUAGES } from '@/lib/i18n/languages';
 import { fetchSupportLinksAllowed, loadIsStoreBuild } from '@/lib/server-health';
 import { SUPPORT_LINKS, isSafeSupportUrl } from '../../../../shared/support-links';
@@ -131,6 +132,7 @@ export function SupportFloCafeHost() {
   const [thankYouOpen, setThankYouOpen] = useState(false);
   const [version, setVersion] = useState('');
   const [linksAllowed, setLinksAllowed] = useState(false);
+  const showThankYou = useProactiveSurface('support', visible && thankYouOpen);
 
   useEffect(() => {
     const listener = () => setOpen(true);
@@ -232,7 +234,7 @@ export function SupportFloCafeHost() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={thankYouOpen} onOpenChange={(next) => !next && dismissPrompt(false)}>
+      <Dialog open={showThankYou} onOpenChange={(next) => !next && dismissPrompt(false)}>
         <DialogContent data-tour="support-flo-cafe-thank-you" className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('updateThanksTitle')}</DialogTitle>

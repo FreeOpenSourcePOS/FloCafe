@@ -6112,5 +6112,14 @@
     "customerLimitReached": "이 고객은 이미 이 쿠폰을 사용했습니다.",
     "noItems": "이 주문에는 쿠폰을 쓸 수 있는 상품이 없습니다.",
     "belowMinimum": "주문이 이 쿠폰의 최소 금액보다 적습니다."
+  },
+  "revfloNudge": {
+    "buttonAria": "휴대전화에서 RevFlo 설정",
+    "title": "휴대전화로 매장 확인",
+    "body": "RevFlo는 실시간 매출과 보고서를 휴대전화에 보여 줍니다. 시작하려면 휴대전화를 이 컴퓨터와 페어링하세요.",
+    "setUp": "RevFlo 설정",
+    "later": "나중에",
+    "never": "다시 묻지 않기",
+    "closeAria": "닫기"
   }
 }

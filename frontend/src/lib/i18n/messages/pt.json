@@ -6112,5 +6112,14 @@
     "customerLimitReached": "Este cliente já usou este cupom.",
     "noItems": "Nenhum item deste pedido aceita cupom.",
     "belowMinimum": "O pedido está abaixo do mínimo deste cupom."
+  },
+  "revfloNudge": {
+    "buttonAria": "Configurar o RevFlo no seu celular",
+    "title": "Acompanhe sua loja pelo celular",
+    "body": "O RevFlo mostra suas vendas ao vivo e relatórios no celular. Para começar, pareie um celular com este computador.",
+    "setUp": "Configurar o RevFlo",
+    "later": "Talvez depois",
+    "never": "Não perguntar novamente",
+    "closeAria": "Fechar"
   }
 }

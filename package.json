@@ -544,8 +544,10 @@
     "@electron/universal": "^3.0.6",
     "node-abi": "$node-abi",
     "semver@^7": "^7.8.6",
-    "glob": "^14.0.6",
-    "minimatch": "^11.0.4",
+    "glob": "^15.0.20",
+    "minimatch": "^11.0.31",
+    "node-gyp": "^13.2.0",
+    "tar": "^8.2.3",
     "uuid": "^11.1.1",
     "katex": "^0.18.2",
     "exceljs": {
@@ -597,7 +599,7 @@
     "libphonenumber-js": "^1.13.18",
     "posthog-node": "^6.4.2",
     "qrcode": "^1.5.3",
-    "ws": "^8.23.1"
+    "ws": "^8.23.4"
   },
   "build": {
     "appId": "com.flo.desktop",

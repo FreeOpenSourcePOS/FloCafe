@@ -28,7 +28,8 @@ function RoadmapSheet({ compact }: { compact: boolean }) {
               data-testid="roadmap-button"
               className={cn(
                 'rounded-full text-muted-foreground',
-                compact ? 'size-7' : 'size-11', // touch floor on the mobile bar
+                // Touch floor on the mobile bar; the negative margin keeps the bar from growing.
+                compact ? 'size-7' : '-my-1.5 size-11',
               )}
               aria-label={t('title')}
             >

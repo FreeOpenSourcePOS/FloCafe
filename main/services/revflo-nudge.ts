@@ -98,6 +98,8 @@ export function recordRevfloAction(
   nowMs: number = Date.now(),
 ): boolean {
   if (action === 'shown' && !evaluateRevfloEligibility(viewer, nowMs).show) return false;
+  // The answer is store-wide, so it only counts from someone who could finish setup.
+  if (!canFinish(viewer)) return false;
   const next = applyRevfloNudgeAction(readRevfloNudgeState(), action, nowMs);
   upsertSettings({ [REVFLO_STATE_SETTING]: JSON.stringify(next) });
   return true;

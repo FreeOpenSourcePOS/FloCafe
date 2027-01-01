@@ -68,6 +68,14 @@ export function useProactiveOffer<T>(options: {
     pathnameRef.current = pathname;
   }, [pathname]);
 
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const blockedNow = useCallback(
     () =>
       Boolean(reviewClientBlocker(readClientEnv(surface, pathnameRef.current))) ||
@@ -96,6 +104,11 @@ export function useProactiveOffer<T>(options: {
           throw error;
         }
         shownThisSession.add(surface);
+        // A host that left while recording must not keep the lock.
+        if (!mountedRef.current) {
+          releaseProactiveSurface(surface);
+          return;
+        }
         setOffer(() => next);
       } catch {
         // Offline, locked, or refused: stay quiet.

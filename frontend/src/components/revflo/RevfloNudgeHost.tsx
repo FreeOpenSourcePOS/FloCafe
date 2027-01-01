@@ -10,6 +10,7 @@ import { NudgeCard } from '@/components/nudge/NudgeCard';
 import { useProactiveOffer } from '@/components/nudge/useProactiveOffer';
 import { useAuthStore } from '@/store/auth';
 import { useConnectStore } from '@/store/connect';
+import { useStoreHealthStore } from '@/store/store-health';
 import { useRevfloNudgeStore } from '@/store/revflo-nudge';
 import { tenantCan } from '@/lib/permissions';
 import { REVFLO_SETUP_EVENT, startRevfloSetup } from '@/lib/revflo-setup';
@@ -40,6 +41,7 @@ export default function RevfloNudgeHost() {
   const refresh = useRevfloNudgeStore((s) => s.refresh);
   // Changes whenever pairing does, which is how a newly paired phone is noticed without a reload.
   const connectStatus = useConnectStore((s) => s.status);
+  const offlineMode = useStoreHealthStore((s) => s.summary?.attention?.offlineMode);
   const enabled = Boolean(token && userId && allowed);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function RevfloNudgeHost() {
     run();
     window.addEventListener('focus', run);
     return () => window.removeEventListener('focus', run);
-  }, [enabled, userId, pathname, connectStatus, refresh]);
+  }, [enabled, userId, pathname, connectStatus, offlineMode, refresh]);
 
   // Declared after the refresh above, so the store knows the user before the offer is prepared.
   const { offer, close, record, decline } = useProactiveOffer<true>({

@@ -81,7 +81,7 @@ State lives in the `settings` table; there is no migration.
 one nudge per session (`review-nudge.ts`, a non-moving highlight under `prefers-reduced-motion`),
 and only if rendered. `ReviewPromptHost` evaluates after a short settle, rechecks at most every
 15 minutes, and shows at most one card per session. It takes turns with the other unprompted
-surfaces, including the [RevFlo nudge](revflo-nudge.md). After a snooze or opt-out the host shows a toast
+surfaces, including the [RevFlo nudge](cloud-integrations.md#floconnect). After a snooze or opt-out the host shows a toast
 and requests the button nudge.
 
 Store names are constants in `review-client.ts`, not locale keys. The "tell us" link goes to

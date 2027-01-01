@@ -116,6 +116,10 @@ async function main() {
   assertEqualOrThrow(res.data.show, false, 'but cannot turn RevFlo on');
   assertEqualOrThrow(res.data.buttonVisible, false, 'so no button either');
   assertEqualOrThrow((await send(manager, 'shown')).status, 409, 'and no ask');
+  for (const answer of ['accepted', 'snoozed', 'declined']) {
+    assertEqualOrThrow((await send(manager, answer)).status, 409, `${answer} does not count`);
+  }
+  assertEqualOrThrow((await read(owner)).data.show, true, "the owner's card is untouched");
   upsertSettings({ connect_enabled: '1' });
   res = await read(manager);
   assertEqualOrThrow(res.data.show, true, 'once on, a manager can pair');
@@ -144,6 +148,10 @@ async function main() {
 
   console.log('6. A pairing in the audit log activates an existing store for good');
   assertEqualOrThrow(activation.isRevfloActivated(), false, 'no pairing yet');
+  upsertSettings({ connect_device_names: '{"d1":"Owner phone"}' });
+  assertEqualOrThrow(activation.isRevfloActivated(), true, 'a named phone is proof of pairing');
+  upsertSettings({ connect_device_names: '', [activation.REVFLO_ACTIVATED_SETTING]: '' });
+  assertEqualOrThrow(activation.isRevfloActivated(), false, 'back to unpaired');
   db.prepare(
     `INSERT INTO audit_log (occurred_at, actor_type, category, action, entity_type, severity, outcome, source)
      VALUES (datetime('now'), 'staff', 'security', 'connect.device_paired', 'device', 'critical', 'success', 'app')`,

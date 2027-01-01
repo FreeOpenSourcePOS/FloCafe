@@ -71,7 +71,7 @@
         "main/services/revflo-nudge.ts"
       ],
       "links": [
-        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/revflo-nudge.md"
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/cloud-integrations.md#floconnect"
       ]
     },
     {

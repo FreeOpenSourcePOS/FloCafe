@@ -53,6 +53,28 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/printers.md"]
     },
     {
+      "id": "revflo-setup-reminder",
+      "title": "RevFlo setup reminder",
+      "status": "shipped",
+      "summary": "If no phone has ever been paired with the RevFlo app, FloCafe shows a RevFlo button and an occasional card that open Settings, Mobile access. Both go away for good once a phone is paired. The card has a \"Don't ask again\" choice.",
+      "version": "unreleased",
+      "keywords": [
+        "revflo",
+        "mobile app",
+        "pair phone",
+        "reports on phone",
+        "reminder",
+        "mobile access"
+      ],
+      "code": [
+        "shared/revflo-nudge.ts",
+        "main/services/revflo-nudge.ts"
+      ],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/cloud-integrations.md#floconnect"
+      ]
+    },
+    {
       "id": "order-label",
       "title": "Temporary order label",
       "status": "shipped",
@@ -589,6 +611,16 @@
       "keywords": ["api", "developer", "webhook", "connect"],
       "code": ["main/routes/integration-api.ts", "main/services/integrations"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md"]
+    },
+    {
+      "id": "platform-orders",
+      "title": "Send delivery platform orders to Online orders",
+      "status": "partial",
+      "summary": "A connector sends orders using its own item ids and reads their status back. \"Prepaid\" is only a note: no payment is recorded. Orders waiting for items to be linked show only in Settings.",
+      "version": "unreleased",
+      "keywords": ["connector", "delivery platform", "ifood", "rappi"],
+      "code": ["main/services/integrations/platform-orders.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1859"]
     },
     {
       "id": "agent-access",

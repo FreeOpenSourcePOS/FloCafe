@@ -4674,6 +4674,7 @@
     "sourceQr": "Código QR de la mesa",
     "sourceApi": "API de integración",
     "sourceSimulator": "Simulado",
+    "sourceCustomApi": "API propia",
     "sourceOther": "Otro canal",
     "received": "Recibido {time}",
     "expires": "Caduca {time}",
@@ -5872,7 +5873,7 @@
     "simulate": "Simular un pedido",
     "simulateUnmatched": "Simular un pedido con un artículo sin vincular",
     "mappingTitle": "Pedidos pendientes de vincular artículos",
-    "mappingHelp": "Vincula cada artículo y extra del socio con tu menú. El pedido se libera cuando todo esté vinculado.",
+    "mappingHelp": "Vincula cada artículo y extra del socio con tu menú. El pedido se libera cuando todo esté vinculado. Si un producto tiene variantes, elige una. Descarta el pedido que no quieras.",
     "chooseProduct": "Elige un producto",
     "matchRelease": "Vincular y liberar",
     "useSuggestion": "Usar {product}",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "Pedidos de socios en pausa: sin conexión. Los socios pueden rechazar los pedidos no aceptados.",
     "chooseAddon": "Elige un extra",
     "chooseProductFirst": "Elige primero el producto",
+    "discardOrder": "Descartar pedido",
+    "discardConfirm": "¿Descartar el pedido {order}? No volverá, aunque se envíe de nuevo.",
     "noAddons": "Ningún extra sirve para todos los productos vinculados. Añádelo en Productos e inténtalo de nuevo.",
     "noneOption": "Ninguno",
     "dispatchSettings": "Envío a domicilio",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "Este cliente ya usó este cupón.",
     "noItems": "Ningún artículo de este pedido admite un cupón.",
     "belowMinimum": "El pedido está por debajo del mínimo de este cupón."
+  },
+  "revfloNudge": {
+    "buttonAria": "Configurar RevFlo en su teléfono",
+    "title": "Vea su negocio en el teléfono",
+    "body": "RevFlo muestra sus ventas en vivo y sus informes en el teléfono. Para empezar, vincule un teléfono con este equipo.",
+    "setUp": "Configurar RevFlo",
+    "later": "Quizá más tarde",
+    "never": "No volver a preguntar",
+    "closeAria": "Cerrar"
   }
 }

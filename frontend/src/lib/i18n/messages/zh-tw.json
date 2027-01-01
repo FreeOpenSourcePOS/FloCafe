@@ -4674,6 +4674,7 @@
     "sourceQr": "桌位 QR 碼",
     "sourceApi": "整合 API",
     "sourceSimulator": "模擬",
+    "sourceCustomApi": "自訂 API",
     "sourceOther": "其他管道",
     "received": "{time} 收到",
     "expires": "{time} 到期",
@@ -5872,7 +5873,7 @@
     "simulate": "模擬訂單",
     "simulateUnmatched": "模擬含未對應商品的訂單",
     "mappingTitle": "等待商品對應的訂單",
-    "mappingHelp": "將合作夥伴的每個商品與加料對應到您的菜單。全部對應後訂單才會放行。",
+    "mappingHelp": "將合作夥伴的每個商品與加料對應到您的菜單。全部對應後訂單才會放行。商品有規格時，請選擇其中一個。不需要的訂單可以捨棄。",
     "chooseProduct": "選擇商品",
     "matchRelease": "對應並放行",
     "useSuggestion": "使用 {product}",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "合作夥伴訂單已暫停：離線。合作夥伴可能會拒絕未接受的訂單。",
     "chooseAddon": "選擇加料",
     "chooseProductFirst": "請先選擇商品",
+    "discardOrder": "捨棄訂單",
+    "discardConfirm": "要捨棄訂單 {order} 嗎？即使再次傳送也不會回來。",
     "noAddons": "沒有適用於所有已對應商品的加料。請在「商品」中新增後再試。",
     "noneOption": "無",
     "dispatchSettings": "配送派單",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "此顧客已使用過此優惠券。",
     "noItems": "此訂單中沒有可使用優惠券的品項。",
     "belowMinimum": "訂單低於此優惠券的最低金額。"
+  },
+  "revfloNudge": {
+    "buttonAria": "在手機上設定 RevFlo",
+    "title": "在手機上查看門市",
+    "body": "RevFlo 可在手機上顯示即時銷售與報表。先將手機與這部電腦配對即可開始。",
+    "setUp": "設定 RevFlo",
+    "later": "稍後再說",
+    "never": "不再詢問",
+    "closeAria": "關閉"
   }
 }

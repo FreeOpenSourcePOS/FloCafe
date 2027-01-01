@@ -88,13 +88,15 @@ export function suggestItemMappings(
     }
   }
   if (wanted.length === 0) return { suggestions: [], truncated: false };
-  const products = db.prepare('SELECT id, name FROM products WHERE deleted_at IS NULL').all() as {
+  const products = db
+    .prepare('SELECT id, name FROM products WHERE deleted_at IS NULL AND is_active = 1')
+    .all() as {
     id: string;
     name: string;
   }[];
   const variantRows = db
     .prepare(
-      'SELECT id, product_id, name FROM product_variants WHERE product_id IN (SELECT id FROM products WHERE deleted_at IS NULL)',
+      'SELECT id, product_id, name FROM product_variants WHERE is_active = 1 AND product_id IN (SELECT id FROM products WHERE deleted_at IS NULL)',
     )
     .all() as { id: string; product_id: string; name: string }[];
   const variantsByProduct = new Map<string, { id: string; name: string }[]>();

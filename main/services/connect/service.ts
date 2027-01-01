@@ -9,6 +9,7 @@ import { withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { recordAudit } from '../audit-log';
 import { assertOnlineAllowed } from '../offline-mode';
+import { isRevfloActivated, markRevfloActivated } from './activation';
 import { PairingError } from './pairing';
 import { ConnectError, connectConnector } from './connector';
 import { EnrollError, clearEnrollFailure, enrollNow, forgetEnrollment } from './enroll';
@@ -64,6 +65,20 @@ function audit(
   } catch (error) {
     console.warn('[Connect] Failed to record audit:', (error as Error)?.message);
   }
+}
+
+function rememberPaired(): void {
+  try {
+    markRevfloActivated();
+  } catch (error) {
+    console.warn('[Connect] Failed to remember pairing:', (error as Error)?.message);
+  }
+}
+
+/** Both pairing routes land here. A failed flag write is recovered from the audit row. */
+function recordPaired(details: Record<string, unknown>): void {
+  rememberPaired();
+  audit('connect.device_paired', details);
 }
 
 function requireOnline(): void {
@@ -149,7 +164,7 @@ export async function openConnectPairing(revokeAll: unknown) {
 }
 
 connectConnector.onQrPaired = (device) => {
-  audit('connect.device_paired', {
+  recordPaired({
     device_name: typeof device.name === 'string' ? device.name : undefined,
     platform: typeof device.platform === 'string' ? device.platform : undefined,
     route: 'qr',
@@ -166,7 +181,7 @@ export async function decideConnectPairing(
   const attempt = connectStatus().attempt;
   await connectConnector.decide(attemptId, approve);
   if (approve) {
-    audit('connect.device_paired', {
+    recordPaired({
       device_name: attempt?.device_name,
       platform: attempt?.platform,
     });
@@ -176,6 +191,8 @@ export async function decideConnectPairing(
 
 export async function listConnectDevices(): Promise<NamedDevice[]> {
   const devices = await connectConnector.listDevices();
+  // Heals a store whose pairing predates the flag and was pruned from the audit log.
+  if (devices.length > 0 && !isRevfloActivated()) rememberPaired();
   const names = readDeviceNames();
   return devices.map((device) => ({
     ...device,

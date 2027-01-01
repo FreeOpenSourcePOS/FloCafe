@@ -4674,6 +4674,7 @@
     "sourceQr": "Mã QR của bàn",
     "sourceApi": "API tích hợp",
     "sourceSimulator": "Giả lập",
+    "sourceCustomApi": "API tùy chỉnh",
     "sourceOther": "Kênh khác",
     "received": "Nhận lúc {time}",
     "expires": "Hết hạn lúc {time}",
@@ -5872,7 +5873,7 @@
     "simulate": "Giả lập đơn hàng",
     "simulateUnmatched": "Giả lập đơn có món chưa khớp",
     "mappingTitle": "Đơn hàng chờ khớp món",
-    "mappingHelp": "Khớp từng món và món thêm của đối tác với thực đơn của bạn. Đơn sẽ được chuyển khi tất cả đã khớp.",
+    "mappingHelp": "Khớp từng món và món thêm của đối tác với thực đơn của bạn. Đơn sẽ được chuyển khi tất cả đã khớp. Nếu sản phẩm có biến thể, hãy chọn một. Bỏ đơn hàng bạn không muốn.",
     "chooseProduct": "Chọn sản phẩm",
     "matchRelease": "Khớp và chuyển",
     "useSuggestion": "Dùng {product}",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "Đơn hàng đối tác đang tạm dừng: ngoại tuyến. Đối tác có thể từ chối đơn chưa được nhận.",
     "chooseAddon": "Chọn món thêm",
     "chooseProductFirst": "Chọn sản phẩm trước",
+    "discardOrder": "Bỏ đơn hàng",
+    "discardConfirm": "Bỏ đơn hàng {order}? Đơn sẽ không quay lại, kể cả khi được gửi lại.",
     "noAddons": "Không có món thêm nào dùng được cho mọi sản phẩm đã khớp. Hãy thêm trong Sản phẩm rồi thử lại.",
     "noneOption": "Không có",
     "dispatchSettings": "Điều phối giao hàng",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "Khách này đã dùng phiếu này rồi.",
     "noItems": "Không có món nào trong đơn được dùng phiếu.",
     "belowMinimum": "Đơn thấp hơn mức tối thiểu của phiếu này."
+  },
+  "revfloNudge": {
+    "buttonAria": "Thiết lập RevFlo trên điện thoại",
+    "title": "Xem cửa hàng trên điện thoại",
+    "body": "RevFlo hiển thị doanh số trực tiếp và báo cáo trên điện thoại của bạn. Hãy ghép nối một điện thoại với máy tính này để bắt đầu.",
+    "setUp": "Thiết lập RevFlo",
+    "later": "Để sau",
+    "never": "Không hỏi lại",
+    "closeAria": "Đóng"
   }
 }

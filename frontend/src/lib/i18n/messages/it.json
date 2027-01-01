@@ -4674,6 +4674,7 @@
     "sourceQr": "Codice QR del tavolo",
     "sourceApi": "API di integrazione",
     "sourceSimulator": "Simulato",
+    "sourceCustomApi": "API personalizzata",
     "sourceOther": "Altro canale",
     "received": "Ricevuto {time}",
     "expires": "Scade {time}",
@@ -5872,7 +5873,7 @@
     "simulate": "Simula un ordine",
     "simulateUnmatched": "Simula un ordine con un articolo non associato",
     "mappingTitle": "Ordini in attesa di associazione articoli",
-    "mappingHelp": "Associa ogni articolo e aggiunta del partner al tuo menu. L’ordine viene rilasciato quando tutto è associato.",
+    "mappingHelp": "Associa ogni articolo e aggiunta del partner al tuo menu. L’ordine viene rilasciato quando tutto è associato. Se un prodotto ha varianti, scegline una. Scarta l’ordine che non vuoi.",
     "chooseProduct": "Scegli un prodotto",
     "matchRelease": "Associa e rilascia",
     "useSuggestion": "Usa {product}",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "Ordini dei partner in pausa: offline. I partner possono rifiutare gli ordini non accettati.",
     "chooseAddon": "Scegli un’aggiunta",
     "chooseProductFirst": "Scegli prima il prodotto",
+    "discardOrder": "Scarta ordine",
+    "discardConfirm": "Scartare l'ordine {order}? Non tornerà, nemmeno se viene inviato di nuovo.",
     "noAddons": "Nessuna aggiunta vale per tutti i prodotti associati. Aggiungila in Prodotti e riprova.",
     "noneOption": "Nessuno",
     "dispatchSettings": "Invio consegne",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "Questo cliente ha già usato questo coupon.",
     "noItems": "Nessun articolo di questo ordine accetta un coupon.",
     "belowMinimum": "L'ordine è sotto il minimo di questo coupon."
+  },
+  "revfloNudge": {
+    "buttonAria": "Configura RevFlo sul telefono",
+    "title": "Segui l'attività dal telefono",
+    "body": "RevFlo mostra le vendite in tempo reale e i report sul telefono. Per iniziare, associa un telefono a questo computer.",
+    "setUp": "Configura RevFlo",
+    "later": "Forse più tardi",
+    "never": "Non chiedere più",
+    "closeAria": "Chiudi"
   }
 }

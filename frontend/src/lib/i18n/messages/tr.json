@@ -4674,6 +4674,7 @@
     "sourceQr": "Masa QR kodu",
     "sourceApi": "Entegrasyon API’si",
     "sourceSimulator": "Taklit",
+    "sourceCustomApi": "Özel API",
     "sourceOther": "Başka kanal",
     "received": "Alındı {time}",
     "expires": "Süresi dolar {time}",
@@ -5872,7 +5873,7 @@
     "simulate": "Sipariş simüle et",
     "simulateUnmatched": "Eşleşmeyen ürünlü sipariş simüle et",
     "mappingTitle": "Ürün eşleştirme bekleyen siparişler",
-    "mappingHelp": "Her ortak ürününü ve ekstrasını menünüzle eşleştirin. Hepsi eşleşince sipariş serbest bırakılır.",
+    "mappingHelp": "Her ortak ürününü ve ekstrasını menünüzle eşleştirin. Hepsi eşleşince sipariş serbest bırakılır. Ürünün varyantları varsa birini seçin. İstemediğiniz siparişi atın.",
     "chooseProduct": "Ürün seçin",
     "matchRelease": "Eşleştir ve serbest bırak",
     "useSuggestion": "{product} kullan",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "İş ortağı siparişleri duraklatıldı: çevrimdışı. İş ortakları kabul edilmeyen siparişleri reddedebilir.",
     "chooseAddon": "Ekstra seçin",
     "chooseProductFirst": "Önce ürünü seçin",
+    "discardOrder": "Siparişi at",
+    "discardConfirm": "{order} siparişi atılsın mı? Yeniden gönderilse bile geri gelmez.",
     "noAddons": "Eşleşen tüm ürünlere uyan bir ekstra yok. Ürünler bölümünden ekleyip tekrar deneyin.",
     "noneOption": "Yok",
     "dispatchSettings": "Teslimat gönderimi",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "Bu müşteri bu kuponu zaten kullandı.",
     "noItems": "Bu siparişte kupona uygun ürün yok.",
     "belowMinimum": "Sipariş bu kuponun alt sınırının altında."
+  },
+  "revfloNudge": {
+    "buttonAria": "RevFlo’yu telefonunuzda kurun",
+    "title": "İşletmeniz telefonunuzda",
+    "body": "RevFlo canlı satışlarınızı ve raporlarınızı telefonunuzda gösterir. Başlamak için bir telefonu bu bilgisayarla eşleştirin.",
+    "setUp": "RevFlo’yu kur",
+    "later": "Belki daha sonra",
+    "never": "Bir daha sorma",
+    "closeAria": "Kapat"
   }
 }

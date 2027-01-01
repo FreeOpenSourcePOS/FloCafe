@@ -4674,6 +4674,7 @@
     "sourceQr": "Kode QR meja",
     "sourceApi": "API integrasi",
     "sourceSimulator": "Simulasi",
+    "sourceCustomApi": "API kustom",
     "sourceOther": "Saluran lain",
     "received": "Diterima {time}",
     "expires": "Kedaluwarsa {time}",
@@ -5872,7 +5873,7 @@
     "simulate": "Simulasikan pesanan",
     "simulateUnmatched": "Simulasikan pesanan dengan item tak cocok",
     "mappingTitle": "Pesanan menunggu pencocokan item",
-    "mappingHelp": "Cocokkan setiap item dan tambahan mitra dengan menu Anda. Pesanan dilepas setelah semuanya cocok.",
+    "mappingHelp": "Cocokkan setiap item dan tambahan mitra dengan menu Anda. Pesanan dilepas setelah semuanya cocok. Jika produk punya varian, pilih satu. Buang pesanan yang tidak Anda inginkan.",
     "chooseProduct": "Pilih produk",
     "matchRelease": "Cocokkan dan lepas",
     "useSuggestion": "Gunakan {product}",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "Pesanan mitra dijeda: offline. Mitra dapat menolak pesanan yang belum diterima.",
     "chooseAddon": "Pilih tambahan",
     "chooseProductFirst": "Pilih produknya dulu",
+    "discardOrder": "Buang pesanan",
+    "discardConfirm": "Buang pesanan {order}? Pesanan tidak akan muncul lagi, meski dikirim ulang.",
     "noAddons": "Tidak ada tambahan yang cocok untuk semua produk terpilih. Tambahkan di Produk, lalu coba lagi.",
     "noneOption": "Tidak ada",
     "dispatchSettings": "Pengiriman pesanan",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "Pelanggan ini sudah memakai kupon ini.",
     "noItems": "Tidak ada item di pesanan ini yang bisa memakai kupon.",
     "belowMinimum": "Pesanan di bawah minimum untuk kupon ini."
+  },
+  "revfloNudge": {
+    "buttonAria": "Siapkan RevFlo di ponsel Anda",
+    "title": "Pantau toko dari ponsel",
+    "body": "RevFlo menampilkan penjualan langsung dan laporan di ponsel Anda. Pasangkan ponsel dengan komputer ini untuk memulai.",
+    "setUp": "Siapkan RevFlo",
+    "later": "Mungkin nanti",
+    "never": "Jangan tanya lagi",
+    "closeAria": "Tutup"
   }
 }

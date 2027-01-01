@@ -2,7 +2,7 @@
  * Partner add-on matching, delivery dispatch settings and the customer fee on dispatch. Partner
  * responses are mocked; no partner or network is needed.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import {
   getE2eToken,
@@ -31,6 +31,20 @@ const partner = (id: string, name: string) => ({
   credentials: {},
 });
 
+/** The routes the held-order list reads; `pending` is asked again on every reload. */
+async function mockHeld(page: Page, pending: () => unknown[], products: unknown[]) {
+  await page.route('**/api/partners', (route) =>
+    route.fulfill({ json: { partners: [partner('mock', 'Mock partner')] } }),
+  );
+  await page.route('**/api/partners/mappings/pending', (route) =>
+    route.fulfill({ json: { pending: pending() } }),
+  );
+  await page.route('**/api/partners/mappings/pending/suggestions', (route) =>
+    route.fulfill({ json: { suggestions: [] } }),
+  );
+  await page.route('**/api/products', (route) => route.fulfill({ json: { products } }));
+}
+
 test.describe('@ci-tier2 partner add-ons and dispatch', () => {
   let ordersLayoutBefore: E2EOrdersLayout;
 
@@ -46,53 +60,31 @@ test.describe('@ci-tier2 partner add-ons and dispatch', () => {
 
   test('staff match an unmatched add-on and release the order', async ({ page }) => {
     let resolved: unknown;
-    await page.route('**/api/partners', (route) =>
-      route.fulfill({ json: { partners: [partner('mock', 'Mock partner')] } }),
-    );
-    await page.route('**/api/partners/mappings/pending', (route) =>
-      route.fulfill({
-        json: {
-          pending: resolved
-            ? []
-            : [
-                {
-                  id: 'held-1',
-                  provider: 'mock',
-                  external_order_id: 'A-1',
-                  unmapped: [
-                    { kind: 'item', external_id: 'ext-latte', name: 'Partner latte' },
-                    {
-                      kind: 'modifier',
-                      external_id: 'ext-shot',
-                      name: 'Partner shot',
-                      items: [{ external_id: 'ext-latte', product_id: null }],
-                    },
-                  ],
-                },
-              ],
+    const held = {
+      id: 'held-1',
+      provider: 'mock',
+      external_order_id: 'A-1',
+      unmapped: [
+        { kind: 'item', external_id: 'ext-latte', name: 'Partner latte' },
+        {
+          kind: 'modifier',
+          external_id: 'ext-shot',
+          name: 'Partner shot',
+          items: [{ external_id: 'ext-latte', product_id: null }],
         },
-      }),
-    );
-    await page.route('**/api/partners/mappings/pending/suggestions', (route) =>
-      route.fulfill({ json: { suggestions: [] } }),
-    );
+      ],
+    };
+    await mockHeld(page, () => (resolved ? [] : [held]), [
+      {
+        id: 'p-latte',
+        name: 'Latte',
+        addon_groups: [{ id: 'g', name: 'Extras', addons: [{ id: 'a-shot', name: 'Shot' }] }],
+      },
+    ]);
     await page.route('**/api/partners/mappings/pending/held-1/resolve', (route) => {
       resolved = route.request().postDataJSON();
       return route.fulfill({ json: { result: { state: 'received' } } });
     });
-    await page.route('**/api/products', (route) =>
-      route.fulfill({
-        json: {
-          products: [
-            {
-              id: 'p-latte',
-              name: 'Latte',
-              addon_groups: [{ id: 'g', name: 'Extras', addons: [{ id: 'a-shot', name: 'Shot' }] }],
-            },
-          ],
-        },
-      }),
-    );
     await page.goto(`${BASE}/settings?tab=integrations`);
     const addon = page.getByRole('combobox', { name: 'Partner shot' });
     await expect(addon).toBeDisabled();
@@ -109,6 +101,121 @@ test.describe('@ci-tier2 partner add-ons and dispatch', () => {
           { kind: 'modifier', external_id: 'ext-shot', addon_id: 'a-shot' },
         ],
       });
+    await expect(release).toHaveCount(0);
+  });
+
+  test('staff link a sized product by size, or discard the held order', async ({ page }) => {
+    let resolved: unknown;
+    let discarded = '';
+    let attempts = 0;
+    let answer: () => void = () => {};
+    let waiting = 0;
+    const waitForAnswer = () =>
+      new Promise<void>((resolve) => {
+        waiting += 1;
+        answer = resolve;
+      });
+    const held = (id: string) => ({
+      id,
+      provider: 'rappi',
+      external_order_id: id.toUpperCase(),
+      unmapped: [{ kind: 'item', external_id: `ext-${id}`, name: `Partner tea ${id}` }],
+    });
+    await mockHeld(
+      page,
+      () => [...(resolved ? [] : [held('a-1')]), ...(discarded ? [] : [held('b-2')])],
+      [
+        {
+          id: 'p-tea',
+          name: 'Tea',
+          variants: [
+            { id: 'v-small', name: 'Small' },
+            { id: 'v-large', name: 'Large' },
+          ],
+        },
+      ],
+    );
+    await page.route('**/api/partners/mappings/pending/a-1/resolve', async (route) => {
+      await waitForAnswer();
+      resolved = route.request().postDataJSON();
+      return route.fulfill({ json: { result: { state: 'received' } } });
+    });
+    await page.route('**/api/partners/mappings/pending/b-2/discard', async (route) => {
+      attempts += 1;
+      if (attempts === 1) {
+        await waitForAnswer();
+        return route.fulfill({
+          status: 409,
+          json: { error: 'This order is already in the inbox', code: 'already_received' },
+        });
+      }
+      discarded = route.request().method();
+      return route.fulfill({ json: { discarded: true } });
+    });
+    await page.goto(`${BASE}/settings?tab=integrations`);
+    const release = page.getByRole('button', { name: 'Match and release' });
+    const discard = page.getByRole('button', { name: 'Discard order' });
+    await expect(page.getByRole('combobox', { name: /Choose a variant/ })).toHaveCount(0);
+    await page
+      .getByRole('combobox', { name: 'Partner tea a-1', exact: true })
+      .selectOption('p-tea');
+    await expect(release.first()).toBeDisabled();
+    await page
+      .getByRole('combobox', { name: 'Partner tea a-1: Choose a variant' })
+      .selectOption({ label: 'Large' });
+    await release.first().click();
+    // Nothing else can be sent while the answer is on its way.
+    await expect(discard.first()).toBeDisabled();
+    await expect(release.first()).toBeDisabled();
+    await expect.poll(() => waiting).toBe(1);
+    answer();
+    await expect
+      .poll(() => resolved)
+      .toEqual({
+        mappings: [
+          { kind: 'item', external_id: 'ext-a-1', product_id: 'p-tea', variant_id: 'v-large' },
+        ],
+      });
+
+    await expect(discard).toHaveCount(1);
+    await expect(discard).toHaveAccessibleName('Discard order: B-2');
+    await discard.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('B-2');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(discarded).toBe('');
+    await discard.click();
+    await dialog.getByRole('button', { name: 'Discard order' }).click();
+    await expect.poll(() => waiting).toBe(2);
+    await expect(discard).toBeDisabled();
+    answer();
+    await expect(page.getByText('This order is already in the inbox')).toBeVisible();
+    await expect(discard).toBeEnabled();
+    await discard.click();
+    await dialog.getByRole('button', { name: 'Discard order' }).click();
+    await expect.poll(() => discarded).toBe('POST');
+    await expect(discard).toHaveCount(0);
+  });
+
+  test('a refused release reloads the held list', async ({ page }) => {
+    let refused = false;
+    const held = {
+      id: 'gone-1',
+      provider: 'rappi',
+      external_order_id: 'GONE-1',
+      unmapped: [{ kind: 'item', external_id: 'ext-gone', name: 'Partner gone' }],
+    };
+    await mockHeld(page, () => (refused ? [] : [held]), [{ id: 'p-latte', name: 'Latte' }]);
+    await page.route('**/api/partners/mappings/pending/gone-1/resolve', (route) => {
+      refused = true;
+      return route.fulfill({ status: 404, json: { error: 'No held order to fix' } });
+    });
+    await page.goto(`${BASE}/settings?tab=integrations`);
+    await page.getByRole('combobox', { name: 'Partner gone' }).selectOption('p-latte');
+    const release = page.getByRole('button', { name: 'Match and release' });
+    await release.click();
+    await expect(page.getByText('No held order to fix')).toBeVisible();
     await expect(release).toHaveCount(0);
   });
 

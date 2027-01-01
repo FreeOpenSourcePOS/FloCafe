@@ -4674,6 +4674,7 @@
     "sourceQr": "Kodi QR i tavolinës",
     "sourceApi": "API për integrim",
     "sourceSimulator": "Simuluar",
+    "sourceCustomApi": "API e personalizuar",
     "sourceOther": "Kanal tjetër",
     "received": "Marrë {time}",
     "expires": "Skadon {time}",
@@ -5872,7 +5873,7 @@
     "simulate": "Simulo një porosi",
     "simulateUnmatched": "Simulo porosi me artikull të pabarazuar",
     "mappingTitle": "Porosi që presin barazimin e artikujve",
-    "mappingHelp": "Barazo çdo artikull dhe shtesë të partnerit me menunë tënde. Porosia lirohet kur gjithçka të barazohet.",
+    "mappingHelp": "Barazo çdo artikull dhe shtesë të partnerit me menunë tënde. Porosia lirohet kur gjithçka të barazohet. Nëse një produkt ka variante, zgjidh një. Hidhe porosinë që nuk e do.",
     "chooseProduct": "Zgjidh një produkt",
     "matchRelease": "Barazo dhe liro",
     "useSuggestion": "Përdor {product}",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "Porositë e partnerëve janë pezulluar: jashtë linje. Partnerët mund të refuzojnë porositë e papranuara.",
     "chooseAddon": "Zgjidh një shtesë",
     "chooseProductFirst": "Zgjidh më parë produktin",
+    "discardOrder": "Hidhe porosinë",
+    "discardConfirm": "Të hidhet porosia {order}? Nuk do të kthehet, edhe nëse dërgohet përsëri.",
     "noAddons": "Asnjë shtesë nuk u përshtatet të gjitha produkteve të barazuara. Shtoje te Produktet dhe provo sërish.",
     "noneOption": "Asnjë",
     "dispatchSettings": "Dërgimi i porosive",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "Ky klient e ka përdorur tashmë këtë kupon.",
     "noItems": "Asnjë artikull në këtë porosi nuk pranon kupon.",
     "belowMinimum": "Porosia është nën minimumin për këtë kupon."
+  },
+  "revfloNudge": {
+    "buttonAria": "Konfiguroni RevFlo në telefon",
+    "title": "Shihni dyqanin në telefon",
+    "body": "RevFlo shfaq shitjet drejtpërdrejt dhe raportet në telefonin tuaj. Për të filluar, çiftoni një telefon me këtë kompjuter.",
+    "setUp": "Konfiguro RevFlo",
+    "later": "Ndoshta më vonë",
+    "never": "Mos pyet më",
+    "closeAria": "Mbyll"
   }
 }

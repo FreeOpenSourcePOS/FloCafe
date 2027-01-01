@@ -1018,6 +1018,11 @@ async function main() {
     2,
     'both the manual and the QR pairing are audited',
   );
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'revflo_activated'`)?.value,
+    '1',
+    'pairing marks the store as activated',
+  );
   assertEqualOrThrow(server.opens, 3, 'three codes were opened');
   result = await staff('POST', '/api/connect/pairing', owner.token, { revoke_all: true });
   assertEqualOrThrow(result.status, 429, 'showing codes is paced: a fourth in a burst is refused');
@@ -1080,6 +1085,21 @@ async function main() {
     '',
     'and its local name is forgotten',
   );
+  // A store whose pairing left no flag, name or audit row is recognised from its phone list.
+  const auditGuard = one(`SELECT sql FROM sqlite_master WHERE name = 'trg_audit_log_no_update'`);
+  const renameAction = (from: string, to: string) =>
+    db().prepare('UPDATE audit_log SET action = ? WHERE action = ?').run(to, from);
+  db().exec('DROP TRIGGER trg_audit_log_no_update');
+  renameAction('connect.device_paired', 'test.hidden');
+  db().prepare(`DELETE FROM settings WHERE key = 'revflo_activated'`).run();
+  await staff('GET', '/api/connect/devices', owner.token);
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'revflo_activated'`)?.value,
+    '1',
+    'listing a paired phone marks the store as activated',
+  );
+  renameAction('test.hidden', 'connect.device_paired');
+  db().exec(auditGuard.sql);
   assertEqualOrThrow(
     server.last('device.revoke')!.payload.device_id,
     device3,

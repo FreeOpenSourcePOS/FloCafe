@@ -4674,6 +4674,7 @@
     "sourceQr": "Msimbo wa QR wa meza",
     "sourceApi": "API ya muunganisho",
     "sourceSimulator": "Imeigwa",
+    "sourceCustomApi": "API maalum",
     "sourceOther": "Njia nyingine",
     "received": "Limepokelewa {time}",
     "expires": "Linaisha {time}",
@@ -5872,7 +5873,7 @@
     "simulate": "Igiza oda",
     "simulateUnmatched": "Igiza oda yenye bidhaa isiyolingana",
     "mappingTitle": "Oda zinazosubiri kulinganisha bidhaa",
-    "mappingHelp": "Linganisha kila bidhaa na nyongeza ya mshirika na menyu yako. Oda itaachiliwa vyote vikilinganishwa.",
+    "mappingHelp": "Linganisha kila bidhaa na nyongeza ya mshirika na menyu yako. Oda itaachiliwa vyote vikilinganishwa. Ikiwa bidhaa ina aina, chagua moja. Tupa agizo usilolitaka.",
     "chooseProduct": "Chagua bidhaa",
     "matchRelease": "Linganisha na uachilie",
     "useSuggestion": "Tumia {product}",
@@ -5908,6 +5909,8 @@
     "pausedOffline": "Maagizo ya washirika yamesitishwa: nje ya mtandao. Washirika wanaweza kukataa maagizo ambayo hayajakubaliwa.",
     "chooseAddon": "Chagua nyongeza",
     "chooseProductFirst": "Chagua bidhaa kwanza",
+    "discardOrder": "Tupa agizo",
+    "discardConfirm": "Utupe agizo {order}? Halitarudi, hata likitumwa tena.",
     "noAddons": "Hakuna nyongeza inayofaa bidhaa zote zilizolinganishwa. Iongeze kwenye Bidhaa, kisha ujaribu tena.",
     "noneOption": "Hakuna",
     "dispatchSettings": "Utumaji wa usafirishaji",
@@ -6109,5 +6112,14 @@
     "customerLimitReached": "Mteja huyu tayari ametumia kuponi hii.",
     "noItems": "Hakuna bidhaa kwenye oda hii inayokubali kuponi.",
     "belowMinimum": "Oda iko chini ya kiwango cha chini cha kuponi hii."
+  },
+  "revfloNudge": {
+    "buttonAria": "Weka RevFlo kwenye simu yako",
+    "title": "Ona duka lako kwenye simu",
+    "body": "RevFlo inaonyesha mauzo ya moja kwa moja na ripoti kwenye simu yako. Oanisha simu na kompyuta hii ili kuanza.",
+    "setUp": "Weka RevFlo",
+    "later": "Labda baadaye",
+    "never": "Usiulize tena",
+    "closeAria": "Funga"
   }
 }

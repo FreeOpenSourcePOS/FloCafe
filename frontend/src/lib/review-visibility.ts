@@ -16,12 +16,17 @@ function normalizePath(pathname: string | null): string {
   return path === '' ? '/' : path;
 }
 
+/** Kitchen, standalone and customer-facing screens carry no promotional buttons. */
+export function isNudgeHiddenRoute(pathname: string | null): boolean {
+  const path = normalizePath(pathname);
+  return HIDDEN_ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
+}
+
 /** The always-visible "Leave a review" button. Prompt state never enters here. */
 export function isReviewSurfaceVisible(input: ReviewVisibilityInput): boolean {
   if (!input.channelButton || !input.canManageSettings || input.demo) return false;
   if (input.cartItemCount > 0) return false;
-  const path = normalizePath(input.pathname);
-  return !HIDDEN_ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
+  return !isNudgeHiddenRoute(input.pathname);
 }
 
 export { isReviewSuppressedPath };

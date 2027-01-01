@@ -74,6 +74,7 @@ import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { usePosKeyboardShortcuts } from '@/hooks/usePosKeyboardShortcuts';
 import KeyboardShortcutsModal from '@/components/pos/KeyboardShortcutsModal';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
+import { blurPosSearch, isScanIntoSearch } from '@/lib/pos-search-focus';
 import { dispatchDemoOnboardingSignal } from '@/lib/onboarding';
 import { PosOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
 import { useTranslations } from 'use-intl';
@@ -2188,7 +2189,7 @@ export default function POSPage() {
     showTablePicker || anyOtherModalOpenExcludingPaymentQueue,
   );
 
-  useBarcodeScanner((code) => {
+  const handleScan = (code: string) => {
     if (code.startsWith('FLOCAFE-TICKET:')) {
       void handleLookupAndPayTicket(code);
       return;
@@ -2204,7 +2205,17 @@ export default function POSPage() {
     } else {
       toast.error(t('barcodeNotFound', { code }));
     }
-  }, !anyModalOpenExcludingPaymentQueue);
+  };
+  useBarcodeScanner(handleScan, !anyModalOpenExcludingPaymentQueue, (code, value) => {
+    if (!isScanIntoSearch(code, value, products)) return false;
+    setSearch('');
+    handleScan(code);
+    return true;
+  });
+  // The shortcuts help returns focus itself; other overlays may leave the search focused.
+  useEffect(() => {
+    if (anyModalOpen && !showKeyboardShortcutsModal) blurPosSearch();
+  }, [anyModalOpen, showKeyboardShortcutsModal]);
 
   const tablesLoaded = tables.length > 0;
   useEffect(() => {
@@ -4795,6 +4806,7 @@ export default function POSPage() {
                 setSelectedCategory={setSelectedCategory}
                 search={search}
                 setSearch={setSearch}
+                autoFocusSearch
                 currency={currency}
                 onProductClick={handleProductClick}
                 onScannedVariant={handleScannedVariant}

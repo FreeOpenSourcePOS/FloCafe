@@ -748,6 +748,42 @@
       "summary": "A fee that applies only when the customer pays by card, for example, is not built yet. General surcharges exist.",
       "keywords": ["card surcharge"],
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1666"]
+    },
+    {
+      "id": "pos-search-cursor",
+      "title": "The POS opens ready to type a dish or scan",
+      "status": "shipped",
+      "summary": "With a mouse or trackpad, the cursor is in the product search when the POS opens. Shortcuts still work while the search is empty. Touch screens do not pop up the keyboard.",
+      "version": "unreleased",
+      "keywords": ["search", "cursor", "barcode scanner", "keyboard shortcuts"],
+      "code": ["frontend/src/lib/pos-search-focus.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
+      ]
+    },
+    {
+      "id": "pos-search-clears-on-click",
+      "title": "Product search clears after you pick a dish",
+      "status": "shipped",
+      "summary": "Clicking or tapping a dish clears the product search, so you can type the next one straight away. A quantity such as 3* still applies to the dish you pick.",
+      "version": "unreleased",
+      "keywords": ["search", "clear search", "quantity"],
+      "code": ["frontend/src/components/pos/ProductGrid.tsx"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
+      ]
+    },
+    {
+      "id": "waiter-line-prices",
+      "title": "The waiter app shows each line's price",
+      "status": "shipped",
+      "summary": "In the Server App, each new and sent item in the current order shows its price. Cancelled items show no price.",
+      "version": "unreleased",
+      "keywords": ["waiter app", "server app", "line price", "order total"],
+      "code": ["frontend/src/components/pos/ServerAppSentLine.tsx"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
+      ]
     }
   ],
   "fixes": [

@@ -760,6 +760,33 @@ try {
   );
   assert.deepStrictEqual(searchUpdates, [''], '3*Coffee Enter clears search input');
 
+  // Card click: the quantity applies, then the search clears; a rejected click keeps the text.
+  for (const [search, quantity] of [
+    ['latte', 1],
+    ['3*latte', 3],
+    ['1.5*latte', null],
+  ] as const) {
+    const added: number[] = [];
+    const updates: string[] = [];
+    const clickTree = ProductGrid({
+      categories: [],
+      products: [coffeeProduct],
+      selectedCategory: null,
+      setSelectedCategory: () => undefined,
+      search: search === 'latte' ? 'Coff' : search.replace('latte', 'Coffee'),
+      setSearch: (s: string) => updates.push(s),
+      currency: 'USD',
+      onProductClick: (_product: unknown, qty: number) => added.push(qty),
+      onScannedVariant: () => undefined,
+      onScaledProduct: () => undefined,
+    });
+    const card = findByTestId(clickTree, 'pos-product-card');
+    assert.ok(card, `card renders for ${search}`);
+    (card.props.onClick as () => void)();
+    assert.deepStrictEqual(added, quantity === null ? [] : [quantity], `${search}: added`);
+    assert.deepStrictEqual(updates, quantity === null ? [] : [''], `${search}: search cleared`);
+  }
+
   function countByTestId(node: unknown, testId: string): number {
     if (Array.isArray(node)) {
       return node.reduce((sum, child) => sum + countByTestId(child, testId), 0);
@@ -2052,3 +2079,57 @@ console.log(
 }
 
 console.log('All POS keyboard shortcuts unit tests passed successfully.');
+
+console.log('Testing the idle POS search, scan routing and Server App line totals...');
+{
+  const { isIdlePosSearch, isScanIntoSearch } = require('../frontend/src/lib/pos-search-focus');
+  const { draftLineTotal } = require('../frontend/src/lib/server-app-line-totals');
+
+  const field = (value: string, marked = true) => ({
+    value,
+    getAttribute: (name: string) => (marked && name === 'data-pos-search' ? '' : null),
+  });
+  assert.strictEqual(isIdlePosSearch(field('')), true, 'empty POS search is idle');
+  assert.strictEqual(isIdlePosSearch(field('tea')), false, 'typed POS search keeps its keys');
+  assert.strictEqual(isIdlePosSearch(field('', false)), false, 'other empty inputs keep keys');
+
+  const products = [
+    { id: 'a', name: 'Cola', barcode: '890100200', variants: [] },
+    {
+      id: 'b',
+      name: 'Cheese',
+      sku: '12345',
+      sale_unit: 'kg',
+      allow_fractional_quantity: true,
+      variants: [],
+    },
+  ];
+  const scale = '211234500250';
+  for (const code of ['890100200', scale, '999999999', 'FLOCAFE-TICKET:7']) {
+    assert.strictEqual(isScanIntoSearch(code, code, products), true, `${code} is a scan`);
+  }
+  assert.strictEqual(isScanIntoSearch('890100200', 'col890100200', products), true);
+  assert.strictEqual(
+    isScanIntoSearch('890100200', '3*890100200', products),
+    false,
+    'a known code after 3* stays with the search so the quantity applies',
+  );
+  assert.strictEqual(isScanIntoSearch(scale, `3*${scale}`, products), false);
+  assert.strictEqual(isScanIntoSearch('999999999', '3*999999999', products), true);
+  assert.strictEqual(
+    isScanIntoSearch('+A123', 'A123', products),
+    true,
+    'a leading shortcut character consumed by the idle search',
+  );
+  assert.strictEqual(isScanIntoSearch('890100200', 'edited', products), false);
+
+  const line = {
+    quantity: 3,
+    product: { price: 100 },
+    variant: { price: '120' },
+    addons: [{ price: 10 }, { price: '5', quantity: 2 }],
+  };
+  assert.strictEqual(draftLineTotal(line), 420, 'variant price plus add-ons, times quantity');
+  assert.strictEqual(draftLineTotal({ quantity: 2, product: { price: '40' }, addons: [] }), 80);
+}
+console.log('✓ Idle search, scan routing and line total tests passed.');

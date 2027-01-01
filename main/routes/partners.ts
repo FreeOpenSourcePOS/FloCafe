@@ -25,6 +25,7 @@ import { startPartnerAutoDispatch } from '../services/partners/auto-dispatch';
 import { readDispatchSettings, saveDispatchSettings } from '../services/partners/dispatch-settings';
 import {
   ingestPartnerOrder,
+  discardPendingOrder,
   listPendingMappings,
   partnerOrderMetaFor,
   resolvePendingOrder,
@@ -293,6 +294,15 @@ router.post(
     res.json({
       result: await resolvePendingOrder(String(req.params.id), mappings),
     });
+  }),
+);
+
+router.post(
+  '/mappings/pending/:id/discard',
+  requirePermission('orders.status.update'),
+  handle((req, res) => {
+    discardPendingOrder(String(req.params.id));
+    res.json({ discarded: true });
   }),
 );
 

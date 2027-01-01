@@ -10,6 +10,7 @@ import {
   type ChannelOrderEdit,
   type ChannelRejectReason,
 } from '@shared/channel-orders';
+import { partnerById } from '@shared/partners';
 import { Button } from '@/components/ui/button';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -32,7 +33,12 @@ const STATUS_LABELS = {
   expired: 'statusExpired',
 } as const;
 
-const SOURCE_LABELS = { qr: 'sourceQr', api: 'sourceApi', simulator: 'sourceSimulator' } as const;
+const SOURCE_LABELS = {
+  qr: 'sourceQr',
+  api: 'sourceApi',
+  simulator: 'sourceSimulator',
+  'partner:custom_api': 'sourceCustomApi',
+} as const;
 
 export function ChannelOrderCard({
   order,
@@ -95,11 +101,14 @@ export function ChannelOrderCard({
       return quantities[index] !== item.quantity ? [{ index, quantity: quantities[index] }] : [];
     });
 
-  const source =
-    order.source === 'api' || order.source.startsWith('api:')
-      ? t('sourceApi')
-      : order.source in SOURCE_LABELS
-        ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
+  // A built-in partner shows its name; a connector the one on its key.
+  const partner = order.source.startsWith('partner:') ? order.source.slice('partner:'.length) : '';
+  const source = order.source.startsWith('api:')
+    ? t('sourceApi')
+    : order.source in SOURCE_LABELS
+      ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
+      : partner
+        ? (partnerById(partner)?.name ?? partner)
         : t('sourceOther');
   const where =
     order.order_type === 'dine_in'

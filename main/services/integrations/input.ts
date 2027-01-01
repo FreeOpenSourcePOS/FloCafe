@@ -28,6 +28,17 @@ export function textInput(value: unknown, field: string, max: number): string {
   return text;
 }
 
+export function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+  if (typeof value !== 'string' || !(allowed as readonly string[]).includes(value)) {
+    throw new IntegrationError(
+      400,
+      'invalid_request',
+      `${field} must be one of ${allowed.join(', ')}`,
+    );
+  }
+  return value as T;
+}
+
 export function optionalText(value: unknown, field: string, max: number): string | undefined {
   return value === undefined || value === null || value === ''
     ? undefined

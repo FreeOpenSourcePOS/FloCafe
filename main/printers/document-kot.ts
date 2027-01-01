@@ -39,6 +39,7 @@ import {
   kotStatusFallback,
   layoutStyledUnit,
   resolveKotTicketTime,
+  servedByText,
   shortKotOrderNumber,
   type DirectionalText,
   type KotDocument,
@@ -76,6 +77,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
       orderNumber: safeLine(order?.order_number),
       createdAt: resolveKotTicketTime(order, ticketItems, isReprint, isCancellation),
       tableName: safeLine(order?.table?.name),
+      staffName: safeLine(order?.staff_name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
       orderLabel: safeLine(order?.order_label).trim(),
@@ -319,6 +321,31 @@ function kotCancelledByLines(
   ];
 }
 
+/** Who took the order; wraps, and falls back like the other header names. */
+function kotServedByLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  const { servedBy } = header;
+  if (!servedBy) return [];
+  const { columns, language, arabicShaping, capabilities } = options;
+  const name = thermalSafeMetadataValue(servedBy.name.text, language, arabicShaping, capabilities);
+  const text = thermalSafeText(
+    servedByText(servedBy),
+    `Served by: ${name}`,
+    language,
+    arabicShaping,
+    capabilities,
+  );
+  const wrapped: string[] = [];
+  pushWrappedShapedLine(wrapped, text, columns, arabicShaping, language, capabilities);
+  // A wrapped line keeps its own text as raster source; a single line keeps the real name.
+  return wrapped.map((line) => ({
+    line,
+    source: wrapped.length === 1 ? servedByText(servedBy) : line,
+  }));
+}
+
 /** Feed before the cut for a layout; undefined keeps the standard feed. */
 export function kotCutFeedLines(layout: KotLayout | undefined): number | undefined {
   return layout === 'compact' ? COMPACT_KOT_CUT_FEED_LINES : undefined;
@@ -419,7 +446,11 @@ function compactKotHeaderLines(
       source: customer,
     });
   }
-  lines.push(...kotCancelledByLines(header, options), ...kotOrderNoteLines(header, options));
+  lines.push(
+    ...kotServedByLines(header, options),
+    ...kotCancelledByLines(header, options),
+    ...kotOrderNoteLines(header, options),
+  );
   return lines;
 }
 
@@ -649,6 +680,11 @@ function kotHeaderLines(
     );
     sourceLines?.push(`${labelOf(header.orderType!.label)}: ${header.orderType!.value.text}`);
     sourceControlLines?.push(lines.at(-1) ?? '');
+  }
+  for (const { line, source } of kotServedByLines(header, options)) {
+    lines.push(line);
+    sourceLines?.push(source);
+    sourceControlLines?.push(line);
   }
   if (header.customer) {
     const customer = thermalSafeText(

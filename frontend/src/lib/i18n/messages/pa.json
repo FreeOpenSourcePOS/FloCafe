@@ -1590,6 +1590,7 @@
     "pointsEarned": "ਕਮਾਏ ਪੁਆਇੰਟ",
     "pointsBalance": "ਪੁਆਇੰਟ ਬਕਾਇਆ",
     "pointsRedeemed": "ਵਰਤੇ ਗਏ ਪੁਆਇੰਟ",
+    "servedBy": "ਸੇਵਾ ਕਰਨ ਵਾਲਾ",
     "kot": {
       "title": "ਰਸੋਈ ਆਰਡਰ ਟਿਕਟ",
       "banner": "ਰਸੋਈ ਆਰਡਰ ਟਿਕਟ",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "ਟੇਬਲ ਨੰਬਰ",
     "showLargeOrderNumber": "ਵੱਡਾ ਅਤੇ ਗੂੜ੍ਹਾ ਆਰਡਰ ਨੰਬਰ",
     "showLargeOrderNumberHint": "ਆਸਾਨ ਆਰਡਰ ਪਿਕਅੱਪ ਅਤੇ ਪੁਸ਼ਟੀ ਲਈ ਗਾਹਕ ਰਸੀਦਾਂ ਅਤੇ ਕਿਚਨ ਟਿਕਟਾਂ (KOT) ਉੱਤੇ ਆਰਡਰ ਨੰਬਰ ਨੂੰ ਵੱਡੇ, ਗੂੜ੍ਹੇ ਬੈਨਰ ਵਿੱਚ ਪ੍ਰਿੰਟ ਕਰਦਾ ਹੈ।",
+    "showStaffName": "ਦਿਖਾਓ ਕਿ ਆਰਡਰ ਕਿਸ ਨੇ ਲਿਆ",
     "mergeIdenticalItems": "ਇੱਕੋ ਜਿਹੀਆਂ ਆਈਟਮਾਂ ਜੋੜੋ",
     "showTaxBreakdown": "ਟੈਕਸ ਵੇਰਵਾ",
     "showTaxId": "ਟੈਕਸ ID ਨੰਬਰ",

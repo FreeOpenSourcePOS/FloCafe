@@ -237,6 +237,8 @@ export interface Order {
   order_label?: string | null;
   /** Set only while printing a cancellation ticket. */
   kot_cancellation?: KotCancellation | null;
+  /** Who took the order; set only while printing it. */
+  staff_name?: string;
   special_instructions: string | null;
   online_platform?: string | null;
   external_order_id?: string | null;

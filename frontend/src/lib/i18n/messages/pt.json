@@ -1590,6 +1590,7 @@
     "pointsEarned": "Pontos ganhos",
     "pointsBalance": "Saldo de pontos",
     "pointsRedeemed": "Pontos resgatados",
+    "servedBy": "Atendido por",
     "kot": {
       "title": "Comanda de cozinha",
       "banner": "COMANDA DE COZINHA",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "Número da mesa",
     "showLargeOrderNumber": "Número do pedido grande e em negrito",
     "showLargeOrderNumberHint": "Imprime o número do pedido em um destaque grande e em negrito nos recibos de clientes e comandas de cozinha (KOT) para facilitar a retirada e conferência.",
+    "showStaffName": "Mostrar quem anotou o pedido",
     "mergeIdenticalItems": "Agrupar itens idênticos",
     "showTaxBreakdown": "Detalhamento de impostos",
     "showTaxId": "Número de Inscrição Fiscal",

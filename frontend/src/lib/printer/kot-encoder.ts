@@ -3,7 +3,8 @@ import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import type { Order } from '@/lib/types';
 import { LANGUAGES, type Language } from '@/lib/i18n/languages';
 import { orderLabelText } from '@print/order-label';
-import { columnsForReceiptPaperSize, displayCellWidth } from '@print/width';
+import { wrapToDisplayCells, columnsForReceiptPaperSize, displayCellWidth } from '@print/width';
+import { cleanStaffName } from '@print/staff-name';
 import {
   configureEncoderTextSize,
   layoutColumnsForTextSize,
@@ -167,6 +168,18 @@ export function buildKotBytes(
     ).newline();
   };
 
+  const writeServedBy = (): void => {
+    const name = cleanStaffName(order.staff_name);
+    if (!name) return;
+    const full = `${label('print.servedBy')}: ${name}`;
+    const fallback = `Served by: ${thermalSafeMetadataValue(name, language, arabicShaping, opts.capabilities)}`;
+    if (displayCellWidth(full) <= cols) {
+      writeKotHeaderText(full, fallback);
+      return;
+    }
+    for (const line of wrapToDisplayCells(full, cols)) writeKotHeaderText(line, line);
+  };
+
   // ── KOT Header ───────────────────────────────────────────────────────────────
   enc.initialize();
   configureEncoderTextSize(enc, textSize);
@@ -227,6 +240,7 @@ export function buildKotBytes(
     for (const line of compactKotMetaLines([table, type], cols, displayCellWidth)) {
       writeKotHeaderText(line, line);
     }
+    writeServedBy();
     enc.bold(false);
     if (order.customer) writeCustomer(order.customer.name);
   };
@@ -393,6 +407,7 @@ export function buildKotBytes(
     } else {
       writeKotHeaderText(localizedOrderType, fallbackOrderType);
     }
+    writeServedBy();
 
     if (order.customer) writeCustomer(order.customer.name);
 

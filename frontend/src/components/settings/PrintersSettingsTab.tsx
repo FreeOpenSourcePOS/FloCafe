@@ -127,6 +127,7 @@ export type PrintingForm = {
   billDeliveryShowCustomerPhoneAlways: boolean;
   billShowTableNumber: boolean;
   billShowLargeOrderNumber: boolean;
+  billShowStaffName: boolean;
   billMergeIdenticalItems: boolean;
 };
 
@@ -1223,6 +1224,7 @@ export function PrintersSettingsTab({
                   { label: t('showCustomerName'), key: 'billShowCustomerName' as const },
                   { label: t('showCustomerPhone'), key: 'billShowCustomerPhone' as const },
                   { label: t('showTableNumber'), key: 'billShowTableNumber' as const },
+                  { label: t('showStaffName'), key: 'billShowStaffName' as const },
                   {
                     label: t('showLargeOrderNumber'),
                     hint: t('showLargeOrderNumberHint'),

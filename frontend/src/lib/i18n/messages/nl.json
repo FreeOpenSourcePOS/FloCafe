@@ -1590,6 +1590,7 @@
     "pointsEarned": "Verdiende punten",
     "pointsBalance": "Puntensaldo",
     "pointsRedeemed": "Punten ingewisseld",
+    "servedBy": "Bediend door",
     "kot": {
       "title": "Keukenbestelbon",
       "banner": "KEUKENBESTELBON",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "Tafelnummer",
     "showLargeOrderNumber": "Groot vetgedrukt bestelnummer",
     "showLargeOrderNumberHint": "Drukt het bestelnummer af in een grote, vetgedrukte banner op klantbonnen en keukenbonnen (KOT) voor eenvoudig afhalen en controleren.",
+    "showStaffName": "Tonen wie de bestelling heeft opgenomen",
     "mergeIdenticalItems": "Identieke items samenvoegen",
     "showTaxBreakdown": "Belastingoverzicht",
     "showTaxId": "Belastingnummer",

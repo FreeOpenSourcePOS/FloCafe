@@ -95,9 +95,14 @@ import {
   Z_REPORT_LANGUAGE_POLICY_KEY,
   LANGUAGE_POLICY_SETTING_KEYS,
   defaultLanguagePolicySettingJson,
-  parseStoredLanguagePolicy,
   validateLanguagePolicySetting,
 } from '../lib/print-language-settings';
+import {
+  OPTIONAL_PRINTING_BOOLEAN_KEYS,
+  PRINTING_BATCH_KEYS,
+  PRINTING_BOOLEAN_KEYS,
+  printingShape,
+} from '../lib/printing-settings-shape';
 import { VALID_SERVICE_MODELS } from '../services/service-model';
 import {
   ChargeValidationError,
@@ -191,6 +196,8 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   printer_trim_decimals: 'false',
   auto_print_kot: 'false',
   kot_layout: 'classic',
+  bill_show_staff_name: 'false',
+  kot_show_staff_name: 'false',
   printer_arabic_shaping: 'false',
   split_checks_enabled: 'false',
   card_transaction_id_required: 'false',
@@ -315,6 +322,8 @@ function businessShape(s: Record<string, string>) {
     bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
     bill_merge_identical_items: s.bill_merge_identical_items !== 'false',
     kot_layout: normalizeKotLayout(s.kot_layout),
+    bill_show_staff_name: s.bill_show_staff_name === 'true',
+    kot_show_staff_name: s.kot_show_staff_name === 'true',
     bill_show_logo: s.bill_show_logo === 'true',
     receipt_logo: s.receipt_logo || '',
     receipt_logo_raster: s.receipt_logo_raster || '',
@@ -409,6 +418,7 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
       bill_show_customer_phone,
       bill_show_table_number,
       bill_show_large_order_number,
+      bill_show_staff_name,
       bill_merge_identical_items,
       bill_delivery_show_customer_phone_always,
       receipt_logo,
@@ -584,6 +594,7 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
         bill_show_customer_phone,
         bill_show_table_number,
         bill_show_large_order_number,
+        bill_show_staff_name: boolFlag(bill_show_staff_name),
         bill_merge_identical_items,
         bill_delivery_show_customer_phone_always,
         bill_show_logo: boolFlag(bill_show_logo),
@@ -2398,6 +2409,8 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'pos_item_sort',
   'item_note_mode',
   'kot_layout',
+  'bill_show_staff_name',
+  'kot_show_staff_name',
   'require_open_shift',
   'one_shift_per_staff',
   'auto_lock_minutes',
@@ -2479,92 +2492,6 @@ router.get(
     }
   },
 );
-
-const PRINTING_BOOLEAN_KEYS = [
-  'printer_trim_decimals',
-  'bill_show_name',
-  'bill_show_address',
-  'bill_show_phone',
-  'bill_show_tax_id',
-  'bill_show_tax_breakdown',
-  'bill_show_customer_name',
-  'bill_show_customer_phone',
-  'bill_show_table_number',
-  'bill_delivery_show_customer_phone_always',
-] as const;
-
-const OPTIONAL_PRINTING_BOOLEAN_KEYS = [
-  'bill_show_logo',
-  'bill_show_large_order_number',
-  'bill_merge_identical_items',
-  'auto_print_kot',
-  'printer_arabic_shaping',
-] as const;
-
-const PRINTING_BATCH_KEYS = new Set<string>([
-  ...PRINTING_BOOLEAN_KEYS,
-  ...OPTIONAL_PRINTING_BOOLEAN_KEYS,
-  BILL_LANGUAGE_POLICY_KEY,
-  KOT_LANGUAGE_POLICY_KEY,
-  Z_REPORT_LANGUAGE_POLICY_KEY,
-  'cash_drawer_pulse_enabled',
-  'cash_drawer_pulse_methods',
-]);
-
-function parseCashDrawerPulseMethods(raw: string | undefined): string[] {
-  if (!raw) return ['cash', 'card'];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return ['cash', 'card'];
-    const valid = parsed.filter(
-      (method: unknown): method is string => typeof method === 'string' && method.trim().length > 0,
-    );
-    return parsed.length > 0 && valid.length === 0 ? ['cash', 'card'] : valid;
-  } catch {
-    return ['cash', 'card'];
-  }
-}
-
-function printingShape(s: Record<string, string>) {
-  return {
-    auto_print_kot: s.auto_print_kot === 'true',
-    printer_arabic_shaping: s.printer_arabic_shaping === 'true',
-    printer_trim_decimals: s.printer_trim_decimals === 'true',
-    bill_language_policy: parseStoredLanguagePolicy(
-      BILL_LANGUAGE_POLICY_KEY,
-      s[BILL_LANGUAGE_POLICY_KEY],
-    ),
-    kot_language_policy: parseStoredLanguagePolicy(
-      KOT_LANGUAGE_POLICY_KEY,
-      s[KOT_LANGUAGE_POLICY_KEY],
-    ),
-    z_report_language_policy: s[Z_REPORT_LANGUAGE_POLICY_KEY]
-      ? parseStoredLanguagePolicy(Z_REPORT_LANGUAGE_POLICY_KEY, s[Z_REPORT_LANGUAGE_POLICY_KEY])
-      : null,
-    bill_show_logo: s.bill_show_logo === 'true',
-    bill_show_name: s.bill_show_name !== 'false',
-    bill_show_address: s.bill_show_address !== 'false',
-    bill_show_phone: s.bill_show_phone !== 'false',
-    bill_show_tax_id: s.bill_show_tax_id === 'true',
-    bill_show_tax_breakdown: s.bill_show_tax_breakdown !== 'false',
-    bill_show_customer_name: s.bill_show_customer_name !== 'false',
-    bill_show_customer_phone: s.bill_show_customer_phone !== 'false',
-    bill_delivery_show_customer_phone_always:
-      s.bill_delivery_show_customer_phone_always !== 'false',
-    bill_show_table_number: s.bill_show_table_number !== 'false',
-    bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
-    bill_merge_identical_items: s.bill_merge_identical_items !== 'false',
-    cash_drawer_pulse_enabled:
-      s.cash_drawer_pulse_enabled === 'true'
-        ? true
-        : s.cash_drawer_pulse_enabled === 'false'
-          ? false
-          : null,
-    cash_drawer_pulse_methods: parseCashDrawerPulseMethods(s.cash_drawer_pulse_methods),
-    kot_printing_enabled: s.kot_printing_enabled !== 'false',
-    kds_enabled: s.kds_enabled !== 'false',
-  };
-}
 
 router.get(
   '/printing',
@@ -2766,7 +2693,9 @@ router.put(
         req.params.key === 'card_transaction_id_required' ||
         req.params.key === 'multi_counter_enabled' ||
         req.params.key === 'scheduled_orders_enabled' ||
-        req.params.key === 'refund_manager_enabled'
+        req.params.key === 'refund_manager_enabled' ||
+        req.params.key === 'bill_show_staff_name' ||
+        req.params.key === 'kot_show_staff_name'
       ) {
         if (req.params.key === 'multi_counter_enabled') {
           const callerUser = (req as Request & { user?: { role?: string } }).user;

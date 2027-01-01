@@ -1590,6 +1590,7 @@
     "pointsEarned": "امتیازهای کسب‌شده",
     "pointsBalance": "موجودی امتیاز",
     "pointsRedeemed": "امتیازهای استفاده‌شده",
+    "servedBy": "پذیرایی توسط",
     "kot": {
       "title": "برگ سفارش آشپزخانه",
       "banner": "برگ سفارش آشپزخانه",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "شماره میز",
     "showLargeOrderNumber": "شماره سفارش بزرگ و پررنگ",
     "showLargeOrderNumberHint": "شماره سفارش را در یک کادر بزرگ و پررنگ روی رسید مشتری و برگه آشپزخانه (KOT) برای تحویل و بررسی آسان‌تر چاپ می‌کند.",
+    "showStaffName": "نمایش گیرنده سفارش",
     "mergeIdenticalItems": "ادغام اقلام یکسان",
     "showTaxBreakdown": "تفکیک مالیات",
     "showTaxId": "کد اقتصادی",

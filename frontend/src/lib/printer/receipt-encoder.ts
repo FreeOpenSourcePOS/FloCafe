@@ -18,7 +18,6 @@ import {
 import {
   columnsForReceiptPaperSize,
   displayCellWidth,
-  graphemeSegments,
   padToDisplayCells,
   truncateToDisplayCells,
 } from '@print/width';
@@ -66,6 +65,8 @@ import { concatBytes, encodeGsV0Band, rasterCapabilityEnabled } from '@print/ras
 import { formatItemHeading } from './item-heading';
 import { billLineItems } from '../../../../shared/bill-item-consolidation';
 import { splitCheckLabel } from '../../../../shared/split-check';
+import { col4Widths, colsForCol4, fitLabeledValue, type Col4Widths } from './col4-layout';
+import { servedByLines } from '@print/staff-name';
 
 export interface ReceiptOptions {
   /** 58 mm (32 cols) or 80 mm (42 cols). Default: 58 */
@@ -406,24 +407,6 @@ function buildReceiptEnvironment(
 }
 
 // 4-column layout helpers: [name, qty, rate, amount]
-type Col4Widths = [number, number, number, number];
-
-function col4Widths(cols: number): Col4Widths {
-  if (cols >= 48) return [20, 4, 11, 13];
-  if (cols < 32) {
-    const qtyWidth = 3;
-    const rateWidth = Math.max(4, Math.floor((cols - qtyWidth - 4) / 2));
-    const amountWidth = Math.max(4, cols - qtyWidth - 4 - rateWidth);
-    return [
-      Math.max(4, cols - qtyWidth - rateWidth - amountWidth),
-      qtyWidth,
-      rateWidth,
-      amountWidth,
-    ];
-  }
-  return [14, 3, 7, 8];
-}
-
 function resolveCol4Widths(
   cols: number,
   rows: Array<{ unitPrice?: number; amount: number }>,
@@ -538,30 +521,6 @@ function col4Rows(
   ];
 }
 
-function colsForCol4(widths: Col4Widths): number {
-  return widths.reduce((total, width) => total + width, 0);
-}
-
-function fitLabeledValue(label: string, value: string, cols: number): string[] {
-  const prefix = `${label}: `;
-  const valueWidth = Math.max(1, cols - displayCellWidth(prefix));
-  const lines: string[] = [];
-  let current = '';
-  let currentWidth = 0;
-  for (const grapheme of graphemeSegments(value)) {
-    const graphemeWidth = displayCellWidth(grapheme);
-    if (current && currentWidth + graphemeWidth > valueWidth) {
-      lines.push((lines.length === 0 ? prefix : '') + current);
-      current = '';
-      currentWidth = 0;
-    }
-    current += grapheme;
-    currentWidth += graphemeWidth;
-  }
-  if (current || lines.length === 0) lines.push((lines.length === 0 ? prefix : '') + current);
-  return lines;
-}
-
 // Classic template
 export function buildClassicReceiptBytes(
   bill: Bill,
@@ -662,6 +621,13 @@ export function buildClassicReceiptBytes(
       cols,
     );
     enc.bold(false).newline();
+  }
+  for (const line of servedByLines(
+    meta?.servedBy?.label.primary ?? '',
+    meta?.servedBy?.name.text,
+    cols,
+  )) {
+    safePrinterText(enc, line, warnings, false, arabicShaping, cols).newline();
   }
   if (customer?.heading) {
     enc.bold(true);
@@ -1210,6 +1176,13 @@ export function buildCompactReceiptBytes(
         cols,
       ).newline();
     }
+    for (const line of servedByLines(
+      meta.servedBy?.label.primary ?? '',
+      meta.servedBy?.name.text,
+      cols,
+    )) {
+      safePrinterText(enc, line, warnings, false, arabicShaping, undefined, cols).newline();
+    }
   }
   if (customer?.heading) {
     safePrinterText(
@@ -1714,6 +1687,13 @@ export function buildDetailedReceiptBytes(
       undefined,
       cols,
     ).newline();
+  }
+  for (const line of servedByLines(
+    printLabelResolver('print.servedBy', primaryLang),
+    order?.staff_name,
+    cols,
+  )) {
+    safePrinterText(enc, line, warnings, false, arabicShaping, undefined, cols).newline();
   }
 
   enc.rule({ style: 'single' });

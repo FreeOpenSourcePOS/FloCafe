@@ -220,6 +220,19 @@ narrow or enlarged paper profiles (such as 16-column extra-large KOT), the line 
 dropping sequence digits. Signed compliance pack receipts (`pluginReceiptLines`) intentionally omit
 the callout banner. The compact kitchen ticket has no banner: the setting sizes its footer number.
 
+### Who took the order
+
+`bill_show_staff_name` and `kot_show_staff_name` (both off by default) add a "Served by" line beside
+the table and order type on built-in and merchant receipts and on kitchen tickets. The name is
+`users.name` of `orders.user_id`, resolved by `main/services/order-staff-name.ts`: `printReceipt`,
+`prepareReceipt`, and `printKOT` set it on the order, and `usePrinter` asks
+`GET /api/printers/staff-name/:orderId` for browser and WebUSB prints. Only the name leaves the
+backend. There is no line for an order without a user or a name, for accepted channel orders (even
+when a staff member accepted them), or for integration API orders. A name the printer cannot print
+never costs the document: the line falls back or drops like other non-financial text, and a receipt
+that the rasterizer would then refuse is rendered again without it. Signed compliance pack receipts
+(`pluginReceiptLines`) and the payment ticket and delivery slips do not print it.
+
 ### Kitchen ticket layouts
 
 The business setting `kot_layout` (`classic` or `compact`, default `classic`) selects a built-in

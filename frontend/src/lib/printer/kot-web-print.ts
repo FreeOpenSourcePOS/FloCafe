@@ -8,6 +8,7 @@ import { directionalText, type DirectionalText } from '@print/document';
 import { isKotItemPrintable, kotStatusConcept } from '@print/kot-items';
 import { containsRtlScript } from '@print/direction';
 import { orderLabelText } from '@print/order-label';
+import { cleanStaffName } from '@print/staff-name';
 import { shortKotOrderNumber, type KotLayout } from '@print/kot-layout';
 import { resolveKotTicketTime } from '@print/kot-time';
 import { normalizePrinterTextSize, type PrinterTextSize } from '@print/text-size';
@@ -264,6 +265,10 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
   const customerHtml = order.customer?.name
     ? `<p style="margin:2px 0;">${escapeHtml(tr('pos.customer'))}: ${directionalValue(directionalText(String(order.customer.name), base), base)}</p>`
     : '';
+  const staffName = cleanStaffName(order.staff_name);
+  const servedByHtml = staffName
+    ? `<p style="margin:2px 0;">${escapeHtml(tr('print.servedBy'))}: ${directionalValue(directionalText(staffName, base), base)}</p>`
+    : '';
   const cancelledBy = opts.isCancellation ? order.kot_cancellation?.by : '';
   const cancelledByHtml = cancelledBy
     ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.cancelledBy'))}: ${directionalValue(directionalText(cancelledBy, base), base)}</p>`
@@ -293,6 +298,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
       ${statusBanner}
       <p style="margin:0;text-align:center;">${escapeHtml(printedAt)}</p>${orderLabelHtml}
       ${meta ? `<p style="margin:0;font-weight:bold;">${meta}</p>` : ''}
+      ${servedByHtml}
       ${customerHtml}
       ${cancelledByHtml}
       ${notesHtml}
@@ -313,6 +319,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
       <p style="margin:2px 0;font-weight:bold;">${formatOrderNumberLabel(tr('pos.orderNumber'), orderNumber, base)}</p>${orderLabelHtml}
       ${tableHtml ? `<p style="margin:2px 0;">${tableHtml}</p>` : ''}
       ${orderType ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.type'))}: ${escapeHtml(orderType)}</p>` : ''}
+      ${servedByHtml}
       ${customerHtml}
       <p style="margin:2px 0;">${escapeHtml(`${tr('print.time')}: ${formatTime(createdAt, locale, timezone ? { timeZone: timezone } : undefined)}`)}</p>
       ${cancelledByHtml}

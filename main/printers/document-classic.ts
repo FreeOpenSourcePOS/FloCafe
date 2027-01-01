@@ -8,7 +8,7 @@ import {
   resolveTenantCurrency,
 } from '../countries';
 import { resolveTaxComponents } from '../services/tax-components';
-import { partnerLinesOf, pushWrappedDetails } from './document-detail-lines';
+import { partnerLinesOf, pushWrappedDetails, servedByReceiptLines } from './document-detail-lines';
 import { printLabel, isGeneratedPrintLanguage } from '../print/print-labels.generated';
 import type { PrintConceptId } from '../../shared/print/concepts';
 import type { PrinterCutMode } from './profiles';
@@ -134,6 +134,7 @@ export function buildBillPrintData(
       orderNumber: safeLine(order?.order_number),
       createdAt: String(order?.created_at ?? ''),
       tableName: safeLine(order?.table?.name),
+      staffName: safeLine(order?.staff_name),
       onlinePlatform: safeLine(order?.online_platform),
       externalOrderId: safeLine(order?.external_order_id),
       deliveryAddress: safeMultiline(order?.delivery_address),
@@ -728,6 +729,11 @@ export function renderBillDocumentToClassicLines(
           segment.sourceLines.main.push(
             block.table.label.primary.replace('{name}', block.table.name.text),
           );
+          segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
+        }
+        for (const line of servedByReceiptLines(block.servedBy, cols, options)) {
+          segment.main.push('{CENTER}' + line + '{/CENTER}');
+          segment.sourceLines.main.push(line);
           segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
         }
         segment.main.push(dash);

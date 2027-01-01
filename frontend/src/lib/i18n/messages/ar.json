@@ -1590,6 +1590,7 @@
     "pointsEarned": "النقاط المكتسبة",
     "pointsBalance": "رصيد النقاط",
     "pointsRedeemed": "النقاط التي تم استبدالها",
+    "servedBy": "قام بالخدمة",
     "kot": {
       "title": "بطاقة طلب المطبخ",
       "banner": "بطاقة طلب المطبخ",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "رقم الطاولة",
     "showLargeOrderNumber": "رقم الطلب بخط كبير وعريض",
     "showLargeOrderNumberHint": "يطبع رقم الطلب في لافتة كبيرة وعريضة على إيصالات العملاء وتذاكر المطبخ لتسهيل استلام الطلبات والتحقق منها.",
+    "showStaffName": "إظهار من أخذ الطلب",
     "mergeIdenticalItems": "دمج العناصر المتطابقة",
     "showTaxBreakdown": "تفاصيل الضرائب",
     "showTaxId": "رقم التعريف الضريبي",

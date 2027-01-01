@@ -1590,6 +1590,7 @@
     "pointsEarned": "कमावलेले पॉइंट्स",
     "pointsBalance": "पॉइंट्स शिल्लक",
     "pointsRedeemed": "वापरलेले पॉइंट्स",
+    "servedBy": "सेवा देणारे",
     "kot": {
       "title": "किचन ऑर्डर तिकीट",
       "banner": "किचन ऑर्डर तिकीट",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "टेबल क्रमांक",
     "showLargeOrderNumber": "मोठा आणि ठळक ऑर्डर क्रमांक",
     "showLargeOrderNumberHint": "ऑर्डर सहज घेण्यासाठी आणि पडताळणीसाठी ग्राहकांच्या पावत्या आणि किचन तिकिटांवर (KOT) ऑर्डर क्रमांक मोठ्या, ठळक बॅनरमध्ये छापतो.",
+    "showStaffName": "ऑर्डर कोणी घेतली ते दाखवा",
     "mergeIdenticalItems": "सारखे आयटम एकत्र करा",
     "showTaxBreakdown": "कर तपशील",
     "showTaxId": "कर नोंदणी क्रमांक (Tax ID)",

@@ -1590,6 +1590,7 @@
     "pointsEarned": "獲得積分",
     "pointsBalance": "積分餘額",
     "pointsRedeemed": "兌換積分",
+    "servedBy": "服務人員",
     "kot": {
       "title": "廚房訂單",
       "banner": "廚房訂單",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "桌台編號",
     "showLargeOrderNumber": "大號粗體訂單編號",
     "showLargeOrderNumberHint": "在顧客收據與廚房工單 (KOT) 上以大號粗體橫幅列印訂單編號，方便取餐與核對。",
+    "showStaffName": "顯示點餐人員",
     "mergeIdenticalItems": "合併相同品項",
     "showTaxBreakdown": "稅費明細",
     "showTaxId": "稅號",

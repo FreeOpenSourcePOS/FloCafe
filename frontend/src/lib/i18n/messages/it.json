@@ -1590,6 +1590,7 @@
     "pointsEarned": "Punti guadagnati",
     "pointsBalance": "Saldo punti",
     "pointsRedeemed": "Punti riscattati",
+    "servedBy": "Servito da",
     "kot": {
       "title": "Biglietto ordine di cucina",
       "banner": "BIGLIETTO ORDINE DI CUCINA",
@@ -2704,6 +2705,7 @@
     "showTableNumber": "Numero tavolo",
     "showLargeOrderNumber": "Numero d'ordine grande in grassetto",
     "showLargeOrderNumberHint": "Stampa il numero d'ordine in un banner grande e in grassetto sulle ricevute dei clienti e sulle comande cucina (KOT) per facilitare il ritiro e la verifica.",
+    "showStaffName": "Mostra chi ha preso l'ordine",
     "mergeIdenticalItems": "Unisci articoli identici",
     "showTaxBreakdown": "Dettaglio imposte",
     "showTaxId": "Partita IVA",

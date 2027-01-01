@@ -1590,6 +1590,7 @@
     "pointsEarned": "Pikët e fituara",
     "pointsBalance": "Bilanci i pikëve",
     "pointsRedeemed": "Pikët e përdorura",
+    "servedBy": "Shërbyer nga",
     "kot": {
       "title": "Porosi kuzhine",
       "banner": "POROSI E KUZHINËS",
@@ -2715,6 +2716,7 @@
     "showTableNumber": "Numri i tavolinës",
     "showLargeOrderNumber": "Numri i porosisë i madh dhe i trashë",
     "showLargeOrderNumberHint": "Printon numrin e porosisë në një baner të madh e të trashë në faturat e klientit dhe biletat e kuzhinës (KOT) për marrje dhe verifikim të lehtë.",
+    "showStaffName": "Shfaq kush e mori porosinë",
     "mergeIdenticalItems": "Bashko artikujt identikë",
     "showTaxBreakdown": "Ndarja e taksave",
     "showTaxId": "Numri i ID-së tatimore",

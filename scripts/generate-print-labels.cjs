@@ -105,6 +105,7 @@ const PRINT_NAMESPACE_KEYS = [
   'print.kot.banner',
   'print.kot.cancelled',
   'print.kot.cancelledBy',
+  'print.servedBy',
   'print.kot.station',
   'print.kot.type',
   'print.kot.noPendingItems',

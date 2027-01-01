@@ -6121,5 +6121,44 @@
     "later": "以后再说",
     "never": "不再询问",
     "closeAria": "关闭"
+  },
+  "roadmap": {
+    "title": "发展路线图",
+    "close": "关闭",
+    "search": "搜索",
+    "tabs": {
+      "vote": "投票",
+      "planned": "已计划",
+      "shipped": "已发布"
+    },
+    "loading": "加载中",
+    "loadFailed": "无法加载路线图。",
+    "tryAgain": "重试",
+    "noMatches": "没有找到匹配的内容。",
+    "empty": "这里还没有内容。",
+    "emptyCloudOff": "开启云服务后，列表将显示在这里。",
+    "inProgress": "进行中",
+    "upvote": "投票支持{title}",
+    "stores": "{count, plural, other {# 家门店}}",
+    "countsFrom": "您的投票已保存，将从 {date} 起计入。",
+    "previous": "上一页",
+    "next": "下一页",
+    "pageOf": "第 {page} 页，共 {total} 页",
+    "cloudOffManager": "开启云服务即可投票",
+    "cloudOffStaff": "请店主开启云服务后即可投票",
+    "openSettings": "打开设置",
+    "offlineNotice": "离线模式开启期间无法投票。",
+    "unreachableNotice": "无法连接路线图，当前显示上次保存的列表。",
+    "footer": "投票帮助我们决定开发什么，但并不代表承诺。",
+    "errors": {
+      "generic": "您的投票未保存，请重试。",
+      "cloud_off": "云服务已关闭，因此您的投票未保存。",
+      "offline": "离线模式已开启，因此您的投票未保存。",
+      "unreachable": "无法连接路线图，因此您的投票未保存。",
+      "feature_not_found": "此功能已不在列表中。",
+      "voting_closed": "此功能的投票已结束。",
+      "vote_limit_reached": "无法再添加投票。",
+      "rate_limited": "点击次数过多，请稍后再试。"
+    }
   }
 }

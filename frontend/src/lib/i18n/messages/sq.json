@@ -6121,5 +6121,44 @@
     "later": "Ndoshta më vonë",
     "never": "Mos pyet më",
     "closeAria": "Mbyll"
+  },
+  "roadmap": {
+    "title": "Plani i zhvillimit",
+    "close": "Mbyll",
+    "search": "Kërko",
+    "tabs": {
+      "vote": "Voto",
+      "planned": "Të planifikuara",
+      "shipped": "Të publikuara"
+    },
+    "loading": "Po ngarkohet",
+    "loadFailed": "Plani i zhvillimit nuk u ngarkua.",
+    "tryAgain": "Provo përsëri",
+    "noMatches": "Nuk u gjet asgjë për kërkimin tuaj.",
+    "empty": "Këtu nuk ka ende asgjë.",
+    "emptyCloudOff": "Lista do të shfaqet këtu kur shërbimet cloud të jenë aktive.",
+    "inProgress": "Në punë e sipër",
+    "upvote": "Voto për {title}",
+    "stores": "{count, plural, one {# dyqan} other {# dyqane}}",
+    "countsFrom": "Votat tuaja ruhen dhe do të numërohen nga {date}.",
+    "previous": "Mëparshme",
+    "next": "Tjetra",
+    "pageOf": "Faqja {page} nga {total}",
+    "cloudOffManager": "Aktivizoni shërbimet cloud për të votuar",
+    "cloudOffStaff": "Kërkojini pronarit të aktivizojë shërbimet cloud për të votuar",
+    "openSettings": "Hap cilësimet",
+    "offlineNotice": "Votimi nuk është i mundur ndërsa modaliteti pa internet është aktiv.",
+    "unreachableNotice": "Plani i zhvillimit nuk u arrit. Po shfaqet lista e fundit e ruajtur.",
+    "footer": "Votat na ndihmojnë të vendosim çfarë të ndërtojmë. Ato nuk janë premtim.",
+    "errors": {
+      "generic": "Vota juaj nuk u ruajt. Provoni përsëri.",
+      "cloud_off": "Shërbimet cloud janë joaktive, prandaj vota juaj nuk u ruajt.",
+      "offline": "Modaliteti pa internet është aktiv, prandaj vota juaj nuk u ruajt.",
+      "unreachable": "Plani i zhvillimit nuk u arrit, prandaj vota juaj nuk u ruajt.",
+      "feature_not_found": "Kjo veçori nuk është më në listë.",
+      "voting_closed": "Votimi për këtë veçori është mbyllur.",
+      "vote_limit_reached": "Nuk mund të shtohen më vota.",
+      "rate_limited": "Shumë prekje. Prisni pak dhe provoni përsëri."
+    }
   }
 }

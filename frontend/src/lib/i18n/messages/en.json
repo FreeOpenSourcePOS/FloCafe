@@ -6121,5 +6121,44 @@
     "later": "Maybe later",
     "never": "Don't ask again",
     "closeAria": "Close"
+  },
+  "roadmap": {
+    "title": "Roadmap",
+    "close": "Close",
+    "search": "Search",
+    "tabs": {
+      "vote": "Vote",
+      "planned": "Planned",
+      "shipped": "Shipped"
+    },
+    "loading": "Loading",
+    "loadFailed": "Could not load the roadmap.",
+    "tryAgain": "Try again",
+    "noMatches": "Nothing found for your search.",
+    "empty": "Nothing here yet.",
+    "emptyCloudOff": "The list will show here once cloud services are on.",
+    "inProgress": "In progress",
+    "upvote": "Vote for {title}",
+    "stores": "{count, plural, one {# store} other {# stores}}",
+    "countsFrom": "Your votes are saved and will count from {date}.",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {total}",
+    "cloudOffManager": "Turn on cloud services to vote",
+    "cloudOffStaff": "Ask the owner to turn on cloud services to vote",
+    "openSettings": "Open settings",
+    "offlineNotice": "Voting is not available while Offline mode is on.",
+    "unreachableNotice": "The roadmap could not be reached. Showing the last saved list.",
+    "footer": "Votes help us decide what to build. They aren't a promise.",
+    "errors": {
+      "generic": "Your vote was not saved. Please try again.",
+      "cloud_off": "Cloud services are off, so your vote was not saved.",
+      "offline": "Offline mode is on, so your vote was not saved.",
+      "unreachable": "The roadmap could not be reached, so your vote was not saved.",
+      "feature_not_found": "This feature is no longer on the list.",
+      "voting_closed": "Voting has closed for this feature.",
+      "vote_limit_reached": "No more votes can be added.",
+      "rate_limited": "Too many taps. Wait a moment and try again."
+    }
   }
 }

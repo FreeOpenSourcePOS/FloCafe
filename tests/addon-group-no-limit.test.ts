@@ -28,6 +28,7 @@ process.env.JWT_SECRET = 'addon-group-no-limit-secret';
 
 const request = require('supertest');
 const express = require('express');
+const expressRateLimit = require('express-rate-limit');
 const { initTestDb, seedOwnerUser, closeDatabase } = require('./helpers/test-setup');
 const { upsertSettings } = require('../main/db');
 const { requireAuth } = require('../main/server');
@@ -50,6 +51,7 @@ async function main() {
   upsertSettings({ scheduled_orders_enabled: 'true' });
   const app = express();
   app.use(express.json());
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use(requireAuth);
   app.use(changeContextMiddleware('pos'));
   registerRoutes(app);

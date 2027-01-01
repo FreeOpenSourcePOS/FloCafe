@@ -272,7 +272,7 @@ Consulte o [guia de pacotes fiscais](../../docs/reference/tax-packs.md) para det
 
 ## Desenvolvimento
 
-O ambiente local de desenvolvimento requer Node.js 22.12 ou superior:
+O ambiente local de desenvolvimento requer Node.js 22.22.2 ou superior:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

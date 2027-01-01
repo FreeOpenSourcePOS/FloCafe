@@ -57,7 +57,7 @@ Draft PRs are welcome for sharing early prototypes, demonstrating bug reproducti
 
 ## Set up a development copy
 
-FloCafe requires **Node.js 22 or later** and npm. On Windows, [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (with the "Desktop development with C++" workload) is recommended for compiling native modules such as SQLite.
+FloCafe requires **Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 and later**, plus npm. On Windows, [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (with the "Desktop development with C++" workload) is recommended for compiling native modules such as SQLite.
 
 ```sh
 # Clone your fork

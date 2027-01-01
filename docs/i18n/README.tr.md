@@ -272,7 +272,7 @@ Ayrıntılar için [vergi paketleri geliştirici kılavuzuna](../../docs/referen
 
 ## Geliştirme
 
-Yerel geliştirme ortamı için Node.js 22.12 veya üzeri gerekir:
+Yerel geliştirme ortamı için Node.js 22.22.2 veya üzeri gerekir:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

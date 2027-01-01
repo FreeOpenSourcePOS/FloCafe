@@ -282,7 +282,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 
 ## التطوير
 
-يتطلب التطوير المحلي Node.js 22.12 أو أحدث:
+يتطلب التطوير المحلي Node.js 22.22.2 أو أحدث:
 
 <div dir="ltr">
 

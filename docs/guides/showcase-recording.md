@@ -31,7 +31,7 @@ The script also captures the hero POS screenshot at `docs/images/flo-cafe-pos.we
 
 Before running the showcase pipeline, ensure:
 
-- **Node.js:** version 22.12.0 or higher.
+- **Node.js:** 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 and later.
 - **FFmpeg:** installed and available on `PATH` (or at `/opt/homebrew/bin/ffmpeg`).
 - **Compiled application:** backend and static frontend must be compiled:
 

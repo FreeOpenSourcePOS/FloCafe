@@ -272,7 +272,7 @@ FloCafeは汎用税計算エンジンを内蔵し、地域ルール・税区分�
 
 ## 開発
 
-ローカル開発環境にはNode.js 22.12以降が必要です：
+ローカル開発環境にはNode.js 22.22.2以降が必要です：
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

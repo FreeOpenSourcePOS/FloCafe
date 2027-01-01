@@ -272,7 +272,7 @@ Xem chi tiết về tạo, kiểm thử và cấu trúc gói thuế tại [hư�
 
 ## Phát triển
 
-Môi trường phát triển cục bộ yêu cầu Node.js 22.12 trở lên:
+Môi trường phát triển cục bộ yêu cầu Node.js 22.22.2 trở lên:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

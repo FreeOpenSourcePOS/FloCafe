@@ -272,7 +272,7 @@ FloCafe 内置通用税务计算引擎，支持签名且版本化的纯数据区
 
 ## 开发
 
-本地开发需要 Node.js 22.12 或更高版本：
+本地开发需要 Node.js 22.22.2 或更高版本：
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

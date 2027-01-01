@@ -3,7 +3,7 @@
   "version": "3.22.12",
   "description": "Free, open-source, offline-first restaurant POS with KDS, SQLite, and thermal printer support.",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "main": "dist/main/index.js",
   "scripts": {

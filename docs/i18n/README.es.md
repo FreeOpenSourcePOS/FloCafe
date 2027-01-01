@@ -272,7 +272,7 @@ Consulta la [guía de paquetes fiscales](../../docs/reference/tax-packs.md) para
 
 ## Desarrollo
 
-Para configurar un entorno local de desarrollo se requiere Node.js 22.12 o posterior:
+Para configurar un entorno local de desarrollo se requiere Node.js 22.22.2 o posterior:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

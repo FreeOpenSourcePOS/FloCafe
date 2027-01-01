@@ -6123,5 +6123,44 @@
     "later": "Wataƙila daga baya",
     "never": "Kada a sake tambaya",
     "closeAria": "Rufe"
+  },
+  "roadmap": {
+    "title": "Taswirar Ci Gaba",
+    "close": "Rufe",
+    "search": "Bincika",
+    "tabs": {
+      "vote": "Kaɗa ƙuri’a",
+      "planned": "An tsara",
+      "shipped": "An fitar"
+    },
+    "loading": "Ana lodawa",
+    "loadFailed": "Ba a iya loda taswirar ci gaba ba.",
+    "tryAgain": "Sake gwadawa",
+    "noMatches": "Ba a sami komai ga bincikenka ba.",
+    "empty": "Babu komai a nan tukuna.",
+    "emptyCloudOff": "Jerin zai bayyana a nan idan an kunna ayyukan girgije.",
+    "inProgress": "Ana kan yi",
+    "upvote": "Kaɗa wa {title} ƙuri’a",
+    "stores": "{count, plural, one {shago #} other {shaguna #}}",
+    "countsFrom": "An ajiye ƙuri’unka kuma za a fara ƙirga su daga {date}.",
+    "previous": "Na baya",
+    "next": "Na gaba",
+    "pageOf": "Shafi {page} cikin {total}",
+    "cloudOffManager": "Kunna ayyukan girgije don kaɗa ƙuri’a",
+    "cloudOffStaff": "Nemi mai shago ya kunna ayyukan girgije don kaɗa ƙuri’a",
+    "openSettings": "Buɗe saituna",
+    "offlineNotice": "Ba za a iya kaɗa ƙuri’a ba yayin da yanayin ba intanet yake kunne.",
+    "unreachableNotice": "Ba a iya isa ga taswirar ci gaba ba. Ana nuna jerin ƙarshe da aka ajiye.",
+    "footer": "Ƙuri’u suna taimaka mana mu yanke abin da za mu gina. Ba alkawari ba ne.",
+    "errors": {
+      "generic": "Ba a ajiye ƙuri’arka ba. Sake gwadawa.",
+      "cloud_off": "Ayyukan girgije a kashe suke, don haka ba a ajiye ƙuri’arka ba.",
+      "offline": "Yanayin ba intanet yana kunne, don haka ba a ajiye ƙuri’arka ba.",
+      "unreachable": "Ba a iya isa ga taswirar ci gaba ba, don haka ba a ajiye ƙuri’arka ba.",
+      "feature_not_found": "Wannan fasalin ba ya cikin jerin yanzu.",
+      "voting_closed": "An rufe kaɗa ƙuri’a ga wannan fasalin.",
+      "vote_limit_reached": "Ba za a iya ƙara ƙuri’u ba.",
+      "rate_limited": "An danna sau da yawa. Ɗan jira sannan ka sake gwadawa."
+    }
   }
 }

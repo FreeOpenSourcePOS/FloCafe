@@ -6123,5 +6123,44 @@
     "later": "Plus tard",
     "never": "Ne plus demander",
     "closeAria": "Fermer"
+  },
+  "roadmap": {
+    "title": "Feuille de route",
+    "close": "Fermer",
+    "search": "Rechercher",
+    "tabs": {
+      "vote": "Voter",
+      "planned": "Prévu",
+      "shipped": "Livré"
+    },
+    "loading": "Chargement",
+    "loadFailed": "Impossible de charger la feuille de route.",
+    "tryAgain": "Réessayer",
+    "noMatches": "Aucun résultat pour votre recherche.",
+    "empty": "Rien pour le moment.",
+    "emptyCloudOff": "La liste s’affichera ici une fois les services infonuagiques activés.",
+    "inProgress": "En cours",
+    "upvote": "Voter pour {title}",
+    "stores": "{count, plural, one {# commerce} other {# commerces}}",
+    "countsFrom": "Vos votes sont enregistrés et compteront à partir du {date}.",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "pageOf": "Page {page} sur {total}",
+    "cloudOffManager": "Activez les services infonuagiques pour voter",
+    "cloudOffStaff": "Demandez au propriétaire d’activer les services infonuagiques pour voter",
+    "openSettings": "Ouvrir les paramètres",
+    "offlineNotice": "Le vote n’est pas disponible tant que le mode hors ligne est activé.",
+    "unreachableNotice": "La feuille de route est inaccessible. La dernière liste enregistrée est affichée.",
+    "footer": "Les votes nous aident à choisir quoi développer. Ce n’est pas une promesse.",
+    "errors": {
+      "generic": "Votre vote n’a pas été enregistré. Veuillez réessayer.",
+      "cloud_off": "Les services infonuagiques sont désactivés : votre vote n’a pas été enregistré.",
+      "offline": "Le mode hors ligne est activé : votre vote n’a pas été enregistré.",
+      "unreachable": "La feuille de route est inaccessible : votre vote n’a pas été enregistré.",
+      "feature_not_found": "Cette fonctionnalité ne figure plus dans la liste.",
+      "voting_closed": "Le vote est clos pour cette fonctionnalité.",
+      "vote_limit_reached": "Impossible d’ajouter d’autres votes.",
+      "rate_limited": "Trop de pressions. Patientez un instant et réessayez."
+    }
   }
 }

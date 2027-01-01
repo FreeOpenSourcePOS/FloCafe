@@ -272,7 +272,7 @@ Weitere Informationen enthält der [Entwicklerleitfaden für Steuerpakete](../..
 
 ## Entwicklung
 
-Für die lokale Entwicklung ist Node.js 22.12 oder neuer erforderlich:
+Für die lokale Entwicklung ist Node.js 22.22.2 oder neuer erforderlich:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

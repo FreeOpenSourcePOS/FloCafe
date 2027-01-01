@@ -6123,5 +6123,44 @@
     "later": "Belki daha sonra",
     "never": "Bir daha sorma",
     "closeAria": "Kapat"
+  },
+  "roadmap": {
+    "title": "Yol haritası",
+    "close": "Kapat",
+    "search": "Ara",
+    "tabs": {
+      "vote": "Oy ver",
+      "planned": "Planlanan",
+      "shipped": "Yayınlanan"
+    },
+    "loading": "Yükleniyor",
+    "loadFailed": "Yol haritası yüklenemedi.",
+    "tryAgain": "Tekrar dene",
+    "noMatches": "Aramanız için bir şey bulunamadı.",
+    "empty": "Burada henüz bir şey yok.",
+    "emptyCloudOff": "Bulut hizmetleri açıldığında liste burada görünecek.",
+    "inProgress": "Üzerinde çalışılıyor",
+    "upvote": "{title} için oy ver",
+    "stores": "{count, plural, one {# işletme} other {# işletme}}",
+    "countsFrom": "Oylarınız kaydedilir ve {date} tarihinden itibaren sayılır.",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "pageOf": "Sayfa {page} / {total}",
+    "cloudOffManager": "Oy vermek için bulut hizmetlerini açın",
+    "cloudOffStaff": "Oy vermek için işletme yöneticisinden bulut hizmetlerini açmasını isteyin",
+    "openSettings": "Ayarları aç",
+    "offlineNotice": "Çevrimdışı mod açıkken oy verilemez.",
+    "unreachableNotice": "Yol haritasına ulaşılamadı. Son kaydedilen liste gösteriliyor.",
+    "footer": "Oylar neyi geliştireceğimize karar vermemize yardımcı olur. Bir söz değildir.",
+    "errors": {
+      "generic": "Oyunuz kaydedilmedi. Lütfen tekrar deneyin.",
+      "cloud_off": "Bulut hizmetleri kapalı olduğu için oyunuz kaydedilmedi.",
+      "offline": "Çevrimdışı mod açık olduğu için oyunuz kaydedilmedi.",
+      "unreachable": "Yol haritasına ulaşılamadığı için oyunuz kaydedilmedi.",
+      "feature_not_found": "Bu özellik artık listede değil.",
+      "voting_closed": "Bu özellik için oylama kapandı.",
+      "vote_limit_reached": "Daha fazla oy eklenemez.",
+      "rate_limited": "Çok fazla dokunuldu. Biraz bekleyip tekrar deneyin."
+    }
   }
 }

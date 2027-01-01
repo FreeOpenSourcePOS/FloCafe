@@ -272,7 +272,7 @@ Untuk detail pembuatan, validasi, dan skema paket, lihat [panduan pengembang pak
 
 ## Pengembangan
 
-Lingkungan pengembangan lokal memerlukan Node.js 22.12 atau versi lebih baru:
+Lingkungan pengembangan lokal memerlukan Node.js 22.22.2 atau versi lebih baru:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

@@ -570,7 +570,7 @@ For pack authoring, validation, and schema details, see the [Tax packs developer
 
 ## Development
 
-Setting up a local development environment requires Node.js 22.12 or later:
+Setting up a local development environment requires Node.js 22.22.2 or later in the 22 line, 24.15 or later in the 24 line, or 26 and later:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

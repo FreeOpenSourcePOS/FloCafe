@@ -177,6 +177,32 @@ working. Demo mode uses the mock provider and makes no network requests.
 **Data.** The key lives only in the encrypted vault file. The `ai_*` tables are never exported, are
 erased from backups and pre-restore copies, and are cleared on restore, import and factory reset.
 
+## Roadmap
+
+Staff see the FloCafe feature roadmap inside the POS and vote on it. The POS backend is the only
+caller of FloAdmin ([`main/services/roadmap.ts`](../../main/services/roadmap.ts)); screens call
+[`/api/roadmap`](../reference/api.md#roadmap).
+
+**Enabled by** cloud services: a registered store that has not stopped them and has no cloud
+deletion in progress. Requests go to the cloud server setting, signed with the FloAdmin identity.
+
+**What is sent, and when.** Only when a signed-in staff member opens or searches the list, or votes:
+
+- A list request sends the tab, the search text, the page number and an opaque staff ID.
+- A vote sends the feature ID, the choice and the same staff ID.
+
+The staff ID is an HMAC-SHA256 of the user ID under a random secret (`roadmap_staff_secret`) created
+on this POS. No name, email address or user ID is sent. The secret is masked in settings, redacted
+from JSON exports and logs, and kept in database backups. A restored backup brings its own secret,
+so one made before the secret existed gives staff new IDs and they could vote a second time.
+
+Lists are kept in memory for about an hour per person and query, and expire when a vote is sent.
+
+**Offline and failure behaviour.** With cloud services off, or in Offline or demo mode, nothing is
+sent. The POS shows the last list it received in this run, else the list bundled with the release
+([`shared/roadmap-snapshot.json`](../../shared/roadmap-snapshot.json)), with voting locked. The same
+happens when the server cannot be reached.
+
 ## Anonymous telemetry
 
 Posts anonymous usage and error events to `https://telemetry.flopos.com/collect`.

@@ -189,7 +189,11 @@ function run() {
     fs.readFileSync(path.join(__dirname, '../node_modules/electron/package.json'), 'utf8'),
   );
 
-  assert.equal(pkg.engines?.node, '>=22.12.0', 'root Node engine must match Electron 43 minimum');
+  assert.equal(
+    pkg.engines?.node,
+    '^22.22.2 || ^24.15.0 || >=26.0.0',
+    'root Node engine must match the strictest install-time dependency (node-gyp 13)',
+  );
   assert.ok(
     typeof pkg.devDependencies?.['node-abi'] === 'string' &&
       pkg.overrides?.['node-abi'] === '$node-abi',

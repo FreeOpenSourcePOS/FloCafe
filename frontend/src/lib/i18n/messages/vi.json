@@ -6123,5 +6123,44 @@
     "later": "Để sau",
     "never": "Không hỏi lại",
     "closeAria": "Đóng"
+  },
+  "roadmap": {
+    "title": "Lộ trình",
+    "close": "Đóng",
+    "search": "Tìm kiếm",
+    "tabs": {
+      "vote": "Bình chọn",
+      "planned": "Đã lên kế hoạch",
+      "shipped": "Đã phát hành"
+    },
+    "loading": "Đang tải",
+    "loadFailed": "Không tải được lộ trình.",
+    "tryAgain": "Thử lại",
+    "noMatches": "Không tìm thấy kết quả nào.",
+    "empty": "Chưa có gì ở đây.",
+    "emptyCloudOff": "Danh sách sẽ hiện ở đây khi dịch vụ đám mây được bật.",
+    "inProgress": "Đang thực hiện",
+    "upvote": "Bình chọn cho {title}",
+    "stores": "{count, plural, other {# cửa hàng}}",
+    "countsFrom": "Phiếu của bạn được lưu và sẽ được tính từ ngày {date}.",
+    "previous": "Trước",
+    "next": "Sau",
+    "pageOf": "Trang {page}/{total}",
+    "cloudOffManager": "Bật dịch vụ đám mây để bình chọn",
+    "cloudOffStaff": "Hãy nhờ chủ cửa hàng bật dịch vụ đám mây để bình chọn",
+    "openSettings": "Mở cài đặt",
+    "offlineNotice": "Không thể bình chọn khi chế độ ngoại tuyến đang bật.",
+    "unreachableNotice": "Không kết nối được tới lộ trình. Đang hiển thị danh sách đã lưu gần nhất.",
+    "footer": "Phiếu bình chọn giúp chúng tôi quyết định nên làm gì. Đây không phải là lời hứa.",
+    "errors": {
+      "generic": "Chưa lưu được phiếu của bạn. Vui lòng thử lại.",
+      "cloud_off": "Dịch vụ đám mây đang tắt nên phiếu của bạn chưa được lưu.",
+      "offline": "Chế độ ngoại tuyến đang bật nên phiếu của bạn chưa được lưu.",
+      "unreachable": "Không kết nối được tới lộ trình nên phiếu của bạn chưa được lưu.",
+      "feature_not_found": "Tính năng này không còn trong danh sách.",
+      "voting_closed": "Tính năng này đã đóng bình chọn.",
+      "vote_limit_reached": "Không thể thêm phiếu.",
+      "rate_limited": "Bạn chạm quá nhiều lần. Chờ một chút rồi thử lại."
+    }
   }
 }

@@ -6123,5 +6123,44 @@
     "later": "稍後再說",
     "never": "不再詢問",
     "closeAria": "關閉"
+  },
+  "roadmap": {
+    "title": "發展藍圖",
+    "close": "關閉",
+    "search": "搜尋",
+    "tabs": {
+      "vote": "投票",
+      "planned": "已規劃",
+      "shipped": "已推出"
+    },
+    "loading": "載入中",
+    "loadFailed": "無法載入發展藍圖。",
+    "tryAgain": "重試",
+    "noMatches": "找不到符合搜尋的內容。",
+    "empty": "目前還沒有內容。",
+    "emptyCloudOff": "開啟雲端服務後，清單會顯示在這裡。",
+    "inProgress": "進行中",
+    "upvote": "投票支持{title}",
+    "stores": "{count, plural, other {# 家店}}",
+    "countsFrom": "您的投票已儲存，將自 {date} 起計入。",
+    "previous": "上一頁",
+    "next": "下一頁",
+    "pageOf": "第 {page} 頁，共 {total} 頁",
+    "cloudOffManager": "開啟雲端服務即可投票",
+    "cloudOffStaff": "請店主開啟雲端服務後即可投票",
+    "openSettings": "開啟設定",
+    "offlineNotice": "離線模式開啟期間無法投票。",
+    "unreachableNotice": "無法連線至發展藍圖，目前顯示上次儲存的清單。",
+    "footer": "投票幫助我們決定要開發什麼，但不代表承諾。",
+    "errors": {
+      "generic": "您的投票未儲存，請再試一次。",
+      "cloud_off": "雲端服務已關閉，因此您的投票未儲存。",
+      "offline": "離線模式已開啟，因此您的投票未儲存。",
+      "unreachable": "無法連線至發展藍圖，因此您的投票未儲存。",
+      "feature_not_found": "這項功能已不在清單中。",
+      "voting_closed": "這項功能的投票已結束。",
+      "vote_limit_reached": "無法再新增投票。",
+      "rate_limited": "點按次數過多，請稍候再試。"
+    }
   }
 }

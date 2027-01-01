@@ -272,7 +272,7 @@ FloCafe 內建通用稅務計算引擎，支援經過簽章與版本控管的純
 
 ## 開發環境
 
-建立本機開發環境需要 Node.js 22.12 或以上版本：
+建立本機開發環境需要 Node.js 22.22.2 或以上版本：
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git

@@ -6123,5 +6123,44 @@
     "later": "Sa ibang pagkakataon",
     "never": "Huwag nang itanong muli",
     "closeAria": "Isara"
+  },
+  "roadmap": {
+    "title": "Mga plano",
+    "close": "Isara",
+    "search": "Maghanap",
+    "tabs": {
+      "vote": "Bumoto",
+      "planned": "Nakaplano",
+      "shipped": "Nailabas na"
+    },
+    "loading": "Naglo-load",
+    "loadFailed": "Hindi ma-load ang roadmap.",
+    "tryAgain": "Subukan muli",
+    "noMatches": "Walang nakita sa hinanap mo.",
+    "empty": "Wala pa rito.",
+    "emptyCloudOff": "Lalabas dito ang listahan kapag naka-on na ang mga serbisyong cloud.",
+    "inProgress": "Ginagawa na",
+    "upvote": "Iboto ang {title}",
+    "stores": "{count, plural, one {# tindahan} other {# na tindahan}}",
+    "countsFrom": "Naka-save ang mga boto mo at bibilangin simula {date}.",
+    "previous": "Nakaraan",
+    "next": "Susunod",
+    "pageOf": "Pahina {page} ng {total}",
+    "cloudOffManager": "I-on ang mga serbisyong cloud para makaboto",
+    "cloudOffStaff": "Hilingin sa may-ari na i-on ang mga serbisyong cloud para makaboto",
+    "openSettings": "Buksan ang mga setting",
+    "offlineNotice": "Hindi makaboboto habang naka-on ang Offline mode.",
+    "unreachableNotice": "Hindi maabot ang roadmap. Ipinapakita ang huling na-save na listahan.",
+    "footer": "Tinutulungan kami ng mga boto na magpasya kung ano ang gagawin. Hindi ito pangako.",
+    "errors": {
+      "generic": "Hindi na-save ang boto mo. Subukan muli.",
+      "cloud_off": "Naka-off ang mga serbisyong cloud kaya hindi na-save ang boto mo.",
+      "offline": "Naka-on ang Offline mode kaya hindi na-save ang boto mo.",
+      "unreachable": "Hindi maabot ang roadmap kaya hindi na-save ang boto mo.",
+      "feature_not_found": "Wala na sa listahan ang feature na ito.",
+      "voting_closed": "Sarado na ang botohan para sa feature na ito.",
+      "vote_limit_reached": "Hindi na makapagdadagdag ng boto.",
+      "rate_limited": "Masyadong maraming pindot. Maghintay sandali at subukan muli."
+    }
   }
 }

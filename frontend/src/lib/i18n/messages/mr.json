@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "ॲड-ऑन ग्रुप तयार केला गेला",
     "addonGroupUpdated": "ॲड-ऑन ग्रुप अपडेट केला गेला",
     "addonMax": "कमाल निवड",
+    "addonMaxHint": "0 = मर्यादा नाही",
     "addonMin": "किमान निवड",
     "addonNamePlaceholder": "ॲड-ऑनचे नाव",
     "addonPricePlaceholder": "किंमत",

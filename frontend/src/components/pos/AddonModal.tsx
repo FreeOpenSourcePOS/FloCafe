@@ -488,7 +488,7 @@ export default function AddonModal({
                                   aria-valuenow={addonQty}
                                   aria-valuemin={0}
                                   aria-valuemax={
-                                    addon.max_quantity ?? group.max_selection ?? undefined
+                                    addon.max_quantity ?? (group.max_selection || undefined)
                                   }
                                   onKeyDown={(event) => {
                                     if (event.key === '+' || event.key === '=') {

@@ -835,7 +835,7 @@ export default function ProductsPage() {
       is_required: isRequired,
       allow_multiple_quantities: Boolean(group.allow_multiple_quantities),
       min_selection: isRequired ? Math.max(1, group.min_selection) : group.min_selection,
-      max_selection: isRequired ? Math.max(1, group.max_selection) : group.max_selection,
+      max_selection: group.max_selection,
     });
     setAddonList(
       group.addons?.map((a) => ({
@@ -2680,7 +2680,7 @@ export default function ProductsPage() {
                         <span>
                           {t('addonSelectionRange', {
                             min: group.min_selection,
-                            max: group.max_selection,
+                            max: group.max_selection || '∞',
                           })}
                         </span>
                         <span
@@ -2802,13 +2802,18 @@ export default function ProductsPage() {
                         </label>
                         <input
                           type="number"
-                          min={addonForm.is_required ? 1 : 0}
+                          min={0}
+                          aria-label={t('addonMax')}
+                          aria-describedby="addon-max-hint"
                           value={addonForm.max_selection}
                           onChange={(e) =>
                             setAddonForm({ ...addonForm, max_selection: Number(e.target.value) })
                           }
                           className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none"
                         />
+                        <p id="addon-max-hint" className="mt-1 text-xs text-muted-foreground">
+                          {t('addonMaxHint')}
+                        </p>
                       </div>
                     </div>
                     <label className="flex items-center gap-2">
@@ -2823,9 +2828,6 @@ export default function ProductsPage() {
                             min_selection: isRequired
                               ? Math.max(1, addonForm.min_selection)
                               : addonForm.min_selection,
-                            max_selection: isRequired
-                              ? Math.max(1, addonForm.max_selection)
-                              : addonForm.max_selection,
                           });
                         }}
                         className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"

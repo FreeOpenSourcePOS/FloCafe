@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "Kikundi cha viongezeo kimeundwa",
     "addonGroupUpdated": "Kikundi cha viongezeo kimesasishwa",
     "addonMax": "Chaguo la Juu",
+    "addonMaxHint": "0 = hakuna kikomo",
     "addonMin": "Chaguo la Chini",
     "addonNamePlaceholder": "Jina la kiongezeo",
     "addonPricePlaceholder": "Bei",

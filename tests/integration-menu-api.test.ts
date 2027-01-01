@@ -294,6 +294,8 @@ async function main() {
   // Links keep what the caller did not name.
   await ok('PUT', '/menu/addon-groups/syrup', {
     name: 'Syrup',
+    required: true,
+    max_selection: 0, // no limit
     options: [{ external_reference: 'vanilla', name: 'Vanilla', price: 0.3 }],
   });
   const links = '/menu/products/latte/addon-groups';

@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "கூடுதல் இணைப்புக் குழு உருவாக்கப்பட்டது",
     "addonGroupUpdated": "கூடுதல் இணைப்புக் குழு புதுப்பிக்கப்பட்டது",
     "addonMax": "அதிகபட்சத் தேர்வு",
+    "addonMaxHint": "0 = வரம்பு இல்லை",
     "addonMin": "குறைந்தபட்சத் தேர்வு",
     "addonNamePlaceholder": "கூடுதல் இணைப்பின் பெயர்",
     "addonPricePlaceholder": "விலை",

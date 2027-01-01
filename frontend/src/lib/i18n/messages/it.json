@@ -6121,5 +6121,44 @@
     "later": "Forse più tardi",
     "never": "Non chiedere più",
     "closeAria": "Chiudi"
+  },
+  "roadmap": {
+    "title": "Roadmap prodotto",
+    "close": "Chiudi",
+    "search": "Cerca",
+    "tabs": {
+      "vote": "Vota",
+      "planned": "In programma",
+      "shipped": "Rilasciate"
+    },
+    "loading": "Caricamento",
+    "loadFailed": "Impossibile caricare la roadmap.",
+    "tryAgain": "Riprova",
+    "noMatches": "Nessun risultato per la tua ricerca.",
+    "empty": "Qui non c’è ancora nulla.",
+    "emptyCloudOff": "L’elenco comparirà qui quando i servizi cloud saranno attivi.",
+    "inProgress": "In corso",
+    "upvote": "Vota per {title}",
+    "stores": "{count, plural, one {# negozio} other {# negozi}}",
+    "countsFrom": "I tuoi voti vengono salvati e conteranno dal {date}.",
+    "previous": "Precedente",
+    "next": "Successivo",
+    "pageOf": "Pagina {page} di {total}",
+    "cloudOffManager": "Attiva i servizi cloud per votare",
+    "cloudOffStaff": "Chiedi al proprietario di attivare i servizi cloud per votare",
+    "openSettings": "Apri impostazioni",
+    "offlineNotice": "Non è possibile votare finché la modalità offline è attiva.",
+    "unreachableNotice": "Impossibile raggiungere la roadmap. Viene mostrato l’ultimo elenco salvato.",
+    "footer": "I voti ci aiutano a decidere cosa sviluppare. Non sono una promessa.",
+    "errors": {
+      "generic": "Il tuo voto non è stato salvato. Riprova.",
+      "cloud_off": "I servizi cloud sono disattivati, quindi il tuo voto non è stato salvato.",
+      "offline": "La modalità offline è attiva, quindi il tuo voto non è stato salvato.",
+      "unreachable": "Impossibile raggiungere la roadmap, quindi il tuo voto non è stato salvato.",
+      "feature_not_found": "Questa funzione non è più nell’elenco.",
+      "voting_closed": "La votazione per questa funzione è chiusa.",
+      "vote_limit_reached": "Non puoi aggiungere altri voti.",
+      "rate_limited": "Troppi tocchi. Attendi un momento e riprova."
+    }
   }
 }

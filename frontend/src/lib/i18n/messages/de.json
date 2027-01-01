@@ -6121,5 +6121,44 @@
     "later": "Vielleicht später",
     "never": "Nicht mehr fragen",
     "closeAria": "Schließen"
+  },
+  "roadmap": {
+    "title": "Produkt-Roadmap",
+    "close": "Schließen",
+    "search": "Suchen",
+    "tabs": {
+      "vote": "Abstimmen",
+      "planned": "Geplant",
+      "shipped": "Veröffentlicht"
+    },
+    "loading": "Wird geladen",
+    "loadFailed": "Die Roadmap konnte nicht geladen werden.",
+    "tryAgain": "Erneut versuchen",
+    "noMatches": "Nichts zu Ihrer Suche gefunden.",
+    "empty": "Hier ist noch nichts.",
+    "emptyCloudOff": "Die Liste erscheint hier, sobald die Cloud-Dienste eingeschaltet sind.",
+    "inProgress": "In Arbeit",
+    "upvote": "Für {title} stimmen",
+    "stores": "{count, plural, one {# Geschäft} other {# Geschäfte}}",
+    "countsFrom": "Ihre Stimmen werden gespeichert und zählen ab {date}.",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "pageOf": "Seite {page} von {total}",
+    "cloudOffManager": "Schalten Sie die Cloud-Dienste ein, um abzustimmen",
+    "cloudOffStaff": "Bitten Sie den Inhaber, die Cloud-Dienste einzuschalten, um abzustimmen",
+    "openSettings": "Einstellungen öffnen",
+    "offlineNotice": "Abstimmen ist nicht möglich, solange der Offline-Modus aktiv ist.",
+    "unreachableNotice": "Die Roadmap ist nicht erreichbar. Die zuletzt gespeicherte Liste wird angezeigt.",
+    "footer": "Stimmen helfen uns zu entscheiden, was wir bauen. Sie sind kein Versprechen.",
+    "errors": {
+      "generic": "Ihre Stimme wurde nicht gespeichert. Bitte versuchen Sie es erneut.",
+      "cloud_off": "Die Cloud-Dienste sind aus, daher wurde Ihre Stimme nicht gespeichert.",
+      "offline": "Der Offline-Modus ist aktiv, daher wurde Ihre Stimme nicht gespeichert.",
+      "unreachable": "Die Roadmap war nicht erreichbar, daher wurde Ihre Stimme nicht gespeichert.",
+      "feature_not_found": "Diese Funktion steht nicht mehr auf der Liste.",
+      "voting_closed": "Die Abstimmung für diese Funktion ist beendet.",
+      "vote_limit_reached": "Es können keine weiteren Stimmen vergeben werden.",
+      "rate_limited": "Zu viele Eingaben. Warten Sie kurz und versuchen Sie es erneut."
+    }
   }
 }

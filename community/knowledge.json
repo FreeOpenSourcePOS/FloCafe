@@ -66,10 +66,7 @@
         "reminder",
         "mobile access"
       ],
-      "code": [
-        "shared/revflo-nudge.ts",
-        "main/services/revflo-nudge.ts"
-      ],
+      "code": ["shared/revflo-nudge.ts", "main/services/revflo-nudge.ts"],
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/cloud-integrations.md#floconnect"
       ]
@@ -784,6 +781,16 @@
       "links": [
         "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
       ]
+    },
+    {
+      "id": "roadmap-voting",
+      "title": "Roadmap and feature voting in the POS",
+      "status": "shipped",
+      "summary": "A map button named Roadmap, next to Support in the top bar, opens the FloCafe roadmap. Staff of any role can vote for features, and take a vote back, when cloud services are on.",
+      "version": "unreleased",
+      "keywords": ["roadmap", "vote", "upvote", "feature request", "planned"],
+      "code": ["main/routes/roadmap.ts", "main/services/roadmap.ts"],
+      "links": ["https://flopos.com/documentation/pos/pos-basics"]
     }
   ],
   "fixes": [

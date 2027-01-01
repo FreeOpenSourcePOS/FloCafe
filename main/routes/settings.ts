@@ -176,6 +176,7 @@ const SENSITIVE_SETTING_KEYS = new Set([
   'cloud_device_secret',
   'cloud_deletion_status_token',
   'cloud_last_error',
+  'roadmap_staff_secret',
   'posthog_project_token',
   'posthog_host',
 ]);

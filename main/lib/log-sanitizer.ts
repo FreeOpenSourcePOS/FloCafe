@@ -25,7 +25,7 @@ const CONNECT_PAIR_QR_SECRET_RE = /(flo:\/\/pair\?(?:[^\s"'<>]*?&)?k=)[A-Za-z0-9
 const CUSTOMER_PAGE_TOKEN_RE = /(\/[to]\/)[A-Za-z0-9_-]{22}\b/g;
 
 const SENSITIVE_KEY_PATTERN =
-  'setup_code|setupCode|x-master-pin|master_pin|masterPin|new_password|current_password|password|new_pin|current_pin|pin|x-api-key|api_key|apiKey|cloud_api_key|cloudApiKey|cloud_device_secret|cloudDeviceSecret|jwt_secret|jwtSecret|access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|secretKey|webhookSecret|oauth_token|oauthToken|recovery_token|recoveryToken|pairing_token|pairingToken|display_token|displayToken';
+  'setup_code|setupCode|x-master-pin|master_pin|masterPin|new_password|current_password|password|new_pin|current_pin|pin|x-api-key|api_key|apiKey|cloud_api_key|cloudApiKey|cloud_device_secret|cloudDeviceSecret|roadmap_staff_secret|roadmapStaffSecret|jwt_secret|jwtSecret|access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|secretKey|webhookSecret|oauth_token|oauthToken|recovery_token|recoveryToken|pairing_token|pairingToken|display_token|displayToken';
 
 const QUOTED_KEY_VALUE_RE = new RegExp(
   `(\\b(?:${SENSITIVE_KEY_PATTERN})\\b["']?\\s*[:=]\\s*)(["'])(?:\\\\.|(?!\\2)[^\\\\])*\\2`,

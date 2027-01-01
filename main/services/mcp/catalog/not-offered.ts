@@ -106,6 +106,8 @@ GET review-prompt/eligibility
 POST review-prompt/events
 GET revflo-nudge/eligibility
 POST revflo-nudge/events
+GET roadmap
+PUT roadmap/:id/vote
 GET server-app-info
 `,
   'Secret or pairing step': `

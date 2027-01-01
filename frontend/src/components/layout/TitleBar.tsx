@@ -13,6 +13,7 @@ import UpdateBadge from './UpdateBadge';
 import { SupportFloCafeButton } from '@/components/support/SupportFloCafe';
 import { ReviewFloCafeButton } from '@/components/review/ReviewFloCafe';
 import { RevfloNudgeButton } from '@/components/revflo/RevfloNudgeButton';
+import { RoadmapButton } from '@/components/roadmap/RoadmapButton';
 import { useDesktopTitleBarSync } from './titlebar-sync';
 
 const subscribeToElectronCapability = () => () => {};
@@ -89,6 +90,7 @@ export default function TitleBar() {
           <RevfloNudgeButton compact />
           <ReviewFloCafeButton compact />
           <SupportFloCafeButton compact />
+          <RoadmapButton compact />
           <UpdateBadge />
         </div>
       </div>

@@ -229,6 +229,9 @@ terms were set by whoever holds `coupons.manage`. The store's manual discount mo
 approval setting do not apply to coupons. The coupon report also opens with `reports.view`. See
 [coupons](../architecture/order-lifecycle.md#coupons).
 
+**Roadmap.** Every signed-in staff member, whatever their role, can read the roadmap, vote once per
+feature and take the vote back. No permission gates it.
+
 **Online orders.** `channel-orders.manage` opens the incoming order inbox, pauses ordering, rejects
 orders, clears customer requests for the waiter or bill, and triggers Demo simulations; accepting an
 order also needs `orders.create`. Reading inbox settings (`GET /api/channel-orders/settings`) is

@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Dieser Kunde hat den Gutschein bereits genutzt.",
     "noItems": "Für keinen Artikel dieser Bestellung gilt ein Gutschein.",
     "belowMinimum": "Die Bestellung liegt unter dem Mindestwert für diesen Gutschein."
+  },
+  "revfloNudge": {
+    "buttonAria": "RevFlo auf Ihrem Telefon einrichten",
+    "title": "Ihr Geschäft auf dem Telefon",
+    "body": "RevFlo zeigt Ihre Umsätze und Berichte live auf Ihrem Telefon. Koppeln Sie zum Start ein Telefon mit diesem Computer.",
+    "setUp": "RevFlo einrichten",
+    "later": "Vielleicht später",
+    "never": "Nicht mehr fragen",
+    "closeAria": "Schließen"
   }
 }

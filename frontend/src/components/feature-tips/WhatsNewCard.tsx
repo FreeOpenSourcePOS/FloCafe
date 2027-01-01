@@ -31,6 +31,7 @@ import {
   ONBOARDING_LIVE_STORAGE_KEY,
   getServerDemoMode,
 } from '@/lib/onboarding';
+import { useProactiveSurface } from '@/lib/proactive-surface';
 import { normalizePathname } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { onSessionBoundary } from '@/store/session-events';
@@ -200,7 +201,7 @@ export default function WhatsNewCard() {
     };
   }, [isCandidate, pathname]);
 
-  const visible = isCandidate && !overlayBlocked;
+  const visible = useProactiveSurface('whats-new', isCandidate && !overlayBlocked);
   const userId = user?.id ?? null;
 
   const dismissCurrentRelease = () => {

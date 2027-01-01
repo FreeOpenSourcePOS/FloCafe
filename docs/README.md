@@ -44,6 +44,7 @@ How the system is put together and why its boundaries sit where they do.
 | [online-payments.md](architecture/online-payments.md)                                   | Hosted-checkout boundaries, provider verification, credentials, money representation and settings.                                                                                                     |
 | [demo-mode.md](architecture/demo-mode.md)                                               | The training environment: how it is selected, what it switches off, its data, and its marking.                                                                                                         |
 | [review-prompts.md](architecture/review-prompts.md)                                     | The store-review card and title-bar button: channels, eligibility, state, and the destination allowlist.                                                                                               |
+| [revflo-nudge.md](architecture/revflo-nudge.md)                                         | The RevFlo activation button and card: activation, who sees it, thresholds, and state.                                                                                                                 |
 | [ai-assistant.md](architecture/ai-assistant.md)                                         | Provider isolation, permissions, semantic tools, proposals, attachments, voice, history, local MCP server, errors and fallbacks, degraded operation, and backup exclusions for the optional assistant. |
 
 ## Reference

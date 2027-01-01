@@ -6109,5 +6109,14 @@
     "customerLimitReached": "此顧客已使用過此優惠券。",
     "noItems": "此訂單中沒有可使用優惠券的品項。",
     "belowMinimum": "訂單低於此優惠券的最低金額。"
+  },
+  "revfloNudge": {
+    "buttonAria": "在手機上設定 RevFlo",
+    "title": "在手機上查看門市",
+    "body": "RevFlo 可在手機上顯示即時銷售與報表。先將手機與這部電腦配對即可開始。",
+    "setUp": "設定 RevFlo",
+    "later": "稍後再說",
+    "never": "不再詢問",
+    "closeAria": "關閉"
   }
 }

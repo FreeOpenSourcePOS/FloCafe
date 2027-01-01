@@ -53,6 +53,28 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/printers.md"]
     },
     {
+      "id": "revflo-setup-reminder",
+      "title": "RevFlo setup reminder",
+      "status": "shipped",
+      "summary": "If no phone has ever been paired with the RevFlo app, FloCafe shows a RevFlo button and an occasional card that open Settings, Mobile access. Both go away for good once a phone is paired. The card has a \"Don't ask again\" choice.",
+      "version": "unreleased",
+      "keywords": [
+        "revflo",
+        "mobile app",
+        "pair phone",
+        "reports on phone",
+        "reminder",
+        "mobile access"
+      ],
+      "code": [
+        "shared/revflo-nudge.ts",
+        "main/services/revflo-nudge.ts"
+      ],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/revflo-nudge.md"
+      ]
+    },
+    {
       "id": "order-label",
       "title": "Temporary order label",
       "status": "shipped",

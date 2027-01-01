@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Questo cliente ha già usato questo coupon.",
     "noItems": "Nessun articolo di questo ordine accetta un coupon.",
     "belowMinimum": "L'ordine è sotto il minimo di questo coupon."
+  },
+  "revfloNudge": {
+    "buttonAria": "Configura RevFlo sul telefono",
+    "title": "Segui l'attività dal telefono",
+    "body": "RevFlo mostra le vendite in tempo reale e i report sul telefono. Per iniziare, associa un telefono a questo computer.",
+    "setUp": "Configura RevFlo",
+    "later": "Forse più tardi",
+    "never": "Non chiedere più",
+    "closeAria": "Chiudi"
   }
 }

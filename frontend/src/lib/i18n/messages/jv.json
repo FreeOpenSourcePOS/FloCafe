@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Pelanggan iki wis nganggo kupon iki.",
     "noItems": "Ora ana barang ing pesenan iki sing bisa nganggo kupon.",
     "belowMinimum": "Pesenan isih ing ngisor minimal kupon iki."
+  },
+  "revfloNudge": {
+    "buttonAria": "Setel RevFlo ing ponsel sampeyan",
+    "title": "Deleng toko saka ponsel",
+    "body": "RevFlo nuduhake dodolan langsung lan laporan ing ponsel sampeyan. Pasangake ponsel karo komputer iki kanggo miwiti.",
+    "setUp": "Setel RevFlo",
+    "later": "Mbok menawa mengko",
+    "never": "Aja takon maneh",
+    "closeAria": "Tutup"
   }
 }

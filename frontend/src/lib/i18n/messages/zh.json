@@ -6109,5 +6109,14 @@
     "customerLimitReached": "此顾客已使用过此优惠券。",
     "noItems": "此订单中没有可使用优惠券的商品。",
     "belowMinimum": "订单低于此优惠券的最低金额。"
+  },
+  "revfloNudge": {
+    "buttonAria": "在手机上设置 RevFlo",
+    "title": "在手机上查看门店",
+    "body": "RevFlo 可在手机上显示实时销售和报表。先将手机与这台电脑配对即可开始。",
+    "setUp": "设置 RevFlo",
+    "later": "以后再说",
+    "never": "不再询问",
+    "closeAria": "关闭"
   }
 }

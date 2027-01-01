@@ -30,6 +30,7 @@ import { staffRoutes } from './staff';
 import { settingsRoutes } from './settings';
 import { diagnosticsPromptRoutes } from './diagnostics-prompt';
 import { reviewPromptRoutes } from './review-prompt';
+import { revfloNudgeRoutes } from './revflo-nudge';
 import { paymentMethodRoutes } from './payment-methods';
 import { reportRoutes } from './reports';
 import { kdsRoutes } from './kds';
@@ -156,6 +157,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/settings/diagnostics-prompt', diagnosticsPromptRoutes);
   app.use('/api/settings/order-types', orderTypeSettingsRoutes);
   app.use('/api/review-prompt', reviewPromptRoutes);
+  app.use('/api/revflo-nudge', revfloNudgeRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/payment-methods', paymentMethodRoutes);
   app.use('/api/reports/order-types', orderTypeReportRoutes);

@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Nagamit na ng customer na ito ang kupong ito.",
     "noItems": "Walang item sa order na ito ang puwedeng gamitan ng kupon.",
     "belowMinimum": "Mas mababa ang order sa minimum ng kupong ito."
+  },
+  "revfloNudge": {
+    "buttonAria": "I-set up ang RevFlo sa iyong telepono",
+    "title": "Tingnan ang tindahan sa iyong telepono",
+    "body": "Ipinapakita ng RevFlo ang live na benta at mga ulat sa iyong telepono. Magpares ng telepono sa computer na ito para makapagsimula.",
+    "setUp": "I-set up ang RevFlo",
+    "later": "Sa ibang pagkakataon",
+    "never": "Huwag nang itanong muli",
+    "closeAria": "Isara"
   }
 }

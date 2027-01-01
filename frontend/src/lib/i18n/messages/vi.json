@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Khách này đã dùng phiếu này rồi.",
     "noItems": "Không có món nào trong đơn được dùng phiếu.",
     "belowMinimum": "Đơn thấp hơn mức tối thiểu của phiếu này."
+  },
+  "revfloNudge": {
+    "buttonAria": "Thiết lập RevFlo trên điện thoại",
+    "title": "Xem cửa hàng trên điện thoại",
+    "body": "RevFlo hiển thị doanh số trực tiếp và báo cáo trên điện thoại của bạn. Hãy ghép nối một điện thoại với máy tính này để bắt đầu.",
+    "setUp": "Thiết lập RevFlo",
+    "later": "Để sau",
+    "never": "Không hỏi lại",
+    "closeAria": "Đóng"
   }
 }

@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Ky klient e ka përdorur tashmë këtë kupon.",
     "noItems": "Asnjë artikull në këtë porosi nuk pranon kupon.",
     "belowMinimum": "Porosia është nën minimumin për këtë kupon."
+  },
+  "revfloNudge": {
+    "buttonAria": "Konfiguroni RevFlo në telefon",
+    "title": "Shihni dyqanin në telefon",
+    "body": "RevFlo shfaq shitjet drejtpërdrejt dhe raportet në telefonin tuaj. Për të filluar, çiftoni një telefon me këtë kompjuter.",
+    "setUp": "Konfiguro RevFlo",
+    "later": "Ndoshta më vonë",
+    "never": "Mos pyet më",
+    "closeAria": "Mbyll"
   }
 }

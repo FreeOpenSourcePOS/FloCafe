@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Pelanggan ini sudah memakai kupon ini.",
     "noItems": "Tidak ada item di pesanan ini yang bisa memakai kupon.",
     "belowMinimum": "Pesanan di bawah minimum untuk kupon ini."
+  },
+  "revfloNudge": {
+    "buttonAria": "Siapkan RevFlo di ponsel Anda",
+    "title": "Pantau toko dari ponsel",
+    "body": "RevFlo menampilkan penjualan langsung dan laporan di ponsel Anda. Pasangkan ponsel dengan komputer ini untuk memulai.",
+    "setUp": "Siapkan RevFlo",
+    "later": "Mungkin nanti",
+    "never": "Jangan tanya lagi",
+    "closeAria": "Tutup"
   }
 }

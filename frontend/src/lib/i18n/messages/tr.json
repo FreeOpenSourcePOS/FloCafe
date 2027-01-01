@@ -6109,5 +6109,14 @@
     "customerLimitReached": "Bu müşteri bu kuponu zaten kullandı.",
     "noItems": "Bu siparişte kupona uygun ürün yok.",
     "belowMinimum": "Sipariş bu kuponun alt sınırının altında."
+  },
+  "revfloNudge": {
+    "buttonAria": "RevFlo’yu telefonunuzda kurun",
+    "title": "İşletmeniz telefonunuzda",
+    "body": "RevFlo canlı satışlarınızı ve raporlarınızı telefonunuzda gösterir. Başlamak için bir telefonu bu bilgisayarla eşleştirin.",
+    "setUp": "RevFlo’yu kur",
+    "later": "Belki daha sonra",
+    "never": "Bir daha sorma",
+    "closeAria": "Kapat"
   }
 }

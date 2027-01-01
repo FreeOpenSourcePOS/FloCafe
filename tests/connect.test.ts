@@ -1018,6 +1018,11 @@ async function main() {
     2,
     'both the manual and the QR pairing are audited',
   );
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'revflo_activated'`)?.value,
+    '1',
+    'pairing marks the store as activated',
+  );
   assertEqualOrThrow(server.opens, 3, 'three codes were opened');
   result = await staff('POST', '/api/connect/pairing', owner.token, { revoke_all: true });
   assertEqualOrThrow(result.status, 429, 'showing codes is paced: a fourth in a burst is refused');

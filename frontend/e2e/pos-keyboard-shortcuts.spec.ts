@@ -1542,4 +1542,127 @@ test.describe('POS Keyboard Shortcuts & Rapid Cashier Ergonomics', () => {
 
     await expect(page.getByTestId('cart-item')).toHaveCount(1);
   });
+
+  test('opens with the cursor in product search, and shortcuts still work from the empty field', async ({
+    page,
+  }) => {
+    const searchInput = page.getByTestId('pos-product-search');
+    await expect(searchInput).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    await page.keyboard.press('F2');
+    const tableModal = page
+      .locator('div.fixed.inset-0')
+      .filter({ hasText: /select table|tables/i });
+    await expect(tableModal).toBeVisible();
+    await expect(searchInput).not.toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(tableModal).not.toBeVisible();
+
+    await searchInput.focus();
+    await page.keyboard.press('?');
+    await expect(page.getByTestId('keyboard-shortcuts-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(searchInput).toHaveValue('');
+  });
+
+  test('a card click clears the search, applies 3*, and a rejected click keeps the text', async ({
+    page,
+  }) => {
+    const searchInput = page.getByTestId('pos-product-search');
+    const card = page.getByTestId('pos-product-card').filter({ hasText: 'E2E Coffee' }).first();
+    const qty = page.getByTestId('cart-item').first().getByTestId('cart-item-qty');
+
+    await searchInput.fill('1.5*Coffee');
+    await card.click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(0);
+    await expect(searchInput).toHaveValue('1.5*Coffee');
+
+    await searchInput.fill('3*Coffee');
+    await card.click();
+    await expect(qty).toHaveText('3');
+    await expect(searchInput).toHaveValue('');
+    await expect(searchInput).toBeFocused();
+
+    await searchInput.fill('Coff');
+    await card.click();
+    await expect(qty).toHaveText('4');
+    await expect(searchInput).toHaveValue('');
+  });
+
+  test('a scan into the focused search adds once and leaves it empty', async ({ page }) => {
+    const suffix = Date.now();
+    const exact = `77${suffix}`;
+    const plu = String(suffix).slice(-5);
+    const ids: string[] = [];
+    try {
+      for (const data of [
+        { name: `Scan Cola ${suffix}`, price: 30, barcode: exact },
+        {
+          name: `Scan Cheese ${suffix}`,
+          price: 400,
+          barcode: plu,
+          sale_unit: 'kg',
+          allow_fractional_quantity: true,
+        },
+      ]) {
+        const res = await page.request.post(`${BASE}/api/products`, {
+          headers: managerHeaders,
+          data: { category_id: 'e2e-category', ...data },
+        });
+        expect(res.status()).toBe(201);
+        ids.push((await res.json()).product.id as string);
+      }
+      await page.reload();
+      await expect(
+        page.getByTestId('pos-product-card').filter({ hasText: `Scan Cheese ${suffix}` }),
+      ).toBeVisible();
+      const searchInput = page.getByTestId('pos-product-search');
+      await expect(searchInput).toBeFocused();
+      const scan = async (code: string) => {
+        await page.keyboard.type(code);
+        await page.keyboard.press('Enter');
+      };
+      const cola = page.getByTestId('cart-item').filter({ hasText: `Scan Cola ${suffix}` });
+      const cheese = page.getByTestId('cart-item').filter({ hasText: `Scan Cheese ${suffix}` });
+
+      await scan(exact);
+      await expect(cola.getByTestId('cart-item-qty')).toHaveText('1');
+      await expect(searchInput).toHaveValue('');
+
+      await scan(`21${plu}00250`);
+      await expect(cheese).toHaveCount(1);
+      // 250 g of a 400/kg item.
+      await expect(cheese).toContainText('100.00');
+      await expect(searchInput).toHaveValue('');
+
+      await scan('000999888777');
+      await expect(page.getByText('No product found for barcode 000999888777')).toBeVisible();
+      await expect(searchInput).toHaveValue('');
+      await expect(page.getByTestId('cart-item')).toHaveCount(2);
+
+      // A typed quantity prefix still multiplies the scanned item.
+      await searchInput.fill('3*');
+      await scan(exact);
+      await expect(cola.getByTestId('cart-item-qty')).toHaveText('4');
+      await expect(searchInput).toHaveValue('');
+    } finally {
+      for (const id of ids) {
+        await page.request.delete(`${BASE}/api/products/${id}`, { headers: managerHeaders });
+      }
+    }
+  });
+
+  test.describe('on a touch device', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 1180, height: 820 } });
+
+    test('does not take the cursor to product search', async ({ page }) => {
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const searchInput = page.getByTestId('pos-product-search');
+      await expect(searchInput).toBeVisible();
+      await expect(searchInput).not.toBeFocused();
+      await page.getByTestId('pos-product-card').first().tap();
+      await expect(searchInput).not.toBeFocused();
+    });
+  });
 });

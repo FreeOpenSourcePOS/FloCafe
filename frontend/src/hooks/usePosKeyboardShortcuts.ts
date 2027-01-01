@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isIdlePosSearch } from '@/lib/pos-search-focus';
 
 export interface PosKeyboardShortcutHandlers {
   onFocusSearch: () => void;
@@ -62,7 +63,8 @@ export function usePosKeyboardShortcuts(
         cartItemCount: itemCount,
       } = optionsRef.current;
       const target = e.target as HTMLElement | null;
-      const isInput = isTypingTarget(target);
+      const composing = e.isComposing || e.keyCode === 229;
+      const isInput = isTypingTarget(target) && (composing || !isIdlePosSearch(target));
       const noModifiers = !e.ctrlKey && !e.metaKey && !e.altKey;
       const isPlainKey = noModifiers && !e.shiftKey;
       const isAltChord = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;

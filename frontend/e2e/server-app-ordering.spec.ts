@@ -948,6 +948,104 @@ test.describe('Server App tableside ordering', () => {
   });
 });
 
+test('Server App shows each line price, and draft lines add up to the draft total', async ({
+  page,
+}) => {
+  const managerToken = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const serverToken = getE2eToken('e2e-server', 'server@flo.local', 'server');
+  const headers = { Authorization: `Bearer ${managerToken}` };
+  const suffix = Date.now();
+  const tableName = `Prices ${suffix}`;
+  expect(
+    (
+      await page.request.post(`${E2E_BASE_URL}/api/tables`, {
+        headers,
+        data: { number: tableName, capacity: 2 },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const groupRes = await page.request.post(`${E2E_BASE_URL}/api/addon-groups`, {
+    headers,
+    data: {
+      name: `Extras ${suffix}`,
+      is_required: false,
+      min_selection: 0,
+      max_selection: 1,
+      addons: [{ name: 'Extra Shot', price: 15 }],
+    },
+  });
+  expect(groupRes.status()).toBe(201);
+  const groupId = (await groupRes.json()).addon_group.id as string;
+  let productId: string | undefined;
+  try {
+    const productRes = await page.request.post(`${E2E_BASE_URL}/api/products`, {
+      headers,
+      data: {
+        name: `Priced Mocha ${suffix}`,
+        category_id: 'e2e-category',
+        price: 100,
+        addon_group_ids: [groupId],
+        variants: [{ name: 'Large', price: 130 }],
+      },
+    });
+    expect(productRes.status()).toBe(201);
+    productId = (await productRes.json()).product.id as string;
+
+    await page.setViewportSize({ width: 320, height: 720 });
+    await openServerApp(page, serverToken);
+    await page.getByRole('button', { name: new RegExp(tableName) }).click();
+    const grid = page.getByTestId('pos-product-grid');
+    await grid
+      .getByTestId('pos-product-card')
+      .filter({ hasText: `Priced Mocha ${suffix}` })
+      .click();
+    await page.getByText('Large', { exact: true }).click();
+    await page.locator('div.min-h-14').filter({ hasText: 'Extra Shot' }).locator('button').click();
+    await page.getByRole('button', { name: /Add to Cart/ }).click();
+    const search = grid.getByPlaceholder('Search menu');
+    await search.fill('2*E2E Coffee');
+    await grid.getByTestId('pos-product-card').filter({ hasText: 'E2E Coffee' }).first().click();
+    await expect(search).toHaveValue('');
+
+    await page.getByRole('button', { name: 'Current ticket' }).click();
+    const lines = page.getByTestId('server-app-draft-line-total').filter({ visible: true });
+    await expect(lines).toHaveCount(2);
+    const amount = async (text: Promise<string>) => Number((await text).replace(/[^0-9.]/g, ''));
+    const first = await amount(lines.nth(0).innerText());
+    const second = await amount(lines.nth(1).innerText());
+    expect(first).toBe(145);
+    const total = page.getByText('Draft total').filter({ visible: true }).locator('..');
+    expect(await amount(total.locator('span').nth(1).innerText())).toBe(first + second);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBeTruthy();
+
+    const created = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/orders',
+    );
+    await page.getByRole('button', { name: 'Send to kitchen' }).filter({ visible: true }).click();
+    const { order } = await (await created).json();
+    await expect(page.getByText('Order sent').first()).toBeVisible();
+    // Sending closes the ticket sheet; reopen it so the prices are read at rest.
+    const sent = page.getByTestId('server-app-sent-total').filter({ visible: true });
+    await expect(sent).toHaveCount(0);
+    await page.getByRole('button', { name: 'Current ticket' }).click();
+    await expect(sent).toHaveCount(2);
+    // Sent lines show the server's amount, which includes any added tax, as on the bill.
+    expect(order.items).toHaveLength(2);
+    for (const [index, item] of order.items.entries()) {
+      expect(await amount(sent.nth(index).innerText())).toBeCloseTo(Number(item.total), 2);
+    }
+  } finally {
+    if (productId) {
+      await page.request.delete(`${E2E_BASE_URL}/api/products/${productId}`, { headers });
+    }
+    await page.request.delete(`${E2E_BASE_URL}/api/addon-groups/${groupId}`, { headers });
+  }
+});
+
 test.describe('Server App sound button clearance', () => {
   const tableIds: string[] = [];
   let lastTableName = '';

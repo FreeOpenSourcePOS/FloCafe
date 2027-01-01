@@ -4,12 +4,8 @@ import axios, { AxiosInstance } from 'axios';
 import toast from 'react-hot-toast';
 import {
   ArrowRightLeft,
-  Bell,
-  CheckCircle2,
   ChefHat,
-  Circle,
   Delete,
-  Flame,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -35,9 +31,10 @@ import { toastApiError } from '@/lib/api-error';
 import { parseLoginFailure } from '@/lib/login-errors';
 import { formatCurrencyForTenant } from '@/lib/countries';
 import { createPaymentIdempotencyKey } from '@/lib/payment-idempotency';
-import { formatItemHeading } from '@/lib/printer/item-heading';
 import { generateCartItemId } from '@/lib/cart-identity';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
+import { draftLineTotal } from '@/lib/server-app-line-totals';
+import ServerAppSentLine from '@/components/pos/ServerAppSentLine';
 import AddonModal from '@/components/pos/AddonModal';
 import ProductGrid from '@/components/pos/ProductGrid';
 import MoveTableModal from '@/components/tables/MoveTableModal';
@@ -89,6 +86,7 @@ type OrderItem = {
   status: string;
   special_instructions?: string | null;
   variant_selection?: unknown;
+  total?: number;
 };
 type Order = {
   id: number;
@@ -101,40 +99,6 @@ type Order = {
 };
 type DraftLine = CartItem;
 type ServerAppKey = keyof AppConfig['Messages']['serverApp'];
-
-function itemStatusIcon(status: string, t: (key: ServerAppKey) => string) {
-  if (status === 'preparing')
-    return (
-      <Flame
-        size={15}
-        className="text-orange-500 dark:text-orange-400"
-        aria-label={t('statusPreparing')}
-      />
-    );
-  if (status === 'ready')
-    return (
-      <Bell
-        size={15}
-        className="text-emerald-600 dark:text-emerald-400"
-        aria-label={t('statusReady')}
-      />
-    );
-  if (status === 'served')
-    return (
-      <CheckCircle2
-        size={15}
-        className="text-blue-600 dark:text-blue-400"
-        aria-label={t('statusServed')}
-      />
-    );
-  return (
-    <Circle
-      size={15}
-      className="text-gray-400 dark:text-gray-500"
-      aria-label={t('statusWaiting')}
-    />
-  );
-}
 
 function money(value: number | string, regional: ServerAppInfo | null) {
   return formatCurrencyForTenant(
@@ -1295,15 +1259,7 @@ export default function ServerStandalonePage() {
   const activeTable = tables.find((table) => table.id === selectedTableId) || null;
   const canMoveTable = tenantCan(user as unknown as Tenant, 'tables.orders.move');
   const canReprint = tenantCan(user as unknown as Tenant, 'printing.execute');
-  const draftTotal = draft.reduce((sum, line) => {
-    const addonTotal = line.addons.reduce(
-      (addonSum, addon) => addonSum + Number(addon.price || 0) * (addon.quantity || 1),
-      0,
-    );
-    return (
-      sum + ((Number(line.variant?.price ?? line.product.price) || 0) + addonTotal) * line.quantity
-    );
-  }, 0);
+  const draftTotal = draft.reduce((sum, line) => sum + draftLineTotal(line), 0);
   const draftQuantities = useMemo(() => {
     const quantities = new Map<string, number>();
     for (const line of draft) {
@@ -1687,13 +1643,11 @@ export default function ServerStandalonePage() {
           </p>
           <div className="space-y-2">
             {currentOrder.items.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 text-sm">
-                {itemStatusIcon(item.status, t)}
-                <span className="min-w-0 flex-1 truncate">
-                  <Ltr>{item.quantity}</Ltr> x{' '}
-                  {formatItemHeading(item.product_name, item.variant_selection)}
-                </span>
-              </div>
+              <ServerAppSentLine
+                key={item.id}
+                item={item}
+                formatPrice={(amount) => money(amount, regional)}
+              />
             ))}
           </div>
           {api && canReprint && (
@@ -1764,6 +1718,12 @@ export default function ServerStandalonePage() {
                       <Plus size={14} />
                     </button>
                   </div>
+                  <span
+                    className="text-sm font-semibold tabular-nums"
+                    data-testid="server-app-draft-line-total"
+                  >
+                    <Ltr>{money(draftLineTotal(line), regional)}</Ltr>
+                  </span>
                   <button
                     disabled={sending}
                     onClick={() => openEditDraftModal(line)}

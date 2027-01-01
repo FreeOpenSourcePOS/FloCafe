@@ -16,6 +16,7 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { resolveScannedProduct } from '@/lib/scale-barcode';
 import { subscribeToQuickSearch } from '@/lib/quick-search';
 import { parseQuantitySearch } from '@/lib/quantity-search';
+import { focusPosSearch, POS_SEARCH_ATTRIBUTE } from '@/lib/pos-search-focus';
 import {
   sortCategories,
   sortProducts,
@@ -325,6 +326,8 @@ interface Props {
   collapseCategories?: boolean;
   categorySort?: PosCategorySort;
   itemSort?: PosItemSort;
+  /** Cashier-POS opt-in: put the cursor in the search on open (mouse devices only). */
+  autoFocusSearch?: boolean;
 }
 
 export default function ProductGrid({
@@ -347,6 +350,7 @@ export default function ProductGrid({
   collapseCategories = false,
   categorySort = 'saved',
   itemSort = 'saved',
+  autoFocusSearch = false,
 }: Props) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const cart = useCartStore();
@@ -368,6 +372,9 @@ export default function ProductGrid({
     };
     return subscribeToQuickSearch(focusSearchInput);
   }, []);
+  useEffect(() => {
+    if (autoFocusSearch) focusPosSearch(searchInputRef.current);
+  }, [autoFocusSearch]);
   const cartStoreQuantities = useMemo(() => {
     const quantities = new Map<Product['id'], number>();
     for (const item of cart.items) {
@@ -433,6 +440,7 @@ export default function ProductGrid({
           />
           <input
             ref={searchInputRef}
+            {...{ [POS_SEARCH_ATTRIBUTE]: '' }}
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -576,11 +584,16 @@ export default function ProductGrid({
                 data-tour="pos-product-card"
                 type="button"
                 disabled={disabled}
-                onClick={() => {
+                onClick={(event) => {
                   if (disabled) return;
                   const quantity = parsedSearch?.quantity ?? 1;
                   if (!validateSelectionQuantity(product, quantity)) return;
                   onProductClick(product, quantity);
+                  setSearch('');
+                  // Keyboard activation (detail 0) keeps its place among the cards.
+                  if (event?.detail && !productNeedsCustomizer(product)) {
+                    focusPosSearch(searchInputRef.current);
+                  }
                 }}
                 className="min-h-36 flex flex-col bg-card rounded-2xl p-2.5 border border-border hover:border-brand/40 active:border-brand active:bg-muted/40 hover:shadow-md transition-all text-start relative cursor-pointer overflow-hidden touch-manipulation focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
               >

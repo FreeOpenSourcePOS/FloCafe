@@ -62,9 +62,9 @@ import {
   isBillPayableForCheckout,
   isOrderCustomerEditLocked,
   isOrderItemEditLocked,
-  orderHasCollectedFunds,
   resolveOrderPaymentStatus,
 } from '@/lib/order-payment-state';
+import { orderCancelRequiresPin } from '@/lib/order-item-removal';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
 import { getPaymentCorrectionUnavailableMessage } from './CorrectPaymentMethodModal';
 import {
@@ -76,6 +76,7 @@ import {
 } from './OrderCard';
 import UndoSplitButton from '@/components/pos/UndoSplitButton';
 import { HistoryButton } from '@/components/audit/EntityHistory';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
 export interface OrderDetailPanelProps {
@@ -249,18 +250,12 @@ function OrderDetailContent({
     ? getPaymentCorrectionUnavailableMessage(tOrders, primaryCorrectionUnavailableReason)
     : undefined;
   const hasEligibleRefund = paidBills.length > 0;
-  const hasCollectedFunds = orderHasCollectedFunds(order);
   const customerEditLocked = isOrderCustomerEditLocked(order);
   const itemEditLocked = isOrderItemEditLocked(order);
   const canCheckout = canCheckoutOrder(order);
   const canSendWhatsAppReceipt =
     (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
-  const cancelRequiresPin =
-    order.status !== 'pending' ||
-    Boolean(
-      order.items?.some((i) => ['preparing', 'ready', 'served', 'completed'].includes(i.status)),
-    ) ||
-    hasCollectedFunds;
+  const cancelRequiresPin = orderCancelRequiresPin(order, canCancelItems);
 
   const hasPaidBill =
     order.bills?.some((candidate) => candidate.payment_status === 'paid') ?? isPaid;
@@ -331,6 +326,7 @@ function OrderDetailContent({
             <span className="font-bold text-lg text-foreground tracking-tight">
               #<Ltr>{order.order_number}</Ltr>
             </span>
+            <OrderLabelBadge label={order.order_label} />
             {statusBadgeInfo && (
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${statusBadgeInfo.bg} ${statusBadgeInfo.text}`}

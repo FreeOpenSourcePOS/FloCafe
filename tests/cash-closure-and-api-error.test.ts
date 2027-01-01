@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import Module, { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
 
 const frontendRequire = createRequire(path.join(__dirname, '../frontend/package.json'));
 const axios = frontendRequire('axios') as {
@@ -56,7 +58,7 @@ function loadApiErrorModule(): ApiErrorModule {
 }
 
 function loadPrintCashClosureHarness(stubs: {
-  post: (url: string, body: unknown) => Promise<{ data?: unknown }>;
+  post: (url: string, body: unknown, config?: any) => Promise<{ data?: unknown }>;
   print: (bytes: Uint8Array) => Promise<void>;
 }) {
   const priorLoad = moduleApi._load;
@@ -92,7 +94,12 @@ function loadPrintCashClosureHarness(stubs: {
 
   try {
     const mod = require('../frontend/src/lib/cash-closure-print') as CashClosurePrintModule;
-    return { printCashClosure: mod.printCashClosure, successToasts, errorToasts };
+    return {
+      printCashClosure: mod.printCashClosure,
+      printXReport: mod.printXReport,
+      successToasts,
+      errorToasts,
+    };
   } finally {
     moduleApi._load = priorLoad;
     delete require.cache[apiErrorPath];
@@ -262,4 +269,56 @@ test('printCashClosure extracts Axios detail, USB Error message, and non-Error f
     false,
   );
   assert.deepEqual(unknownFail.errorToasts, ['Print failed']);
+});
+
+/** Runs `printXReport` over real HTTP against the same strict JSON parser the API server uses. */
+async function runXReportPrint(reply: Record<string, unknown>) {
+  const requests: Array<{ body: unknown; query: unknown }> = [];
+  const printedPayloads: number[][] = [];
+  const app = express();
+  app.use(rateLimit({ windowMs: 60_000, limit: 100 }));
+  app.use(express.json());
+  app.post('/api/reports/x-report/print', (req: any, res: any) => {
+    requests.push({ body: req.body, query: { ...req.query } });
+    res.json(reply);
+  });
+  app.use((_err: unknown, _req: unknown, res: any, _next: unknown) =>
+    res.status(400).json({ error: 'Malformed JSON request body' }),
+  );
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const client = (axios as any).create({
+    baseURL: `http://127.0.0.1:${server.address().port}/api`,
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  });
+  try {
+    const harness = loadPrintCashClosureHarness({
+      post: (url, body, config) => client.post(url, body, config),
+      print: async (bytes) => {
+        printedPayloads.push(Array.from(bytes));
+      },
+    });
+    const ok = await harness.printXReport(
+      { date: '2026-01-02', sessionId: 5 },
+      { successMessage: 'X printed', unknownErrorMessage: 'Something went wrong' },
+    );
+    return { ok, requests, printedPayloads, ...harness };
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test('printXReport sends a body the JSON parser accepts, on server and WebUSB printers', async () => {
+  const viaServer = await runXReportPrint({ success: true });
+  assert.deepEqual(viaServer.errorToasts, []);
+  assert.equal(viaServer.ok, true);
+  assert.deepEqual(viaServer.requests, [
+    { body: {}, query: { date: '2026-01-02', session_id: '5' } },
+  ]);
+  assert.deepEqual(viaServer.printedPayloads, []);
+
+  const viaWebUsb = await runXReportPrint({ webusb: true, bytes: [0x1b, 0x40, 0x58] });
+  assert.deepEqual(viaWebUsb.errorToasts, []);
+  assert.equal(viaWebUsb.ok, true);
+  assert.deepEqual(viaWebUsb.printedPayloads, [[0x1b, 0x40, 0x58]]);
 });

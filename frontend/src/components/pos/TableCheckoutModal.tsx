@@ -22,6 +22,7 @@ import {
   canCheckoutOrder,
   isOrderAddItemsLocked,
   isOrderSettledPaid,
+  orderHasCollectedFunds,
 } from '@/lib/order-payment-state';
 import {
   CHECKOUT_PRIMARY_CTA_CLASS,
@@ -443,6 +444,7 @@ export default function TableCheckoutModal({
         <EditOrderItemModal
           orderId={order.id}
           item={editingItem}
+          hasCollectedFunds={orderHasCollectedFunds(order)}
           onClose={() => setEditingItem(null)}
           onIdentityChanged={onClose}
           onBusyChange={handleEditItemBusyChange}
@@ -824,6 +826,10 @@ export default function TableCheckoutModal({
           tables={tables}
           onBusyChange={handleMoveTableBusyChange}
           onClose={() => setShowMoveModal(false)}
+          onItemsMoved={() => {
+            setShowMoveModal(false);
+            onClose();
+          }}
           onSuccess={(data) => {
             setShowMoveModal(false);
             onOrderMoved?.(data);

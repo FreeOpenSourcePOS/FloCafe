@@ -1,8 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { Request, Response } from 'express';
 import { isKitchenItem } from '../../shared/order-item-status';
-import { isKotItemPrintable } from '../../shared/print';
+import { isKotItemCancelled, isKotItemPrintable, type KotCancellation } from '../../shared/print';
 import { getDatabase, getSettingValue } from '../db';
+import { kotCancellation } from './kitchen-notice';
 import { routeItemsToStations, type KotGroup } from './station-routing';
 
 type StoredItem = {
@@ -23,17 +24,27 @@ type KotReprint<T extends StoredItem> = {
 };
 
 /**
- * Reads the reprint fields of a /print-kot body: `itemIds`, and optionally `stationId` (absent for
- * every station, null for the default kitchen route). Undefined when the request is no reprint.
- * Items come from stored rows, so a stale screen cannot print a cancelled one.
+ * Reads the fields of a /print-kot body that names stored items: `reprint` or `cancellation`, with
+ * `itemIds`, and optionally `stationId` (absent for every station, null for the default kitchen
+ * route). Undefined for any other request. Items come from stored rows, so a stale screen cannot
+ * print a cancelled item as live work, nor tell the kitchen to stop a live one.
  */
 export function prepareKotReprint<T extends StoredItem>(
   db: Database.Database,
   body: Record<string, unknown>,
-  order: { status?: unknown; is_kot_reprint?: boolean } | undefined,
+  order:
+    | {
+        id?: string | number;
+        status?: unknown;
+        is_kot_reprint?: boolean;
+        is_kot_cancellation?: boolean;
+        kot_cancellation?: KotCancellation | null;
+      }
+    | undefined,
   storedItems: T[],
 ): KotReprint<T> | undefined {
-  if (body.reprint !== true || !order) return undefined;
+  const isCancellation = body.cancellation === true;
+  if ((body.reprint !== true && !isCancellation) || !order) return undefined;
   const { itemIds, stationId } = body;
   const validItems =
     Array.isArray(itemIds) && itemIds.length > 0 && itemIds.every((id) => Number.isSafeInteger(id));
@@ -43,15 +54,28 @@ export function prepareKotReprint<T extends StoredItem>(
     return { error: 'itemIds or stationId is not valid', status: 400 };
   }
   const wanted = new Set(itemIds as number[]);
-  const items =
-    order.status === 'cancelled'
-      ? []
-      : storedItems.filter((item) => wanted.has(Number(item.id)) && isReprintable(item));
+  const eligible = isCancellation
+    ? (item: T) => isKitchenItem(item) && isKotItemCancelled(item.status)
+    : (item: T) => order.status !== 'cancelled' && isReprintable(item);
+  const items = storedItems.filter((item) => wanted.has(Number(item.id)) && eligible(item));
   const groups = (items.length > 0 ? routeItemsToStations(db, items) : []).filter(
     (group) => stationId === undefined || group.stationId === stationId,
   );
-  if (groups.length === 0) return { error: 'There are no items to reprint', status: 409 };
-  order.is_kot_reprint = true;
+  if (groups.length === 0)
+    return {
+      error: isCancellation
+        ? 'There are no cancelled items to print'
+        : 'There are no items to reprint',
+      status: 409,
+    };
+  if (isCancellation) {
+    order.is_kot_cancellation = true;
+    order.kot_cancellation = kotCancellation(
+      db,
+      order.id ?? '',
+      items.map((item) => item.id),
+    );
+  } else order.is_kot_reprint = true;
   return { items, groups };
 }
 

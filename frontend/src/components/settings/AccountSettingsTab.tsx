@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Toggle } from '@/components/settings/Toggle';
 import {
   SettingsSectionCard,
@@ -40,6 +41,7 @@ export interface AccountSettingsTabProps {
   userEmail?: string | null;
   tenantRole?: string | null;
   isOwner: boolean;
+  canChangeEmail: boolean;
   cloudAccount: CloudAccountData | null;
   cloudAccountAvailable: boolean;
   cloudAccountLoadFailed: boolean;
@@ -60,6 +62,7 @@ export function AccountSettingsTab({
   userEmail,
   tenantRole,
   isOwner,
+  canChangeEmail,
   cloudAccount,
   cloudAccountAvailable,
   cloudAccountLoadFailed,
@@ -82,11 +85,21 @@ export function AccountSettingsTab({
             <p className="text-sm text-muted-foreground">{t('name')}</p>
             <p className="font-medium text-foreground">{userName}</p>
           </div>
-          <div>
-            <p className="text-sm text-muted-foreground">{t('email')}</p>
-            <p className="font-medium text-foreground">
-              <Ltr>{userEmail}</Ltr>
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm text-muted-foreground">{t('email')}</p>
+              <p className="font-medium text-foreground">
+                <Ltr>{userEmail}</Ltr>
+              </p>
+            </div>
+            {canChangeEmail && (
+              <Link
+                href="/staff?edit=me"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                {t('changeEmail')}
+              </Link>
+            )}
           </div>
           <div>
             <p className="text-sm text-muted-foreground">{t('role')}</p>

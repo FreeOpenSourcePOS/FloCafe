@@ -103,6 +103,8 @@ const PRINT_NAMESPACE_KEYS = [
   'print.pointsRedeemed',
   'print.kot.title',
   'print.kot.banner',
+  'print.kot.cancelled',
+  'print.kot.cancelledBy',
   'print.kot.station',
   'print.kot.type',
   'print.kot.noPendingItems',
@@ -152,6 +154,8 @@ const PRINT_NAMESPACE_KEYS = [
   'print.test.networkUsb',
   'print.test.columns',
   'print.test.wrapHint',
+  'print.test.price',
+  'print.test.priceHint',
   'print.test.success',
 ];
 
@@ -166,6 +170,7 @@ const BORROWED_KEYS = [
   'receipt.date',
   'pos.tableLabel',
   'pos.customer',
+  'pos.orderLabel',
   'receipt.customerNo',
   'receipt.phone',
   'receipt.item',

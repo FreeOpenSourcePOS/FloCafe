@@ -40,6 +40,7 @@ import {
   testPrintFailureClass,
 } from '../routes/printer-diagnostics';
 import { capabilitiesForPrinter, resolvePrinterProfile } from '../printers/profiles';
+import type { TestPageStore } from '../printers/test-page-price';
 import { printViaNetwork, printViaUSB, renderTestPage } from '../printers/thermal';
 import { recordStandaloneAudit, type AuditActor } from './audit-log';
 import {
@@ -82,6 +83,7 @@ export interface StoreDoctorDeps extends StoreDoctorProbeDeps {
     language: string,
     timezone: string,
     signal?: AbortSignal,
+    store?: TestPageStore,
   ) => Promise<StoreDoctorActionResult>;
 }
 
@@ -108,6 +110,7 @@ async function defaultRunTestPrint(
   language: string,
   timezone: string,
   signal?: AbortSignal,
+  store?: TestPageStore,
 ): Promise<StoreDoctorActionResult> {
   const profile = resolvePrinterProfile(printer);
   const paperWidth = printer.paper_width || profile.defaultPaperWidth;
@@ -118,6 +121,7 @@ async function defaultRunTestPrint(
     language,
     timezone,
     capabilities,
+    { store },
   );
 
   if (printer.connection_type === 'webusb') {
@@ -544,7 +548,7 @@ export async function executeStoreDoctorAction(
           messageKey: 'actionPrinterNone',
         };
       }
-      const settings = readSettingsMap(db, ['timezone', 'language']);
+      const settings = readSettingsMap(db, ['timezone', 'language', 'country', 'currency']);
       const timezone = settings.timezone || '';
       if (!timezone) {
         return {
@@ -555,7 +559,13 @@ export async function executeStoreDoctorAction(
           messageKey: 'actionPrinterTimezoneRequired',
         };
       }
-      const result = await d.runTestPrint(printer, settings.language || 'en', timezone, signal);
+      const result = await d.runTestPrint(
+        printer,
+        settings.language || 'en',
+        timezone,
+        signal,
+        settings,
+      );
       if (!result.ok && result.code !== 'printer_ip_missing') {
         try {
           emitDomainEvent(

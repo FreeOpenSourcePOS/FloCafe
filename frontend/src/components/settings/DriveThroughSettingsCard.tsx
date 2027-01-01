@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
-import { DRIVE_THROUGH_CONFIG_EVENT } from '@/lib/pos-order-types';
 import {
   REQUIRABLE_FIELDS,
   type DriveThroughConfig,
@@ -20,12 +19,11 @@ const FIELD_LABELS = {
 } as const satisfies Record<RequirableField, string>;
 
 const FLAGS = [
-  ['enabled', 'dtEnable'],
   ['show_plate', 'dtShowPlate'],
   ['print_plate', 'dtPrintPlate'],
 ] as const;
 
-/** Owner switches for drive-through orders; showing the plate everywhere implies asking for it. */
+/** Owner details for drive-through orders, shown while that order type is on; showing the plate everywhere implies asking for it. */
 export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
   const t = useTranslations('settings');
   const tCommon = useTranslations('common');
@@ -60,7 +58,6 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
     try {
       const { data } = await api.put('/drive-through/config', { [key]: value });
       setConfig(data.config);
-      window.dispatchEvent(new Event(DRIVE_THROUGH_CONFIG_EVENT));
     } catch {
       setConfig(previous);
       toast.error(tCommon('saveFailed'));
@@ -74,13 +71,13 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
     setMinutesDraft(null);
     if (minutes !== config.alert_minutes) void update('alert_minutes', minutes);
   };
-  const locked = !isOwner || !config.enabled || saving;
+  const locked = !isOwner || saving;
   const stepClass =
     'min-h-11 min-w-11 rounded-lg border border-border text-lg font-medium disabled:opacity-50';
 
   return (
     <section
-      className="mt-6 rounded-xl border border-border bg-card p-4"
+      className="rounded-xl border border-border bg-card p-4"
       data-testid="drive-through-settings"
     >
       <h3 className="text-sm font-semibold text-foreground mb-3">{t('dtSettingsTitle')}</h3>
@@ -93,7 +90,7 @@ export function DriveThroughSettingsCard({ isOwner }: { isOwner: boolean }) {
             <input
               type="checkbox"
               checked={config[key]}
-              disabled={!isOwner || saving || (key !== 'enabled' && !config.enabled)}
+              disabled={locked}
               onChange={(e) => void update(key, e.target.checked)}
               className="rounded border-border text-brand focus:ring-brand"
             />

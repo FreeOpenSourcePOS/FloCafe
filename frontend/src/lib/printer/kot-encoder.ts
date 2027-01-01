@@ -2,6 +2,7 @@
 import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import type { Order } from '@/lib/types';
 import { LANGUAGES, type Language } from '@/lib/i18n/languages';
+import { orderLabelText } from '@print/order-label';
 import { columnsForReceiptPaperSize, displayCellWidth } from '@print/width';
 import {
   configureEncoderTextSize,
@@ -24,7 +25,7 @@ import {
   type PrintWarning,
 } from './warnings';
 import { printLabelResolver } from './print-document';
-import { isKotItemPrintable } from '@print/kot-items';
+import { isKotItemPrintable, kotStatusConcept, kotStatusFallback } from '@print/kot-items';
 import {
   COMPACT_KOT_CUT_FEED_LINES,
   compactKotMetaLines,
@@ -58,6 +59,8 @@ export interface KotOptions {
   layout?: KotLayout;
   /** Staff-requested reprint: marks the ticket and lets finished items print again. */
   isReprint?: boolean;
+  /** Tells the kitchen to stop cancelled items; prints only those. */
+  isCancellation?: boolean;
   /** Selected thermal text capabilities; defaults to generic ESC/POS safety. */
   capabilities?: ThermalPrinterCapabilities;
 }
@@ -141,11 +144,12 @@ export function buildKotBytes(
         cols,
         language,
       );
-      if (attemptWarnings.length === 0) {
+      const known = new Set(warnings?.map((warning) => warning.message));
+      warnings?.push(...attemptWarnings.filter((warning) => !known.has(warning.message)));
+      if (!attemptWarnings.some((warning) => warning.kind === 'line')) {
         enc.newline();
         return;
       }
-      warnings?.push(...attemptWarnings);
     }
     if (options?.isBanner) {
       const bannerWidth = displayCellWidth(printableFallback) * 2 <= cols ? 2 : 1;
@@ -168,9 +172,15 @@ export function buildKotBytes(
   configureEncoderTextSize(enc, textSize);
 
   const showLargeOrderNumber = opts.showLargeOrderNumber !== false;
-  const ticketTime = resolveKotTicketTime(order, order.items, opts.isReprint);
+  const ticketTime = resolveKotTicketTime(order, order.items, opts.isReprint, opts.isCancellation);
   const timeZone = opts.timezone ? { timeZone: opts.timezone } : undefined;
   const orderType = resolveOrderType(order.type, language);
+
+  const statusConcept = kotStatusConcept(opts);
+  const statusBanner: [string, string] | null = statusConcept && [
+    label(statusConcept),
+    kotStatusFallback(statusConcept),
+  ];
 
   const writeCompactHeader = (): void => {
     const station = String(opts.stationName ?? '').trim();
@@ -182,8 +192,8 @@ export function buildKotBytes(
         : 'KITCHEN ORDER TICKET',
       { centered: true },
     );
-    if (opts.isReprint) {
-      writeKotHeaderText(label('receipt.reprint'), 'REPRINT', {
+    if (statusBanner) {
+      writeKotHeaderText(...statusBanner, {
         centered: true,
       });
     }
@@ -198,6 +208,7 @@ export function buildKotBytes(
     writeKotHeaderText(dateTime(`${locale}-u-nu-latn`), dateTime('en-US'), {
       centered: true,
     });
+    writeOrderLabel();
 
     enc.align('left').bold(true);
     const table = order.table
@@ -262,14 +273,41 @@ export function buildKotBytes(
     );
   };
 
+  const writeOrderLabel = (): void => {
+    const value = orderLabelText(order.order_label);
+    if (!value) return;
+    const caption = thermalSafeHeaderText(
+      label('pos.orderLabel'),
+      'Label',
+      language,
+      arabicShaping,
+      opts.capabilities,
+    );
+    const text = normalizeThermalText(`${caption}: ${value}`, thermalCapabilities);
+    enc.align('left').bold(true).height(2);
+    for (const line of wrapPrinterText(text, cols)) {
+      safePrinterText(
+        enc,
+        line,
+        warnings,
+        false,
+        arabicShaping,
+        undefined,
+        cols,
+        language,
+      ).newline();
+    }
+    enc.height(1);
+  };
+
   const writeClassicHeader = (): void => {
     // KOT Banner
     enc.align('center').bold(true);
     writeKotHeaderText(label('print.kot.banner'), 'KITCHEN ORDER TICKET', {
       isBanner: true,
     });
-    if (opts.isReprint)
-      writeKotHeaderText(label('receipt.reprint'), 'REPRINT', {
+    if (statusBanner)
+      writeKotHeaderText(...statusBanner, {
         isBanner: true,
       });
     enc.width(1).height(1).bold(false);
@@ -329,6 +367,7 @@ export function buildKotBytes(
       formatOrderNumber(label('pos.orderNumber'), orderNumber),
       `Order #${thermalSafeMetadataValue(orderNumber, language, arabicShaping, opts.capabilities)}`,
     );
+    writeOrderLabel();
 
     if (order.table) {
       const tableName = String(order.table.name);
@@ -365,6 +404,13 @@ export function buildKotBytes(
 
   if (compact) writeCompactHeader();
   else writeClassicHeader();
+  const cancelledBy = opts.isCancellation ? order.kot_cancellation?.by : '';
+  if (cancelledBy) {
+    writeKotHeaderText(
+      `${label('print.kot.cancelledBy')}: ${cancelledBy}`,
+      `Cancelled by: ${thermalSafeMetadataValue(cancelledBy, language, arabicShaping, opts.capabilities)}`,
+    );
+  }
 
   const orderShape = order as Order & {
     order_notes?: unknown;
@@ -417,7 +463,7 @@ export function buildKotBytes(
 
   for (const item of items) {
     // Skip items that are already served or ready.
-    if (!isKotItemPrintable(item.status, opts.isReprint)) {
+    if (!isKotItemPrintable(item.status, opts.isReprint, opts.isCancellation)) {
       continue;
     }
 

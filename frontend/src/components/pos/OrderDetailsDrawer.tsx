@@ -8,6 +8,7 @@ import {
   Package,
   Plus,
   StickyNote,
+  Tag,
   Truck,
   Users,
   UtensilsCrossed,
@@ -343,6 +344,28 @@ export function OrderDetailsDrawer({
                   {scheduleErrorMessage}
                 </p>
               )}
+            </div>
+          )}
+
+          {cart.orderType !== 'drive_through' && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="pos-drawer-order-label-input"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground"
+              >
+                <Tag size={14} className="shrink-0 text-muted-foreground" />
+                <span>{t('orderLabel')}</span>
+              </label>
+              <input
+                id="pos-drawer-order-label-input"
+                data-testid="pos-order-label-input"
+                type="text"
+                value={cart.orderLabel}
+                onChange={(e) => cart.setOrderLabel(e.target.value.slice(0, 60))}
+                placeholder={t('orderLabelPlaceholder')}
+                maxLength={60}
+                className="w-full min-h-11 px-3 py-2 text-sm border border-border bg-card rounded-lg focus:ring-2 focus:ring-brand focus:border-brand outline-none"
+              />
             </div>
           )}
 

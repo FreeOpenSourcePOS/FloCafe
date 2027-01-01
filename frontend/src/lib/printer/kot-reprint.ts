@@ -33,16 +33,26 @@ const BATCH_GAP_MS = 5_000;
 export function selectKotItems(
   items: OrderItem[] | undefined,
   isReprint?: boolean,
+  isCancellation?: boolean,
 ): OrderItem[] | undefined {
   if (!Array.isArray(items)) return undefined;
-  return items.filter((item) => isKitchenItem(item) && isKotItemPrintable(item?.status, isReprint));
+  return items.filter(
+    (item) => isKitchenItem(item) && isKotItemPrintable(item?.status, isReprint, isCancellation),
+  );
 }
 
-/** Item fields of a /printers/print-kot request; a reprint names stored items by id. */
+/** Item fields of a /printers/print-kot request; a reprint or cancellation names stored items by id. */
 export function kotRequestItems(
   items: OrderItem[] | undefined,
-  opts?: KotReprintOptions & { stationName?: string; isReprint?: boolean },
+  opts?: KotReprintOptions & {
+    stationName?: string;
+    isReprint?: boolean;
+    isCancellation?: boolean;
+  },
 ) {
+  if (opts?.isCancellation) {
+    return { cancellation: true, itemIds: (items ?? []).map((item) => item.id) };
+  }
   if (!opts?.isReprint) return { items, stationName: opts?.stationName };
   return {
     reprint: true,

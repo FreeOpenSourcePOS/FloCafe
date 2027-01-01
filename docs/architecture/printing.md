@@ -59,7 +59,8 @@ vocabulary is `business-header`, `document-meta`, `customer`, `item-table`, `tax
 
 `KotDocument` v1 is the same shape for a kitchen ticket, with a reduced block vocabulary:
 `kot-header` (carrying station and order metadata, an optional large bold order number callout banner,
-plus an optional order-level notes banner) and `kot-items`.
+a reprint or cancellation `statusBanner`, plus an optional order-level notes banner) and
+`kot-items`.
 
 `DeliverySlipDocument` v1 is a courier handout: `delivery-slip-header`,
 `delivery-slip-contact`, optional `delivery-slip-notes` and
@@ -325,14 +326,28 @@ raw ESC/POS thermal printers.
 that width is narrower than the profile's hardware, so a 42-column configuration on 80 mm hardware
 does not raster at full width.
 
+At 36 columns or fewer on wider hardware (58 mm paper in an 80 mm printer), it also sets
+`printAreaDots`. `buildEscPos()` then sends `GS W` after every reset, so the printer centres text, QR
+codes, and logos on the configured width instead of on 80 mm. Other configurations send no `GS W`.
+
 ### Capabilities and refusal
 
 `GENERIC_THERMAL_CAPABILITIES` is the conservative baseline: ASCII only, no shaping, representable
 scripts limited to `ascii`, transliteration enabled, unsupported text on a non-financial row is
 skipped, and unsupported text on a financial row refuses the print.
 
-When a financial row contains text the printer cannot represent natively and raster rendering is
-disabled or fails, FloCafe refuses the whole receipt rather than printing a total that is not the
+When raster rendering is disabled or fails, an ASCII-only printer prints Latin letters without their
+accents (`Espèces` as `Especes`, `N°` as `No`). While raster rendering works, the same text prints
+as an image with its accents. A job that falls back because raster rendering failed returns one
+`configuration` notice (`mergeRasterFallbackWarnings()`); with raster rendering disabled there is no
+notice. Currency symbols are never reduced to plain letters: `zł` prints as
+`PLN`.
+
+`buildEscPos()` chooses the code page for a line from the whole line, currency symbol included, so
+`€` prints from a page that contains it.
+
+When a financial row contains other text the printer cannot represent natively and raster rendering
+is disabled or fails, FloCafe refuses the whole receipt rather than printing a total that is not the
 real total. The refusal message names the affected row, explains whether raster rendering failed or
 is unavailable, confirms that nothing was sent to the printer, and suggests retrying or using
 system/browser printing:
@@ -422,6 +437,23 @@ items they pick, never cancelled or voided ones, and prints the `receipt.reprint
 banner. `isKotItemPrintable()` in `shared/print/kot-items.ts` holds that choice for every KOT path;
 the rules below are the first-ticket rules it applies by default.
 
+A cancellation ticket (`isCancellation`, or `cancellation: true` on `/api/printers/print-kot`) carries
+only cancelled and voided items and prints the `print.kot.cancelled` label in the same place. It
+routes to the same stations as the first ticket. Its time is when the items were cancelled, and the
+`print.kot.cancelledBy` line names the signed-in person who cancelled them, not a manager who only
+approved it. `kotCancellation()` in `main/services/kitchen-notice.ts` reads both from
+`order_audit_log`. Without an audit row the ticket falls back to the time of the original items and
+names nobody.
+`kitchenNoticeItemIds()` in `main/services/kitchen-notice.ts` decides which items need one: the
+store prints kitchen tickets automatically, the order was released, and the kitchen still had the
+item to make. A first ticket that failed at one station does not stop the cancellation, because another
+station may have it. The item cancel and order cancel
+routes return those ids as `kitchen_ticket_item_ids`, with `kot_cancellation` (`at` and `by`) for
+printers the browser drives, and `useKitchenNotice()` prints them from the
+Orders and POS screens. Restoring a cancelled item returns its id the same way and prints an
+ordinary ticket. Cancelling through the API alone prints nothing, and quantity edits print no
+ticket.
+
 `isKotItemPending()` in `shared/print/kot-items.ts` returns false for `served`, `ready`, cancelled,
 voided, and refunded items, and `isKitchenItem()` in `shared/order-item-status.ts` excludes ready-made (`requires_kitchen = 0`)
 lines. Every KOT path applies these checks so an item that never goes to the kitchen or has already
@@ -439,7 +471,7 @@ without failing (`{ success: true, skipped: true, warnings: [] }` on `/api/print
 The time on a kitchen ticket comes from `resolveKotTicketTime()` in `shared/print/kot-time.ts`: the
 earliest valid `created_at` among the items printing on that ticket, falling back to the order's
 `created_at`, and never before the order's `released_at`. A later batch therefore shows its own time
-and a reprint of it matches; every KOT path above uses the helper. `/api/printers/print-kot` takes
+and a reprint of it matches; a cancellation ticket shows the cancellation time instead. Every KOT path above uses the helper. `/api/printers/print-kot` takes
 `created_at` only from stored rows: a requested item that matches none prints, but its
 client-supplied time is ignored. An item cancelled in its stored row does not print even when the
 client sends it as pending. Bills and delivery slips keep the order's time.
@@ -449,7 +481,8 @@ client sends it as pending. Bills and delivery slips keep the order's time.
 `dispatchKitchenTicket()` in `main/services/kot-failures.ts` sends every ticket the main process
 prints: `/api/printers/print-kot`, automatic tickets, and retries. A failed ticket becomes a row in
 `kot_print_failures` with its station and item ids; printing those items at that station removes it.
-A failed staff reprint adds no row, because the person sees the result.
+A failed staff reprint or cancellation ticket adds no row and is never retried, because the person
+sees the result.
 
 - **What counts as not printed.** `printViaNetwork()` reads the answer to the `DLE EOT 1` it sends
   after the job. When the printer answers offline, `testPrintCause()` asks again, and a confirmed
@@ -521,6 +554,10 @@ test pages on the backend, and via `paintRasterRequest` canvas fallback on brows
 and `whole-receipt`, which rasterizes the entire receipt and must be opted into explicitly by the
 caller.
 
+If the backend raster window is not ready in time, `ChromiumRasterRenderer` writes one line to
+`app.log` with the time each start-up step took: preload run, preload error, and page load. A step
+that did not happen reads `never`. The line has no receipt content and is not sent as telemetry.
+
 ### The diagnostic probe is not reachable from the UI
 
 `buildRasterDiagnosticBands()` in `shared/print/raster.ts` builds a banded diagnostic pattern for
@@ -531,6 +568,12 @@ capability-gated printer testing. It is referenced from exactly one place, the
 the renderer sends it. Treat the band specification in the
 [printer testing guide](../guides/testing-printers.md) as the design record for a diagnostic path,
 not as a feature a merchant can reach today.
+
+### Test page price
+
+The test page prints a sample price in the store's currency (`main/printers/test-page-price.ts`). It
+uses the receipt's `resolveCurrencyPrefix()`, `formatCurrency()`, and printer capabilities, so a
+symbol that prints wrong on receipts also prints wrong on the test page.
 
 ## Contributing: adding a print concept
 

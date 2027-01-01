@@ -30,6 +30,7 @@ import {
 } from '@/lib/countries';
 import { formatDate } from './format-date';
 import { driveThroughPrintLines } from '@/lib/drive-through';
+import { orderLabelLines } from '@print/order-label';
 import { shouldShowCustomerNumber } from '@print/document';
 import { layoutStyledUnit } from '@print/layout';
 import { formatTaxComponentLabel, resolveTaxComponents } from './tax-components';
@@ -392,6 +393,7 @@ export function buildTaxBillBytes(
   }
   const extraRows = [
     splitCheckLabel(bill),
+    ...orderLabelLines(order?.order_label, { primary: labelFor('pos.orderLabel') }),
     ...driveThroughPrintLines(order, labelFor('pos.dtLane'), labelFor('pos.dtPlate')),
   ].flatMap((line) => (line ? wrapPrinterText(line, cols) : []));
   for (const line of extraRows) {

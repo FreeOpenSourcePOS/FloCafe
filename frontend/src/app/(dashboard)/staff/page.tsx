@@ -51,7 +51,7 @@ export default function StaffPage() {
   const tCommon = useTranslations('common');
   const tAuth = useTranslations('auth');
   const tSetup = useTranslations('setup');
-  const { user, currentTenant, replaceSessionToken } = useAuthStore();
+  const { user, currentTenant, replaceSessionToken, refreshAuthContext } = useAuthStore();
   const [removal, setRemoval] = useState<RemovalTarget | null>(null);
   const canManagePermissions = tenantCan(currentTenant, 'authorization.manage');
   const canManageStaff = tenantCan(currentTenant, 'staff.operational.manage');
@@ -64,6 +64,7 @@ export default function StaffPage() {
   const [showForm, setShowForm] = useState(false);
   const [saving, guardSave] = usePendingAction();
   const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
+  const [focusEmail, setFocusEmail] = useState(false);
   const [showResetPw, setShowResetPw] = useState(false);
   const [resetPwStaff, setResetPwStaff] = useState<Staff | null>(null);
   const [showResetPin, setShowResetPin] = useState(false);
@@ -107,7 +108,18 @@ export default function StaffPage() {
   useEffect(() => {
     api
       .get(canManagePermissions ? '/authorization/users' : '/staff')
-      .then(({ data }) => setStaff(data.staff || data.users || []))
+      .then(({ data }) => {
+        const members: Staff[] = data.staff || data.users || [];
+        setStaff(members);
+        // Settings > Account links here to change your own email.
+        if (new URLSearchParams(window.location.search).get('edit') !== 'me') return;
+        window.history.replaceState(null, '', window.location.pathname);
+        const self = members.find((member) => String(member.id) === String(user?.id));
+        if (self && canManagePrivilegedStaff) {
+          openEdit(self);
+          setFocusEmail(true);
+        }
+      })
       .catch(() => toast.error(t('failedToLoad')))
       .finally(() => setLoading(false));
     api
@@ -124,6 +136,7 @@ export default function StaffPage() {
   const openAdd = (e?: React.MouseEvent<HTMLButtonElement>) => {
     formTriggerRef.current = e?.currentTarget ?? addTriggerRef.current;
     setEditingStaff(null);
+    setFocusEmail(false);
     setForm({
       name: '',
       email: '',
@@ -141,6 +154,7 @@ export default function StaffPage() {
   const openEdit = (s: Staff, e?: React.MouseEvent<HTMLButtonElement>) => {
     formTriggerRef.current = e?.currentTarget ?? editTriggerRefs.current[s.id] ?? null;
     setEditingStaff(s);
+    setFocusEmail(false);
     setForm({
       name: s.name,
       email: s.email || '',
@@ -200,6 +214,9 @@ export default function StaffPage() {
           );
         }
         toast.success(t('updatedToast'));
+        // Your own name or email also shows outside this page.
+        if (String(editingStaff.id) === String(user?.id))
+          void refreshAuthContext?.().catch(() => {});
       } else {
         await api.post('/staff', {
           name: form.name,
@@ -455,6 +472,8 @@ export default function StaffPage() {
               />
               <input
                 type="email"
+                autoFocus={focusEmail}
+                aria-label={tAuth('email')}
                 placeholder={tAuth('email')}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}

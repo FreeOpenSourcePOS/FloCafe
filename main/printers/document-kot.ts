@@ -36,6 +36,7 @@ import {
   COMPACT_KOT_CUT_FEED_LINES,
   compactKotMetaLines,
   isKotItemPrintable,
+  kotStatusFallback,
   layoutStyledUnit,
   resolveKotTicketTime,
   shortKotOrderNumber,
@@ -55,8 +56,9 @@ import {
 /** Normalize raw order/items/station rows into an authoritative KOT snapshot. */
 export function buildKotPrintData(order: any, items: any[], stationName: string): KotPrintData {
   const isReprint = order?.is_kot_reprint === true;
+  const isCancellation = order?.is_kot_cancellation === true;
   const ticketItems = Array.isArray(items)
-    ? items.filter((item: any) => isKotItemPrintable(item?.status, isReprint))
+    ? items.filter((item: any) => isKotItemPrintable(item?.status, isReprint, isCancellation))
     : [];
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
@@ -64,15 +66,19 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
   return {
     stationName: safeLine(stationName),
     ...(isReprint ? { isReprint } : {}),
+    ...(isCancellation
+      ? { isCancellation, cancelledBy: safeLine(order?.kot_cancellation?.by).trim() }
+      : {}),
     ...(typeof order?.show_large_order_number === 'boolean'
       ? { showLargeOrderNumber: order.show_large_order_number }
       : {}),
     order: {
       orderNumber: safeLine(order?.order_number),
-      createdAt: resolveKotTicketTime(order, ticketItems, isReprint),
+      createdAt: resolveKotTicketTime(order, ticketItems, isReprint, isCancellation),
       tableName: safeLine(order?.table?.name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
+      orderLabel: safeLine(order?.order_label).trim(),
       orderNotes: safeMultiline(
         [order?.special_instructions, order?.order_notes, order?.orderNotes, order?.notes]
           .find((val: unknown) => typeof val === 'string' && val.trim().length > 0)
@@ -265,6 +271,54 @@ function kotOrderNoteLines(
   });
 }
 
+/** The order label, large and bold, wrapped so none of it is cut off. */
+function kotOrderLabelLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  if (!header.orderLabel) return [];
+  const caption = thermalSafeText(
+    labelOf(header.orderLabel.label),
+    'Label',
+    options.language,
+    options.arabicShaping,
+    options.capabilities,
+  );
+  const wrapped: string[] = [];
+  pushWrapped(
+    wrapped,
+    `${caption}: ${header.orderLabel.value.text}`,
+    options.columns,
+    options.language,
+    options.capabilities,
+  );
+  return wrapped.map((source) => ({
+    line: `{DOUBLE_HEIGHT}{BOLD}${source}{/BOLD}{/DOUBLE_HEIGHT}`,
+    source,
+  }));
+}
+
+/** Who cancelled the items, on a cancellation ticket. */
+function kotCancelledByLines(
+  header: KotHeaderBlock,
+  options: KotDocumentRenderOptions,
+): KotSourcedLine[] {
+  if (!header.cancelledBy) return [];
+  const { columns, language, arabicShaping, capabilities } = options;
+  const name = header.cancelledBy.name.text;
+  const source = `${labelOf(header.cancelledBy.label)}: ${name}`;
+  const text = thermalSafeText(
+    source,
+    `Cancelled by: ${thermalSafeMetadataValue(name, language, arabicShaping, capabilities)}`,
+    language,
+    arabicShaping,
+    capabilities,
+  );
+  return [
+    { line: truncateShapedLine(text, columns, arabicShaping, language, capabilities), source },
+  ];
+}
+
 /** Feed before the cut for a layout; undefined keeps the standard feed. */
 export function kotCutFeedLines(layout: KotLayout | undefined): number | undefined {
   return layout === 'compact' ? COMPACT_KOT_CUT_FEED_LINES : undefined;
@@ -315,8 +369,11 @@ function compactKotHeaderLines(
   const station = header.stationName.text.trim();
   if (station) pushLarge(safeValue(station), station);
   else pushLarge(safe(labelOf(header.banner), 'KITCHEN ORDER TICKET'), labelOf(header.banner));
-  if (header.reprintBanner) {
-    pushLarge(safe(labelOf(header.reprintBanner), 'REPRINT'), labelOf(header.reprintBanner));
+  if (header.statusBanner) {
+    pushLarge(
+      safe(labelOf(header.statusBanner), kotStatusFallback(header.statusBanner.conceptId)),
+      labelOf(header.statusBanner),
+    );
   }
 
   const printedAt = parseDbTimestamp(header.timestamp.text);
@@ -332,6 +389,8 @@ function compactKotHeaderLines(
     line: `{CENTER}${fit(safe(dateTime, formatPrintedAt('en-US-u-nu-latn')))}{/CENTER}`,
     source: dateTime,
   });
+
+  lines.push(...kotOrderLabelLines(header, options));
 
   const table = header.table
     ? safe(
@@ -360,7 +419,7 @@ function compactKotHeaderLines(
       source: customer,
     });
   }
-  lines.push(...kotOrderNoteLines(header, options));
+  lines.push(...kotCancelledByLines(header, options), ...kotOrderNoteLines(header, options));
   return lines;
 }
 
@@ -469,10 +528,10 @@ function kotHeaderLines(
   );
   sourceLines?.push(labelOf(header.banner));
   sourceControlLines?.push(lines.at(-1) ?? '');
-  if (header.reprintBanner) {
+  if (header.statusBanner) {
     const reprint = thermalSafeText(
-      labelOf(header.reprintBanner),
-      'REPRINT',
+      labelOf(header.statusBanner),
+      kotStatusFallback(header.statusBanner.conceptId),
       options.language,
       options.arabicShaping,
       options.capabilities,
@@ -488,7 +547,7 @@ function kotHeaderLines(
         ) +
         '{/DOUBLE_HEIGHT}{/BOLD}{/CENTER}',
     );
-    sourceLines?.push(labelOf(header.reprintBanner));
+    sourceLines?.push(labelOf(header.statusBanner));
     sourceControlLines?.push(lines.at(-1) ?? '');
   }
   const showLargeOrderNumber = header.showLargeOrderNumber !== false;
@@ -560,6 +619,11 @@ function kotHeaderLines(
   );
   sourceLines?.push(labelOf(header.orderNumberLabel).replace('{number}', header.orderNumber.text));
   sourceControlLines?.push(lines.at(-1) ?? '');
+  for (const { line, source } of kotOrderLabelLines(header, options)) {
+    lines.push(line);
+    sourceLines?.push(source);
+    sourceControlLines?.push(line);
+  }
   if (table) {
     lines.push(
       truncateShapedLine(
@@ -617,6 +681,11 @@ function kotHeaderLines(
   );
   sourceLines?.push(`${labelOf(header.timeLabel)}: ${time}`);
   sourceControlLines?.push(lines.at(-1) ?? '');
+  for (const { line, source } of kotCancelledByLines(header, options)) {
+    lines.push(line);
+    sourceLines?.push(source);
+    sourceControlLines?.push(line);
+  }
   const noteLines = kotOrderNoteLines(header, options);
   if (noteLines.length > 0) noteLines.unshift({ line: '', source: '' });
   for (const { line, source } of noteLines) {

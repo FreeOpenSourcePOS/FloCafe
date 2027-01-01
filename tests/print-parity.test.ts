@@ -1593,13 +1593,10 @@ function run(): void {
       const totalLabel = printLabel(language, 'print.grandTotal');
       if (language === 'fr') {
         warn(
-          text.length === 0,
-          `${label}: unsupported accented financial labels refuse before transport`,
+          text.includes('Especes') && text.includes('No de facture'),
+          `${label}: accented labels print without accents when no image can be printed`,
         );
-        warn(
-          warnings.some((warning) => warning.kind === 'financial'),
-          `${label}: refusal identifies the accented financial label`,
-        );
+        warn(warnings.length === 0, `${label}: no row is dropped or refused`);
         continue;
       }
       warn(text.includes(totalLabel), `${label}: grand-total label localized (${totalLabel})`);

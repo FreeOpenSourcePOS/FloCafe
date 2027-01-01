@@ -96,11 +96,18 @@ import {
   validateProductQuantity,
   validateDeliveryAddress,
   validateDeliveryNote,
+  normalizeOrderLabel,
   resolveExpectedPaymentMethod,
   resolveExpectedPaymentMethodIdentity,
 } from './orders-validation';
 import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
-import { itemRemovalIsVoid } from '../services/order-item-removal';
+import { kitchenCancellationFields, kitchenNoticeItemIds } from '../services/kitchen-notice';
+import {
+  isServedReadyMadeLine,
+  itemBlocksOrderCancel,
+  itemRemovalIsVoid,
+  orderHasRecordedPayment,
+} from '../services/order-item-removal';
 import { resolveOrderLevelDiscountAmount } from '../services/order-discount';
 import { clearCouponForManualDiscount } from '../services/coupons';
 import {
@@ -340,7 +347,7 @@ interface EngineChargeOrderRow {
   packaging_charge?: number | null;
 }
 
-function resolveEngineCharges(
+export function resolveEngineCharges(
   order: EngineChargeOrderRow,
   subtotal: number,
   discountAmount: number,
@@ -844,6 +851,7 @@ router.get(
         }
         const udfClause = `(
         orders_search_contains(orders.order_number, ?)
+        OR orders_search_contains(orders.order_label, ?)
         OR EXISTS (
           SELECT 1 FROM customers AS search_customer
           WHERE search_customer.id = orders.customer_id
@@ -867,6 +875,7 @@ router.get(
             // full orders scan while preserving full parity across phone formats.
             candidateClause = `(
               orders.id IN (SELECT rowid FROM orders_search_fts WHERE orders_search_fts MATCH ?)
+              OR orders.id IN (SELECT id FROM orders WHERE order_label IS NOT NULL)
               OR orders.customer_id IN (
                 SELECT id FROM customers
                 WHERE (phone_digits IS NOT NULL AND orders_search_digits_contains(phone_digits, ?))
@@ -878,6 +887,7 @@ router.get(
           } else {
             candidateClause = `(
               orders.id IN (SELECT rowid FROM orders_search_fts WHERE orders_search_fts MATCH ?)
+              OR orders.id IN (SELECT id FROM orders WHERE order_label IS NOT NULL)
               OR orders.customer_id IN (
                 SELECT id FROM customers WHERE rowid IN (
                   SELECT rowid FROM customers_search_fts WHERE customers_search_fts MATCH ?
@@ -888,11 +898,11 @@ router.get(
           }
 
           wheres.push(`(${candidateClause} AND ${udfClause})`);
-          params.push(...candidateParams, search, search);
+          params.push(...candidateParams, search, search, search);
           if (isPhoneSearch) params.push(phoneDigits, phoneDigits);
         } else {
           wheres.push(udfClause);
-          params.push(search, search);
+          params.push(search, search, search);
           if (isPhoneSearch) params.push(phoneDigits, phoneDigits);
         }
       }
@@ -1136,6 +1146,8 @@ function insertOrderItems(
     preserveSelections?: boolean;
     /** Scheduled orders defer product/add-on/recipe stock depletion until release. */
     deferStockDeduction?: boolean;
+    /** Quantity edits keep a ready-made line off the KDS even if the catalog flag changed. */
+    keepReadyMade?: boolean;
   },
 ): (number | bigint)[] {
   const { tenantInfo, customer, isOnlineOrder, actorUserId } = context;
@@ -1260,6 +1272,7 @@ function insertOrderItems(
         : buildRecipeSnapshot(db, product.id, quantity, variant?.recipe_multiplier ?? 1);
     const { ingredientCost, ingredientCostKnown } =
       extractOrderItemCostFromSnapshot(recipeSnapshot);
+    const requiresKitchen = !context.keepReadyMade && productRequiresKitchen(product);
     const insertItemResult = insertItem.run(
       orderId,
       product.id,
@@ -1288,10 +1301,10 @@ function insertOrderItems(
       recipeSnapshot ? JSON.stringify(recipeSnapshot) : null,
       ingredientCost,
       ingredientCostKnown,
-      productRequiresKitchen(product) ? initialStatus : 'served',
+      requiresKitchen ? initialStatus : 'served',
       itemCreatedAt,
       itemCreatedAt,
-      productRequiresKitchen(product) ? 1 : 0,
+      requiresKitchen ? 1 : 0,
     );
     insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
     insertedItemIds.push(insertItemResult.lastInsertRowid);
@@ -1368,6 +1381,7 @@ interface EditableOrderRow extends EngineChargeOrderRow {
 interface OrderItemRow {
   id: number;
   status: string;
+  requires_kitchen: number | null;
   product_id: string;
   variant_id: string | null;
   quantity: number;
@@ -1782,8 +1796,8 @@ router.get(
 
       if (search) {
         const searchPattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
-        sql += ` AND (o.order_number LIKE ? ESCAPE '\\' OR t.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\')`;
-        params.push(searchPattern, searchPattern, searchPattern, searchPattern);
+        sql += ` AND (o.order_number LIKE ? ESCAPE '\\' OR t.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\' OR o.order_label LIKE ? ESCAPE '\\')`;
+        params.push(searchPattern, searchPattern, searchPattern, searchPattern, searchPattern);
       }
 
       if (cursor) {
@@ -2161,6 +2175,15 @@ router.post(
           .status(400)
           .json(orderRefusal(req, 'delivery_note must be a string', 'invalid_delivery_note'));
       }
+      let orderLabel: string | null;
+      try {
+        // Drive-through keeps its own plate field.
+        orderLabel = normalizeOrderLabel(type === 'drive_through' ? null : req.body.order_label);
+      } catch (err: unknown) {
+        return res
+          .status(400)
+          .json(orderRefusal(req, (err as Error).message, 'invalid_order_label'));
+      }
       // Courier-only details: other order types never store them.
       const isDelivery = type === 'delivery';
       const deliveryNote =
@@ -2476,13 +2499,13 @@ router.post(
 
         const orderResult = db
           .prepare(`
-        INSERT INTO orders (order_number, table_id, customer_id, user_id, type, delivery_address, expected_payment_method, expected_payment_method_id, delivery_note, guest_count, special_instructions,
+        INSERT INTO orders (order_number, table_id, customer_id, user_id, type, delivery_address, expected_payment_method, expected_payment_method_id, delivery_note, guest_count, special_instructions, order_label,
           packaging_charge, delivery_charge, packaging_tax_category_id, delivery_tax_category_id,
           service_charge, service_charge_tax_category_id, online_platform, external_order_id,
           scheduled_for, release_status, released_at, release_blocked_reason,
           checkout_stage, dispatch_policy,
           status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 'pending', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 'pending', ?, ?)
       `)
           .run(
             orderNumber,
@@ -2496,6 +2519,7 @@ router.post(
             deliveryNote,
             guest_count || null,
             special_instructions || null,
+            orderLabel,
             pkgCharge,
             delCharge,
             chargeContext.packaging_tax_category_id,
@@ -3162,7 +3186,14 @@ router.post(
       const idempotencyUserId = String((req as any).user.userId);
       const requestHash = idempotencyKey
         ? createHash('sha256')
-            .update(JSON.stringify({ order_id: req.params.id, items, special_instructions }))
+            .update(
+              JSON.stringify({
+                order_id: req.params.id,
+                items,
+                special_instructions,
+                order_label: body.order_label,
+              }),
+            )
             .digest('hex')
         : null;
 
@@ -3278,6 +3309,7 @@ router.post(
           if (special_instructions !== undefined) {
             validateOrderNotes(db, special_instructions);
           }
+          normalizeOrderLabel(body.order_label);
         } catch (err: unknown) {
           throw Object.assign(
             new Error(err instanceof Error ? err.message : 'Invalid order item'),
@@ -3416,6 +3448,13 @@ router.post(
             billRoundOff,
             now(),
             existingBill.id,
+          );
+        }
+
+        if (body.order_label !== undefined && currentOrder.type !== 'drive_through') {
+          db.prepare('UPDATE orders SET order_label = ? WHERE id = ?').run(
+            normalizeOrderLabel(body.order_label),
+            req.params.id,
           );
         }
 
@@ -3780,7 +3819,7 @@ router.patch(
 
       const nowStr = now();
 
-      const { updatedOrder, orderItems, table, changed } = withTxn(() => {
+      const { updatedOrder, orderItems, table, kitchenItemIds, changed } = withTxn(() => {
         const currentOrder = db
           .prepare('SELECT * FROM orders WHERE id = ?')
           .get(req.params.id) as any;
@@ -3896,6 +3935,7 @@ router.patch(
             updatedOrder: parseRowJson(currentOrder),
             orderItems: items,
             table: tableObj,
+            kitchenItemIds: [],
             changed: false,
           };
         }
@@ -3929,14 +3969,13 @@ router.patch(
 
         // Evaluate item progress, kitchen delivery policy, and bill/payment state
         // inside the authoritative transaction.
-        const hasItemsInProgress =
-          db
-            .prepare(`
-        SELECT 1 FROM order_items
-        WHERE order_id = ? AND status IN ('preparing', 'ready', 'served', 'completed')
-        LIMIT 1
-      `)
-            .get(req.params.id) !== undefined;
+        const hasRecordedPayment = orderHasRecordedPayment(db, currentOrder.id);
+        const orderLines = db
+          .prepare('SELECT * FROM order_items WHERE order_id = ?')
+          .all(currentOrder.id) as OrderItemRow[];
+        const hasItemsInProgress = orderLines.some((line) =>
+          itemBlocksOrderCancel(currentOrder, line, authUser.userId, hasRecordedPayment),
+        );
         const statusOrder = ['pending', 'preparing', 'ready', 'served', 'completed'];
         const currentStatusIndex = statusOrder.indexOf(currentOrder.status);
 
@@ -4074,6 +4113,8 @@ router.patch(
           approvedByUserId = user.id;
         }
 
+        const kitchenItemIds =
+          status === 'cancelled' ? kitchenNoticeItemIds(currentOrder, orderLines) : [];
         switch (status) {
           case 'preparing':
             db.prepare(
@@ -4107,54 +4148,19 @@ router.patch(
             break;
 
           case 'cancelled': {
-            // Never restore stock on unreleased scheduled orders since stock was never deducted.
-            const eligibleItems = isUnreleasedOrderRow(currentOrder)
-              ? []
-              : (db
-                  .prepare(`
-            SELECT * FROM order_items
-            WHERE order_id = ? AND status = 'pending'
-          `)
-                  .all(req.params.id) as Array<{
-                  id: number;
-                  product_id: string;
-                  variant_id: string | null;
-                  quantity?: number;
-                  inventory_product_id: string | null;
-                  inventory_variant_id: string | null;
-                  inventory_deducted_quantity: number;
-                  recipe_snapshot: string | null;
-                  updated_at: string;
-                }>);
-
-            for (const item of eligibleItems) {
-              const inventoryTarget =
-                item.inventory_deducted_quantity > 0 ? orderItemInventoryTarget(db, item) : null;
-              if (inventoryTarget) {
-                adjustProductStock(db, {
-                  productId: inventoryTarget.productId,
-                  variantId: inventoryTarget.variantId,
-                  quantityDelta: item.inventory_deducted_quantity,
-                  movementType: 'cancel_restore',
-                  referenceType: 'order_item',
-                  referenceId: `${item.id}:${item.updated_at}`,
-                  reason: reason || 'Order cancelled',
-                  actorUserId: authUser.userId,
-                });
-              }
-              moveOrderItemAddonStock(db, orderItemAddonStockLines(db, item.id), {
-                direction: 'restore',
-                actorUserId: authUser.userId,
-                referenceId: `${item.id}:${item.updated_at}`,
-                reason: reason || 'Order cancelled',
-              });
-              const recipeSnapshot = parseRecipeSnapshot(item.recipe_snapshot);
-              if (recipeSnapshot) {
-                applyRecipeSnapshot(db, recipeSnapshot, {
-                  direction: 'restore',
-                  actorUserId: authUser.userId,
-                  referenceId: `${item.id}:${item.updated_at}`,
-                });
+            // Lines nobody prepared go back to stock; unreleased orders never deducted any.
+            for (const line of orderLines) {
+              if (
+                line.status === 'pending' ||
+                (isServedReadyMadeLine(line) && !hasRecordedPayment)
+              ) {
+                cancelOrderItemAndRestoreStock(
+                  db,
+                  line,
+                  authUser.userId,
+                  reason || 'Order cancelled',
+                  { skipStockRestore: isUnreleasedOrderRow(currentOrder) },
+                );
               }
             }
 
@@ -4215,7 +4221,7 @@ router.patch(
           ? (db.prepare('SELECT * FROM tables WHERE id = ?').get(updatedOrder.table_id) as any)
           : null;
         const table = tableRow2 ? { ...tableRow2, name: tableRow2.number } : null;
-        return { updatedOrder, orderItems, table, changed: true };
+        return { updatedOrder, orderItems, table, kitchenItemIds, changed: true };
       });
 
       if (changed) {
@@ -4226,7 +4232,12 @@ router.patch(
         }
       }
 
-      res.json({ order: Object.assign({}, updatedOrder, { items: orderItems, table }) });
+      res.json({
+        order: Object.assign({}, updatedOrder, { items: orderItems, table }),
+        ...(status === 'cancelled'
+          ? kitchenCancellationFields(getDatabase(), updatedOrder.id, kitchenItemIds)
+          : {}),
+      });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
@@ -6288,7 +6299,7 @@ function buildOrderItemEditRequestHash(params: {
   return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
 }
 
-function getAppliedItemDiscountDetails(
+export function getAppliedItemDiscountDetails(
   db: ReturnType<typeof getDatabase>,
   itemId: string | number,
 ): { discount_type: 'percentage' | 'amount'; discount_value: number; approved_by?: string } | null {
@@ -6478,28 +6489,14 @@ router.patch(
             updatedOrder: currentOrder,
             items,
             orderCancelled: currentOrder.status === 'cancelled',
+            kitchenItemIds: [],
             changed: false,
           };
         }
 
         assertScheduledOrderUnpaidForEdit(db, orderId, currentOrder);
 
-        if (
-          db
-            .prepare(`
-        SELECT 1
-        FROM bills
-        WHERE order_id = ?
-          AND NOT (COALESCE(payment_status, '') = 'paid' AND COALESCE(paid_amount, 0) = 0)
-          AND (
-            COALESCE(payment_status, 'unpaid') <> 'unpaid'
-            OR COALESCE(paid_amount, 0) > 0
-            OR (payment_details IS NOT NULL AND TRIM(payment_details) NOT IN ('', '[]', '{}', 'null'))
-          )
-        LIMIT 1
-      `)
-            .get(orderId)
-        ) {
+        if (orderHasRecordedPayment(db, orderId)) {
           throw Object.assign(new Error('Cannot cancel items on a paid or partially paid order'), {
             statusCode: 409,
           });
@@ -6565,6 +6562,7 @@ router.patch(
           approvedByUserId = pinUser.id;
         }
 
+        const kitchenItemIds = kitchenNoticeItemIds(currentOrder, [currentItem]);
         if (isItemVoid) {
           // Record mirrored negative line to adjust bill total while preserving original item line.
           db.prepare(`
@@ -6747,6 +6745,7 @@ router.patch(
           updatedOrder,
           items,
           orderCancelled,
+          kitchenItemIds,
           changed: true,
         };
       });
@@ -6758,7 +6757,10 @@ router.patch(
           notifyKdsUpdate();
         }
       }
-      res.json({ order: { ...result.updatedOrder, items: result.items } });
+      res.json({
+        order: { ...result.updatedOrder, items: result.items },
+        ...kitchenCancellationFields(getDatabase(), result.updatedOrder.id, result.kitchenItemIds),
+      });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[Orders] Cancel item error:', error);
@@ -6924,17 +6926,20 @@ router.patch(
           throw Object.assign(new Error('Quantity is unchanged'), { statusCode: 400 });
         }
 
-        const isPendingLine = oldItem.status === 'pending';
+        const isUnpaidReadyMade =
+          isServedReadyMadeLine(oldItem) && !orderHasRecordedPayment(db, orderId);
+        // Nobody prepared these lines, so an edit supersedes them and returns their stock.
+        const isUnstartedLine = oldItem.status === 'pending' || isUnpaidReadyMade;
         const isStartedQuantityDecrease =
-          hasQuantity && newQuantity < oldQuantity && !isPendingLine;
+          hasQuantity && newQuantity < oldQuantity && !isUnstartedLine;
         const isStartedQuantityIncrease =
-          hasQuantity && newQuantity > oldQuantity && !isPendingLine;
+          hasQuantity && newQuantity > oldQuantity && !isUnstartedLine;
 
         let newItemId: number | bigint | null = null;
         let superseded = false;
         let wastedQuantity: number | undefined;
 
-        if (!hasQuantity && !isPendingLine) {
+        if (!hasQuantity && !isUnstartedLine) {
           throw Object.assign(
             new Error(
               'Cannot replace an item once kitchen preparation has started; reduce quantity or void instead',
@@ -7068,7 +7073,7 @@ router.patch(
 
           if (isStartedQuantityIncrease) {
             superseded = false;
-          } else if (isPendingLine) {
+          } else if (isUnstartedLine) {
             cancelOrderItemAndRestoreStock(db, oldItem, actorId, reason, {
               skipStockRestore: deferUnreleased,
             });
@@ -7161,6 +7166,7 @@ router.patch(
             preserveUnitPrice,
             preserveSelections: preserveStoredSelections,
             deferStockDeduction: deferUnreleased,
+            keepReadyMade: hasQuantity && isUnpaidReadyMade,
           });
           newItemId = insertedId;
           if (preserveUnitPrice) carryPriceOverride(db, oldItem.id, insertedId);
@@ -7400,7 +7406,7 @@ router.patch(
               .all(orderId)
               .map(parseItemJson) as any[],
           );
-          return { updatedOrder: currentOrder, items, changed: false };
+          return { updatedOrder: currentOrder, items, kitchenItemIds: [], changed: false };
         }
         assertMayAddToOrder(actorId, {
           id: currentItem.product_id,
@@ -7544,7 +7550,9 @@ router.patch(
             .all(orderId)
             .map(parseItemJson) as any[],
         );
-        return { updatedOrder, items, changed: true };
+        const restored = items.filter((row) => row.id === currentItem.id);
+        const kitchenItemIds = kitchenNoticeItemIds(currentOrder, restored);
+        return { updatedOrder, items, kitchenItemIds, changed: true };
       });
 
       if (result.changed) {
@@ -7554,7 +7562,10 @@ router.patch(
           notifyKdsUpdate();
         }
       }
-      res.json({ order: { ...result.updatedOrder, items: result.items } });
+      res.json({
+        order: { ...result.updatedOrder, items: result.items },
+        kitchen_ticket_item_ids: result.kitchenItemIds,
+      });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[Orders] Restore item error:', error);

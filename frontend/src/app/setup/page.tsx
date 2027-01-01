@@ -40,10 +40,11 @@ import { CurrencySelect } from '@/components/CurrencySelect';
 import { useLocale, useTranslations, type AppConfig } from 'use-intl';
 import { LANGUAGES, getBrowserLanguage, type Language } from '@/lib/i18n';
 import { useConfirm } from '@/hooks/use-confirm';
+import { OrderTypesStep, useOrderTypeAnswers } from '@/components/setup/OrderTypesStep';
+import { applyOrderTypeSettings } from '@/lib/pos-order-types';
 import { RESTORE_FROM_FILE_EVENT } from '@/components/layout/MenuActionHandler';
 
 type SetupProfile = 'empty' | 'express' | 'demo';
-type ServiceModel = 'qsr' | 'finedine' | 'hybrid';
 
 const SETUP_PROFILES: Array<{ value: SetupProfile; badge?: 'express' | null }> = [
   { value: 'empty' },
@@ -51,13 +52,7 @@ const SETUP_PROFILES: Array<{ value: SetupProfile; badge?: 'express' | null }> =
   { value: 'demo' },
 ];
 
-const SERVICE_MODELS: Array<{ value: ServiceModel }> = [
-  { value: 'qsr' },
-  { value: 'finedine' },
-  { value: 'hybrid' },
-];
-
-// Typed message keys for setup profile and service model cards.
+// Typed message keys for setup profile cards.
 type SetupKey = keyof AppConfig['Messages']['setup'];
 
 const SETUP_PROFILE_KEYS = {
@@ -65,12 +60,6 @@ const SETUP_PROFILE_KEYS = {
   express: { label: 'expressLabel', desc: 'expressDesc', details: 'expressDetails' },
   demo: { label: 'demoLabel', desc: 'demoDesc', details: 'demoDetails' },
 } as const satisfies Record<SetupProfile, { label: SetupKey; desc: SetupKey; details: SetupKey }>;
-
-const SERVICE_MODEL_KEYS = {
-  qsr: { label: 'qsrLabel', desc: 'qsrDesc', details: 'qsrDetails' },
-  finedine: { label: 'finedineLabel', desc: 'finedineDesc', details: 'finedineDetails' },
-  hybrid: { label: 'hybridLabel', desc: 'hybridDesc', details: 'hybridDetails' },
-} as const satisfies Record<ServiceModel, { label: SetupKey; desc: SetupKey; details: SetupKey }>;
 
 // Registry-derived selectable languages (derived from LANGUAGES registry where selectable: true).
 const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).filter(
@@ -108,7 +97,7 @@ export default function SetupPage() {
   const [showApprovalPin, setShowApprovalPin] = useState(false);
   const [showConfirmApprovalPin, setShowConfirmApprovalPin] = useState(false);
   const [profile, setProfile] = useState<SetupProfile>('express');
-  const [serviceModel, setServiceModel] = useState<ServiceModel>('qsr');
+  const orderAnswers = useOrderTypeAnswers();
   // Wizard language follows shared store to update translations immediately.
   const language = usePosSettingsStore((s) => s.language);
   const setStoreLanguage = usePosSettingsStore((s) => s.setLanguage);
@@ -280,6 +269,8 @@ export default function SetupPage() {
 
   const completeSetup = () => {
     usePosSettingsStore.getState().setLanguage(language);
+    // Replaces any choices this computer kept from an earlier database.
+    applyOrderTypeSettings(orderAnswers.orderTypes);
     // Persist language server-side so the standalone KDS inherits it.
     api.put(`/settings/language`, { value: language }).catch((err: unknown) => {
       console.warn('[Setup] Failed to persist language setting:', err);
@@ -388,7 +379,8 @@ export default function SetupPage() {
         business_name: form.business_name || undefined,
         instagram_handle: form.instagram_handle || undefined,
         setup_profile: profile,
-        service_model: serviceModel,
+        service_model: orderAnswers.serviceModel,
+        order_types: orderAnswers.orderTypes,
         terms_accepted: termsAccepted,
         master_pin: masterPinAvailable ? masterPin : undefined,
         owner_approval_pin: ownerApprovalPin,
@@ -1193,42 +1185,7 @@ export default function SetupPage() {
                   <ArrowLeft className="w-4 h-4 rtl-flip" /> {t('back')}
                 </button>
 
-                <div className="text-center">
-                  <h2 className="text-xl font-semibold mb-2">{t('flowTitle')}</h2>
-                  <p className="text-muted-foreground text-sm">{t('flowSubtitle')}</p>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-3">
-                  {SERVICE_MODELS.map((item) => {
-                    const selected = serviceModel === item.value;
-                    return (
-                      <button
-                        key={item.value}
-                        onClick={() => setServiceModel(item.value)}
-                        className={`p-5 rounded-xl border-2 text-start transition-all ${
-                          selected
-                            ? 'border-primary bg-primary/5'
-                            : 'border-gray-200 hover:border-gray-300'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <div className="font-semibold text-lg">
-                              {t(SERVICE_MODEL_KEYS[item.value].label)}
-                            </div>
-                            <div className="text-sm text-muted-foreground mt-1">
-                              {t(SERVICE_MODEL_KEYS[item.value].desc)}
-                            </div>
-                            <div className="text-xs text-muted-foreground mt-3">
-                              {t(SERVICE_MODEL_KEYS[item.value].details)}
-                            </div>
-                          </div>
-                          {selected && <Check className="w-5 h-5 text-primary shrink-0" />}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                <OrderTypesStep answers={orderAnswers} />
 
                 <Button
                   onClick={handleCompleteSetup}

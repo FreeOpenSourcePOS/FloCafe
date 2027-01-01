@@ -5,8 +5,9 @@ import { LANGUAGES, getLanguageDirection, type Language } from '@/lib/i18n/langu
 import { awaitPrintPolicyBootstrap } from '@/lib/print-policy-bootstrap';
 import { defaultPrintLanguagePolicy, resolveKotLanguage } from '@print/policy';
 import { directionalText, type DirectionalText } from '@print/document';
-import { isKotItemPrintable } from '@print/kot-items';
+import { isKotItemPrintable, kotStatusConcept } from '@print/kot-items';
 import { containsRtlScript } from '@print/direction';
+import { orderLabelText } from '@print/order-label';
 import { shortKotOrderNumber, type KotLayout } from '@print/kot-layout';
 import { resolveKotTicketTime } from '@print/kot-time';
 import { normalizePrinterTextSize, type PrinterTextSize } from '@print/text-size';
@@ -36,6 +37,8 @@ export interface KotWebPrintOptions {
   layout?: KotLayout;
   /** Staff-requested reprint: marks the ticket and lets finished items print again. */
   isReprint?: boolean;
+  /** Tells the kitchen to stop cancelled items; prints only those. */
+  isCancellation?: boolean;
 }
 
 /** Resolve the KOT ticket language: fixed policy language or the UI language. */
@@ -194,7 +197,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
 
   // Header facts annotated by the direction kernel.
   const orderNumber = directionalText(String(order.order_number ?? ''), base);
-  const createdAt = resolveKotTicketTime(order, order.items, opts.isReprint);
+  const createdAt = resolveKotTicketTime(order, order.items, opts.isReprint, opts.isCancellation);
   const stationName = String(opts.stationName ?? '');
 
   const orderType = resolveOrderType(order.type, tr);
@@ -216,7 +219,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
   );
 
   const items = (order.items ?? [])
-    .filter((item) => isKotItemPrintable(item.status, opts.isReprint))
+    .filter((item) => isKotItemPrintable(item.status, opts.isReprint, opts.isCancellation))
     .map((item) => ({
       name: directionalText(
         formatItemHeading(String(item.product_name ?? ''), item.variant_selection),
@@ -251,14 +254,23 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
           .join('')
       : `<div style="margin:${padding} 0;">${escapeHtml(tr('print.kot.noPendingItems'))}</div>`;
 
-  const reprintBanner = opts.isReprint
-    ? `<div class="kot-reprint-banner" style="margin:0 0 ${padding} 0;font-size:${headingFontSize};text-align:center;font-weight:800;">${escapeHtml(tr('receipt.reprint'))}</div>`
+  const statusLabel = kotStatusConcept(opts);
+  const statusBanner = statusLabel
+    ? `<div class="kot-status-banner" style="margin:0 0 ${padding} 0;font-size:${headingFontSize};text-align:center;font-weight:800;">${escapeHtml(tr(statusLabel))}</div>`
     : '';
   const tableHtml = order.table?.name
     ? `${escapeHtml(labelWithoutPlaceholder(tr('pos.tableLabel')))}: ${directionalValue(directionalText(String(order.table.name), base), base)}`
     : '';
   const customerHtml = order.customer?.name
     ? `<p style="margin:2px 0;">${escapeHtml(tr('pos.customer'))}: ${directionalValue(directionalText(String(order.customer.name), base), base)}</p>`
+    : '';
+  const cancelledBy = opts.isCancellation ? order.kot_cancellation?.by : '';
+  const cancelledByHtml = cancelledBy
+    ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.cancelledBy'))}: ${directionalValue(directionalText(cancelledBy, base), base)}</p>`
+    : '';
+  const orderLabel = orderLabelText(order.order_label);
+  const orderLabelHtml = orderLabel
+    ? `<p style="margin:2px 0;font-size:${headingFontSize};font-weight:800;">${escapeHtml(tr('pos.orderLabel'))}: ${directionalValue(directionalText(orderLabel, base), base)}</p>`
     : '';
   const notesHtml = orderNotes
     ? `<p style="margin:${padding} 0 2px 0;white-space:pre-line;font-weight:bold;">!! ${escapeHtml(tr('print.note'))}: ${directionalValue(directionalText(orderNotes, base), base)}</p>`
@@ -278,10 +290,11 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
     return `
     <div class="kot-container kot-compact" lang="${escapeHtml(locale)}" dir="${base}" style="width:100%;max-width:${paperWidthCss};min-width:0;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;text-align:start;padding:0 ${padding};font-family:${fontFamily};font-size:${fontSize};line-height:1.25;color:#000;font-weight:600;">
       <h2 style="margin:0;font-size:${headingFontSize};text-align:center;color:#000;font-weight:700;">${stationName ? directionalValue(directionalText(stationName, base), base) : escapeHtml(tr('print.kot.banner'))}</h2>
-      ${reprintBanner}
-      <p style="margin:0;text-align:center;">${escapeHtml(printedAt)}</p>
+      ${statusBanner}
+      <p style="margin:0;text-align:center;">${escapeHtml(printedAt)}</p>${orderLabelHtml}
       ${meta ? `<p style="margin:0;font-weight:bold;">${meta}</p>` : ''}
       ${customerHtml}
+      ${cancelledByHtml}
       ${notesHtml}
       ${rule}
       ${itemRows}
@@ -294,14 +307,15 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
   return `
     <div class="kot-container" lang="${escapeHtml(locale)}" dir="${base}" style="width:100%;max-width:${paperWidthCss};min-width:0;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;text-align:start;padding:${padding};font-family:${fontFamily};font-size:${fontSize};line-height:1.4;color:#000;font-weight:600;">
       <h2 style="margin:0 0 ${padding} 0;font-size:${headingFontSize};text-align:center;color:#000;font-weight:700;">${escapeHtml(tr('print.kot.banner'))}</h2>
-      ${reprintBanner}
+      ${statusBanner}
       ${showLargeOrderNumber && cleanOrderNumber.length > 0 ? `<div class="kot-order-banner" dir="ltr" style="direction:ltr;unicode-bidi:isolate;font-size:1.5em;font-weight:800;text-align:center;border:2px solid #000;padding:4px 8px;margin:4px 0;">#${escapeHtml(cleanOrderNumber)}</div>` : ''}
       ${stationName ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.station'))}: ${directionalValue(directionalText(stationName, base), base)}</p>` : ''}
-      <p style="margin:2px 0;font-weight:bold;">${formatOrderNumberLabel(tr('pos.orderNumber'), orderNumber, base)}</p>
+      <p style="margin:2px 0;font-weight:bold;">${formatOrderNumberLabel(tr('pos.orderNumber'), orderNumber, base)}</p>${orderLabelHtml}
       ${tableHtml ? `<p style="margin:2px 0;">${tableHtml}</p>` : ''}
       ${orderType ? `<p style="margin:2px 0;">${escapeHtml(tr('print.kot.type'))}: ${escapeHtml(orderType)}</p>` : ''}
       ${customerHtml}
       <p style="margin:2px 0;">${escapeHtml(`${tr('print.time')}: ${formatTime(createdAt, locale, timezone ? { timeZone: timezone } : undefined)}`)}</p>
+      ${cancelledByHtml}
       ${notesHtml}
       <hr style="border:1px dashed #000;margin:${padding} 0;">
       ${itemRows}

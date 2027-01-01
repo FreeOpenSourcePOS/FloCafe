@@ -1231,7 +1231,7 @@ test('delivery slip: a raw control byte in free text never reaches the printer',
   // rather than silent — the merchant is told the note did not print.
   const hostile = render({
     ...ORDER,
-    special_instructions: 'hi' + PROBES[0][1].toString('latin1') + 'bye',
+    special_instructions: 'किनारा' + PROBES[0][1].toString('latin1') + 'bye',
   });
   assert.ok(
     hostile.warnings.length > 0,

@@ -52,8 +52,10 @@ import {
   windowsQueuePort,
   type QueuePort,
 } from './print-failure-facts';
+import { testPagePrice, type TestPageStore } from './test-page-price';
 import { receiptChargeLines } from '../../shared/charges';
 import { billLineItems } from '../../shared/bill-item-consolidation';
+import { orderLabelText } from '../../shared/print/order-label';
 import type { PrintConceptId } from '../../shared/print/concepts';
 import {
   declaredTemplateChargeRows,
@@ -113,6 +115,7 @@ import {
 import {
   hasFinancialPrintWarning,
   makeFinancialPrintRefusalMessage,
+  mergeRasterFallbackWarnings,
 } from '../../shared/print/warnings';
 import {
   columnsForPaperWidth as columnsForConfiguredPaperWidth,
@@ -1319,8 +1322,8 @@ export async function printKOT(
       );
       data =
         rasterized.rasterSelected && !rasterized.rasterFailed ? rasterized.data : nativeResult.data;
-      if (rasterized.rasterFailed) warnings.push(...nativeResult.warnings);
-      warnings.push(...rasterized.warnings);
+      const nativeWarnings = rasterized.rasterFailed ? nativeResult.warnings : [];
+      warnings.push(...mergeRasterFallbackWarnings(nativeWarnings, rasterized.warnings));
     } else {
       const result = renderWith(capabilities);
       data = result.data;
@@ -1450,7 +1453,7 @@ export async function printDeliverySlip(
         // The native bytes are going to the printer, so its warnings are the
         // ones staff must see, or an unrepresentable address reports success.
         data = nativeResult.data;
-        warnings.push(...nativeResult.warnings, ...rasterized.warnings);
+        warnings.push(...mergeRasterFallbackWarnings(nativeResult.warnings, rasterized.warnings));
       }
     } else {
       const nativeResult = renderWith(capabilities);
@@ -1816,7 +1819,7 @@ export async function printPaymentTicket(
         warnings.push(...rasterized.warnings);
       } else {
         data = nativeData;
-        warnings.push(...nativeWarnings, ...rasterized.warnings);
+        warnings.push(...mergeRasterFallbackWarnings(nativeWarnings, rasterized.warnings));
       }
     } else {
       const nativeDoc = buildTicketDocument(capabilities);
@@ -2608,7 +2611,6 @@ export async function rasterizePrintDocumentForWebUsb(
     currency: string;
     currencySymbol: string;
     trimDecimals: boolean;
-    useUnicode: boolean;
     arabicShaping: boolean;
     timezone?: string;
     textSize?: PrinterTextSize;
@@ -2639,6 +2641,7 @@ export async function rasterizePrintDocumentForWebUsb(
     template === 'compact'
       ? renderBillDocumentToCompactLines(document, {
           ...options,
+          useUnicode: false,
           columns: layoutColumns,
           preserveCurrencySymbol: true,
           cutMode: profile.cutMode,
@@ -2648,6 +2651,7 @@ export async function rasterizePrintDocumentForWebUsb(
         })
       : renderBillDocumentToClassicLines(document, {
           ...options,
+          useUnicode: false,
           columns: layoutColumns,
           preserveCurrencySymbol: true,
           cutMode: profile.cutMode,
@@ -2660,6 +2664,7 @@ export async function rasterizePrintDocumentForWebUsb(
     [],
     {
       ...options,
+      useUnicode: false,
       columns: layoutColumns,
       cutMode: profile.cutMode,
       capabilities,
@@ -2687,7 +2692,6 @@ export async function rasterizeKotDocumentForWebUsb(
     language: string;
     locale: string;
     timezone?: string;
-    useUnicode: boolean;
     arabicShaping: boolean;
     textSize?: PrinterTextSize;
     layout?: KotLayout;
@@ -2716,6 +2720,7 @@ export async function rasterizeKotDocumentForWebUsb(
   const rasterGroups: RasterSemanticLineGroup[] = [];
   const lines = renderKotDocumentToLines(document, {
     ...options,
+    useUnicode: false,
     columns: layoutColumns,
     cutMode: profile.cutMode,
     capabilities,
@@ -2727,6 +2732,7 @@ export async function rasterizeKotDocumentForWebUsb(
     [],
     {
       ...options,
+      useUnicode: false,
       columns: layoutColumns,
       cutMode: profile.cutMode,
       cutFeedLines: kotCutFeedLines(options.layout),
@@ -2791,7 +2797,10 @@ async function rasterizeReceiptIfEnabled(
     document.rasterGroups,
   );
   if (result.rasterFailed) {
-    return { ...prepared, warnings: [...prepared.warnings, ...result.warnings] };
+    return {
+      ...prepared,
+      warnings: mergeRasterFallbackWarnings(prepared.warnings, result.warnings),
+    };
   }
   return result.rasterSelected || document.lines.some((line) => line.startsWith('{RAW_BYTES:'))
     ? { ...prepared, data: result.data, warnings: result.warnings }
@@ -3409,6 +3418,11 @@ function escposLineTemplateV1Lines(
         capabilities,
       ),
     );
+  const orderLabel = orderLabelText(order.order_label);
+  if (orderLabel) {
+    const text = safePrinterText(`${printLabel(lang, 'pos.orderLabel')}: ${orderLabel}`);
+    pushWrapped(lines, normalize(text), cols, lang, capabilities);
+  }
   // The heading marks these as the customer's details, so a receipt that also
   // prints the store address cannot read as carrying a second business address.
   const deliveryAddress = String(order?.delivery_address ?? '').trim();
@@ -4328,6 +4342,7 @@ function buildTestPageLines(
   language?: string,
   timezone?: string,
   capabilities?: ThermalPrinterCapabilities,
+  store?: TestPageStore,
 ): { width: number; lang: string; lines: string[] } {
   const width = columnsForPaperWidth(paperWidth) || 48;
   const lang = normalizePrintLanguage(language);
@@ -4336,6 +4351,7 @@ function buildTestPageLines(
   const bar = '='.repeat(width);
   const ruler = Array.from({ length: width }, (_, i) => String((i + 1) % 10)).join('');
   const edgeProbe = 'X'.repeat(width);
+  const price = testPagePrice(store, capabilities);
   const lines = [
     '{INIT}',
     '{CENTER}{BOLD}' + label('print.test.title') + '{/BOLD}{/CENTER}',
@@ -4349,6 +4365,13 @@ function buildTestPageLines(
     ruler,
     edgeProbe,
     bar,
+    ...(price
+      ? [
+          `${label('print.test.price')}: ${price}`,
+          ...wrapText(label('print.test.priceHint'), width),
+          bar,
+        ]
+      : []),
     `${label('print.time')}: ${new Date().toLocaleString('en-US-u-nu-latn', timezone ? { timeZone: timezone } : undefined)}`,
     '',
     bar,
@@ -4365,15 +4388,17 @@ export function buildTestPage(
   language?: string,
   timezone?: string,
   capabilities?: ThermalPrinterCapabilities,
+  store?: TestPageStore,
 ): Buffer {
   const { width, lang, lines } = buildTestPageLines(
     paperWidth,
     language,
     timezone,
     capabilities ? nativeFallbackCapabilities(capabilities) : undefined,
+    store,
   );
   if (!capabilities || !rasterCapabilityEnabled(capabilities))
-    return buildEscPos(lines, false, { cutMode, language: lang, columns: width });
+    return buildEscPos(lines, false, { cutMode, language: lang, columns: width, capabilities });
   // Explicit shaping capability prevents raster profile passing unshaped Arabic to text.
   const textData = buildEscPos(lines.slice(0, -1), false, {
     cutMode,
@@ -4409,17 +4434,24 @@ export async function renderTestPage(
   language?: string,
   timezone?: string,
   capabilities?: ThermalPrinterCapabilities,
-  options?: { rasterProbe?: boolean },
+  options?: { rasterProbe?: boolean; store?: TestPageStore },
 ): Promise<Buffer> {
   const fallback = buildTestPage(
     paperWidth,
     cutMode,
     language,
     timezone,
-    options?.rasterProbe ? capabilities : undefined,
+    options?.rasterProbe || !capabilities ? capabilities : nativeFallbackCapabilities(capabilities),
+    options?.store,
   );
   if (!capabilities || !rasterCapabilityEnabled(capabilities)) return fallback;
-  const { width, lang, lines } = buildTestPageLines(paperWidth, language, timezone, capabilities);
+  const { width, lang, lines } = buildTestPageLines(
+    paperWidth,
+    language,
+    timezone,
+    capabilities,
+    options?.store,
+  );
   const targetLines = options?.rasterProbe ? lines.slice(0, -1) : lines;
   const rasterized = await rasterizeDocumentLines(targetLines, [], {
     useUnicode: false,
@@ -4924,7 +4956,7 @@ export async function printZReport(
         warnings.push(...rasterized.warnings);
       } else {
         baseBody = nativeBody;
-        warnings.push(...nativeWarnings, ...rasterized.warnings);
+        warnings.push(...mergeRasterFallbackWarnings(nativeWarnings, rasterized.warnings));
       }
     } else {
       baseBody = buildZReportBody(

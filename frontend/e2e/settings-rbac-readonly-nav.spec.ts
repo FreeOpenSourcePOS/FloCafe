@@ -523,7 +523,6 @@ test.describe('Settings RBAC read-only enforcement & unsaved-changes navigation 
         method: 'PUT',
         data: {
           auto_print_kot: Boolean(initialPrinting.auto_print_kot),
-          printer_use_unicode: Boolean(initialPrinting.printer_use_unicode),
           printer_arabic_shaping: Boolean(initialPrinting.printer_arabic_shaping),
           printer_trim_decimals: false,
           bill_language_policy: initialPrinting.bill_language_policy,
@@ -631,7 +630,6 @@ test.describe('Settings RBAC read-only enforcement & unsaved-changes navigation 
         method: 'PUT',
         data: {
           auto_print_kot: Boolean(initialPrinting.auto_print_kot),
-          printer_use_unicode: Boolean(initialPrinting.printer_use_unicode),
           printer_arabic_shaping: Boolean(initialPrinting.printer_arabic_shaping),
           printer_trim_decimals: Boolean(initialPrinting.printer_trim_decimals),
           bill_language_policy: initialPrinting.bill_language_policy,

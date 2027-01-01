@@ -265,6 +265,110 @@ async function main() {
       );
     }
 
+    console.log('\n─── Cancelling the whole order ───');
+    const { createSupply, getSupply } = require('../main/services/supplies');
+    const { saveRecipe } = require('../main/services/recipes');
+    const straws = createSupply(db, {
+      name: 'Straws',
+      baseUnit: 'each',
+      stockQuantity: 100,
+      lowStockThreshold: 0,
+      actorUserId: 'owner-removal',
+    });
+    saveRecipe(db, {
+      productId: 'prod-removal',
+      yieldQuantity: 1,
+      items: [{ supply_id: straws.id, quantity: 1, unit: 'each' }],
+    });
+    db.prepare(`INSERT INTO products (id, category_id, name, price, tax_type, is_active, sort_order, track_inventory, stock_quantity, requires_kitchen, created_at, updated_at)
+      VALUES ('prod-cooked', 'cat-removal', 'Cooked dish', 100, 'none', 1, 2, 1, 20, 1, ?, ?)`).run(
+      now(),
+      now(),
+    );
+    db.prepare(
+      "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('scheduled_orders_enabled', 'true', ?)",
+    ).run(now());
+    const strawStock = () => Number(getSupply(db, straws.id).stock_quantity);
+    const cookedStock = () =>
+      Number(
+        (db.prepare("SELECT stock_quantity FROM products WHERE id = 'prod-cooked'").get() as any)
+          .stock_quantity,
+      );
+    const createOrder = async (productIds: string[], extra: any = {}) => {
+      const res = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        body: {
+          type: 'takeaway',
+          items: productIds.map((product_id) => ({ product_id, quantity: 2 })),
+          ...extra,
+        },
+        headers: ownerAuth,
+      });
+      assertEqualOrThrow(res.status, 201, `order created: ${productIds.join(', ')}`);
+      return res.data.order;
+    };
+    const cancelOrder = (orderId: any, body: any, headers: any) =>
+      api(baseUrl, `/api/orders/${orderId}/status`, {
+        method: 'PATCH',
+        body: { status: 'cancelled', ...body },
+        headers,
+      });
+    const orderStatus = (orderId: any) =>
+      (db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId) as any).status;
+    {
+      const [drinks, supplies] = [stockOf(db), strawStock()];
+      const order = await createOrder(['prod-removal', 'prod-cooked']);
+      assertEqualOrThrow(stockOf(db), drinks - 2, 'the order deducts the ready-made stock');
+      assertEqualOrThrow(strawStock(), supplies - 2, 'the order depletes its supplies');
+      const res = await cancelOrder(order.id, {}, managerAuth);
+      assertEqualOrThrow(res.status, 200, 'an unstarted order with a drink cancels without a PIN');
+      assertEqualOrThrow(stockOf(db), drinks, 'ready-made product stock is restored once');
+      assertEqualOrThrow(strawStock(), supplies, 'ready-made recipe supplies are restored once');
+      assertOrThrow(auditActions(order.id).includes('status_changed'), 'the cancel is audited');
+    }
+    {
+      const before = stockOf(db);
+      const order = await createOrder(['prod-removal']);
+      const refused = await cancelOrder(order.id, {}, cashierAuth);
+      assertEqualOrThrow(refused.status, 400, 'a cashier who cannot cancel items needs a PIN');
+      assertEqualOrThrow(orderStatus(order.id), 'pending', 'the refused cancel changes nothing');
+      const res = await cancelOrder(order.id, { override_pin: '1234' }, cashierAuth);
+      assertEqualOrThrow(res.status, 200, 'the approver PIN lets the cashier cancel');
+      assertEqualOrThrow(stockOf(db), before, 'an approved cancel restores the drink');
+    }
+    {
+      const [drinks, cooked] = [stockOf(db), cookedStock()];
+      const order = await createOrder(['prod-removal', 'prod-cooked']);
+      db.prepare(
+        "UPDATE order_items SET status = 'served' WHERE order_id = ? AND product_id = 'prod-cooked'",
+      ).run(order.id);
+      const refused = await cancelOrder(order.id, {}, managerAuth);
+      assertEqualOrThrow(refused.status, 400, 'a served kitchen line still needs a PIN');
+      const res = await cancelOrder(order.id, { override_pin: '1234' }, managerAuth);
+      assertEqualOrThrow(res.status, 200, 'the mixed order cancels with a PIN');
+      assertEqualOrThrow(stockOf(db), drinks, 'the drink returns to stock');
+      assertEqualOrThrow(cookedStock(), cooked - 2, 'the cooked dish stays out of stock');
+    }
+    {
+      const before = stockOf(db);
+      const order = await createOrder(['prod-removal'], {
+        scheduled_for: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().slice(0, 16),
+      });
+      assertEqualOrThrow(stockOf(db), before, 'an unreleased order deducts nothing');
+      const res = await cancelOrder(order.id, {}, cashierAuth);
+      assertEqualOrThrow(res.status, 200, 'an unreleased scheduled order cancels without a PIN');
+      assertEqualOrThrow(stockOf(db), before, 'cancelling it does not invent stock');
+    }
+    {
+      const o = seedOrder(db, 'ORDER-PARTIAL', 'served', 0, { paid: 'partial' });
+      const before = stockOf(db);
+      const refused = await cancelOrder(o.orderId, {}, managerAuth);
+      assertEqualOrThrow(refused.status, 400, 'an order with a payment still needs a PIN');
+      const res = await cancelOrder(o.orderId, { override_pin: '1234' }, managerAuth);
+      assertEqualOrThrow(res.status, 200, 'the partly paid order cancels with a PIN');
+      assertEqualOrThrow(stockOf(db), before, 'a paid-for drink is not returned to stock');
+    }
+
     console.log('\n─── Paid and partly paid orders keep their 409 ───');
     for (const paid of ['paid', 'partial'] as const) {
       for (const [status, kitchen] of [

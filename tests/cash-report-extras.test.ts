@@ -10,6 +10,7 @@ const originalLoad = Module._load;
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const net = require('net');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-cash-report-extras-'));
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron')
@@ -204,9 +205,30 @@ async function main() {
       'Z keeps its signature',
     );
 
+    let received = Buffer.alloc(0);
+    const printerServer = net.createServer((socket: any) =>
+      socket.on('data', (chunk: Buffer) => (received = Buffer.concat([received, chunk]))),
+    );
+    await new Promise<void>((resolve) => printerServer.listen(0, '127.0.0.1', resolve));
     db.prepare(
-      `INSERT INTO printers (name, connection_type, ip_address, port, is_default) VALUES ('t', 'network', '127.0.0.1', 9100, 1)`,
-    ).run();
+      `INSERT INTO printers (name, connection_type, ip_address, port, is_default) VALUES ('t', 'network', '127.0.0.1', ?, 1)`,
+    ).run(printerServer.address().port);
+    const sendX = () =>
+      request(app).post(`/api/reports/x-report/print?date=${date}`).set(auth).send({});
+    const networkX = await sendX();
+    assertEqualOrThrow(networkX.status, 200, `X prints on a network printer`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => printerServer.close(resolve));
+    db.prepare(`UPDATE printers SET connection_type = 'webusb'`).run();
+    const webUsbX = await sendX();
+    assertEqualOrThrow(webUsbX.status, 200, 'X prints on a WebUSB printer');
+    assertEqualOrThrow(webUsbX.body.webusb, true, 'WebUSB bytes go back to the browser');
+    for (const bytes of [received, Buffer.from(webUsbX.body.bytes)]) {
+      const text = thermal.escPosToText(bytes);
+      assertOrThrow(/x report/i.test(text) && /interim/i.test(text), 'a full X report prints');
+      assertOrThrow(text.includes('Open orders'), 'the X report prints to its last section');
+    }
+    db.prepare(`UPDATE printers SET connection_type = 'network'`).run();
     let printedX: any = null;
     thermal.printZReport = async (z: any) => {
       printedX = z;

@@ -55,11 +55,12 @@ import {
   isOrderCustomerEditLocked,
   isOrderAddItemsLocked,
   isOrderItemEditLocked,
-  orderHasCollectedFunds,
   resolveOrderPaymentStatus,
   type OrderPaymentBadgeStatus,
 } from '@/lib/order-payment-state';
+import { orderCancelRequiresPin } from '@/lib/order-item-removal';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 type OrdersKey = keyof AppConfig['Messages']['orders'];
 type WhatsAppStatusKey = keyof AppConfig['Messages']['whatsapp']['status'];
 
@@ -317,19 +318,13 @@ export function OrderCard({
 
   const paidBills = getRefundEligibleBills(order);
   const hasEligibleRefund = paidBills.length > 0;
-  const hasCollectedFunds = orderHasCollectedFunds(order);
   const customerEditLocked = isOrderCustomerEditLocked(order);
   const itemEditLocked = isOrderItemEditLocked(order);
   const canCheckout = canCheckoutOrder(order);
   const canAddItems = !isOrderAddItemsLocked(order);
   const canSendWhatsAppReceipt =
     (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
-  const cancelRequiresPin =
-    order.status !== 'pending' ||
-    Boolean(
-      order.items?.some((i) => ['preparing', 'ready', 'served', 'completed'].includes(i.status)),
-    ) ||
-    hasCollectedFunds;
+  const cancelRequiresPin = orderCancelRequiresPin(order, canCancelItems);
 
   const checkoutButtonLabel = (() => {
     if (generatingBillId === order.id) return tOrders('generating');
@@ -382,6 +377,7 @@ export function OrderCard({
             <span className="font-bold text-base text-foreground tracking-tight">
               #<Ltr>{order.order_number}</Ltr>
             </span>
+            <OrderLabelBadge label={order.order_label} />
             {statusBadgeInfo && (
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${statusBadgeInfo.bg} ${statusBadgeInfo.text}`}

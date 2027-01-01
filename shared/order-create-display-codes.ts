@@ -14,6 +14,7 @@ export const ORDER_CREATE_DISPLAY_CODES = [
   'invalid_delivery_address',
   'invalid_delivery_note',
   'invalid_delivery_details',
+  'invalid_order_label',
   'invalid_scheduled_release',
   'order_notes_too_long',
   'item_notes_too_long',

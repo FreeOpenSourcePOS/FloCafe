@@ -45,6 +45,8 @@ export interface ThermalPrinterCapabilities {
   };
   /** Additive raster contract; disabled for all unverified shipped profiles. */
   readonly raster: ThermalRasterCapabilities;
+  /** Print area to set when the paper is narrower than the printer; absent leaves it alone. */
+  readonly printAreaDots?: number;
   /** Per-printer text enlargement; absent means normal. */
   readonly textSize?: PrinterTextSize;
 }
@@ -68,8 +70,7 @@ export const LATIN_THERMAL_CAPABILITIES: ThermalPrinterCapabilities = {
   transliteration: { enabled: true },
 };
 
-// Base ASCII map used on GENERIC_THERMAL_CAPABILITIES and applied first on
-// Latin profiles before extended multi-char/stroke folding and NFD stripping.
+// Base ASCII map, applied before extended multi-char/stroke folding and NFD stripping.
 const LATIN_ASCII_MAP: Record<string, string> = {
   Ä: 'AE',
   Ö: 'OE',
@@ -111,6 +112,29 @@ const LATIN_EXTENDED_ASCII_MAP: Record<string, string> = {
   ư: 'u',
 };
 
+const LATIN_PUNCTUATION_ASCII_MAP: Record<string, string> = {
+  Ɓ: 'B',
+  ɓ: 'b',
+  Ɗ: 'D',
+  ɗ: 'd',
+  Ƙ: 'K',
+  ƙ: 'k',
+  '×': 'x',
+  '¡': '',
+  '¿': '',
+  '‘': "'",
+  '’': "'",
+  '“': '"',
+  '”': '"',
+  '«': '"',
+  '»': '"',
+  '–': '-',
+  '—': '-',
+  '…': '.',
+  '\u00A0': ' ',
+  '\u202F': ' ',
+};
+
 const CODE_PAGE_CHARACTERS: Record<Exclude<ThermalCodePage, 'ascii'>, string> = {
   cp437:
     'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ',
@@ -143,7 +167,62 @@ function transliterateThermalText(text: string, capabilities: ThermalPrinterCapa
     );
     if (hasNativeCodePage) return text;
   }
+  const withBaseMap = foldBaseLatin(text);
+  // With image output off, an ASCII-only printer has no other way to print an accented letter.
+  // Lines with Arabic script keep their accents, so a mixed line is still refused.
+  if (
+    capabilities.raster.enabled ||
+    capabilities.representability.scripts.includes('latin') ||
+    hasArabicScript(text)
+  )
+    return withBaseMap;
+  return foldLatinPunctuation(stripLatinAccents(nameLatinCurrencies(withBaseMap)));
+}
+
+function foldBaseLatin(text: string): string {
   return text.replace(/[À-ÿ]/g, (character) => LATIN_ASCII_MAP[character] ?? character);
+}
+
+/** The symbols zł and Kč become their codes, since "zl" and "Kc" would change the currency shown. */
+function nameLatinCurrencies(text: string): string {
+  return text.replace(/(?<!\p{L})(zł|Kč)(?!\p{L})/gu, (symbol) =>
+    symbol === 'zł' ? 'PLN' : 'CZK',
+  );
+}
+
+/** N° becomes No; a degree or ordinal sign after a digit stays, since "12o" could read as 120. */
+function foldLatinPunctuation(text: string): string {
+  return text
+    .replace(/(?<!\p{L})([Nn]\.?)[°º]/gu, '$1o')
+    .replace(
+      /[ƁɓƊɗƘƙ×¡¿‘’“”«»–—…\u00A0\u202F]/g,
+      (character) => LATIN_PUNCTUATION_ASCII_MAP[character] ?? character,
+    );
+}
+
+function stripLatinAccents(text: string): string {
+  return [...text]
+    .map((character) => LATIN_EXTENDED_ASCII_MAP[character] ?? character)
+    .join('')
+    .replace(/\p{Script=Latin}\p{Mark}*/gu, (segment) =>
+      segment
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .normalize('NFC'),
+    );
+}
+
+/** The symbol as this printer can show it, or null when the caller must use an ASCII code. */
+export function representableCurrencySymbol(
+  symbol: string,
+  capabilities: ThermalPrinterCapabilities,
+): string | null {
+  if (!symbol.trim()) return null;
+  // A symbol such as zł must become PLN, never a letter-stripped "zl".
+  if (!capabilities.representability.scripts.includes('latin'))
+    return /[^\x00-\x7F]/.test(symbol) ? null : symbol;
+  const normalized = normalizeThermalText(symbol, capabilities);
+  return selectThermalCodePage(normalized, capabilities) === null ? null : normalized;
 }
 
 export function normalizeThermalText(
@@ -159,19 +238,7 @@ export function normalizeThermalText(
       (codePage) => codePage !== 'ascii' && codePageCanRepresent(text, codePage),
     );
     if (hasNativeCodePage) return text;
-    const withLegacyMap = text.replace(
-      /[À-ÿ]/g,
-      (character) => LATIN_ASCII_MAP[character] ?? character,
-    );
-    const withExtendedMap = [...withLegacyMap]
-      .map((character) => LATIN_EXTENDED_ASCII_MAP[character] ?? character)
-      .join('');
-    return withExtendedMap.replace(/\p{Script=Latin}\p{Mark}*/gu, (segment) =>
-      segment
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
-        .normalize('NFC'),
-    );
+    return stripLatinAccents(nameLatinCurrencies(foldBaseLatin(text)));
   }
   return transliterateThermalText(text, capabilities);
 }

@@ -82,6 +82,7 @@ async function main(): Promise<void> {
   seedProduct(db, 'prod-1000', 'cat-zb', 'Thousand', 1000);
   seedProduct(db, 'prod-400', 'cat-zb', 'Four hundred', 400);
   seedProduct(db, 'prod-200', 'cat-zb', 'Two hundred', 200);
+  seedProduct(db, 'prod-free', 'cat-zb', 'Free item', 0);
   seedTable(db, 'table-zb', 9);
 
   const app = createApp({
@@ -914,6 +915,45 @@ async function main(): Promise<void> {
         billRow(db, billId).payment_status,
         'partial',
         'restore-partial-payment: bill stays partial after rejected restore',
+      );
+    }
+
+    // ── pay-first checkout settles through the batch endpoint ──
+    console.log('\n─── batch-zero-settlement: a zero line settles only a zero balance ───');
+    {
+      const zeroLine = { payments: [{ method: 'cash', amount: 0 }] };
+      const payBatch = (billId: any, body: any, key: string) =>
+        api(baseUrl, `/api/bills/${billId}/payments`, {
+          method: 'POST',
+          body,
+          headers: { ...A, 'Idempotency-Key': key },
+        });
+
+      const free = await newTakeawayOrder('prod-free');
+      assertEqual(Number(billRow(db, free.billId).total), 0, 'batch-zero-settlement: bill is zero');
+      const empty = await payBatch(free.billId, { payments: [] }, 'zb-batch-empty');
+      assertEqual(empty.status, 400, 'batch-zero-settlement: an empty list is still refused');
+      const settled = await payBatch(free.billId, zeroLine, 'zb-batch-free');
+      assertEqual(settled.status, 200, 'batch-zero-settlement: zero bill settles');
+      assertEqual(billRow(db, free.billId).payment_status, 'paid', 'batch-zero-settlement: paid');
+      const replay = await payBatch(free.billId, zeroLine, 'zb-batch-free');
+      assertEqual(replay.status, 200, 'batch-zero-settlement: a retry replays the result');
+      const stored = db
+        .prepare('SELECT payment_details FROM bills WHERE id = ?')
+        .get(free.billId) as { payment_details: string | null };
+      assertEqual(
+        JSON.parse(stored.payment_details || '[]').length,
+        0,
+        'batch-zero-settlement: no payment is recorded',
+      );
+
+      const priced = await newTakeawayOrder('prod-200');
+      const refused = await payBatch(priced.billId, zeroLine, 'zb-batch-priced');
+      assertEqual(refused.status, 400, 'batch-zero-settlement: refused while a balance remains');
+      assertEqual(
+        billRow(db, priced.billId).payment_status,
+        'unpaid',
+        'batch-zero-settlement: the priced bill stays unpaid',
       );
     }
   } finally {

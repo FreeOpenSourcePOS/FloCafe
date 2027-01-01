@@ -29,8 +29,14 @@
  * by #449.
  */
 
+import { cancelledByField, kotStatusConcept } from './kot-items';
+import type { KotTicketMarks, PrintedCanceller } from './kot-items';
 import { withCouponCode, type DiscountLine } from './coupon-label';
-import { toFiniteNumber, toTruncatedCount } from './document-numbers';
+import { optionalPaymentAmount, toFiniteNumber, toTruncatedCount } from './document-numbers';
+export { optionalPaymentAmount };
+import { sanitizeDeliverySlipPaymentMethod } from './delivery-slip-text';
+export { sanitizeDeliverySlipPaymentMethod };
+import { orderLabelField, orderLabelLines, type PrintedOrderLabel } from './order-label';
 import { receiptLogoHeaderFields, type ReceiptLogoHeaderFields } from './receipt-logo';
 import { formatInstagramHandle } from '../instagram';
 import type { BilingualLabel } from './bilingual';
@@ -127,6 +133,7 @@ export interface OrderSnapshot {
   readonly deliveryAddress: string;
   /** Partner-order facts (pickup code, who delivers, cash on delivery), one line each. */
   readonly partnerLines?: readonly string[];
+  readonly orderLabel?: string;
   readonly items: readonly OrderItemSnapshot[];
 }
 
@@ -518,14 +525,6 @@ function optionalDirectional(
   return directionalText(String(text), base);
 }
 
-/** Coerce a persisted optional payment amount; absent or invalid values stay undefined. */
-export function optionalPaymentAmount(value: unknown): number | undefined {
-  if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '')
-    return undefined;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : undefined;
-}
-
 /** Cash receipt rows beyond the applied payment amount. */
 export interface CashTenderProjection {
   /** Cash received: the persisted tendered amount, falling back to the applied amount. */
@@ -651,7 +650,10 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     phone: business.showCustomerPhone ? optionalDirectional(business.customerPhone, base) : null,
     address: deliveryAddress.length > 0 ? directionalText(deliveryAddress, base) : null,
     extraLines: Object.freeze(
-      (order.partnerLines ?? []).map((line) => directionalText(line, base)),
+      [
+        ...orderLabelLines(order.orderLabel, resolveSemanticLabel(labels, 'pos.orderLabel')),
+        ...(order.partnerLines ?? []),
+      ].map((line) => directionalText(line, base)),
     ),
     nameLabel: resolveSemanticLabel(labels, 'pos.customer'),
     phoneLabel: resolveSemanticLabel(labels, 'print.numberShort'),
@@ -849,8 +851,6 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
 // KOT document variant (kitchen order ticket) — #443
 // ---------------------------------------------------------------------------
 
-export { isKotItemPending } from './kot-items';
-
 /** One add-on under a KOT item row; quantity is display-only kitchen truth. */
 export interface KotAddonSnapshot {
   readonly name: string;
@@ -875,18 +875,18 @@ export interface KotOrderSnapshot {
   readonly customerName?: string;
   /** Order-level notes (allergy alerts, packing instructions), when present. */
   readonly orderNotes?: string;
+  readonly orderLabel?: string;
 }
 
 /**
  * Normalized authoritative values for one kitchen ticket. Pure snapshot —
  * no live rows; callers normalize before building.
  */
-export interface KotPrintData {
+export interface KotPrintData extends KotTicketMarks {
   readonly stationName: string;
   readonly order: KotOrderSnapshot;
   readonly items: readonly KotItemSnapshot[];
   readonly showLargeOrderNumber?: boolean;
-  readonly isReprint?: boolean;
 }
 
 /** Ticket header: banner, station, order number, table, type, optional customer, time. */
@@ -894,7 +894,7 @@ export interface KotHeaderBlock {
   readonly kind: 'kot-header';
   readonly direction: TextDirection;
   readonly banner: SemanticLabel;
-  readonly reprintBanner?: SemanticLabel;
+  readonly statusBanner?: SemanticLabel;
   readonly stationLabel: SemanticLabel;
   readonly stationName: DirectionalText;
   readonly orderNumberLabel: SemanticLabel;
@@ -914,6 +914,8 @@ export interface KotHeaderBlock {
   readonly timestamp: DirectionalText;
   /** Order-level notes rendered as a highlighted banner above the items. */
   readonly orderNotes?: { readonly label: SemanticLabel; readonly text: DirectionalText } | null;
+  readonly orderLabel?: PrintedOrderLabel;
+  readonly cancelledBy?: PrintedCanceller;
 }
 
 /** Ordered kitchen item rows with addons and preparation instructions. */
@@ -1086,16 +1088,6 @@ export function clampDeliverySlipText(
   }
   const keptText = kept.join('');
   return { text: keptText, truncatedChars: text.length - keptText.length };
-}
-
-/** Keep custom payment names bounded and safe for printer command parsers. */
-export function sanitizeDeliverySlipPaymentMethod(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  return value
-    .replace(/[\u0000-\u001f\u007f{}]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60);
 }
 
 /**
@@ -1554,32 +1546,31 @@ export function isPrintDocument(value: unknown): value is PrintDocument {
   );
 }
 
+function isLabelledName(value: unknown): boolean {
+  return isRecord(value) && isSemanticLabel(value.label) && isDirectionalText(value.name);
+}
+
 function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
   if (!isRecord(value) || !isDirection(value.direction) || typeof value.kind !== 'string')
     return false;
   if (value.kind === 'kot-header') {
     return (
       isSemanticLabel(value.banner) &&
-      (value.reprintBanner === undefined || isSemanticLabel(value.reprintBanner)) &&
+      (value.statusBanner === undefined || isSemanticLabel(value.statusBanner)) &&
       isSemanticLabel(value.stationLabel) &&
       isDirectionalText(value.stationName) &&
       isSemanticLabel(value.orderNumberLabel) &&
       isDirectionalText(value.orderNumber) &&
       (value.showLargeOrderNumber === undefined ||
         typeof value.showLargeOrderNumber === 'boolean') &&
-      (value.table === null ||
-        (isRecord(value.table) &&
-          isSemanticLabel(value.table.label) &&
-          isDirectionalText(value.table.name))) &&
+      (value.table === null || isLabelledName(value.table)) &&
+      (value.cancelledBy === undefined || isLabelledName(value.cancelledBy)) &&
       (value.orderType === null ||
         (isRecord(value.orderType) &&
           isSemanticLabel(value.orderType.label) &&
           isDirectionalText(value.orderType.value) &&
           typeof value.orderType.code === 'string')) &&
-      (value.customer === null ||
-        (isRecord(value.customer) &&
-          isSemanticLabel(value.customer.label) &&
-          isDirectionalText(value.customer.name))) &&
+      (value.customer === null || isLabelledName(value.customer)) &&
       isSemanticLabel(value.timeLabel) &&
       isDirectionalText(value.timestamp) &&
       (value.orderNotes === undefined ||
@@ -1635,15 +1626,22 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
 
   const labels: LabelContext = { ctx: printContext, primary };
 
+  const statusConcept = kotStatusConcept(printData);
   const header: KotHeaderBlock = Object.freeze({
     kind: 'kot-header',
     direction: base,
     banner: resolveSemanticLabel(labels, 'print.kot.banner'),
-    ...(printData.isReprint && { reprintBanner: resolveSemanticLabel(labels, 'receipt.reprint') }),
+    ...(statusConcept && { statusBanner: resolveSemanticLabel(labels, statusConcept) }),
+    ...cancelledByField(printData, resolveSemanticLabel(labels, 'print.kot.cancelledBy'), base),
     stationLabel: resolveSemanticLabel(labels, 'print.kot.station'),
     stationName: directionalText(String(printData.stationName ?? ''), base),
     orderNumberLabel: resolveSemanticLabel(labels, 'pos.orderNumber'),
     orderNumber: directionalText(String(printData.order?.orderNumber ?? ''), base),
+    ...orderLabelField(
+      printData.order?.orderLabel,
+      resolveSemanticLabel(labels, 'pos.orderLabel'),
+      base,
+    ),
     ...(typeof printData.showLargeOrderNumber === 'boolean'
       ? { showLargeOrderNumber: printData.showLargeOrderNumber }
       : {}),

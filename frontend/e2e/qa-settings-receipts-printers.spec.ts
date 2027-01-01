@@ -365,8 +365,8 @@ test.describe('@ci-tier2 Settings > Printers', () => {
         const formSection = page.locator('h3', { hasText: 'Add Printer' }).locator('..');
         const selects = formSection.locator('select');
         await selects.nth(0).selectOption('usb');
-        await selects.nth(2).selectOption('cols-32');
-        await selects.nth(3).selectOption('extra_large');
+        await formSection.getByRole('button', { name: /^58mm/ }).click();
+        await selects.nth(2).selectOption('extra_large');
         await formSection.getByRole('button', { name: 'Add Printer', exact: true }).click();
         didCreatePrinter = true;
       } else {
@@ -730,11 +730,11 @@ test.describe('@ci-tier2 Settings > Printers', () => {
       const formSection = page.locator('h3', { hasText: 'Add Printer' }).locator('..');
       const selects = formSection.locator('select');
       await selects.nth(0).selectOption('usb');
-      // Default paper_width starts at cols-42 before selecting impact profile
-      await expect(selects.nth(2)).toHaveValue('cols-42');
+      // A new printer starts at 42 characters per line before the impact type is selected
+      await expect(formSection.getByText('Characters per line: 42')).toBeVisible();
       await selects.nth(1).selectOption('escpos-impact-76');
-      // Selecting escpos-impact-76 auto-defaults Printable Columns to cols-32 and reveals impact hint
-      await expect(selects.nth(2)).toHaveValue('cols-32');
+      // Selecting escpos-impact-76 sets 32 characters per line and reveals the impact hint
+      await expect(formSection.getByText('Characters per line: 32')).toBeVisible();
       await expect(
         page.getByText(
           'Impact ribbon printers use 32-column text mode and skip bitmap logos and QR graphics.',

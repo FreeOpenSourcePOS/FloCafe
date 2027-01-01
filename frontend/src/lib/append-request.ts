@@ -12,6 +12,7 @@ export const postAppendAttempt = (
     {
       items: attempt.items,
       special_instructions: attempt.specialInstructions,
+      order_label: attempt.orderLabel,
       ...(splitBillId ? { split_bill_id: splitBillId } : {}),
     },
     {

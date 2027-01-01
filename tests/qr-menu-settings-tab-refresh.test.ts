@@ -852,7 +852,6 @@ async function testConnectGoogleDriveDoesNotBlockOnRemoteBackups() {
       autoPrintKot: false,
       autoPrintBill: false,
       whatsappShareEnabled: false,
-      printerUseUnicode: false,
       printerArabicShaping: false,
       printerTrimDecimals: false,
       billShowLogo: false,

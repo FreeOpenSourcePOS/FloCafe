@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
+import log from 'electron-log/main';
 import * as path from 'node:path';
 import {
   isRasterRenderRequest,
@@ -125,6 +126,17 @@ export class ChromiumRasterRenderer {
           },
     );
   };
+  private readonly createdAt = Date.now();
+  /** Milliseconds from window creation to each start-up step that happened. */
+  private readonly startupSteps: { preload?: number; loaded?: number; preloadError?: number } = {};
+  private readonly markStep = (step: keyof typeof this.startupSteps): void => {
+    this.startupSteps[step] ??= Date.now() - this.createdAt;
+  };
+  private readonly onPreload = (event: Electron.IpcMainEvent): void => {
+    if (this.isSurfaceSender(event.sender)) this.markStep('preload');
+  };
+  private readonly onLoaded = (): void => this.markStep('loaded');
+  private readonly onPreloadError = (): void => this.markStep('preloadError');
   private readonly onReady = (event: Electron.IpcMainEvent): void => {
     if (this.isSurfaceSender(event.sender)) this.settleReady();
   };
@@ -173,18 +185,21 @@ export class ChromiumRasterRenderer {
         sandbox: true,
       },
     });
+    this.ipc.on('flo:raster-preload', this.onPreload);
     this.ipc.on('flo:raster-ready', this.onReady);
     this.ipc.on('flo:raster-result', this.onResult);
     this.surface.on('closed', this.onSurfaceClosed);
+    this.surface.webContents.on('did-finish-load', this.onLoaded);
+    this.surface.webContents.on('preload-error', this.onPreloadError);
     this.surface.webContents.on('did-fail-load', this.onLoadFailure);
     this.surface.webContents.on('render-process-gone', this.onRenderProcessGone);
     this.surface.webContents.on('will-navigate', this.onBlockedNavigation);
     this.surface.webContents.on('will-redirect', this.onBlockedNavigation);
     this.surface.webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
-    this.readyTimer = setTimeout(
-      () => this.failSurface(RASTER_READY_TIMEOUT_DETAIL),
-      this.timeoutMs,
-    );
+    this.readyTimer = setTimeout(() => {
+      this.logStartupTimeout();
+      this.failSurface(RASTER_READY_TIMEOUT_DETAIL);
+    }, this.timeoutMs);
     void this.surface.webContents.loadURL(
       `data:text/html;charset=utf-8,${encodeURIComponent(rasterRendererHtml())}`,
     );
@@ -194,6 +209,16 @@ export class ChromiumRasterRenderer {
     // Reading webContents on a closed window throws, so check the surface first.
     if (this.isDestroyed()) return false;
     return sender === this.surface.webContents;
+  }
+
+  /** Local app.log only: which start-up step was reached, and when. No receipt content. */
+  private logStartupTimeout(): void {
+    const { preload, loaded, preloadError } = this.startupSteps;
+    const ms = (value: number | undefined): string => (value === undefined ? 'never' : `${value}`);
+    log.warn(
+      `[Print] raster surface not ready after ${Date.now() - this.createdAt} ms: ` +
+        `preload_ms=${ms(preload)} preload_error_ms=${ms(preloadError)} page_loaded_ms=${ms(loaded)}`,
+    );
   }
 
   private settleReady(error?: string): void {
@@ -212,10 +237,13 @@ export class ChromiumRasterRenderer {
       entry.resolve({ version: 1, requestId, ok: false, code: 'render-failed', detail });
     }
     this.pending.clear();
+    this.ipc.removeListener('flo:raster-preload', this.onPreload);
     this.ipc.removeListener('flo:raster-ready', this.onReady);
     this.ipc.removeListener('flo:raster-result', this.onResult);
     if (!this.surface.isDestroyed()) {
       this.surface.removeListener('closed', this.onSurfaceClosed);
+      this.surface.webContents.removeListener('did-finish-load', this.onLoaded);
+      this.surface.webContents.removeListener('preload-error', this.onPreloadError);
       this.surface.webContents.removeListener('did-fail-load', this.onLoadFailure);
       this.surface.webContents.removeListener('render-process-gone', this.onRenderProcessGone);
       this.surface.webContents.removeListener('will-navigate', this.onBlockedNavigation);

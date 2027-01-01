@@ -61,6 +61,7 @@ const VERB_ALIASES: Readonly<Record<string, string>> = {
   bulk_updated: 'updated',
   changed: 'updated',
   order_moved: 'moved',
+  items_moved: 'moved',
   payment_recorded: 'paid',
   schedule_updated: 'rescheduled',
   recorded: 'created',

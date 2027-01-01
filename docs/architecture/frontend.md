@@ -145,7 +145,7 @@ upgraded install keeps the classic screen) chooses where `/pos` opens. Each devi
 under Settings → General → "This terminal"; the override lives in `localStorage` per store
 (`flocafe_pos_home_view_<storeId>`) and is never synced to the server.
 [`resolvePosHomeView()`](../../frontend/src/lib/pos-home-view.ts) applies a capability gate before
-either choice: a non-restaurant, `tables_required` off, no active tables, or a user without
+either choice: a non-restaurant, `tables_required` or the dine-in order type off, no active tables, or a user without
 `tables.view` and `orders.create` always gets the menu, and a multi-counter `payment` counter opens
 the menu even when this terminal prefers tables.
 
@@ -157,7 +157,7 @@ and status colours as the Tables page floor plan
 ([`floorplan-geometry.ts`](../../frontend/src/components/tables/floorplan-geometry.ts)), keeping saved
 positions and arranging unplaced tables automatically. Tapping a free or reserved table selects it
 for a dine-in order and opens the menu; tapping an occupied table opens the existing
-`TableCheckoutModal`; Takeaway, Delivery and Online start those order types. Picking a different
+`TableCheckoutModal`; Takeaway, Delivery and Online start those order types when they are enabled. Picking a different
 table or order type than the one in the cart starts a fresh cart: it drops the cart's table and
 any "add items" target, and asks before discarding unsent items. While an order is open in
 table-first mode, the order-type tabs and the top-bar table button are hidden and a "← Tables"
@@ -170,6 +170,30 @@ order. While the floor is visible and the window is focused, the POS refreshes t
 seconds without order items, which the floor does not show. The floor and the table picker share
 `posTableStatus()`, so a table with an open order shows as occupied, and its checkout stays
 reachable, whatever its stored status, including `cleaning`.
+
+### The store chooses its order types
+
+Settings → POS Workflow lists every order type with an on/off switch and a default type
+([`OrderTypesSettingsCard`](../../frontend/src/components/settings/OrderTypesSettingsCard.tsx)). Only
+the owner can change them. An untouched store offers dine-in, takeaway, delivery and online, and
+starts on dine-in. The drive-through switch is part of this list and is stored as `enabled` in
+`drive_through_config`; its lane, plate and alert options appear below the list while it is on.
+
+The settings apply to new orders on the POS only. The API still accepts every type, so connected
+platforms, the Server App, past orders, filters and reports are unaffected. The POS keeps the choices
+in [`order-types.ts`](../../frontend/src/store/order-types.ts) and refreshes them on load. A cleared
+cart starts on the default type, a cart that holds items is never retyped, and a cart whose type is
+turned off (a reorder, for example) still shows that tab. With one type enabled the tabs are hidden.
+With dine-in off, the Tables page and table selection are hidden too, so dine-in cannot be turned off
+while held table orders exist.
+
+The last step of first-run setup
+([`OrderTypesStep`](../../frontend/src/components/setup/OrderTypesStep.tsx)) asks which types the
+store offers (dine-in and takeaway start ticked), the default, and, with dine-in, whether guests pay
+when they order or after they eat. [`serviceModelFor`](../../frontend/src/lib/setup-service-model.ts)
+turns the answer into `service_model`: `finedine` for dine-in only paid after, `hybrid` for dine-in
+paid after alongside other types, and `qsr` otherwise. Completing setup also replaces the choices
+this computer kept locally.
 
 ### The Tables page starts orders and arranges floors
 
@@ -730,6 +754,7 @@ notifications), and the printer store lives with the printer hook because it car
 | [`charges.ts`](../../frontend/src/store/charges.ts)             | `charges`, `loading`, `error`, and the `load` and `save` actions over `/settings/charges`                                                                                                                                                | none in the store (persisted via `PUT /api/settings/charges`)                                                                                                                                                                                     |
 | [`cloud-attention.ts`](../../frontend/src/store/cloud-attention.ts) | per-tenant `emailNeedsAttention`, `deletionNeedsAttention`, and `anyNeedsAttention` indicators shared by the sidebar Settings badge and Settings sub-navigation (`Account`, `Privacy`), derived from `/settings/cloud/account` and `/settings/cloud` | none (reset on session boundaries via `session-events.ts`)                                                                                                                                                                                        |
 | [`held-orders.ts`](../../frontend/src/store/held-orders.ts)     | suspended orders keyed by table, and the fetch, hold, restore, remove, and lookup actions over `/held-orders`                                                                                                                            | none                                                                                                                                                                                                                                              |
+| [`order-types.ts`](../../frontend/src/store/order-types.ts)     | order types offered for new orders and the default type                                                                                                                                                                                  | persisted locally, refreshed from `/api/settings/order-types`                                                                                                                                                                                     |
 | [`orders-layout.ts`](../../frontend/src/store/orders-layout.ts) | `layout` (`'split'` or `'cards'`) and the `userSelected` session guard                                                                                                                                                                   | none in the store (persisted via `PUT /api/settings/orders_layout`)                                                                                                                                                                               |
 | [`pos-settings.ts`](../../frontend/src/store/pos-settings.ts)   | the tenant's POS configuration, printer defaults, bill template and provenance, receipt and kitchen-ticket language policy, and idle `autoLockMinutes`                                                                                   | `persist` under the `pos-settings` key, version 6; `partialize` excludes `whatsappEnabled`, `billLanguagePolicy`, `kotLanguagePolicy`, and `autoLockMinutes`                                                                                      |
 | [`store-health.ts`](../../frontend/src/store/store-health.ts)   | `summary` (from `GET /diagnostics/runtime-summary`), `loading`, `doctorOpen`, and `dismissedUntil` backing `StatusBar`, `GlobalNotifications` (at most one prioritized attention banner), and `StoreDoctorDialog` (gated on `support.use`) | `dismissedUntil` in `sessionStorage` under `flo:attention-dismissed:v1` (cleared with store state on session boundaries via `session-events.ts`)                                                                                                  |

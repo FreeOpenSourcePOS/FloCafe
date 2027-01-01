@@ -509,7 +509,12 @@ function run(): void {
       ).lines.join('\n');
       assert(
         `${locale} classic runtime matrix resolves grand total`,
-        localized.includes(printLabel(locale, 'print.grandTotal')),
+        localized.includes(
+          normalizeThermalText(
+            printLabel(locale, 'print.grandTotal'),
+            GENERIC_THERMAL_CAPABILITIES,
+          ),
+        ),
       );
     }
   }
@@ -546,7 +551,7 @@ function run(): void {
       cutMode: 'full',
     });
     const frLines = frResult.lines.join('\n');
-    assert('fr compact localizes bill number label', frLines.includes('N° de facture:'));
+    assert('fr compact localizes bill number label', frLines.includes('No de facture:'));
     assert('fr compact localizes item label', frLines.includes('Article'));
   }
 
@@ -630,8 +635,15 @@ function run(): void {
         wrapToDisplayCells('Ëmbëlsirë', 3).join('') === 'Ëmbëlsirë',
     );
     assert(
-      'Vietnamese stacked diacritics are not falsely marked representable on generic thermal output',
-      !isThermalTextRepresentable('Tổng cộng', GENERIC_THERMAL_CAPABILITIES),
+      'Vietnamese prints without accents on an ASCII-only printer when image printing is off',
+      normalizeThermalText('Tổng cộng', GENERIC_THERMAL_CAPABILITIES) === 'Tong cong',
+    );
+    assert(
+      'Vietnamese still needs an image on an ASCII-only printer when image printing is on',
+      !isThermalTextRepresentable('Tổng cộng', {
+        ...GENERIC_THERMAL_CAPABILITIES,
+        raster: { enabled: true, widthDots: 576, maxBandHeight: 256, modes: ['mixed'] },
+      }),
     );
     assert(
       'Vietnamese stacked diacritics are not falsely marked representable on the Latin profile',

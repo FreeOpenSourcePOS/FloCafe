@@ -120,6 +120,7 @@ export interface CartStateForFingerprint {
   orderType: string;
   guestCount: number;
   orderNotes?: string | null;
+  orderLabel?: string | null;
   scheduledFor?: string | null;
   onlinePlatform?: string | null;
   externalOrderId?: string | null;

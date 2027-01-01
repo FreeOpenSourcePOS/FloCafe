@@ -107,11 +107,11 @@ read | GET printers/detect | printers.manage | Printers connected to this comput
 read | GET printers/discover | printers.manage | Search the network for printers
 screen | POST printers/kick-drawer | cash.movements.manage | Open the cash drawer
 read | GET printers/kot-stations/:orderId | printing.execute | Kitchen stations an order prints to
-write | POST printers/print-bill | printing.execute | Print a bill or receipt | billId orderId useUnicode isReprint preview arabicShaping
-write | POST printers/print-delivery-slip | printing.execute | Print a delivery slip | orderId useUnicode arabicShaping
-write | POST printers/print-kot | printing.execute | Print a kitchen ticket | orderId stationName items useUnicode arabicShaping reprint itemIds stationId
+write | POST printers/print-bill | printing.execute | Print a bill or receipt | billId orderId isReprint preview arabicShaping
+write | POST printers/print-delivery-slip | printing.execute | Print a delivery slip | orderId arabicShaping
+write | POST printers/print-kot | printing.execute | Print a kitchen ticket | orderId stationName items arabicShaping reprint cancellation itemIds stationId
 write | POST printers/print-menu | catalog.view+printing.execute | Print the menu | paperWidth printerId includeInactive includeOutOfStock includeHidden includeDescriptions includeModifiers
-write | POST printers/print-payment-ticket | printing.execute | Print a ticket to pay at the counter | orderId order_id printerId printer_id useUnicode preview
+write | POST printers/print-payment-ticket | printing.execute | Print a ticket to pay at the counter | orderId order_id printerId printer_id preview
 read | GET printers/supported | printers.manage | Supported printer models
 write | POST printers/test-active | printing.execute | Print a test page on the default printer
 read | GET settings | settings.view | All store settings, without secrets
@@ -166,11 +166,13 @@ read | GET settings/offline-mode | settings.view | Whether Offline mode is on
 approve | PUT settings/offline-mode | offline-mode.manage | Turn Offline mode on or off | offline_mode
 read | GET settings/order-numbering | settings.view | Order and invoice numbering
 approve | PUT settings/order-numbering | settings.manage | Change order and invoice numbering | order_number_prefix order_number_include_date order_number_reset_daily invoice_number_prefix invoice_number_include_period invoice_number_reset_period invoice_financial_year_start_month invoice_financial_year_start_day
+read | GET settings/order-types | settings.view/orders.create/orders.status.update | Order types offered and the default one
+approve | PUT settings/order-types | settings.manage | Choose the order types offered and the default one | enabled default
 read | GET settings/orders_layout | settings.view/orders.read/orders.create | Layout of the orders page
 read | GET settings/item-notes | settings.view/orders.read/orders.create | Where staff can type an item note
 read | GET settings/pos-sort | settings.view/orders.read/orders.create | Sort order of the sales screen
 read | GET settings/printing | printers.manage/settings.view | Printing settings
-approve | PUT settings/printing | printers.manage | Change printing settings | cash_drawer_pulse_enabled cash_drawer_pulse_methods printer_trim_decimals bill_show_name bill_show_address bill_show_phone bill_show_tax_id bill_show_tax_breakdown bill_show_customer_name bill_show_customer_phone bill_show_table_number bill_delivery_show_customer_phone_always bill_show_logo bill_show_large_order_number bill_merge_identical_items auto_print_kot printer_use_unicode printer_arabic_shaping bill_language_policy kot_language_policy z_report_language_policy
+approve | PUT settings/printing | printers.manage | Change printing settings | cash_drawer_pulse_enabled cash_drawer_pulse_methods printer_trim_decimals bill_show_name bill_show_address bill_show_phone bill_show_tax_id bill_show_tax_breakdown bill_show_customer_name bill_show_customer_phone bill_show_table_number bill_delivery_show_customer_phone_always bill_show_logo bill_show_large_order_number bill_merge_identical_items auto_print_kot printer_arabic_shaping bill_language_policy kot_language_policy z_report_language_policy
 read | GET settings/refunds | settings.view | Refund policy
 approve | PUT settings/refunds | settings.manage | Change the refund policy | refund_manager_enabled refund_manager_window
 read | GET settings/scheduled_orders_enabled | settings.view/orders.read/orders.create | Whether scheduled orders are on

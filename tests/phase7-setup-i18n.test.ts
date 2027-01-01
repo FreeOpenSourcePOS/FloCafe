@@ -1116,11 +1116,24 @@ async function run(): Promise<void> {
     'Filipino Arabic warning uses localized imperative wording',
   );
   assert.equal(
-    translate('de', 'setup.finedineLabel'),
-    'FineDine',
-    'German setup uses the product flow name, not the unrelated Fine Dining term',
+    translate('de', 'setup.flowTitle'),
+    'Wie bedienen Sie Ihre Gäste?',
+    'German setup asks how guests are served',
   );
-  assert.match(translate('de', 'setup.expressDetails'), /FineDine/);
+  assert.equal(
+    translate('de', 'setup.dineInPayTitle'),
+    'Wann zahlen Gäste im Restaurant?',
+    'German dine-in payment question uses the same wording as the dine-in order type',
+  );
+  assert.ok(
+    translate('de', 'setup.dineInPayTitle')
+      .toLowerCase()
+      .includes(translate('de', 'pos.orderTypeDineIn').toLowerCase()),
+  );
+  assert.match(
+    translate('de', 'setup.expressDetails'),
+    /Tische, wenn Gäste im Restaurant erst nach dem Essen zahlen/,
+  );
   assert.equal(
     translate('de', 'print.pleaseComeAgain'),
     'Bitte kommen Sie wieder!',

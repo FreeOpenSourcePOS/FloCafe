@@ -23,6 +23,7 @@ import {
   type OrderItemEditAttemptMode,
   type OrderItemEditAttemptSnapshot,
 } from '@/lib/order-item-edit-attempt';
+import { isItemStarted } from '@/lib/order-item-removal';
 import { useAuthStore } from '@/store/auth';
 import type { Addon, Order, OrderItem, Product, ProductVariant } from '@/lib/types';
 import { Overlay } from '@/components/ui/overlay';
@@ -30,6 +31,8 @@ import { Overlay } from '@/components/ui/overlay';
 interface Props {
   orderId: number;
   item: OrderItem;
+  /** Whether the order has taken a payment, which stops free edits of ready-made lines. */
+  hasCollectedFunds: boolean;
   /** Quote the variant's online platform price, matching the order this line belongs to. */
   onlinePlatformSelected?: boolean;
   onClose: () => void;
@@ -75,6 +78,7 @@ function readInitialAttemptState(
 export default function EditOrderItemModal({
   orderId,
   item,
+  hasCollectedFunds,
   onlinePlatformSelected = false,
   onClose,
   onSaved,
@@ -94,7 +98,7 @@ export default function EditOrderItemModal({
   );
   const lockedAttempt = attemptState.attempt;
 
-  const isStarted = !['pending'].includes(item.status);
+  const isStarted = isItemStarted(item, hasCollectedFunds);
 
   const [mode, setMode] = useState<OrderItemEditAttemptMode>(
     () => lockedAttempt?.mode ?? 'quantity',

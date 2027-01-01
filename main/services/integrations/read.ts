@@ -386,6 +386,7 @@ export function orderModel(order: Row, scopes: Scopes) {
           delivery_address: order.delivery_address,
           delivery_note: order.delivery_note,
           special_instructions: order.special_instructions,
+          order_label: order.order_label,
         }
       : {}),
     scheduled_for: isoTime(order.scheduled_for),
@@ -450,6 +451,7 @@ export function filterReplyForScopes(body: unknown, scopes: Scopes): unknown {
     delete order.delivery_address;
     delete order.delivery_note;
     delete order.special_instructions;
+    delete order.order_label;
     if (Array.isArray(order.items)) {
       order.items = order.items.map((item) => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return item;

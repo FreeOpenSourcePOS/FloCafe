@@ -12,6 +12,7 @@ import {
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { LocalePreferencesPanel } from '@/components/settings/LocalePreferencesPanel';
+import { StoreTaxIdField } from '@/components/settings/StoreTaxIdField';
 import { OnboardingReplayCard } from '@/components/onboarding/OnboardingReplayCard';
 import { TimeZoneSelect } from '@/components/TimeZoneSelect';
 import { CurrencySelect } from '@/components/CurrencySelect';
@@ -503,37 +504,17 @@ export function GeneralSettingsTab({
               </p>
             )}
           </div>
-          {form.taxRegistered ? (
-            <div>
-              <label className="block text-sm text-muted-foreground mb-1">{t('taxIdLabel')}</label>
-              {isAdmin ? (
-                <>
-                  <input
-                    type="text"
-                    value={form.taxRegistrationNumber}
-                    onChange={(e) => {
-                      markHydrationTouched('taxRegistrationNumber');
-                      setForm((p) => ({ ...p, taxRegistrationNumber: e.target.value }));
-                    }}
-                    placeholder={t('taxIdPlaceholder')}
-                    className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
-                    dir="ltr"
-                  />
-                  {taxIdWarning ? (
-                    <p className="mt-1 text-xs text-amber-600">
-                      {t('taxIdFormatWarning', { country: form.countryCode, format: taxIdWarning })}
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <p className="font-medium text-foreground">
-                  <Ltr>{form.taxRegistrationNumber || '-'}</Ltr>
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="hidden md:block" />
-          )}
+          <StoreTaxIdField
+            countryCode={form.countryCode}
+            registered={form.taxRegistered}
+            value={form.taxRegistrationNumber}
+            editable={isAdmin}
+            warning={taxIdWarning}
+            onChange={(value) => {
+              markHydrationTouched('taxRegistrationNumber');
+              setForm((p) => ({ ...p, taxRegistrationNumber: value }));
+            }}
+          />
           <div>
             <label className="block text-sm text-muted-foreground mb-1">{t('phone')}</label>
             {isAdmin ? (

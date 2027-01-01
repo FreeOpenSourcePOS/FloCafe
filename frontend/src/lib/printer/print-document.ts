@@ -201,6 +201,7 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
       onlinePlatform: String(order?.online_platform ?? ''),
       externalOrderId: String(order?.external_order_id ?? ''),
       deliveryAddress: String(order?.delivery_address ?? ''),
+      orderLabel: String(order?.order_label ?? ''),
       items: items.map((item) => ({
         productName: formatItemHeading(String(item?.product_name ?? ''), item?.variant_selection),
         quantity: Number(item?.quantity) || 0,
@@ -350,6 +351,7 @@ export function buildFrontendKotDocument(
     timezone?: string;
     showLargeOrderNumber?: boolean;
     isReprint?: boolean;
+    isCancellation?: boolean;
   },
 ): KotDocument {
   const orderShape = order as Order & {
@@ -389,14 +391,18 @@ export function buildFrontendKotDocument(
   const printData: KotPrintData = {
     stationName: String(opts.stationName ?? ''),
     ...(opts.isReprint ? { isReprint: true } : {}),
+    ...(opts.isCancellation
+      ? { isCancellation: true, cancelledBy: order.kot_cancellation?.by ?? '' }
+      : {}),
     ...(typeof opts.showLargeOrderNumber === 'boolean'
       ? { showLargeOrderNumber: opts.showLargeOrderNumber }
       : {}),
     order: {
       orderNumber: String(order.order_number ?? ''),
-      createdAt: resolveKotTicketTime(order, items, opts.isReprint),
+      createdAt: resolveKotTicketTime(order, items, opts.isReprint, opts.isCancellation),
       tableName: firstText(order.table?.name, orderShape.table_name, orderShape.tableName),
       orderType: String(order.type ?? '').trim(),
+      orderLabel: String(order.order_label ?? ''),
       customerName: firstText(
         order.customer?.name,
         orderShape.customer_name,
@@ -415,7 +421,7 @@ export function buildFrontendKotDocument(
       ),
     },
     items: items
-      .filter((item) => isKotItemPrintable(item.status, opts.isReprint))
+      .filter((item) => isKotItemPrintable(item.status, opts.isReprint, opts.isCancellation))
       .map((item) => ({
         productName: formatItemHeading(String(item.product_name ?? ''), item.variant_selection),
         quantity: Number(item.quantity) || 0,

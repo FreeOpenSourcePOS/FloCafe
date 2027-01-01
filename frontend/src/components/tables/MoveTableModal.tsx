@@ -12,6 +12,7 @@ import { TABLE_STATUS_LABEL_KEYS } from '@/lib/i18n-enums';
 import type { Table, Order } from '@/lib/types';
 import { Ltr } from '@/components/layout/Ltr';
 import { Overlay } from '@/components/ui/overlay';
+import MoveItemsModal, { MoveModeToggle } from './MoveItemsModal';
 
 interface MoveTableModalProps {
   sourceTable: Table;
@@ -21,6 +22,8 @@ interface MoveTableModalProps {
   onClose: () => void;
   onSuccess: (movedData: { sourceTable: Table; targetTable: Table; order: Order }) => void;
   onBusyChange?: (busy: boolean) => void;
+  /** Offers moving single items; called after they have moved. */
+  onItemsMoved?: () => void;
 }
 
 export default function MoveTableModal({
@@ -31,6 +34,7 @@ export default function MoveTableModal({
   onClose,
   onSuccess,
   onBusyChange,
+  onItemsMoved,
 }: MoveTableModalProps) {
   const t = useTranslations('tables');
   const tCommon = useTranslations('common');
@@ -45,6 +49,7 @@ export default function MoveTableModal({
   );
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  const [mode, setMode] = useState<'order' | 'items'>('order');
   const movingRef = useRef(false);
   const onBusyChangeRef = useRef(onBusyChange);
   const [selectedFloor, setSelectedFloor] = useState<string>('all');
@@ -148,6 +153,20 @@ export default function MoveTableModal({
     }
   };
 
+  if (mode === 'items' && onItemsMoved) {
+    return (
+      <MoveItemsModal
+        sourceTable={sourceTable}
+        client={client}
+        basePath={basePath}
+        onBack={() => setMode('order')}
+        onClose={onClose}
+        onMoved={onItemsMoved}
+        onBusyChange={onBusyChange}
+      />
+    );
+  }
+
   return (
     <Overlay
       onEscape={moving ? undefined : onClose}
@@ -184,6 +203,8 @@ export default function MoveTableModal({
             <X size={20} />
           </button>
         </div>
+
+        {onItemsMoved && <MoveModeToggle mode={mode} disabled={moving} onChange={setMode} />}
 
         {/* Source Table Summary Banner */}
         <div className="p-4 bg-muted/60 border-b border-border flex items-center justify-between">

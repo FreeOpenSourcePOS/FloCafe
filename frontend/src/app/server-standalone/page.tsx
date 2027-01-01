@@ -63,6 +63,7 @@ import {
   ServerAppMissedTickets,
   ServerAppReprintButton,
 } from '@/components/orders/CompanionTicketReprint';
+import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
 
 type User = {
   id: string;
@@ -93,6 +94,7 @@ type Order = {
   id: number;
   order_number: string;
   table_id?: string | null;
+  order_label?: string | null;
   status: string;
   items?: OrderItem[];
   customer?: { id: string; name: string; phone?: string } | null;
@@ -1627,6 +1629,7 @@ export default function ServerStandalonePage() {
     <>
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">{t('currentTicket')}</h2>
+        <OrderLabelBadge label={currentOrder?.order_label} />
         {currentOrder && activeTable && canMoveTable && (
           <button
             type="button"
@@ -2014,6 +2017,10 @@ export default function ServerStandalonePage() {
           apiClient={api || undefined}
           formatPrice={(amount) => money(amount, regional)}
           onClose={() => setMoveTableModalOpen(false)}
+          onItemsMoved={() => {
+            setMoveTableModalOpen(false);
+            Promise.all([loadAll(), loadOrder(activeTable.id)]).catch(() => {});
+          }}
           onSuccess={async (movedData) => {
             const sourceTableId = String(
               (movedData.sourceTable as Table | undefined)?.id ?? activeTable.id,

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-31",
   "features": [
     {
       "id": "install",
@@ -40,12 +40,47 @@
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
     },
     {
+      "id": "printer-paper-size",
+      "title": "Printer paper size and type",
+      "status": "shipped",
+      "summary": "In Settings, Printers, pick the 58mm or 80mm paper size separately from the printer type. FloCafe sets the characters per line, which you can change under Advanced.",
+      "version": "unreleased",
+      "keywords": ["paper size", "58mm", "80mm", "characters per line", "text cut off"],
+      "code": [
+        "frontend/src/lib/printer-paper-size.ts",
+        "frontend/src/components/settings/PrinterPaperFields.tsx"
+      ],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/printers.md"]
+    },
+    {
+      "id": "order-label",
+      "title": "Temporary order label",
+      "status": "shipped",
+      "summary": "Staff can type a car plate, buzzer number or caller name on an order without a table or customer. It shows on orders and kitchen screens and prints on kitchen tickets and receipts.",
+      "version": "unreleased",
+      "keywords": ["order label", "buzzer", "tent number", "car plate", "caller name"],
+      "code": ["shared/print/order-label.ts", "main/routes/orders.ts"],
+      "links": ["https://flopos.com/documentation/pos/pos-basics"]
+    },
+    {
       "id": "split-payments",
       "title": "Split bills and mixed payments",
       "status": "shipped",
       "summary": "Split a bill equally or by items, print each guest's check before they pay, undo a split until someone pays, add items to one guest's check after the split, and combine cash, card, your own payment methods and loyalty points on one order.",
-      "keywords": ["divide", "tender", "pre-check", "guest check", "undo split", "merge checks", "add items after split"],
-      "code": ["main/routes/bills.ts", "main/routes/bill-split-undo.ts", "main/services/split-check-items.ts"],
+      "keywords": [
+        "divide",
+        "tender",
+        "pre-check",
+        "guest check",
+        "undo split",
+        "merge checks",
+        "add items after split"
+      ],
+      "code": [
+        "main/routes/bills.ts",
+        "main/routes/bill-split-undo.ts",
+        "main/services/split-check-items.ts"
+      ],
       "links": ["https://flopos.com/documentation/pos/payments-checkout"]
     },
     {
@@ -92,9 +127,9 @@
       "id": "floor-plan",
       "title": "Tables and floor plan",
       "status": "shipped",
-      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, and move an order to another table.",
-      "keywords": ["transfer table", "reservation"],
-      "code": ["main/routes/tables.ts"],
+      "summary": "Draw several floors, see which tables are open, occupied or reserved, start an order from an empty table, move tables between floors, move an order to another table, and move single items or part of a quantity to another table.",
+      "keywords": ["transfer table", "move items", "split table", "reservation"],
+      "code": ["main/routes/tables.ts", "main/services/transfer-items.ts"],
       "links": [
         "https://flopos.com/documentation/tables/floor-plan",
         "https://flopos.com/documentation/tables/moving-tables"
@@ -154,7 +189,7 @@
       "id": "receipt-printing",
       "title": "Receipt and kitchen printing",
       "status": "shipped",
-      "summary": "Prints on 58mm, 76mm and 80mm ESC/POS printers over USB, network or the system print queue. Logos do not print on 76mm impact printers, and scripts such as Arabic or Hindi need a printer that supports them.",
+      "summary": "Prints on 58mm, 76mm and 80mm ESC/POS printers by USB, network or system queue. No logos on 76mm impact printers. Arabic or Hindi need a printer that supports them. Accented letters print without accents if a printer cannot show them.",
       "keywords": ["thermal printer", "epson", "xprinter", "bluetooth", "lan"],
       "code": ["main/printers"],
       "links": [
@@ -295,6 +330,24 @@
       ]
     },
     {
+      "id": "order-types",
+      "title": "Choose your order types",
+      "status": "shipped",
+      "summary": "Pick dine-in, takeaway, delivery, online or drive-through in first-time setup or Settings, POS Workflow, and the type new orders start with. The order screen shows only those.",
+      "keywords": [
+        "default order type",
+        "hide dine-in",
+        "takeaway only",
+        "simple screen",
+        "first-time setup"
+      ],
+      "version": "unreleased",
+      "code": ["main/services/order-type-settings.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
+      ]
+    },
+    {
       "id": "drive-through",
       "title": "Drive-through",
       "status": "shipped",
@@ -308,7 +361,7 @@
       "id": "roles",
       "title": "Staff roles and permissions",
       "status": "shipped",
-      "summary": "Owner, manager, cashier, server and chef roles. Owners can change what each role or person may do, and staff sign in with a password or PIN.",
+      "summary": "Owner, manager, cashier, server and chef roles. Owners can change what each role or person may do, and staff sign in with a password or PIN. Owners change their own login email from Settings, Account.",
       "keywords": ["users", "pin", "access"],
       "code": ["shared/permissions.ts", "main/services/authorization.ts"],
       "links": [
@@ -394,6 +447,18 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/pull/1844"]
     },
     {
+      "id": "kitchen-cancellation-ticket",
+      "title": "Kitchen cancellation tickets",
+      "status": "shipped",
+      "summary": "When kitchen tickets print automatically, cancelling an item or order still being made prints a CANCELLED ticket at the same station, with the time and who cancelled. Ready and served items and quantity changes print none.",
+      "version": "unreleased",
+      "keywords": ["kot", "void", "cancel order"],
+      "code": ["main/services/kitchen-notice.ts", "frontend/src/hooks/useKitchenNotice.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/printing.md"
+      ]
+    },
+    {
       "id": "audit-log",
       "title": "Activity history",
       "status": "shipped",
@@ -443,7 +508,7 @@
       "id": "backups",
       "title": "Backups",
       "status": "shipped",
-      "summary": "Automatic local copies and optional scheduled backups to Google Drive or Dropbox. A backup can be restored on another computer.",
+      "summary": "Automatic local copies and optional scheduled backups to Google Drive or Dropbox. A backup can be restored on another computer. If you removed FloCafe in your Google account, disconnect it in FloCafe and connect again.",
       "keywords": ["restore", "move computer", "data loss"],
       "code": ["main/services/local-backup.ts", "main/services/cloud-backup.ts"],
       "links": [
@@ -601,14 +666,6 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1445"]
     },
     {
-      "id": "order-label",
-      "title": "Quick label on any order",
-      "status": "planned",
-      "summary": "A free label such as a buzzer number on any order is not built yet. Drive-through orders can carry a car number.",
-      "keywords": ["buzzer", "pager"],
-      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1720"]
-    },
-    {
       "id": "upi-qr-bill",
       "title": "UPI payment QR on the printed bill",
       "status": "planned",
@@ -672,6 +729,62 @@
     }
   ],
   "fixes": [
+    {
+      "id": "prepaid-zero-total",
+      "title": "Pay-first checkout could not finish a zero total",
+      "summary": "When a store takes payment first, an order that came to zero, from a free item, a 100% discount or a coupon for the full price, stopped with an error and stayed unpaid. It now completes.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/prepaid-payment-request.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/order-lifecycle.md"
+      ]
+    },
+    {
+      "id": "euro-question-mark",
+      "title": "Euro sign printed as a question mark",
+      "summary": "On Epson, Xprinter and other printers with Latin letters, € printed as ?. It now prints as €. Test Print also shows a sample price, so a wrong symbol is seen before service.",
+      "version": "unreleased",
+      "code": ["main/printers/formatting-helpers.ts", "main/printers/test-page-price.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/printing.md"
+      ]
+    },
+    {
+      "id": "narrow-paper-centering",
+      "title": "Centered lines too far right on 58mm paper",
+      "summary": "With 58mm paper in an 80mm printer, the store name, address and footer printed too far right. FloCafe now tells the printer how wide the paper is.",
+      "version": "unreleased",
+      "code": ["main/printers/profiles.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/printing.md"
+      ]
+    },
+    {
+      "id": "nepal-pan",
+      "title": "Nepal bills showed TIN instead of PAN",
+      "summary": "Bills in Nepal now label the business tax ID as PAN, and a business that is not registered for VAT can enter its PAN in Settings. It prints when the tax ID is switched on for bills.",
+      "version": "unreleased",
+      "code": ["frontend/src/components/settings/StoreTaxIdField.tsx", "main/countries.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1813"]
+    },
+    {
+      "id": "ai-undo-chain",
+      "title": "Only the newest AI change could be undone",
+      "summary": "After undoing the newest AI change to a product, category, customer or setting, the earlier AI changes to it could not be undone. They now can, newest first.",
+      "version": "unreleased",
+      "code": ["main/services/ai-proposals.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/main/services/ai-proposals.ts"
+      ]
+    },
+    {
+      "id": "ready-made-cancel-edit",
+      "title": "Ready-made items blocked order changes",
+      "summary": "Cancelling an unpaid order now puts its ready-made items back in stock, and no longer asks staff who may cancel items for a manager PIN because of them. Ready-made items can also be swapped or have their quantity changed.",
+      "version": "3.22.12",
+      "code": ["main/services/order-item-removal.ts", "main/routes/orders.ts"],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/issues/1646"]
+    },
     {
       "id": "native-digits",
       "title": "Numbers always in local digits for some countries",

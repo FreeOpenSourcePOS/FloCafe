@@ -3,6 +3,7 @@ import { EMPTY_DRIVE_THROUGH, type DriveThroughDraft } from '@/lib/drive-through
 import type { Customer, Product, Addon, CartItem, ProductVariant } from '@/lib/types';
 import { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 import { cartLineUnitPrice, normalizeOverridePrice } from '@/lib/cart-price';
+import { useOrderTypesStore } from './order-types';
 import { onSessionBoundary } from './session-events';
 
 export { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
@@ -30,6 +31,8 @@ interface CartState {
   onlinePlatform: string;
   externalOrderId: string;
   orderNotes: string;
+  /** Temporary plate, buzzer, tent or caller name. */
+  orderLabel: string;
   scheduledFor: string;
 
   addItem: (
@@ -65,6 +68,7 @@ interface CartState {
     heldOrderId?: string,
     waivedChargeIds?: string[],
     optedInChargeIds?: string[],
+    orderLabel?: string,
   ) => void;
   setOrderType: (type: CartState['orderType']) => void;
   setTableId: (id: string | null) => void;
@@ -79,6 +83,7 @@ interface CartState {
   setOnlinePlatform: (platform: string) => void;
   setExternalOrderId: (id: string) => void;
   setOrderNotes: (notes: string) => void;
+  setOrderLabel: (label: string) => void;
   setScheduledFor: (value: string) => void;
   /** Charge ids the cashier has waived in this cart. */
   waivedChargeIds: Set<string>;
@@ -95,7 +100,7 @@ interface CartState {
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
   addCount: 0,
-  orderType: 'dine_in',
+  orderType: useOrderTypesStore.getState().default,
   tableId: null,
   heldOrderId: null,
   customerId: null,
@@ -110,6 +115,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   onlinePlatform: '',
   externalOrderId: '',
   orderNotes: '',
+  orderLabel: '',
   scheduledFor: '',
   waivedChargeIds: new Set<string>(),
   optedInChargeIds: new Set<string>(),
@@ -295,7 +301,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       customer: null,
       customerSource: null,
       guestCount: 1,
-      orderType: 'dine_in',
+      orderType: useOrderTypesStore.getState().default,
       driveThrough: { ...EMPTY_DRIVE_THROUGH },
       deliveryAddress: '',
       expectedPaymentMethod: '',
@@ -304,6 +310,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       onlinePlatform: '',
       externalOrderId: '',
       orderNotes: '',
+      orderLabel: '',
       scheduledFor: '',
       waivedChargeIds: new Set<string>(),
       optedInChargeIds: new Set<string>(),
@@ -319,6 +326,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     heldOrderId,
     waivedChargeIds,
     optedInChargeIds,
+    orderLabel,
   ) => {
     set((state) => ({
       items: normalizeCartItems(items),
@@ -332,6 +340,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       customerSource: customerId == null ? null : 'explicit',
       guestCount,
       orderNotes: orderNotes || '',
+      orderLabel: orderLabel || '',
       scheduledFor: '',
       // Independent Sets: a resumed cart must not alias the arrays it came from.
       waivedChargeIds: new Set(waivedChargeIds ?? []),
@@ -400,6 +409,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   setOnlinePlatform: (platform) => set({ onlinePlatform: platform }),
   setExternalOrderId: (id) => set({ externalOrderId: id }),
   setOrderNotes: (notes) => set({ orderNotes: notes }),
+  setOrderLabel: (label) => set({ orderLabel: label }),
   setScheduledFor: (value) => set({ scheduledFor: value }),
 
   subtotal: () => {

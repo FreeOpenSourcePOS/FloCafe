@@ -296,6 +296,9 @@ export function dotsForPaperWidth(paperWidth: string): number | null {
   return 576;
 }
 
+/** Widest layout that fits 58mm paper. */
+const NARROW_PAPER_MAX_DOTS = 432;
+
 /** Returns printer capabilities, capping raster widthDots if paper_width is narrower than hardware. */
 export function capabilitiesForPrinter(
   profile: SupportedPrinterProfile,
@@ -307,5 +310,10 @@ export function capabilitiesForPrinter(
   const configuredDots = dotsForPaperWidth(String(paperWidth || ''));
   if (configuredDots === null || configuredDots >= capabilities.raster.widthDots)
     return capabilities;
-  return { ...capabilities, raster: { ...capabilities.raster, widthDots: configuredDots } };
+  return {
+    ...capabilities,
+    raster: { ...capabilities.raster, widthDots: configuredDots },
+    // An 80mm printer centres across 80mm unless told that the paper is narrower.
+    ...(configuredDots <= NARROW_PAPER_MAX_DOTS ? { printAreaDots: configuredDots } : {}),
+  };
 }

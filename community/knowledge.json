@@ -788,6 +788,16 @@
   ],
   "fixes": [
     {
+      "id": "settings-tab-request-burst",
+      "title": "Clicking quickly through Settings tabs sent too many requests",
+      "summary": "Each tab started loading the moment it was clicked, and again on the next visit if left early. Devices outside the local network could hit the request limit. A tab now loads once it has stayed open briefly.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/settings-tab-settle.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
+      ]
+    },
+    {
       "id": "prepaid-zero-total",
       "title": "Pay-first checkout could not finish a zero total",
       "summary": "When a store takes payment first, an order that came to zero, from a free item, a 100% discount or a coupon for the full price, stopped with an error and stayed unpaid. It now completes.",

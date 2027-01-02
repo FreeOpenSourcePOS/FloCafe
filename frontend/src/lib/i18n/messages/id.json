@@ -6127,5 +6127,44 @@
     "later": "Mungkin nanti",
     "never": "Jangan tanya lagi",
     "closeAria": "Tutup"
+  },
+  "roadmap": {
+    "title": "Peta jalan",
+    "close": "Tutup",
+    "search": "Cari",
+    "tabs": {
+      "vote": "Beri suara",
+      "planned": "Direncanakan",
+      "shipped": "Sudah dirilis"
+    },
+    "loading": "Memuat",
+    "loadFailed": "Peta jalan tidak dapat dimuat.",
+    "tryAgain": "Coba lagi",
+    "noMatches": "Tidak ada yang cocok dengan pencarian Anda.",
+    "empty": "Belum ada apa-apa di sini.",
+    "emptyCloudOff": "Daftar akan muncul di sini setelah layanan cloud aktif.",
+    "inProgress": "Sedang dikerjakan",
+    "upvote": "Beri suara untuk {title}",
+    "stores": "{count, plural, other {# toko}}",
+    "countsFrom": "Suara Anda disimpan dan akan dihitung mulai {date}.",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
+    "pageOf": "Halaman {page} dari {total}",
+    "cloudOffManager": "Aktifkan layanan cloud untuk memberi suara",
+    "cloudOffStaff": "Minta pemilik mengaktifkan layanan cloud untuk memberi suara",
+    "openSettings": "Buka pengaturan",
+    "offlineNotice": "Pemberian suara tidak tersedia selama mode offline aktif.",
+    "unreachableNotice": "Peta jalan tidak dapat dihubungi. Menampilkan daftar tersimpan terakhir.",
+    "footer": "Suara membantu kami memutuskan apa yang akan dibuat. Ini bukan janji.",
+    "errors": {
+      "generic": "Suara Anda tidak tersimpan. Silakan coba lagi.",
+      "cloud_off": "Layanan cloud nonaktif, jadi suara Anda tidak tersimpan.",
+      "offline": "Mode offline aktif, jadi suara Anda tidak tersimpan.",
+      "unreachable": "Peta jalan tidak dapat dihubungi, jadi suara Anda tidak tersimpan.",
+      "feature_not_found": "Fitur ini sudah tidak ada di daftar.",
+      "voting_closed": "Pemberian suara untuk fitur ini sudah ditutup.",
+      "vote_limit_reached": "Tidak bisa menambah suara lagi.",
+      "rate_limited": "Terlalu banyak ketukan. Tunggu sebentar lalu coba lagi."
+    }
   }
 }

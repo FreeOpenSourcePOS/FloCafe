@@ -6127,5 +6127,44 @@
     "later": "Labda baadaye",
     "never": "Usiulize tena",
     "closeAria": "Funga"
+  },
+  "roadmap": {
+    "title": "Mpango wa maendeleo",
+    "close": "Funga",
+    "search": "Tafuta",
+    "tabs": {
+      "vote": "Piga kura",
+      "planned": "Vilivyopangwa",
+      "shipped": "Vilivyotolewa"
+    },
+    "loading": "Inapakia",
+    "loadFailed": "Mpango wa maendeleo haukuweza kupakiwa.",
+    "tryAgain": "Jaribu tena",
+    "noMatches": "Hakuna kilichopatikana kwa utafutaji wako.",
+    "empty": "Hakuna kitu hapa bado.",
+    "emptyCloudOff": "Orodha itaonekana hapa huduma za wingu zikiwashwa.",
+    "inProgress": "Inaendelea",
+    "upvote": "Pigia kura {title}",
+    "stores": "{count, plural, one {Duka #} other {Maduka #}}",
+    "countsFrom": "Kura zako zinahifadhiwa na zitahesabiwa kuanzia {date}.",
+    "previous": "Iliyotangulia",
+    "next": "Inayofuata",
+    "pageOf": "Ukurasa {page} kati ya {total}",
+    "cloudOffManager": "Washa huduma za wingu ili upige kura",
+    "cloudOffStaff": "Mwombe mmiliki awashe huduma za wingu ili upige kura",
+    "openSettings": "Fungua mipangilio",
+    "offlineNotice": "Huwezi kupiga kura wakati Hali ya nje ya mtandao imewashwa.",
+    "unreachableNotice": "Mpango wa maendeleo haukupatikana. Inaonyesha orodha ya mwisho iliyohifadhiwa.",
+    "footer": "Kura hutusaidia kuamua cha kutengeneza. Si ahadi.",
+    "errors": {
+      "generic": "Kura yako haikuhifadhiwa. Tafadhali jaribu tena.",
+      "cloud_off": "Huduma za wingu zimezimwa, kwa hivyo kura yako haikuhifadhiwa.",
+      "offline": "Hali ya nje ya mtandao imewashwa, kwa hivyo kura yako haikuhifadhiwa.",
+      "unreachable": "Mpango wa maendeleo haukupatikana, kwa hivyo kura yako haikuhifadhiwa.",
+      "feature_not_found": "Kipengele hiki hakipo tena kwenye orodha.",
+      "voting_closed": "Upigaji kura wa kipengele hiki umefungwa.",
+      "vote_limit_reached": "Huwezi kuongeza kura zaidi.",
+      "rate_limited": "Umegusa mara nyingi mno. Subiri kidogo kisha ujaribu tena."
+    }
   }
 }

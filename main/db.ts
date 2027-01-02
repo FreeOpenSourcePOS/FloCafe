@@ -679,7 +679,7 @@ function upsertSetting(key: string, value: string): void {
   settingsRevision += 1;
 }
 
-function insertSettingIfMissing(key: string, value: string): void {
+export function insertSettingIfMissing(key: string, value: string): void {
   db.prepare('INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
     key,
     value,

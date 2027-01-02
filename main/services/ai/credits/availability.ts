@@ -19,7 +19,7 @@ export type CreditsUnavailableReason =
 
 export type CreditsIdentity = { apiKey: string; posHash: string; baseUrl: string };
 
-function cloudOn(): boolean {
+export function cloudOn(): boolean {
   return (
     getSettingValue('cloud_registration_status') === 'registered' &&
     Boolean(getSettingValue('cloud_api_key')) &&

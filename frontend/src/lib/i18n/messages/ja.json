@@ -6127,5 +6127,44 @@
     "later": "あとで",
     "never": "今後表示しない",
     "closeAria": "閉じる"
+  },
+  "roadmap": {
+    "title": "ロードマップ",
+    "close": "閉じる",
+    "search": "検索",
+    "tabs": {
+      "vote": "投票",
+      "planned": "予定",
+      "shipped": "リリース済み"
+    },
+    "loading": "読み込み中",
+    "loadFailed": "ロードマップを読み込めませんでした。",
+    "tryAgain": "再試行",
+    "noMatches": "検索に一致するものはありません。",
+    "empty": "まだ何もありません。",
+    "emptyCloudOff": "クラウドサービスをオンにすると、ここに一覧が表示されます。",
+    "inProgress": "対応中",
+    "upvote": "{title}に投票",
+    "stores": "{count, plural, other {#店舗}}",
+    "countsFrom": "投票は保存され、{date}から集計されます。",
+    "previous": "前へ",
+    "next": "次へ",
+    "pageOf": "{page} / {total}ページ",
+    "cloudOffManager": "投票するにはクラウドサービスをオンにしてください",
+    "cloudOffStaff": "投票するには、オーナーにクラウドサービスをオンにするよう依頼してください",
+    "openSettings": "設定を開く",
+    "offlineNotice": "オフラインモード中は投票できません。",
+    "unreachableNotice": "ロードマップに接続できません。最後に保存した一覧を表示しています。",
+    "footer": "投票は開発する内容を決める参考になります。実現を約束するものではありません。",
+    "errors": {
+      "generic": "投票は保存されませんでした。もう一度お試しください。",
+      "cloud_off": "クラウドサービスがオフのため、投票は保存されませんでした。",
+      "offline": "オフラインモード中のため、投票は保存されませんでした。",
+      "unreachable": "ロードマップに接続できないため、投票は保存されませんでした。",
+      "feature_not_found": "この機能は一覧から削除されました。",
+      "voting_closed": "この機能の投票は締め切られました。",
+      "vote_limit_reached": "これ以上投票できません。",
+      "rate_limited": "操作が多すぎます。少し待ってからもう一度お試しください。"
+    }
   }
 }

@@ -6127,5 +6127,44 @@
     "later": "Talvez depois",
     "never": "Não perguntar novamente",
     "closeAria": "Fechar"
+  },
+  "roadmap": {
+    "title": "Roteiro",
+    "close": "Fechar",
+    "search": "Pesquisar",
+    "tabs": {
+      "vote": "Votar",
+      "planned": "Planejado",
+      "shipped": "Lançado"
+    },
+    "loading": "Carregando",
+    "loadFailed": "Não foi possível carregar o roteiro.",
+    "tryAgain": "Tentar novamente",
+    "noMatches": "Nada encontrado para sua pesquisa.",
+    "empty": "Ainda não há nada aqui.",
+    "emptyCloudOff": "A lista aparecerá aqui quando os serviços em nuvem estiverem ativados.",
+    "inProgress": "Em andamento",
+    "upvote": "Votar em {title}",
+    "stores": "{count, plural, one {# loja} other {# lojas}}",
+    "countsFrom": "Seus votos são salvos e contarão a partir de {date}.",
+    "previous": "Anterior",
+    "next": "Próximo",
+    "pageOf": "Página {page} de {total}",
+    "cloudOffManager": "Ative os serviços em nuvem para votar",
+    "cloudOffStaff": "Peça ao proprietário para ativar os serviços em nuvem para votar",
+    "openSettings": "Abrir configurações",
+    "offlineNotice": "Não é possível votar enquanto o modo offline está ativo.",
+    "unreachableNotice": "Não foi possível acessar o roteiro. Mostrando a última lista salva.",
+    "footer": "Os votos nos ajudam a decidir o que desenvolver. Não são uma promessa.",
+    "errors": {
+      "generic": "Seu voto não foi salvo. Tente novamente.",
+      "cloud_off": "Os serviços em nuvem estão desativados, então seu voto não foi salvo.",
+      "offline": "O modo offline está ativo, então seu voto não foi salvo.",
+      "unreachable": "Não foi possível acessar o roteiro, então seu voto não foi salvo.",
+      "feature_not_found": "Este recurso não está mais na lista.",
+      "voting_closed": "A votação deste recurso foi encerrada.",
+      "vote_limit_reached": "Não é possível adicionar mais votos.",
+      "rate_limited": "Muitos toques. Aguarde um momento e tente novamente."
+    }
   }
 }

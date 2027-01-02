@@ -10,6 +10,7 @@ const SECRET_SETTING_KEYS = new Set<string>([
   'cloud_deletion_status_token',
   'jwt_secret',
   'mobile_pairing_code',
+  'roadmap_staff_secret',
   ...GOOGLE_DRIVE_PRIVATE_SETTING_KEYS,
 ]);
 

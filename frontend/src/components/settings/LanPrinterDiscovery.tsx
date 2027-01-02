@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Wifi, Plus, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
+import { waitForTabSettle } from '@/lib/settings-tab-settle';
 import { Ltr } from '@/components/layout/Ltr';
 
 export type LanPrinter = {
@@ -45,8 +46,9 @@ export function LanPrinterDiscovery({
     Promise.resolve()
       .then(() => {
         if (!controller.signal.aborted) setPrinters(null);
-        return api.get('/printers/discover', { signal: controller.signal });
+        return waitForTabSettle(controller.signal);
       })
+      .then(() => api.get('/printers/discover', { signal: controller.signal }))
       .then((res) => {
         if (!controller.signal.aborted) setPrinters(res.data.printers || []);
       })

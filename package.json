@@ -579,7 +579,7 @@
     "markdownlint-cli2": "^0.25.0",
     "node-abi": "^4.45.0",
     "oxfmt": "0.82.0",
-    "oxlint": "1.98.0",
+    "oxlint": "1.100.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.18",
     "typescript": "7.0.2"

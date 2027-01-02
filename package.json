@@ -578,7 +578,7 @@
     "lint-staged": "17.7.1",
     "markdownlint-cli2": "^0.25.0",
     "node-abi": "^4.45.0",
-    "oxfmt": "0.82.0",
+    "oxfmt": "0.85.0",
     "oxlint": "1.98.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.18",

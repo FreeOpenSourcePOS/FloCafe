@@ -510,7 +510,7 @@
     "test:review-prompt-service": "node tests/run-electron-node-test.cjs tests/review-prompt-service.test.ts",
     "test:revflo-nudge": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/revflo-nudge.test.ts",
     "test:revflo-nudge-service": "node tests/run-electron-node-test.cjs tests/revflo-nudge-service.test.ts",
-    "test:roadmap": "node tests/run-electron-node-test.cjs tests/roadmap.test.ts",
+    "test:roadmap": "node tests/run-electron-node-test.cjs tests/roadmap.test.ts && node tests/run-electron-node-test.cjs tests/roadmap-companion.test.ts",
     "roadmap:snapshot": "node scripts/update-roadmap-snapshot.cjs",
     "test:feature-tips": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/feature-tips.test.ts",
     "test:ai-setup-propose": "node tests/run-electron-node-test.cjs tests/ai-setup-propose.test.ts",

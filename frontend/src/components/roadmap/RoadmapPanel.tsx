@@ -5,6 +5,7 @@ import { ArrowUp, Search, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
+import type { AxiosInstance } from 'axios';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SheetTitle } from '@/components/ui/sheet';
@@ -42,11 +43,30 @@ const VOTE_ERROR_CODES = [
 type Query = { group: RoadmapGroup; q: string; page: number; attempt: number };
 type Result = { query: Query; data: RoadmapPage | null; countsLater: boolean };
 
-export function RoadmapPanel({ onClose }: { onClose: () => void }) {
+export type RoadmapPanelProps = {
+  client?: AxiosInstance;
+  prefix?: string;
+  /** Standalone screens pass this; the POS reads it from the auth store. */
+  canManageCloud?: boolean;
+  /** False where there is no settings page to open. */
+  offerSettings?: boolean;
+  /** False where typing must reach window, e.g. to hold off an auto-lock. */
+  swallowKeys?: boolean;
+};
+
+export function RoadmapPanel({
+  onClose,
+  client = api,
+  prefix = '',
+  canManageCloud,
+  offerSettings = true,
+  swallowKeys = true,
+}: RoadmapPanelProps & { onClose: () => void }) {
   const t = useTranslations('roadmap');
   const router = useRouter();
   const { formatDate } = useFormatDate();
-  const canManageCloud = useAuthStore((s) => tenantCan(s.currentTenant, 'cloud.manage'));
+  const storeCanManage = useAuthStore((s) => tenantCan(s.currentTenant, 'cloud.manage'));
+  const canManage = canManageCloud ?? storeCanManage;
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState<Query>({ group: 'vote', q: '', page: 1, attempt: 0 });
   const [result, setResult] = useState<Result | null>(null);
@@ -56,10 +76,11 @@ export function RoadmapPanel({ onClose }: { onClose: () => void }) {
 
   // Keeps POS shortcuts and the barcode scanner, which listen on window, quiet while open.
   useEffect(() => {
+    if (!swallowKeys) return;
     const swallow = (event: KeyboardEvent) => event.stopPropagation();
     document.addEventListener('keydown', swallow);
     return () => document.removeEventListener('keydown', swallow);
-  }, []);
+  }, [swallowKeys]);
 
   useEffect(() => {
     const q = search.trim();
@@ -72,8 +93,8 @@ export function RoadmapPanel({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let active = true;
     const { group, q, page } = query;
-    api
-      .get<RoadmapPage>('/roadmap', { params: { group, q, page } })
+    client
+      .get<RoadmapPage>(`${prefix}/roadmap`, { params: { group, q, page } })
       .then(({ data }) => {
         if (!active) return;
         const from = data.votes_count_from;
@@ -85,7 +106,7 @@ export function RoadmapPanel({ onClose }: { onClose: () => void }) {
     return () => {
       active = false;
     };
-  }, [query]);
+  }, [query, client, prefix]);
 
   const loading = result?.query !== query;
   const data = loading ? null : result.data;
@@ -120,8 +141,8 @@ export function RoadmapPanel({ onClose }: { onClose: () => void }) {
         item.store_count === null ? null : Math.max(0, item.store_count + (voted ? 1 : -1)),
     });
     try {
-      const { data: reply } = await api.put<RoadmapVoteResult>(
-        `/roadmap/${encodeURIComponent(item.id)}/vote`,
+      const { data: reply } = await client.put<RoadmapVoteResult>(
+        `${prefix}/roadmap/${encodeURIComponent(item.id)}/vote`,
         { voted },
       );
       patchItem(item.id, { voted: reply.voted, store_count: reply.store_count });
@@ -216,8 +237,8 @@ export function RoadmapPanel({ onClose }: { onClose: () => void }) {
             >
               {access === 'cloud_off' && (
                 <>
-                  <p>{t(canManageCloud ? 'cloudOffManager' : 'cloudOffStaff')}</p>
-                  {canManageCloud && (
+                  <p>{t(canManage ? 'cloudOffManager' : 'cloudOffStaff')}</p>
+                  {canManage && offerSettings && (
                     <Button
                       type="button"
                       className="min-h-11"

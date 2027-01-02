@@ -80,6 +80,7 @@ import { recordPasswordLogin } from './services/login-audit';
 import { handleSoundData, handleSoundLibrary } from './routes/sounds';
 import { isDemoMode } from './demo/runtime';
 import { mountKitchenTicketRoutes } from './kitchen-ticket-routes';
+import { mountRoadmapRoutes } from './companion-roadmap-routes';
 
 let kdsServer: http.Server | null = null;
 let kdsWss: WebSocketServer | null = null;
@@ -633,16 +634,17 @@ export function startKdsServer(): Promise<void> {
       }
     });
 
+    const requireKdsEnabled = (_req: Request, res: Response, next: NextFunction) => {
+      if (!isKdsEnabled()) {
+        return res.status(403).json({ error: 'KDS is disabled for this business' });
+      }
+      next();
+    };
     app.post(
       '/api/auth/password/change',
       authRateLimit(),
       requireAuth,
-      (req: Request, res: Response, next: NextFunction) => {
-        if (!isKdsEnabled()) {
-          return res.status(403).json({ error: 'KDS is disabled for this business' });
-        }
-        next();
-      },
+      requireKdsEnabled,
       asyncHandler(handlePasswordChange),
     );
 
@@ -650,12 +652,7 @@ export function startKdsServer(): Promise<void> {
       '/api/auth/pin/change',
       authRateLimit(),
       requireAuth,
-      (req: Request, res: Response, next: NextFunction) => {
-        if (!isKdsEnabled()) {
-          return res.status(403).json({ error: 'KDS is disabled for this business' });
-        }
-        next();
-      },
+      requireKdsEnabled,
       asyncHandler(handlePinChange),
     );
 
@@ -1011,8 +1008,10 @@ export function startKdsServer(): Promise<void> {
       }
     });
 
-    // Get categories for filtering
     mountKitchenTicketRoutes(app, requireAuth);
+    mountRoadmapRoutes(app, requireAuth);
+
+    // Get categories for filtering
     app.get('/api/categories', requireAuth, (req: Request, res: Response) => {
       if (!isKdsEnabled()) {
         return res.status(403).json({ error: 'KDS is disabled for this business' });

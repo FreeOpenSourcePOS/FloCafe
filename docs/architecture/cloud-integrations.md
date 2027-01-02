@@ -179,9 +179,10 @@ erased from backups and pre-restore copies, and are cleared on restore, import a
 
 ## Roadmap
 
-Staff see the FloCafe feature roadmap inside the POS and vote on it. The POS backend is the only
-caller of FloAdmin ([`main/services/roadmap.ts`](../../main/services/roadmap.ts)); screens call
-[`/api/roadmap`](../reference/api.md#roadmap).
+Staff see the FloCafe feature roadmap in the POS, on the KDS and in the Server App, and vote on it.
+The POS backend is the only caller of FloAdmin
+([`main/services/roadmap.ts`](../../main/services/roadmap.ts)); screens call
+[`/api/roadmap`](../reference/api.md#roadmap), which the KDS server and the Server App forward to it.
 
 **Enabled by** cloud services: a registered store that has not stopped them and has no cloud
 deletion in progress. Requests go to the cloud server setting, signed with the FloAdmin identity.

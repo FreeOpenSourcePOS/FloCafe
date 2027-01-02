@@ -427,12 +427,13 @@ test.describe
     );
     await page.reload();
 
-    const saCredButton = page.getByTestId('server-app-change-credentials-button');
-    await expect(saCredButton).toBeVisible();
+    const saMenuButton = page.getByTestId('server-app-menu-button');
+    await expect(saMenuButton).toBeVisible();
 
     await captureEvidenceScreenshot(page, 'scenario-4-server-app-header.png');
 
-    await saCredButton.click();
+    await saMenuButton.click();
+    await page.getByTestId('server-app-change-credentials-button').click();
     const saDialog = page.getByTestId('account-credentials-dialog');
     await expect(saDialog).toBeVisible();
 

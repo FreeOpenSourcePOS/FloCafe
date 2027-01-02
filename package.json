@@ -558,7 +558,7 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
-    "@formatjs/icu-messageformat-parser": "^3.5.23",
+    "@formatjs/icu-messageformat-parser": "^3.5.24",
     "@types/better-sqlite3": "^9.6.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -568,7 +568,7 @@
     "@types/supertest": "^7.2.1",
     "@types/ws": "^8.18.2",
     "cross-env": "10.1.0",
-    "electron": "^45.8.2",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.0",
     "esbuild": "~0.28.0",
     "husky": "9.1.7",
@@ -585,7 +585,7 @@
   "dependencies": {
     "@googleapis/drive": "^28.0.0",
     "@point-of-sale/codepage-encoder": "3.0.2",
-    "@whiskeysockets/baileys": "^7.0.1",
+    "@whiskeysockets/baileys": "^7.3.1",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
     "bonjour-service": "^1.4.4",
@@ -599,7 +599,7 @@
     "express-rate-limit": "^8.7.6",
     "jsonwebtoken": "^9.0.2",
     "libphonenumber-js": "^1.13.19",
-    "posthog-node": "^6.13.5",
+    "posthog-node": "^6.14.1",
     "qrcode": "^1.5.3",
     "ws": "^8.23.4"
   },

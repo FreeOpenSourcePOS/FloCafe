@@ -195,19 +195,29 @@ test.describe('Server App tableside ordering', () => {
 
       const header = page.locator('header');
       const refreshButton = header.getByRole('button', { name: 'Refresh' });
-      const credentialsButton = page.getByTestId('server-app-change-credentials-button');
+      const menuButton = page.getByTestId('server-app-menu-button');
       const logoutButton = header.getByRole('button', { name: 'Logout' });
       await expect(refreshButton).toBeVisible();
-      await expect(credentialsButton).toBeVisible();
+      await expect(menuButton).toBeVisible();
       await expect(logoutButton).toBeVisible();
       await expect(header.getByRole('button')).toHaveCount(3);
 
-      for (const button of [refreshButton, credentialsButton, logoutButton]) {
+      for (const button of [refreshButton, menuButton, logoutButton]) {
         const box = await button.boundingBox();
         expect(box).not.toBeNull();
         expect(box!.width).toBeGreaterThanOrEqual(44);
         expect(box!.height).toBeGreaterThanOrEqual(44);
       }
+
+      await menuButton.click();
+      const credentialsItem = page.getByTestId('server-app-change-credentials-button');
+      await expect(credentialsItem).toBeVisible();
+      // Polled: the menu zooms in, which briefly shrinks its boxes.
+      await expect
+        .poll(async () => (await credentialsItem.boundingBox())!.height)
+        .toBeGreaterThanOrEqual(44);
+      await page.keyboard.press('Escape');
+      await expect(credentialsItem).toHaveCount(0);
 
       const hasOverflow = await page.evaluate(() => {
         return document.documentElement.scrollWidth > window.innerWidth;

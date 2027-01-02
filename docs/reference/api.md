@@ -223,6 +223,7 @@ Categories support at most two levels: root categories (`parent_id IS NULL`) and
 ### Addon groups
 
 Router: `main/routes/addon-groups.ts`. Full path: `/api/addon-groups`.
+A `max_selection` of `0` means no limit. Any other maximum must be at least the effective minimum.
 
 | Method   | Path                        | Authorization                                          | Parameters                                                                                                                                                                                        | Response                                                                                                                     |
 | -------- | --------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -1419,6 +1420,7 @@ A permission named after `+` is one the staff member accountable for the key mus
 - **Creating.** A category or group needs `name`, a new option `name` and `price`, a product `name`
   and `price`. Categories, groups and options start active; a product starts unavailable unless
   `available: true` is sent.
+- **Group maximum.** A `max_selection` of `0` means no limit.
 - **Stale writes.** Changing an existing menu record needs `updated_at`, the time of the change in the
   caller's system (`400` `updated_at_required`; a future time is `400` `invalid_timestamp`). It is
   compared with the `updated_at` of the caller's last write, or with a later POS change, and an older
@@ -1812,7 +1814,9 @@ The KDS server reads the same database as the main API. Its whole surface:
 
 It also forwards the kitchen ticket routes `GET /api/printers/kot-stations/:id`,
 `POST /api/printers/print-kot`, and everything under `/api/kitchen-tickets` to the main API, which
-checks `printing.execute` ([`main/kitchen-ticket-routes.ts`](../../main/kitchen-ticket-routes.ts)).
+checks `printing.execute` ([`main/kitchen-ticket-routes.ts`](../../main/kitchen-ticket-routes.ts)),
+and the [roadmap routes](#roadmap) `GET /api/roadmap` and `PUT /api/roadmap/:id/vote`
+([`main/companion-roadmap-routes.ts`](../../main/companion-roadmap-routes.ts)).
 
 Plus three static handlers: `express.static` over the frontend export, `GET /` redirecting to
 `/kds-standalone`, and a `GET /*splat` fallback that serves the standalone KDS page.
@@ -1832,7 +1836,7 @@ The Server App implements no business logic. It authenticates the caller, checks
 `http://127.0.0.1:<main port>/api/...`. [System overview](../architecture/overview.md#the-server-app-is-a-filtered-proxy-not-a-second-api)
 owns that boundary model; this section is the allowlist.
 
-Thirty-six routes in total, twenty-five of which forward:
+Thirty-eight routes in total, twenty-seven of which forward:
 
 | Method | Path                                         | Forwards to                                                                                                     |
 | ------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -1861,9 +1865,12 @@ Thirty-six routes in total, twenty-five of which forward:
 | `GET`  | `/api/drive-through/queue`                   | `GET /api/drive-through/queue`                                                                                  |
 | `POST` | `/api/drive-through/orders/:id/arrived`      | `POST /api/drive-through/orders/:id/arrived`                                                                    |
 | `POST` | `/api/drive-through/orders/:id/handed-off`   | `POST /api/drive-through/orders/:id/handed-off`                                                                 |
+| `GET`  | `/api/roadmap`                               | `GET /api/roadmap`                                                                                              |
+| `PUT`  | `/api/roadmap/:id/vote`                      | `PUT /api/roadmap/:id/vote`                                                                                     |
 
 Adding a route to `3001` does not expose it on `3003`. A path becomes reachable from the Server App
-only when a forwarding route is added to `main/server-app.ts` or `main/kitchen-ticket-routes.ts`.
+only when a forwarding route is added to `main/server-app.ts`, `main/kitchen-ticket-routes.ts` or
+`main/companion-roadmap-routes.ts`.
 
 The eleven routes that are not forwards:
 

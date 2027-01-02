@@ -1681,6 +1681,7 @@
     "addonGroupCreated": "Eklenti grubu oluşturuldu",
     "addonGroupUpdated": "Eklenti grubu güncellendi",
     "addonMax": "Maksimum Seçim",
+    "addonMaxHint": "0 = sınır yok",
     "addonMin": "Minimum Seçim",
     "addonNamePlaceholder": "Eklenti adı",
     "addonPricePlaceholder": "Fiyat",

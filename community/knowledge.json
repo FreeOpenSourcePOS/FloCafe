@@ -125,7 +125,7 @@
       "id": "variants-addons",
       "title": "Variants and add-ons",
       "status": "shipped",
-      "summary": "Products can have sizes, required or optional add-on groups, add-on quantities and kitchen notes.",
+      "summary": "Products can have sizes, required or optional add-on groups, add-on quantities and kitchen notes. A group's maximum of 0 means no limit.",
       "keywords": ["modifiers", "toppings", "sizes"],
       "code": ["main/services/product-variants.ts", "main/routes/addon-groups.ts"],
       "links": [
@@ -803,16 +803,30 @@
     },
     {
       "id": "roadmap-voting",
-      "title": "Roadmap and feature voting in the POS",
+      "title": "Roadmap and feature voting",
       "status": "shipped",
-      "summary": "A map button named Roadmap, next to Support in the top bar, opens the FloCafe roadmap. Staff of any role can vote for features, and take a vote back, when cloud services are on.",
+      "summary": "A map button named Roadmap opens the FloCafe roadmap. It is next to Support in the POS top bar, in the KDS header, and in the Server App menu. Staff of any role can vote for features, and take a vote back, when cloud services are on.",
       "version": "unreleased",
       "keywords": ["roadmap", "vote", "upvote", "feature request", "planned"],
-      "code": ["main/routes/roadmap.ts", "main/services/roadmap.ts"],
+      "code": [
+        "main/companion-roadmap-routes.ts",
+        "main/routes/roadmap.ts",
+        "main/services/roadmap.ts"
+      ],
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
     }
   ],
   "fixes": [
+    {
+      "id": "settings-tab-request-burst",
+      "title": "Clicking quickly through Settings tabs sent too many requests",
+      "summary": "Each tab started loading the moment it was clicked, and again on the next visit if left early. Devices outside the local network could hit the request limit. A tab now loads once it has stayed open briefly.",
+      "version": "unreleased",
+      "code": ["frontend/src/lib/settings-tab-settle.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/frontend.md"
+      ]
+    },
     {
       "id": "prepaid-zero-total",
       "title": "Pay-first checkout could not finish a zero total",

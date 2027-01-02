@@ -41,6 +41,7 @@ import { Settings, Lock, Search, X } from 'lucide-react';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
+import { waitForTabSettle } from '@/lib/settings-tab-settle';
 import type { ProductAnalyticsLevel } from '@/components/analytics/ProductAnalyticsDialog';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -1382,8 +1383,8 @@ export default function SettingsPage() {
   useEffect(() => {
     if (activeTab !== 'receipts-printers') return;
     const controller = new AbortController();
-    api
-      .get('/payment-methods', { signal: controller.signal })
+    waitForTabSettle(controller.signal)
+      .then(() => api.get('/payment-methods', { signal: controller.signal }))
       .then(({ data }) => {
         setPulseCustomMethods((data.payment_methods || []).map((m: { name: string }) => m.name));
       })
@@ -2186,8 +2187,14 @@ export default function SettingsPage() {
     setRequireKitchenDeliveredSetting(enabled);
   };
 
-  const loadSettingsTab = async (tab: string, signal: AbortSignal): Promise<void> => {
+  // Snapshots are taken before `settled`, so edits made while waiting survive hydration.
+  const loadSettingsTab = async (
+    tab: string,
+    signal: AbortSignal,
+    settled: Promise<void>,
+  ): Promise<void> => {
     const get = async (path: string) => {
+      await settled;
       for (let attempt = 0; ; attempt += 1) {
         try {
           return await api.get(path, { signal });
@@ -2696,7 +2703,7 @@ export default function SettingsPage() {
         const canReadTemplates = tenantCan(currentTenant, 'print-templates.view');
         await Promise.all([
           canReadBusiness ? loadBusiness() : Promise.resolve(),
-          fetchPrinters(signal),
+          settled.then(() => fetchPrinters(signal)),
           canManagePrinters || canReadBusiness
             ? loadPrinting(
                 printingAtHydrationStart,
@@ -2741,6 +2748,7 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'kds') {
+        await settled;
         const [kdsInfoLoaded, settingLoaded, kotSettingLoaded, deliverySettingLoaded] =
           await Promise.all([
             fetchKdsInfo(signal),
@@ -2909,6 +2917,7 @@ export default function SettingsPage() {
       }
       if (tab === 'data') {
         if (!canManageDatabase) return;
+        await settled;
         const [masterPinLoaded, backupsLoaded] = await Promise.all([
           fetchMasterPinStatus(signal),
           fetchBackups(signal),
@@ -2926,6 +2935,7 @@ export default function SettingsPage() {
         return;
       }
       if (tab === 'account') {
+        await settled;
         if (isOwner) await fetchCloudAccount(signal);
         return;
       }
@@ -2965,7 +2975,11 @@ export default function SettingsPage() {
     }
   };
 
-  const startSettingsTabLoad = (tab: string, controller: AbortController): Promise<void> => {
+  const startSettingsTabLoad = (
+    tab: string,
+    controller: AbortController,
+    settled: Promise<void> = Promise.resolve(),
+  ): Promise<void> => {
     const tenantId = currentTenant?.id;
     if (!tenantId) return Promise.resolve();
     const { signal } = controller;
@@ -2974,7 +2988,7 @@ export default function SettingsPage() {
     if (loadedSettingsTabs.current.has(key) && !requiresCloudHydration) return Promise.resolve();
     const existing = settingsTabLoadPromises.current.get(key);
     if (existing) return existing;
-    const promise = loadSettingsTab(tab, signal).then(() => {
+    const promise = loadSettingsTab(tab, signal, settled).then(() => {
       if (!signal.aborted) loadedSettingsTabs.current.add(key);
     });
     settingsTabLoadPromises.current.set(key, promise);
@@ -3007,7 +3021,8 @@ export default function SettingsPage() {
     const tabLoadPromises = settingsTabLoadPromises.current;
     const tabLoadControllers = settingsTabLoadControllers.current;
     const controller = new AbortController();
-    void startSettingsTabLoad(activeTab, controller).catch(() => {});
+    const settled = waitForTabSettle(controller.signal);
+    void startSettingsTabLoad(activeTab, controller, settled).catch(() => {});
     return () => {
       controller.abort();
       if (tabLoadPromises.has(key)) {

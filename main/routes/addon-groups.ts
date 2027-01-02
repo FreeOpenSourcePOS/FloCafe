@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
+import { effectiveMinSelection, exceedsMaxSelection } from '../../shared/addon-selection';
 import { adjustProductStock } from '../services/inventory';
 import { getActiveCountryPack, hasConfiguredTaxCategories } from '../services/tax';
 import { recordAudit } from '../services/audit-log';
@@ -272,11 +273,6 @@ function invalidTaxCategory(addons: any[] | undefined): string | null {
   return null;
 }
 
-export function effectiveMinSelection(isRequired: boolean | number, minSelection: number): number {
-  const min = Number(minSelection) || 0;
-  return Boolean(isRequired) ? Math.max(1, min) : min;
-}
-
 function validateSelectionBounds(
   minSelection: number,
   maxSelection: number,
@@ -285,7 +281,7 @@ function validateSelectionBounds(
   options: { checkActiveAddonCount?: boolean } = {},
 ): Record<string, string[]> | null {
   const requiredMin = effectiveMinSelection(isRequired, minSelection);
-  if (requiredMin > maxSelection) {
+  if (exceedsMaxSelection(requiredMin, maxSelection)) {
     return { min_selection: ['Minimum selection cannot exceed maximum selection'] };
   }
   if (options.checkActiveAddonCount !== false && requiredMin > activeAddonCount) {

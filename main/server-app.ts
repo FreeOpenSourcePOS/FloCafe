@@ -44,6 +44,7 @@ import {
 } from './middleware/security';
 import { forwardToMainApi } from './main-api-forward';
 import { mountKitchenTicketRoutes } from './kitchen-ticket-routes';
+import { mountRoadmapRoutes } from './companion-roadmap-routes';
 import { getAppVersion } from './server-state';
 import {
   clearServerAppClientActivity,
@@ -627,6 +628,7 @@ export function startServerApp(): Promise<void> {
       legacyHeaders: false,
     });
     mountKitchenTicketRoutes(app, requireServerAppAuth, printForwardRateLimit);
+    mountRoadmapRoutes(app, requireServerAppAuth);
     app.post(
       '/api/printers/print-bill',
       printForwardRateLimit,

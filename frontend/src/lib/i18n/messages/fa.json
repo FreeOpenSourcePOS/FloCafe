@@ -1681,6 +1681,7 @@
     "addonGroupCreated": "گروه افزودنی ساخته شد",
     "addonGroupUpdated": "گروه افزودنی به‌روزرسانی شد",
     "addonMax": "بیشینه گزینش",
+    "addonMaxHint": "0 = بدون محدودیت",
     "addonMin": "کمینه گزینش",
     "addonNamePlaceholder": "نام افزودنی",
     "addonPricePlaceholder": "بها",

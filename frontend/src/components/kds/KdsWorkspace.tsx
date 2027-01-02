@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
 import { KdsHeader } from '@/components/kds/KdsHeader';
 import { KdsKanbanBoard } from '@/components/kds/KdsKanbanBoard';
+import { KdsRoadmapButton } from '@/components/kds/KdsRoadmapButton';
 import { KdsTabsView } from '@/components/kds/KdsTabsView';
 import { CompanionTicketReprint } from '@/components/orders/CompanionTicketReprint';
 import { MissedKitchenTickets } from '@/components/orders/MissedKitchenTickets';
@@ -47,6 +48,17 @@ export function KdsWorkspace({
         viewMode={viewMode}
         onChangeView={handleChangeView}
         onOpenCredentials={() => setCredentialsOpen(true)}
+        roadmapButton={
+          conn.api && (
+            // Keyed so another person never sees the previous one's votes.
+            <KdsRoadmapButton
+              key={conn.user!.id}
+              client={conn.api}
+              prefix={apiPrefix}
+              user={conn.user!}
+            />
+          )
+        }
         onLogout={conn.handleLogout}
       />
       <MissedKitchenTickets state={missed} />

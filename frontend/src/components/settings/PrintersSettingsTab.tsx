@@ -25,6 +25,7 @@ import {
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { waitForTabSettle } from '@/lib/settings-tab-settle';
 import { LanPrinterDiscovery } from '@/components/settings/LanPrinterDiscovery';
 import { PrinterStatusBadge } from '@/components/settings/PrinterStatusBadge';
 import { formatPrinterSettingsErrorMessage } from '@/lib/printer/warnings';
@@ -277,7 +278,9 @@ export function PrintersSettingsTab({
   useEffect(() => {
     if (!isActive || !canManagePrinters) return;
     const controller = new AbortController();
-    void Promise.resolve().then(() => fetchDetectedPrinters(controller.signal));
+    void waitForTabSettle(controller.signal).then(() => {
+      if (!controller.signal.aborted) void fetchDetectedPrinters(controller.signal);
+    });
     return () => controller.abort();
   }, [canManagePrinters, fetchDetectedPrinters, isActive]);
 

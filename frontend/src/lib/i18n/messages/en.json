@@ -1681,6 +1681,7 @@
     "addonGroupCreated": "Addon group created",
     "addonGroupUpdated": "Addon group updated",
     "addonMax": "Max Selection",
+    "addonMaxHint": "0 = no limit",
     "addonMin": "Min Selection",
     "addonNamePlaceholder": "Addon name",
     "addonPricePlaceholder": "Price",

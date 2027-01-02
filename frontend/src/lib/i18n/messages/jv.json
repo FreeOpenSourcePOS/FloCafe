@@ -1681,6 +1681,7 @@
     "addonGroupCreated": "Grup imbuhan digawe",
     "addonGroupUpdated": "Grup imbuhan dianyari",
     "addonMax": "Pilihan Maksimum",
+    "addonMaxHint": "0 = tanpa watesan",
     "addonMin": "Pilihan Minimum",
     "addonNamePlaceholder": "Jeneng imbuhan",
     "addonPricePlaceholder": "Rega",

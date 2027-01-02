@@ -279,6 +279,11 @@ visit so initial `/settings` load never fetches the printers chunk. Settings sea
 for `[data-setting-section="..."]` to appear after tab activation, so jumping straight into a
 lazy-loaded tab still scrolls to and highlights the target card.
 
+A tab's page loader and printer scans send their reads only after the tab has stayed open briefly
+([`waitForTabSettle`](../../frontend/src/lib/settings-tab-settle.ts)), and leaving the tab aborts
+them, so clicking quickly through tabs does not use up the API rate limit. Form snapshots are taken
+before the wait, so edits made during it survive hydration.
+
 ### Charge identity is chosen, not typed
 
 [`ChargesSettingsCard`](../../frontend/src/components/settings/ChargesSettingsCard.tsx) offers Service,

@@ -1,12 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 
-const MOCK_API_RATE_LIMIT = 100;
+// Requests per minute allowed by the global API limiter in main/server.ts.
+const API_RATE_LIMIT = 100;
 
 async function startMockedSettingsSession(
   page: Page,
   cloudRegistered = false,
   cloudStatus: Record<string, unknown> = {},
+  apiRequestLimit = Number.POSITIVE_INFINITY,
 ): Promise<void> {
   let apiRequestCount = 0;
   await page.addInitScript(() => {
@@ -14,7 +16,7 @@ async function startMockedSettingsSession(
   });
   await page.route('**/api/**', async (route) => {
     apiRequestCount += 1;
-    if (apiRequestCount > MOCK_API_RATE_LIMIT) {
+    if (apiRequestCount > apiRequestLimit) {
       await route.fulfill({
         status: 429,
         contentType: 'application/json',
@@ -441,14 +443,18 @@ test('Failed KDS and Data hydration retries when revisiting the tab', async ({ p
     });
   });
 
+  const failedKdsInfo = page.waitForResponse('**/api/kds-info');
   await page.goto(`${BASE}/settings?tab=kds`);
   await expect(page.getByRole('heading', { name: 'KDS', exact: true })).toBeVisible();
+  expect((await failedKdsInfo).status()).toBe(503);
   await page.getByRole('button', { name: 'Store Details', exact: true }).click();
   await page.getByRole('button', { name: 'Kitchen Display', exact: true }).click();
   await expect.poll(() => kdsInfoAttempts).toBe(2);
 
+  const failedBackups = page.waitForResponse('**/api/db-tools/backups*');
   await page.getByRole('button', { name: 'Backup & Data', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Backup & Data', exact: true })).toBeVisible();
+  expect((await failedBackups).status()).toBe(503);
   await page.getByRole('button', { name: 'Store Details', exact: true }).click();
   await page.getByRole('button', { name: 'Backup & Data', exact: true }).click();
   await expect.poll(() => backupAttempts).toBe(2);
@@ -1121,35 +1127,46 @@ test('Printers tab hydrates KDS enabled state on direct load for the double-off 
 });
 
 test('Rapid Settings navigation stays below the read rate limit', async ({ page }) => {
-  await startMockedSettingsSession(page);
+  // Counts sign-in too: the server's one-minute window does not restart when Settings opens.
   const apiPaths = collectApiPaths(page);
   const responseStatuses: number[] = [];
   page.on('response', (response) => {
     if (new URL(response.url()).pathname.startsWith('/api/'))
       responseStatuses.push(response.status());
   });
+  await startMockedSettingsSession(page, false, {}, API_RATE_LIMIT);
 
-  await page.goto(`${BASE}/settings`);
+  // Use the in-app link: a page reload would boot the whole dashboard a second time.
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
-  for (const tab of [
-    'Printers',
-    'Mobile Access',
-    'Store Details',
-    'Printers',
-    'Mobile Access',
-    'Store Details',
-    'Printers',
-    'Mobile Access',
-    'Store Details',
-    'Printers',
-  ]) {
-    await page.getByRole('button', { name: tab, exact: true }).click();
-  }
+  // Click inside the page so a slow test runner cannot turn rapid clicks into slow ones.
+  await page.evaluate(async () => {
+    const round = ['Printers', 'Mobile Access', 'Store Details'];
+    for (const tab of [...round, ...round, ...round, 'Printers']) {
+      const button = [...document.querySelectorAll('button')].find(
+        (element) => element.textContent?.trim() === tab,
+      );
+      if (!button) throw new Error(`Settings tab not found: ${tab}`);
+      button.click();
+      // Long enough for each tab to open, shorter than the wait before it loads.
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    }
+  });
   await expect(page).toHaveURL(/tab=receipts-printers/);
   await expect(page.getByRole('heading', { name: 'Printers', exact: true })).toBeVisible();
+  const printerTabReads = [
+    '/api/payment-methods',
+    '/api/printers/detect',
+    '/api/printers/discover',
+    '/api/settings/bill_footer_message',
+    '/api/settings/printing',
+  ];
+  await expect.poll(() => printerTabReads.filter((path) => !apiPaths.includes(path))).toEqual([]);
   await flushUiTicks(page);
 
-  expect(apiPaths.length).toBeLessThan(MOCK_API_RATE_LIMIT);
+  // Tabs that were only passed through send nothing, so each read happens once.
+  expect(apiPaths.filter((path) => printerTabReads.includes(path)).sort()).toEqual(printerTabReads);
+  expect(apiPaths.length).toBeLessThan(API_RATE_LIMIT);
   expect(responseStatuses).not.toContain(429);
 });
 

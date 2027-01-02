@@ -12,7 +12,7 @@ import {
   parseMenuCategoryChanges,
 } from '../lib/menu-import-categories';
 import { requirePermission } from '../services/authorization';
-import { effectiveMinSelection } from './addon-groups';
+import { effectiveMinSelection, exceedsMaxSelection } from '../../shared/addon-selection';
 import { adjustProductStock } from '../services/inventory';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
@@ -1671,7 +1671,8 @@ router.post(
             : Boolean(existing?.is_required);
           const minSelection = hasGroupMinColumn ? minResult.value : (existing?.min_selection ?? 0);
           const maxSelection = hasGroupMaxColumn ? maxResult.value : (existing?.max_selection ?? 1);
-          if (effectiveMinSelection(isRequired, minSelection) > maxSelection) continue;
+          if (exceedsMaxSelection(effectiveMinSelection(isRequired, minSelection), maxSelection))
+            continue;
           plan = {
             existing,
             activeAddonNames: new Set(activeAddons.map((addon) => addon.name)),
@@ -1694,7 +1695,8 @@ router.post(
         const rowMaxSelection = hasGroupMaxColumn
           ? maxResult.value
           : (plan.existing?.max_selection ?? 1);
-        if (effectiveMinSelection(rowIsRequired, rowMinSelection) > rowMaxSelection) continue;
+        const rowRequiredMin = effectiveMinSelection(rowIsRequired, rowMinSelection);
+        if (exceedsMaxSelection(rowRequiredMin, rowMaxSelection)) continue;
         plan.importedAddonNames.add(row.addon_name);
       }
 
@@ -1703,7 +1705,7 @@ router.post(
           plan.activeAddonCount +
           [...plan.importedAddonNames].filter((name) => !plan.activeAddonNames.has(name)).length;
         const requiredMin = effectiveMinSelection(plan.isRequired, plan.minSelection);
-        if (requiredMin > plan.maxSelection) {
+        if (exceedsMaxSelection(requiredMin, plan.maxSelection)) {
           plan.boundsError = 'group_min_select must not exceed group_max_select';
         } else if (requiredMin > finalActiveAddonCount) {
           plan.boundsError = `group_min_select cannot exceed the final number of active add-ons (${finalActiveAddonCount})`;
@@ -1822,7 +1824,7 @@ router.post(
           const effectiveMaxSelection = hasGroupMaxColumn
             ? maxResult.value
             : (existingPlanGroup?.max_selection ?? 1);
-          if (effectiveMinSelectionValue > effectiveMaxSelection) {
+          if (exceedsMaxSelection(effectiveMinSelectionValue, effectiveMaxSelection)) {
             failed++;
             errors.push(
               `Row ${i + 2} (${r.group_name}/${r.addon_name}): group_min_select must not exceed group_max_select`,

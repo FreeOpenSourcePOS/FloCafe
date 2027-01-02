@@ -31,6 +31,7 @@ import { notifyKdsUpdate, notifyOrderUpdated } from './kds';
 import { autoPrintReleasedOrderKot } from '../routes/printers';
 import { parseScheduledForInput } from '../../shared/scheduled-time';
 import { emitDomainEvent } from './domain-events';
+import { exceedsMaxSelection } from '../../shared/addon-selection';
 import { isTerminalItemStatus } from '../../shared/order-item-status';
 import './order-events';
 
@@ -730,11 +731,7 @@ export async function releaseScheduledOrder(
               `Add-on group "${group.name}" on "${product.name}" no longer allows multiple quantities.`,
             );
           }
-          if (
-            group.max_selection !== null &&
-            group.max_selection !== undefined &&
-            selection.totalQty > Number(group.max_selection)
-          ) {
+          if (exceedsMaxSelection(selection.totalQty, group.max_selection)) {
             throw new ReleaseHoldError(
               `Add-on group "${group.name}" on "${product.name}" exceeds maximum allowed (${group.max_selection}).`,
             );

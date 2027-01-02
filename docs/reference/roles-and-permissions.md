@@ -305,6 +305,10 @@ so the close dialogs can preview the flag. `GET /api/staff-reports/comparison` n
 its money columns are returned only to holders of `reports.financial.view`. Holders of only
 `reports.own.view` get `403` on every one of these routes.
 
+**Item sales.** `GET /api/item-sales` and `/api/item-sales/options` need `reports.view`. Money per
+staff member, here and in `topProducts` filtered by `staff_id`, is returned only to holders of
+`reports.financial.view`. See [item sales](api.md#item-sales).
+
 **Order cancellation and completion overrides.** Staff holding `orders.status.update` can cancel a
 whole order without a PIN only while the order and all of its items are `pending` and no bill holds
 collected funds. If the order or any item has advanced to `preparing` or later, or if any bill holds

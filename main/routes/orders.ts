@@ -1138,6 +1138,8 @@ function insertOrderItems(
     customer: TaxCustomerRow;
     isOnlineOrder: boolean;
     actorUserId: string;
+    /** Credit for the lines when it is not the actor; null credits nobody. */
+    addedBy?: string | null;
     initialStatus?: string;
     preserveUnitPrice?: boolean;
     /** Whether the actor may apply `price_override` to new lines. */
@@ -1155,8 +1157,8 @@ function insertOrderItems(
   const insertItem = db.prepare(`
   INSERT INTO order_items (order_id, product_id, variant_id, product_name, product_sku, unit_price, quantity, inventory_deducted_quantity, inventory_product_id, inventory_variant_id,
     subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total, variant_selection,
-    modifier_selection, special_instructions, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at, requires_kitchen)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    modifier_selection, special_instructions, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at, requires_kitchen, added_by)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
   const insertedItemIds: (number | bigint)[] = [];
@@ -1305,6 +1307,7 @@ function insertOrderItems(
       itemCreatedAt,
       itemCreatedAt,
       requiresKitchen ? 1 : 0,
+      context.addedBy !== undefined ? context.addedBy : actorUserId,
     );
     insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
     insertedItemIds.push(insertItemResult.lastInsertRowid);
@@ -1393,6 +1396,7 @@ interface OrderItemRow {
   inventory_variant_id: string | null;
   recipe_snapshot: string | null;
   updated_at: string;
+  added_by: string | null;
 }
 
 function cancelOrderItemAndRestoreStock(
@@ -2551,8 +2555,8 @@ router.post(
         const insertItem = db.prepare(`
         INSERT INTO order_items (order_id, product_id, variant_id, product_name, product_sku, unit_price, quantity, inventory_deducted_quantity, inventory_product_id, inventory_variant_id,
           subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total, variant_selection,
-          modifier_selection, special_instructions, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at, requires_kitchen)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          modifier_selection, special_instructions, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at, requires_kitchen, added_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
         const validatedItems: Array<{
@@ -2762,6 +2766,7 @@ router.post(
             itemCreatedAt,
             itemCreatedAt,
             productRequiresKitchen(product) ? 1 : 0,
+            authenticatedUserId,
           );
           insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
           if (priceOverride) {
@@ -7162,6 +7167,7 @@ router.patch(
             customer,
             isOnlineOrder: !!currentOrder.online_platform,
             actorUserId: actorId,
+            addedBy: hasQuantity && !isStartedQuantityIncrease ? oldItem.added_by : actorId,
             initialStatus: 'pending',
             preserveUnitPrice,
             preserveSelections: preserveStoredSelections,

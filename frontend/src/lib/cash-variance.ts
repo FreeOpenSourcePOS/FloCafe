@@ -55,7 +55,10 @@ export function previewVarianceFlag(
 
 /** Quote every cell so names with commas or quotes stay in their column. */
 export function toCsv(rows: Array<Array<string | number | null>>): string {
+  // Text that a spreadsheet would run as a formula gets a leading apostrophe, as in main/lib/csv.ts.
+  const text = (cell: string | number | null) =>
+    typeof cell === 'string' && /^\s*[=+\-@]/.test(cell) ? `'${cell}` : String(cell ?? '');
   return rows
-    .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+    .map((row) => row.map((cell) => `"${text(cell).replace(/"/g, '""')}"`).join(','))
     .join('\r\n');
 }

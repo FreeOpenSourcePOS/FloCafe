@@ -58,7 +58,7 @@ async function main() {
   MIGRATIONS.length = 0;
   MIGRATIONS.push(...all);
   initDatabase();
-  assertEqualOrThrow(getCurrentSchemaVersion(), 171, 'upgraded to v171');
+  assertEqualOrThrow(getCurrentSchemaVersion(), 172, 'upgraded to the latest schema');
   for (const table of ['orders', 'held_orders'])
     assertOrThrow(columnsOf(table).includes('order_label'), `${table}.order_label added`);
   assertEqualOrThrow(
@@ -79,7 +79,7 @@ async function main() {
   fs.mkdirSync(testDir, { recursive: true });
   initDatabase();
   const db = getDatabase();
-  assertEqualOrThrow(getCurrentSchemaVersion(), 171, 'fresh install is at v171');
+  assertEqualOrThrow(getCurrentSchemaVersion(), 172, 'fresh install is at the latest schema');
   for (const table of ['orders', 'held_orders'])
     assertOrThrow(columnsOf(table).includes('order_label'), `fresh ${table}.order_label`);
 

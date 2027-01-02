@@ -44,7 +44,8 @@ did what, not from hiding data between staff who already share a till and a kitc
    narrowed further by the chef's assigned kitchen station and category. A server can place an
    order but cannot do the kitchen's work on it.
 3. **Audit attribution.** Every order and every write is recorded against the authenticated actor
-   (`user_id`, `created_by`). This serves the audit trail, not access gating.
+   (`user_id`, `created_by`). This serves the audit trail, not access gating. Each order line also
+   records who added it (`order_items.added_by`), which only [item sales](api.md#item-sales) reads.
 
 [Allowed menu categories](roles-and-permissions.md#allowed-menu-categories) limit what a person can
 add to an order, never which orders they can open, edit down, or take payment for.

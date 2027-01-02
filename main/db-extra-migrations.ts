@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { orderItemAddedBy } from './db-added-by-backfill';
 import { createAuditLogCategorySeverityIndex } from './services/audit-schema';
 
 /** Undo ledger for supplies and recipes CSV imports (migration 143). */
@@ -964,5 +965,12 @@ export function migration150To171(getDb: () => Database.Database): Entry[] {
   return [
     ...migration150To170(getDb),
     { version: 171, name: 'add_order_label', up: () => orderLabel(getDb()) },
+  ];
+}
+
+export function migration150To172(getDb: () => Database.Database): Entry[] {
+  return [
+    ...migration150To171(getDb),
+    { version: 172, name: 'add_order_item_added_by', up: () => orderItemAddedBy(getDb()) },
   ];
 }

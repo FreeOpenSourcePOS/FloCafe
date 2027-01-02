@@ -194,6 +194,7 @@ export const STAFF_ACTIVITY_COLUMNS: readonly (readonly [table: string, column: 
   ['orders', 'user_id'],
   ['order_audit_log', 'actor_user_id'],
   ['order_items', 'price_overridden_by'],
+  ['order_items', 'added_by'],
   ['print_logs', 'user_id'],
   ['refunds', 'created_by'],
   ['refunds', 'approved_by'],

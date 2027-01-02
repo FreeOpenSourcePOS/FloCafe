@@ -11,6 +11,7 @@ import { getDatabase, getSettingValue, now } from '../../db';
 import { billRoutes, getTenantCurrency } from '../../routes/bills';
 import { orderRoutes } from '../../routes/orders';
 import { hasPermission } from '../authorization';
+import { uncreditLines } from '../order-item-credit';
 import { ChannelOrderError, receiveChannelOrder } from '../channel-orders';
 import { IntegrationError } from './errors';
 import { objectInput, optionalText, textInput, type Input } from './input';
@@ -267,6 +268,7 @@ export async function createOrder(context: WriteContext, body: unknown) {
   const orderId = Number(expectSuccess(result, 'order_refused').order.id);
   // No staff member took this order; the audit log names the key that did.
   db.prepare('UPDATE orders SET user_id = NULL WHERE id = ?').run(orderId);
+  uncreditLines(orderId);
   db.prepare(
     `INSERT OR REPLACE INTO integration_order_origins
        (order_id, external_system, api_key_id, created_at)

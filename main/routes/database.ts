@@ -72,6 +72,7 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'auth_clock_high_water_ms',
   'cloud_api_key',
   'cloud_device_secret',
+  'roadmap_staff_secret',
   'cloud_pos_hash',
   'mobile_pairing_code',
   'mobile_pairing_code_expires_at',

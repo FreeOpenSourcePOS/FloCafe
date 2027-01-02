@@ -6121,5 +6121,44 @@
     "later": "Quizá más tarde",
     "never": "No volver a preguntar",
     "closeAria": "Cerrar"
+  },
+  "roadmap": {
+    "title": "Hoja de ruta",
+    "close": "Cerrar",
+    "search": "Buscar",
+    "tabs": {
+      "vote": "Votar",
+      "planned": "Planeado",
+      "shipped": "Publicado"
+    },
+    "loading": "Cargando",
+    "loadFailed": "No se pudo cargar la hoja de ruta.",
+    "tryAgain": "Reintentar",
+    "noMatches": "No se encontró nada para tu búsqueda.",
+    "empty": "Aún no hay nada aquí.",
+    "emptyCloudOff": "La lista aparecerá aquí cuando los servicios en la nube estén activados.",
+    "inProgress": "En curso",
+    "upvote": "Votar por {title}",
+    "stores": "{count, plural, one {# tienda} other {# tiendas}}",
+    "countsFrom": "Tus votos se guardan y contarán a partir del {date}.",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "pageOf": "Página {page} de {total}",
+    "cloudOffManager": "Activa los servicios en la nube para votar",
+    "cloudOffStaff": "Pide al propietario que active los servicios en la nube para votar",
+    "openSettings": "Abrir ajustes",
+    "offlineNotice": "No se puede votar mientras el modo sin conexión está activo.",
+    "unreachableNotice": "No se pudo conectar con la hoja de ruta. Se muestra la última lista guardada.",
+    "footer": "Los votos nos ayudan a decidir qué crear. No son una promesa.",
+    "errors": {
+      "generic": "Tu voto no se guardó. Inténtalo de nuevo.",
+      "cloud_off": "Los servicios en la nube están desactivados, así que tu voto no se guardó.",
+      "offline": "El modo sin conexión está activo, así que tu voto no se guardó.",
+      "unreachable": "No se pudo conectar con la hoja de ruta, así que tu voto no se guardó.",
+      "feature_not_found": "Esta función ya no está en la lista.",
+      "voting_closed": "La votación de esta función ha terminado.",
+      "vote_limit_reached": "No se pueden añadir más votos.",
+      "rate_limited": "Demasiados toques. Espera un momento e inténtalo de nuevo."
+    }
   }
 }

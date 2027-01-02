@@ -41,7 +41,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "oxfmt": "0.82.0",
-    "oxlint": "1.98.0",
+    "oxlint": "1.100.0",
     "playwright": "1.66.1",
     "postcss": "8.5.35",
     "tailwindcss": "^4",

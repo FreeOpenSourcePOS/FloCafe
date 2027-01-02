@@ -1596,6 +1596,7 @@
     "pointsEarned": "Punkte gesammelt",
     "pointsBalance": "Punktestand",
     "pointsRedeemed": "Punkte eingelöst",
+    "servedBy": "Bedient von",
     "kot": {
       "title": "Küchenbestellschein",
       "banner": "KÜCHENBESTELLSCHEIN (KOT)",
@@ -2712,6 +2713,7 @@
     "showTableNumber": "Tischnummer",
     "showLargeOrderNumber": "Große fettgedruckte Bestellnummer",
     "showLargeOrderNumberHint": "Druckt die Bestellnummer als großes, fettgedrucktes Banner auf Kundenbelegen und Küchentickets (KOT) zur einfachen Abholung und Überprüfung.",
+    "showStaffName": "Anzeigen, wer die Bestellung aufgenommen hat",
     "mergeIdenticalItems": "Gleiche Artikel zusammenfassen",
     "showTaxBreakdown": "Steueraufschlüsselung",
     "showTaxId": "Steuer-ID-Nummer",

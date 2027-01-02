@@ -15,6 +15,7 @@ import {
   type ReceiptOptions,
 } from '@/lib/printer/receipt-encoder';
 import { usePosSettingsStore } from '@/store/pos-settings';
+import { billWithStaffName, withStaffName } from '@/lib/printer/staff-name';
 import { useAuthStore } from '@/store/auth';
 import {
   ensurePrintLanguagesLoaded,
@@ -347,7 +348,7 @@ export const usePrinterStore = create<PrinterState>()(
           throw new PrintCancelledOnTenantChangeError();
         };
         try {
-          const bill =
+          const fetchedBill =
             rawBill.order?.type === 'drive_through' ? await withDriveThroughBill(rawBill) : rawBill;
           const readyForTenant = await ensureReceiptSettingsLoaded(authTenantIdAtStart).catch(() =>
             isSameTenant(),
@@ -357,6 +358,11 @@ export const usePrinterStore = create<PrinterState>()(
             windowTransferred = true;
             throw new PrintCancelledOnTenantChangeError();
           }
+          throwIfTenantChanged();
+          const bill = await billWithStaffName(
+            fetchedBill,
+            usePosSettingsStore.getState().billShowStaffName,
+          );
           throwIfTenantChanged();
           const {
             billTemplate,
@@ -648,6 +654,11 @@ export const usePrinterStore = create<PrinterState>()(
           }
 
           if (hasFinancialPrintWarning(warnings)) {
+            // The name alone must never cost a receipt, so try once without it.
+            if (bill.order?.staff_name) {
+              const unnamed = { ...bill, order: { ...bill.order, staff_name: '' } };
+              return await get().printBill(unnamed, tenant, opts);
+            }
             const refusal = makeFinancialPrintRefusalMessage(warnings);
             throw new PrinterOperationError({
               kind: 'receipt',
@@ -683,7 +694,7 @@ export const usePrinterStore = create<PrinterState>()(
         }
       },
 
-      printTaxBill: async (bill, tenant, opts) => {
+      printTaxBill: async (rawBill, tenant, opts) => {
         set({ lastError: null });
         const authTenantIdAtStart = useAuthStore.getState().currentTenant?.id ?? null;
         const isSameTenant = () =>
@@ -722,7 +733,10 @@ export const usePrinterStore = create<PrinterState>()(
             billDeliveryShowCustomerPhoneAlways,
             billShowTableNumber,
             billShowLargeOrderNumber,
+            billShowStaffName,
           } = usePosSettingsStore.getState();
+          const bill = await billWithStaffName(rawBill, billShowStaffName);
+          throwIfTenantChanged();
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
           const taxBillColumns = columnsForConfiguredPrinter(
             get().webusbPrinter?.paper_width,
@@ -901,10 +915,18 @@ export const usePrinterStore = create<PrinterState>()(
             throw new PrintCancelledOnTenantChangeError();
           }
           throwIfTenantChanged();
-          const { billShowLargeOrderNumber: hydratedLargeOrderNumber, kotLayout } =
-            usePosSettingsStore.getState();
+          const {
+            billShowLargeOrderNumber: hydratedLargeOrderNumber,
+            kotLayout,
+            kotShowStaffName,
+          } = usePosSettingsStore.getState();
 
-          const orderForPrint = eligibleKotItems ? { ...order, items: eligibleKotItems } : order;
+          const orderForPrint = await withStaffName(
+            eligibleKotItems ? { ...order, items: eligibleKotItems } : order,
+            'kot',
+            kotShowStaffName,
+          );
+          throwIfTenantChanged();
           const activeTextSize = resolveActivePrinterTextSize(get(), opts?.capabilities?.textSize);
           const { resolveReadyKotTicketLanguage } = await import('@/lib/printer/kot-web-print');
           throwIfTenantChanged();
@@ -944,6 +966,7 @@ export const usePrinterStore = create<PrinterState>()(
                   items,
                   drive_through: orderForPrint.drive_through,
                   kot_cancellation: orderForPrint.kot_cancellation,
+                  staff_name: orderForPrint.staff_name,
                 };
               } catch (error) {
                 if (isPrintCancelledOnTenantChangeError(error)) throw error;

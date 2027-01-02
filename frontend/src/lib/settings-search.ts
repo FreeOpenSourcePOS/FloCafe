@@ -542,6 +542,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'deliveryShowCustomerPhoneAlways',
       'deliveryShowCustomerPhoneAlwaysHint',
       'showTableNumber',
+      'showStaffName',
       'showLargeOrderNumber',
       'showLargeOrderNumberHint',
       'showTaxBreakdown',
@@ -582,6 +583,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     hintKey: 'kotPrintingEnabledToggleHint',
     extraKeys: [
       'kotLayout',
+      'showStaffName',
       'autoPrintKot',
       'autoPrintKotHint',
       'autoPrintBill',
@@ -652,6 +654,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'showCustomerName',
       'showCustomerPhone',
       'showTableNumber',
+      'showStaffName',
       'showLargeOrderNumber',
       'showLargeOrderNumberHint',
       'deliveryShowCustomerPhoneAlways',

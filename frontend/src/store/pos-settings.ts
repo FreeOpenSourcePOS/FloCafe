@@ -108,6 +108,8 @@ export interface PosSettingsState {
   billShowLargeOrderNumber: boolean;
   billMergeIdenticalItems: boolean;
   kotLayout: KotLayout;
+  billShowStaffName: boolean;
+  kotShowStaffName: boolean;
   // Thermal printer unicode support
   // Printer firmware Arabic/Persian shaping; disabled by default for generic hardware.
   printerArabicShaping: boolean;
@@ -157,6 +159,8 @@ export interface PosSettingsState {
   setBillShowLargeOrderNumber: (v: boolean) => void;
   setBillMergeIdenticalItems: (v: boolean) => void;
   setKotLayout: (v: KotLayout) => void;
+  setBillShowStaffName: (v: boolean) => void;
+  setKotShowStaffName: (v: boolean) => void;
   setBillingType: (v: 'postpaid' | 'prepaid') => void;
   setServiceModel: (v: ServiceModel) => void;
   setTablesRequired: (v: boolean) => void;
@@ -198,6 +202,10 @@ export interface ReceiptSettingsHydrationData {
   bill_merge_identical_items?: boolean | string | null;
   billMergeIdenticalItems?: boolean | string | null;
   kot_layout?: string | null;
+  bill_show_staff_name?: boolean | string | null;
+  billShowStaffName?: boolean | string | null;
+  kot_show_staff_name?: boolean | string | null;
+  kotShowStaffName?: boolean | string | null;
   receipt_logo?: string | null;
   receiptLogo?: string | null;
   receipt_logo_raster?: string | null;
@@ -264,6 +272,8 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       billShowLargeOrderNumber: true,
       billMergeIdenticalItems: true,
       kotLayout: 'classic',
+      billShowStaffName: false,
+      kotShowStaffName: false,
       printerArabicShaping: false,
       printerTrimDecimals: false,
       kdsEnabled: true,
@@ -312,6 +322,8 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       setBillShowLargeOrderNumber: (v) => set({ billShowLargeOrderNumber: v }),
       setBillMergeIdenticalItems: (v) => set({ billMergeIdenticalItems: v }),
       setKotLayout: (v) => set({ kotLayout: v }),
+      setBillShowStaffName: (v) => set({ billShowStaffName: v }),
+      setKotShowStaffName: (v) => set({ kotShowStaffName: v }),
       setBillingType: (v) => set({ billingType: v }),
       setServiceModel: (v) => set({ serviceModel: v }),
       setTablesRequired: (v) => set({ tablesRequired: v }),
@@ -378,6 +390,14 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           const mergeItems = d.bill_merge_identical_items ?? d.billMergeIdenticalItems;
           if (mergeItems !== undefined && mergeItems !== null) {
             updates.billMergeIdenticalItems = mergeItems !== false && mergeItems !== 'false';
+          }
+          const showStaffName = d.bill_show_staff_name ?? d.billShowStaffName;
+          if (showStaffName !== undefined && showStaffName !== null) {
+            updates.billShowStaffName = showStaffName === true || showStaffName === 'true';
+          }
+          const kotStaffName = d.kot_show_staff_name ?? d.kotShowStaffName;
+          if (kotStaffName !== undefined && kotStaffName !== null) {
+            updates.kotShowStaffName = kotStaffName === true || kotStaffName === 'true';
           }
           if (d.kot_layout !== undefined && d.kot_layout !== null) {
             updates.kotLayout = normalizeKotLayout(d.kot_layout);

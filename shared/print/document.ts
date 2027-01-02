@@ -31,6 +31,10 @@
 
 import { cancelledByField, kotStatusConcept } from './kot-items';
 import type { KotTicketMarks, PrintedCanceller } from './kot-items';
+import { labelledNameGuard, servedByField } from './staff-name';
+export { projectCashTender, type CashTenderProjection } from './cash-tender';
+import { projectCashTender } from './cash-tender';
+import type { ServedByFields, StaffNameSnapshot } from './staff-name';
 import { withCouponCode, type DiscountLine } from './coupon-label';
 import { optionalPaymentAmount, toFiniteNumber, toTruncatedCount } from './document-numbers';
 export { optionalPaymentAmount };
@@ -120,7 +124,7 @@ export interface OrderItemSnapshot {
 }
 
 /** The order behind the bill, as printed truth. */
-export interface OrderSnapshot {
+export interface OrderSnapshot extends StaffNameSnapshot {
   readonly orderNumber: string;
   /** Canonical stored timestamp; renderers localize for presentation. */
   readonly createdAt: string;
@@ -275,7 +279,7 @@ export interface BusinessHeaderBlock extends ReceiptLogoHeaderFields<Directional
 }
 
 /** Invoice identity: title concept, number, canonical timestamp, table. */
-export interface DocumentMetaBlock {
+export interface DocumentMetaBlock extends ServedByFields {
   readonly kind: 'document-meta';
   readonly direction: TextDirection;
   /** Tax-invoice vs plain-invoice title, chosen by tax applicability. */
@@ -525,35 +529,6 @@ function optionalDirectional(
   return directionalText(String(text), base);
 }
 
-/** Cash receipt rows beyond the applied payment amount. */
-export interface CashTenderProjection {
-  /** Cash received: the persisted tendered amount, falling back to the applied amount. */
-  readonly tendered: number;
-  /** Change handed back; zero keeps the change row off the receipt. */
-  readonly change: number;
-}
-
-/**
- * Project the optional tender fields of one cash payment. Rows print only when
- * the tender exceeded the applied amount or the persisted change is positive,
- * so exact payments and legacy records without the optional fields keep their
- * existing output and never show derived change.
- */
-export function projectCashTender(payment: {
-  readonly method: string;
-  readonly amount: number;
-  readonly tendered?: number;
-  readonly change?: number;
-}): CashTenderProjection | null {
-  if (payment.method.toLowerCase() !== 'cash') return null;
-  const tendered = optionalPaymentAmount(payment.tendered);
-  const change = optionalPaymentAmount(payment.change);
-  const overTendered = tendered !== undefined && tendered > payment.amount;
-  const positiveChange = change !== undefined && change > 0 ? change : 0;
-  if (!overTendered && positiveChange === 0) return null;
-  return { tendered: tendered ?? payment.amount, change: positiveChange };
-}
-
 /**
  * Rows to print for one payment line: the applied amount first, then the
  * cash-received and change rows when the payment projects them. Every
@@ -630,6 +605,7 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     orderNumber: rawOrderNumber.length > 0 ? directionalText(rawOrderNumber, base) : null,
     showLargeOrderNumber: business.showLargeOrderNumber === true,
     timestamp: directionalText(order.createdAt, base),
+    ...servedByField(order.staffName, resolveSemanticLabel(labels, 'print.servedBy'), base),
     table:
       business.showTableNumber && order.tableName.length > 0
         ? Object.freeze({
@@ -866,7 +842,7 @@ export interface KotItemSnapshot {
 }
 
 /** The order behind the ticket (order number, canonical timestamp, table, type, optional customer). */
-export interface KotOrderSnapshot {
+export interface KotOrderSnapshot extends StaffNameSnapshot {
   readonly orderNumber: string;
   readonly createdAt: string;
   readonly tableName: string;
@@ -890,7 +866,7 @@ export interface KotPrintData extends KotTicketMarks {
 }
 
 /** Ticket header: banner, station, order number, table, type, optional customer, time. */
-export interface KotHeaderBlock {
+export interface KotHeaderBlock extends ServedByFields {
   readonly kind: 'kot-header';
   readonly direction: TextDirection;
   readonly banner: SemanticLabel;
@@ -1546,9 +1522,7 @@ export function isPrintDocument(value: unknown): value is PrintDocument {
   );
 }
 
-function isLabelledName(value: unknown): boolean {
-  return isRecord(value) && isSemanticLabel(value.label) && isDirectionalText(value.name);
-}
+const isLabelledName = labelledNameGuard(isRecord, isSemanticLabel, isDirectionalText);
 
 function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
   if (!isRecord(value) || !isDirection(value.direction) || typeof value.kind !== 'string')
@@ -1565,6 +1539,7 @@ function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
         typeof value.showLargeOrderNumber === 'boolean') &&
       (value.table === null || isLabelledName(value.table)) &&
       (value.cancelledBy === undefined || isLabelledName(value.cancelledBy)) &&
+      (value.servedBy === undefined || isLabelledName(value.servedBy)) &&
       (value.orderType === null ||
         (isRecord(value.orderType) &&
           isSemanticLabel(value.orderType.label) &&
@@ -1633,6 +1608,11 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
     banner: resolveSemanticLabel(labels, 'print.kot.banner'),
     ...(statusConcept && { statusBanner: resolveSemanticLabel(labels, statusConcept) }),
     ...cancelledByField(printData, resolveSemanticLabel(labels, 'print.kot.cancelledBy'), base),
+    ...servedByField(
+      printData.order?.staffName,
+      resolveSemanticLabel(labels, 'print.servedBy'),
+      base,
+    ),
     stationLabel: resolveSemanticLabel(labels, 'print.kot.station'),
     stationName: directionalText(String(printData.stationName ?? ''), base),
     orderNumberLabel: resolveSemanticLabel(labels, 'pos.orderNumber'),

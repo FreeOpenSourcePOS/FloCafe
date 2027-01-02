@@ -1596,6 +1596,7 @@
     "pointsEarned": "अंक प्राप्त भयो",
     "pointsBalance": "अंक ब्यालेन्स",
     "pointsRedeemed": "अंकहरू प्रयोग गरियो",
+    "servedBy": "सेवा गर्ने",
     "kot": {
       "title": "किचन अर्डर टिकट",
       "banner": "किचन अर्डर टिकट",
@@ -2720,6 +2721,7 @@
     "showTableNumber": "तालिका नम्बर",
     "showLargeOrderNumber": "ठूलो र बाक्लो अर्डर नम्बर",
     "showLargeOrderNumberHint": "सहज अर्डर पिकअप र प्रमाणीकरणका लागि ग्राहक रसिद र किचन टिकट (KOT) मा अर्डर नम्बरलाई ठूलो र बाक्लो ब्यानरमा प्रिन्ट गर्छ।",
+    "showStaffName": "अर्डर कसले लिए देखाउनुहोस्",
     "mergeIdenticalItems": "उस्तै वस्तुहरू एकै गर्नुहोस्",
     "showTaxBreakdown": "कर ब्रेकडाउन",
     "showTaxId": "कर आईडी नम्बर",

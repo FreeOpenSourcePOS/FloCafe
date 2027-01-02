@@ -1596,6 +1596,7 @@
     "pointsEarned": "Makin da Aka Samu",
     "pointsBalance": "Ma'aunin Maki",
     "pointsRedeemed": "Makin da Aka Yi Amfani da Su",
+    "servedBy": "Wanda ya yi hidima",
     "kot": {
       "title": "Takardar Odar Girki",
       "banner": "TAKARDAR ODAR GIRKI",
@@ -2711,6 +2712,7 @@
     "showTableNumber": "Lambar Tebur",
     "showLargeOrderNumber": "Babban Lambar Oda Mai Kauri",
     "showLargeOrderNumberHint": "Yana buga Lambar Oda a cikin babban rubutu mai kauri akan rasitin abokin ciniki da tikitin dafa abinci (KOT) don sauƙin karɓa da tantancewa.",
+    "showStaffName": "Nuna wanda ya karɓi oda",
     "mergeIdenticalItems": "Haɗa abubuwa iri ɗaya",
     "showTaxBreakdown": "Rabon Haraji",
     "showTaxId": "Lambar Tantance Haraji (Tax ID)",

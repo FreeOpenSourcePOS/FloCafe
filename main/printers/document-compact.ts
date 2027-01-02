@@ -36,6 +36,7 @@ import {
 } from './formatting-helpers';
 import { buildBillPrintContext, buildBillPrintData } from './document-classic';
 import { itemTableHeaderRaster } from './item-table-layout';
+import { servedByReceiptLines } from './document-detail-lines';
 import {
   buildBillDocument,
   getBlock,
@@ -304,6 +305,10 @@ export function renderBillDocumentToCompactLines(
         ),
       );
       metaSourceLines.push(meta.table.label.primary.replace('{name}', meta.table.name.text));
+    }
+    for (const line of servedByReceiptLines(meta.servedBy, cols, options)) {
+      lines.push(line);
+      metaSourceLines.push(line);
     }
   }
   markGroup('document-meta', metaStart, metaSourceLines);

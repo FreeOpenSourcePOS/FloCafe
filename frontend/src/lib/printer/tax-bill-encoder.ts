@@ -41,6 +41,7 @@ import {
   wrapPrinterText,
   type PrintWarning,
 } from './warnings';
+import { servedByLines } from '@print/staff-name';
 import { billMergeIdenticalItems, maskPhoneOnReceipt, printLabelResolver } from './print-document';
 import { formatItemHeading } from './item-heading';
 import {
@@ -363,6 +364,9 @@ export function buildTaxBillBytes(
       cols,
       language,
     ).newline();
+  }
+  for (const line of servedByLines(labelFor('print.servedBy'), order?.staff_name, cols)) {
+    safePrinterText(enc, line, warnings, false, arabicShaping, undefined, cols, language).newline();
   }
   // The heading marks the block as the customer's details, so a bill that also
   // prints the store address cannot read as carrying a second business address.

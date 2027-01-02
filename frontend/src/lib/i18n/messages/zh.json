@@ -1596,6 +1596,7 @@
     "pointsEarned": "获得积分",
     "pointsBalance": "积分余额",
     "pointsRedeemed": "兑换积分",
+    "servedBy": "服务员",
     "kot": {
       "title": "厨房订单",
       "banner": "厨房订单",
@@ -2711,6 +2712,7 @@
     "showTableNumber": "桌台编号",
     "showLargeOrderNumber": "大号粗体订单编号",
     "showLargeOrderNumberHint": "在顾客收据与厨房工单 (KOT) 上以大号粗体横幅打印订单编号，方便取餐与核对。",
+    "showStaffName": "显示点单员工",
     "mergeIdenticalItems": "合并相同商品",
     "showTaxBreakdown": "税费明细",
     "showTaxId": "税号",

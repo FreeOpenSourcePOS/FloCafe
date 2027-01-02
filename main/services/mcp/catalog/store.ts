@@ -113,6 +113,7 @@ write | POST printers/print-kot | printing.execute | Print a kitchen ticket | or
 write | POST printers/print-menu | catalog.view+printing.execute | Print the menu | paperWidth printerId includeInactive includeOutOfStock includeHidden includeDescriptions includeModifiers
 write | POST printers/print-payment-ticket | printing.execute | Print a ticket to pay at the counter | orderId order_id printerId printer_id preview
 read | GET printers/supported | printers.manage | Supported printer models
+read | GET printers/staff-name/:orderId | printing.execute/orders.read | Name of who took an order, for printing |  | document
 write | POST printers/test-active | printing.execute | Print a test page on the default printer
 read | GET settings | settings.view | All store settings, without secrets
 read | GET settings/:key | settings.view | Get one setting
@@ -120,7 +121,7 @@ approve | PUT settings/:key | settings.manage | Change one setting | value
 read | GET settings/auto_lock_minutes | settings.view | Minutes before the screen locks
 read | GET settings/bill-templates | print-templates.view | Built-in receipt layouts
 read | GET settings/business | settings.view | Store name, address, currency and tax number
-approve | PUT settings/business | settings.manage | Change store details | business_name timezone business_day_start_time currency country language tax_registration_number state_code business_address business_phone instagram_handle billing_type service_model tables_required pos_home_view pos_floor_layout tax_registered bill_show_name bill_show_address bill_show_phone bill_show_tax_id bill_show_tax_breakdown bill_show_customer_name bill_show_customer_phone bill_show_table_number bill_show_large_order_number bill_merge_identical_items bill_delivery_show_customer_phone_always receipt_logo receipt_logo_raster bill_show_logo currency_display number_digits calendar country_selected
+approve | PUT settings/business | settings.manage | Change store details | business_name timezone business_day_start_time currency country language tax_registration_number state_code business_address business_phone instagram_handle billing_type service_model tables_required pos_home_view pos_floor_layout tax_registered bill_show_name bill_show_address bill_show_phone bill_show_tax_id bill_show_tax_breakdown bill_show_customer_name bill_show_customer_phone bill_show_table_number bill_show_large_order_number bill_show_staff_name bill_merge_identical_items bill_delivery_show_customer_phone_always receipt_logo receipt_logo_raster bill_show_logo currency_display number_digits calendar country_selected
 read | GET settings/card_transaction_id_required | settings.view/payments.take/orders.create/bills.read | Whether card payments need a reference
 read | GET settings/charges | settings.view/orders.create/bills.discount.apply | Service, packing and delivery charges
 approve | PUT settings/charges | settings.manage | Change service, packing and delivery charges | charges
@@ -172,7 +173,7 @@ read | GET settings/orders_layout | settings.view/orders.read/orders.create | La
 read | GET settings/item-notes | settings.view/orders.read/orders.create | Where staff can type an item note
 read | GET settings/pos-sort | settings.view/orders.read/orders.create | Sort order of the sales screen
 read | GET settings/printing | printers.manage/settings.view | Printing settings
-approve | PUT settings/printing | printers.manage | Change printing settings | cash_drawer_pulse_enabled cash_drawer_pulse_methods printer_trim_decimals bill_show_name bill_show_address bill_show_phone bill_show_tax_id bill_show_tax_breakdown bill_show_customer_name bill_show_customer_phone bill_show_table_number bill_delivery_show_customer_phone_always bill_show_logo bill_show_large_order_number bill_merge_identical_items auto_print_kot printer_arabic_shaping bill_language_policy kot_language_policy z_report_language_policy
+approve | PUT settings/printing | printers.manage | Change printing settings | cash_drawer_pulse_enabled cash_drawer_pulse_methods printer_trim_decimals bill_show_name bill_show_address bill_show_phone bill_show_tax_id bill_show_tax_breakdown bill_show_customer_name bill_show_customer_phone bill_show_table_number bill_delivery_show_customer_phone_always bill_show_logo bill_show_large_order_number bill_merge_identical_items bill_show_staff_name kot_show_staff_name auto_print_kot printer_arabic_shaping bill_language_policy kot_language_policy z_report_language_policy
 read | GET settings/refunds | settings.view | Refund policy
 approve | PUT settings/refunds | settings.manage | Change the refund policy | refund_manager_enabled refund_manager_window
 read | GET settings/scheduled_orders_enabled | settings.view/orders.read/orders.create | Whether scheduled orders are on

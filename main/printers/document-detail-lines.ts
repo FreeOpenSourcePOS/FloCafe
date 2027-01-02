@@ -1,5 +1,6 @@
 import type { ThermalPrinterCapabilities } from '../../shared/print/thermal-capabilities';
-import { pushWrapped } from './formatting-helpers';
+import { servedByText, type PrintedStaffName } from '../../shared/print/staff-name';
+import { pushWrapped, pushWrappedShapedLine } from './formatting-helpers';
 
 interface DetailSegment {
   readonly main: string[];
@@ -27,4 +28,22 @@ export function pushWrappedDetails(
 export function partnerLinesOf(order: unknown, clean: (value: unknown) => string): string[] {
   const raw = (order as { partner_lines?: unknown } | null)?.partner_lines;
   return (Array.isArray(raw) ? raw : []).map(clean).filter((line) => line.length > 0);
+}
+
+/** The "Served by" receipt line, wrapped; none when the document carries no name. */
+export function servedByReceiptLines(
+  servedBy: PrintedStaffName | undefined,
+  cols: number,
+  options: {
+    readonly arabicShaping: boolean;
+    readonly language: string;
+    readonly capabilities?: ThermalPrinterCapabilities;
+  },
+): string[] {
+  const lines: string[] = [];
+  if (!servedBy) return lines;
+  const { arabicShaping, language, capabilities } = options;
+  const text = servedByText(servedBy);
+  pushWrappedShapedLine(lines, text, cols, arabicShaping, language, capabilities);
+  return lines;
 }

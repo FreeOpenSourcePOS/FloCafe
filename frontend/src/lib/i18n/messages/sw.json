@@ -1596,6 +1596,7 @@
     "pointsEarned": "Pointi Zilizopatikana",
     "pointsBalance": "Salio la Pointi",
     "pointsRedeemed": "Pointi Zilizotumika",
+    "servedBy": "Umehudumiwa na",
     "kot": {
       "title": "Tiketi ya Oda ya Jikoni",
       "banner": "TIKETI YA ODA YA JIKONI",
@@ -2711,6 +2712,7 @@
     "showTableNumber": "Nambari ya Meza",
     "showLargeOrderNumber": "Nambari Kubwa ya Oda Yenye Wino Mzito",
     "showLargeOrderNumberHint": "Huchapisha Nambari ya Oda kwenye bango kubwa lenye wino mzito katika risiti za wateja na tikiti za jikoni (KOT) ili kurahisisha uchukuaji na uthibitishaji.",
+    "showStaffName": "Onyesha aliyepokea oda",
     "mergeIdenticalItems": "Unganisha bidhaa zinazofanana",
     "showTaxBreakdown": "Mchanganuo wa Kodi",
     "showTaxId": "Nambari ya Kitambulisho cha Kodi",

@@ -1596,6 +1596,7 @@
     "pointsEarned": "적립 포인트",
     "pointsBalance": "보유 포인트",
     "pointsRedeemed": "사용 포인트",
+    "servedBy": "담당 직원",
     "kot": {
       "title": "주방 주문지",
       "banner": "주방 주문지",
@@ -2711,6 +2712,7 @@
     "showTableNumber": "테이블 번호",
     "showLargeOrderNumber": "크고 굵은 주문 번호",
     "showLargeOrderNumberHint": "쉬운 주문 수령 및 확인을 위해 고객 영수증과 주방 주문서(KOT)에 주문 번호를 크고 굵은 배너로 인쇄합니다.",
+    "showStaffName": "주문을 받은 직원 표시",
     "mergeIdenticalItems": "동일 항목 합치기",
     "showTaxBreakdown": "세금 내역",
     "showTaxId": "세금 ID 번호",

@@ -1596,6 +1596,7 @@
     "pointsEarned": "अर्जित अंक",
     "pointsBalance": "अंक शेष",
     "pointsRedeemed": "उपयोग किए गए अंक",
+    "servedBy": "सर्व करने वाले",
     "kot": {
       "title": "रसोई ऑर्डर टिकट",
       "banner": "रसोई ऑर्डर टिकट",
@@ -2722,6 +2723,7 @@
     "showTableNumber": "टेबल नंबर",
     "showLargeOrderNumber": "बड़ा और बोल्ड ऑर्डर नंबर",
     "showLargeOrderNumberHint": "आसान ऑर्डर पिकअप और सत्यापन के लिए ग्राहक रसीदों और किचन टिकटों (KOT) पर ऑर्डर नंबर को बड़े, बोल्ड बैनर में प्रिंट करता है।",
+    "showStaffName": "दिखाएँ कि ऑर्डर किसने लिया",
     "mergeIdenticalItems": "एक जैसे आइटम जोड़ें",
     "showTaxBreakdown": "कर विवरण",
     "showTaxId": "कर पंजीकरण संख्या",

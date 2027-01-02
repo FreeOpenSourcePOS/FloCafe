@@ -1596,6 +1596,7 @@
     "pointsEarned": "Points Earned",
     "pointsBalance": "Points Balance",
     "pointsRedeemed": "Points Redeemed",
+    "servedBy": "Served by",
     "kot": {
       "title": "Kitchen Order Ticket",
       "banner": "KITCHEN ORDER TICKET",
@@ -2711,6 +2712,7 @@
     "showTableNumber": "Table Number",
     "showLargeOrderNumber": "Large Bold Order Number",
     "showLargeOrderNumberHint": "Prints the Order Number in a large, bold callout banner on customer receipts and kitchen tickets (KOT) for easy order pickup and verification.",
+    "showStaffName": "Show who took the order",
     "mergeIdenticalItems": "Combine Identical Items",
     "showTaxBreakdown": "Tax Breakdown",
     "showTaxId": "Tax ID Number",

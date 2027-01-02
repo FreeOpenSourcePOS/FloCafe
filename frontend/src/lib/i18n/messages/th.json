@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "สร้างกลุ่มตัวเลือกเพิ่มแล้ว",
     "addonGroupUpdated": "อัปเดตกลุ่มตัวเลือกเพิ่มแล้ว",
     "addonMax": "เลือกได้สูงสุด",
+    "addonMaxHint": "0 = ไม่จำกัด",
     "addonMin": "เลือกขั้นต่ำ",
     "addonNamePlaceholder": "ชื่อตัวเลือกเพิ่ม",
     "addonPricePlaceholder": "ราคา",

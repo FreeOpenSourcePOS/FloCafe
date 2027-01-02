@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "加购分组已创建",
     "addonGroupUpdated": "加购分组已更新",
     "addonMax": "最多选择",
+    "addonMaxHint": "0 = 不限制",
     "addonMin": "最少选择",
     "addonNamePlaceholder": "加购名称",
     "addonPricePlaceholder": "价格",

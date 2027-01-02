@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "Đã tạo nhóm tuỳ chọn",
     "addonGroupUpdated": "Đã cập nhật nhóm tuỳ chọn",
     "addonMax": "Số lượng tối đa",
+    "addonMaxHint": "0 = không giới hạn",
     "addonMin": "Số lượng tối thiểu",
     "addonNamePlaceholder": "Tên tuỳ chọn",
     "addonPricePlaceholder": "Giá",

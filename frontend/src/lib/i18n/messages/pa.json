@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "ਐਡ-ਆਨ ਗਰੁੱਪ ਬਣਾਇਆ ਗਿਆ",
     "addonGroupUpdated": "ਐਡ-ਆਨ ਗਰੁੱਪ ਅੱਪਡੇਟ ਹੋ ਗਿਆ",
     "addonMax": "ਵੱਧ ਤੋਂ ਵੱਧ ਚੋਣ",
+    "addonMaxHint": "0 = ਕੋਈ ਹੱਦ ਨਹੀਂ",
     "addonMin": "ਘੱਟੋ-ਘੱਟ ਚੋਣ",
     "addonNamePlaceholder": "ਐਡ-ਆਨ ਦਾ ਨਾਮ",
     "addonPricePlaceholder": "ਕੀਮਤ",

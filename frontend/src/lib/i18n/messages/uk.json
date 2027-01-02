@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "Групу додатків створено",
     "addonGroupUpdated": "Групу додатків оновлено",
     "addonMax": "Макс. вибір",
+    "addonMaxHint": "0 = без обмеження",
     "addonMin": "Мін. вибір",
     "addonNamePlaceholder": "Назва додатка",
     "addonPricePlaceholder": "Ціна",

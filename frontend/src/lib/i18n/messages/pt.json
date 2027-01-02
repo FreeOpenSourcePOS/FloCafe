@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "Grupo de adicionais criado",
     "addonGroupUpdated": "Grupo de adicionais atualizado",
     "addonMax": "Seleção Máxima",
+    "addonMaxHint": "0 = sem limite",
     "addonMin": "Seleção Mínima",
     "addonNamePlaceholder": "Nome do adicional",
     "addonPricePlaceholder": "Preço",

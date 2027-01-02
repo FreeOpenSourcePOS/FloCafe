@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "Nagawa ang grupo ng addon",
     "addonGroupUpdated": "Na-update ang grupo ng addon",
     "addonMax": "Max na Pagpili",
+    "addonMaxHint": "0 = walang limitasyon",
     "addonMin": "Min na Pagpili",
     "addonNamePlaceholder": "Pangalan ng addon",
     "addonPricePlaceholder": "Presyo",

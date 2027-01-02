@@ -118,7 +118,7 @@
       "id": "variants-addons",
       "title": "Variants and add-ons",
       "status": "shipped",
-      "summary": "Products can have sizes, required or optional add-on groups, add-on quantities and kitchen notes.",
+      "summary": "Products can have sizes, required or optional add-on groups, add-on quantities and kitchen notes. A group's maximum of 0 means no limit.",
       "keywords": ["modifiers", "toppings", "sizes"],
       "code": ["main/services/product-variants.ts", "main/routes/addon-groups.ts"],
       "links": [

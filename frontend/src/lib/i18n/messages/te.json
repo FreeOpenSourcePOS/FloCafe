@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "యాడ్-ఆన్ గ్రూప్ సృష్టించబడింది",
     "addonGroupUpdated": "యాడ్-ఆన్ గ్రూప్ అప్డేట్ చేయబడింది",
     "addonMax": "గరిష్ట ఎంపిక",
+    "addonMaxHint": "0 = పరిమితి లేదు",
     "addonMin": "కనీస ఎంపిక",
     "addonNamePlaceholder": "యాడ్-ఆన్ పేరు",
     "addonPricePlaceholder": "ధర",

@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "एडअन समूह सिर्जना गरियो",
     "addonGroupUpdated": "एडअन समूह अद्यावधिक गर्नुभयो",
     "addonMax": "अधिकतम चयन",
+    "addonMaxHint": "० = कुनै सीमा छैन",
     "addonMin": "न्यूनतम चयन",
     "addonNamePlaceholder": "एडअन नाम",
     "addonPricePlaceholder": "मूल्य",

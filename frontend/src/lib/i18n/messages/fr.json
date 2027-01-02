@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "Groupe d’options créé",
     "addonGroupUpdated": "Groupe d’options mis à jour",
     "addonMax": "Sélection maximale",
+    "addonMaxHint": "0 = aucune limite",
     "addonMin": "Sélection minimale",
     "addonNamePlaceholder": "Nom de l’option",
     "addonPricePlaceholder": "Prix",

@@ -121,6 +121,7 @@ import {
   validateScheduledOrderRequest,
 } from '../services/scheduled-orders';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
+import { exceedsMaxSelection } from '../../shared/addon-selection';
 import { isTerminalItemStatus } from '../../shared/order-item-status';
 import { parseCategoryIds } from './auth';
 import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countries';
@@ -728,11 +729,7 @@ export function resolveItemAddons(
       throw new Error(`Add-on group "${group.name}" does not allow multiple quantities`);
     }
 
-    if (
-      group.max_selection !== null &&
-      group.max_selection !== undefined &&
-      selection.totalQty > group.max_selection
-    ) {
+    if (exceedsMaxSelection(selection.totalQty, group.max_selection)) {
       throw new Error(
         `Total add-on quantity for group "${group.name}" exceeds maximum allowed (${group.max_selection})`,
       );

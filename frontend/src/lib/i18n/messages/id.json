@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "Grup tambahan dibuat",
     "addonGroupUpdated": "Grup tambahan diperbarui",
     "addonMax": "Pilihan Maksimum",
+    "addonMaxHint": "0 = tanpa batas",
     "addonMin": "Pilihan Minimum",
     "addonNamePlaceholder": "Nama tambahan",
     "addonPricePlaceholder": "Harga",

@@ -1686,6 +1686,7 @@
     "addonGroupCreated": "تم إنشاء مجموعة إضافات",
     "addonGroupUpdated": "تم تحديث مجموعة الإضافات",
     "addonMax": "الاختيار الأقصى",
+    "addonMaxHint": "0 = بلا حد",
     "addonMin": "الحد الأدنى للاختيار",
     "addonNamePlaceholder": "اسم الملحق",
     "addonPricePlaceholder": "السعر",

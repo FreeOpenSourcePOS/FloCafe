@@ -102,7 +102,8 @@ export function buildPublicMenu(): PublicMenu {
     name: group.name,
     required: group.is_required === 1,
     min_selection: Number(group.min_selection ?? 0),
-    max_selection: group.max_selection === null ? null : Number(group.max_selection),
+    // Ordering pages and partners read null as no limit, and 0 as none allowed.
+    max_selection: Number(group.max_selection) || null,
     allow_multiple_quantities: group.allow_multiple_quantities === 1,
     addons: (addons.all(group.id) as Row[]).map((addon) => ({
       id: addon.id,

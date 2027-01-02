@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "追加項目グループを作成しました",
     "addonGroupUpdated": "追加項目グループを更新しました",
     "addonMax": "最大選択数",
+    "addonMaxHint": "0 = 上限なし",
     "addonMin": "最小選択数",
     "addonNamePlaceholder": "追加項目名",
     "addonPricePlaceholder": "価格",

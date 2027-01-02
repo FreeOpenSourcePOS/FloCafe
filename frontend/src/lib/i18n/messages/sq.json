@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "Grupi shtesë u krijua",
     "addonGroupUpdated": "Grupi shtesë u përditësua",
     "addonMax": "Zgjedhja maksimale",
+    "addonMaxHint": "0 = pa kufi",
     "addonMin": "Zgjedhja minimale",
     "addonNamePlaceholder": "Emri shtesë",
     "addonPricePlaceholder": "Çmimi",

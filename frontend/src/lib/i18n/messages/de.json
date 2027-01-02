@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "Zusatzgruppe erstellt",
     "addonGroupUpdated": "Zusatzgruppe aktualisiert",
     "addonMax": "Höchstauswahl",
+    "addonMaxHint": "0 = kein Limit",
     "addonMin": "Mindestauswahl",
     "addonNamePlaceholder": "Zusatzname",
     "addonPricePlaceholder": "Preis",

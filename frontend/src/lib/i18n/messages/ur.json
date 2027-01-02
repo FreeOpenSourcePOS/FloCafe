@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "ایڈ آن گروپ بنا دیا گیا",
     "addonGroupUpdated": "ایڈ آن گروپ اپ ڈیٹ ہو گیا",
     "addonMax": "زیادہ سے زیادہ انتخاب",
+    "addonMaxHint": "0 = کوئی حد نہیں",
     "addonMin": "کم از کم انتخاب",
     "addonNamePlaceholder": "ایڈ آن کا نام",
     "addonPricePlaceholder": "قیمت",

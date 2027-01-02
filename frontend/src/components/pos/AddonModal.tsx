@@ -217,8 +217,8 @@ export default function AddonModal({
     } else {
       const currentGroupTotal = currentList.reduce((sum, a) => sum + (a.quantity || 1), 0);
       const newGroupTotal = currentGroupTotal + delta;
-      const max = group.max_selection || 999;
-      if (delta > 0 && newGroupTotal > max) {
+      const max = group.max_selection;
+      if (delta > 0 && max && newGroupTotal > max) {
         toast.error(t('maxSelectionReached', { count: max }));
         return;
       }
@@ -488,7 +488,7 @@ export default function AddonModal({
                                   aria-valuenow={addonQty}
                                   aria-valuemin={0}
                                   aria-valuemax={
-                                    addon.max_quantity ?? group.max_selection ?? undefined
+                                    addon.max_quantity ?? (group.max_selection || undefined)
                                   }
                                   onKeyDown={(event) => {
                                     if (event.key === '+' || event.key === '=') {

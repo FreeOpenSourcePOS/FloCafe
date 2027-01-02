@@ -2,7 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import type { MenuFieldGroup } from '../../../shared/integrations';
 import { getDatabase, now } from '../../db';
-import { auditAddonSnapshot, effectiveMinSelection } from '../../routes/addon-groups';
+import { auditAddonSnapshot } from '../../routes/addon-groups';
+import { effectiveMinSelection, exceedsMaxSelection } from '../../../shared/addon-selection';
 import { productRoutes, validateTaxCategoryId } from '../../routes/products';
 import { recordAudit } from '../audit-log';
 import { CategoryInputError, createCategoryRecord, updateCategoryRecord } from '../category-writes';
@@ -566,7 +567,7 @@ function checkSelectionBounds(group: Row): void {
     .prepare('SELECT COUNT(*) AS count FROM addons WHERE addon_group_id = ? AND is_active = 1')
     .get(group.id) as { count: number };
   const minimum = effectiveMinSelection(group.is_required, group.min_selection);
-  if (minimum > group.max_selection) {
+  if (exceedsMaxSelection(minimum, group.max_selection)) {
     throw invalid(
       'min_selection',
       'Minimum selection cannot exceed maximum selection',

@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "加購分組已建立",
     "addonGroupUpdated": "加購分組已更新",
     "addonMax": "最多選擇",
+    "addonMaxHint": "0 = 不限制",
     "addonMin": "最少選擇",
     "addonNamePlaceholder": "加購名稱",
     "addonPricePlaceholder": "價格",

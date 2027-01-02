@@ -223,6 +223,7 @@ Categories support at most two levels: root categories (`parent_id IS NULL`) and
 ### Addon groups
 
 Router: `main/routes/addon-groups.ts`. Full path: `/api/addon-groups`.
+A `max_selection` of `0` means no limit. Any other maximum must be at least the effective minimum.
 
 | Method   | Path                        | Authorization                                          | Parameters                                                                                                                                                                                        | Response                                                                                                                     |
 | -------- | --------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -1418,6 +1419,7 @@ A permission named after `+` is one the staff member accountable for the key mus
 - **Creating.** A category or group needs `name`, a new option `name` and `price`, a product `name`
   and `price`. Categories, groups and options start active; a product starts unavailable unless
   `available: true` is sent.
+- **Group maximum.** A `max_selection` of `0` means no limit.
 - **Stale writes.** Changing an existing menu record needs `updated_at`, the time of the change in the
   caller's system (`400` `updated_at_required`; a future time is `400` `invalid_timestamp`). It is
   compared with the `updated_at` of the caller's last write, or with a later POS change, and an older

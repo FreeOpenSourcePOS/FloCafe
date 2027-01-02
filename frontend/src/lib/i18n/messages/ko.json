@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "추가 옵션 그룹이 생성되었습니다",
     "addonGroupUpdated": "추가 옵션 그룹이 업데이트되었습니다",
     "addonMax": "최대 선택",
+    "addonMaxHint": "0 = 제한 없음",
     "addonMin": "최소 선택",
     "addonNamePlaceholder": "추가 옵션 이름",
     "addonPricePlaceholder": "가격",

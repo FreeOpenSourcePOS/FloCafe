@@ -1680,6 +1680,7 @@
     "addonGroupCreated": "Add-ongroep gemaakt",
     "addonGroupUpdated": "Add-ongroep bijgewerkt",
     "addonMax": "Maximale selectie",
+    "addonMaxHint": "0 = geen limiet",
     "addonMin": "Minimale selectie",
     "addonNamePlaceholder": "Naam van add-on",
     "addonPricePlaceholder": "Prijs",

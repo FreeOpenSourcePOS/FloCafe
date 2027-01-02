@@ -96,19 +96,6 @@ async function main() {
     );
 
     res = await call('post', '/api/addon-groups').send({
-      name: 'Req Max Zero',
-      is_required: true,
-      min_selection: 0,
-      max_selection: 0,
-      addons: [{ name: 'Only Option', price: 1 }],
-    });
-    assertEqualOrThrow(res.status, 400, 'required group with max_selection=0 is rejected');
-    assertOrThrow(
-      Boolean(res.body?.errors?.min_selection),
-      'required group with max_selection=0 reports min_selection error',
-    );
-
-    res = await call('post', '/api/addon-groups').send({
       name: 'Req Sole Option',
       is_required: true,
       min_selection: 0,
@@ -145,10 +132,6 @@ async function main() {
       'legacy deactivate of sole add-on in required group blocked',
     );
 
-    // PUT cannot reduce max_selection to 0 while group remains active and required.
-    res = await call('put', `/api/addon-groups/${reqGroupId}`).send({ max_selection: 0 });
-    assertEqualOrThrow(res.status, 400, 'PUT cannot set max_selection=0 on active required group');
-
     // Legacy broken required group in DB (0 active add-ons, max=1): operator can deactivate it.
     insert('addon_groups', {
       id: 'legacy-broken-deactivate',
@@ -182,7 +165,7 @@ async function main() {
       'legacy broken group was deactivated',
     );
 
-    // Inactive groups still reject impossible min > max and required + max = 0 bounds.
+    // Inactive groups still reject impossible min > max bounds.
     res = await call('put', '/api/addon-groups/legacy-broken-deactivate').send({
       min_selection: 3,
       max_selection: 1,
@@ -191,16 +174,6 @@ async function main() {
       res.status,
       400,
       'PUT rejects min_selection > max_selection on an inactive group',
-    );
-    res = await call('put', '/api/addon-groups/legacy-broken-deactivate').send({
-      is_required: true,
-      min_selection: 0,
-      max_selection: 0,
-    });
-    assertEqualOrThrow(
-      res.status,
-      400,
-      'PUT rejects is_required=true with max_selection=0 on an inactive group',
     );
     res = await call('put', `/api/addon-groups/${reqGroupId}`).send({
       is_active: false,
@@ -212,17 +185,6 @@ async function main() {
       400,
       'PUT rejects impossible min > max even while deactivating an active group',
     );
-    res = await call('put', `/api/addon-groups/${reqGroupId}`).send({
-      is_active: false,
-      is_required: true,
-      max_selection: 0,
-    });
-    assertEqualOrThrow(
-      res.status,
-      400,
-      'PUT rejects required + max=0 even while deactivating an active group',
-    );
-
     // Archiving a required group and its sole add-on must remain recoverable without deadlock:
     // restore the group first, then restore its add-on.
     res = await call('post', `/api/removal/addon_group/${reqGroupId}`).send({ action: 'archive' });
@@ -287,23 +249,23 @@ async function main() {
     res = await call('post', '/api/menu-csv/import/addons').send({
       csv: [
         'group_name,addon_name,price,group_required,group_min_select,group_max_select',
-        'CSV Req Broken,Bad Option,1,yes,0,0',
+        'CSV Req Broken,Bad Option,1,yes,2,1',
       ].join('\n'),
     });
-    assertEqualOrThrow(res.status, 200, 'CSV required max=0 returns row validation summary');
-    assertEqualOrThrow(res.body.failed, 1, 'CSV required group with max=0 fails validation');
+    assertEqualOrThrow(res.status, 200, 'CSV min > max returns row validation summary');
+    assertEqualOrThrow(res.body.failed, 1, 'CSV required group with min > max fails validation');
     assertEqualOrThrow(
       count('addon_groups', 'name = ?', 'CSV Req Broken'),
       0,
-      'CSV required group with max=0 is not created',
+      'CSV required group with min > max is not created',
     );
 
     insert('addon_groups', {
       id: 'legacy-csv-broken',
       name: 'Legacy CSV Broken',
       is_required: 1,
-      min_selection: 0,
-      max_selection: 0,
+      min_selection: 2,
+      max_selection: 1,
       is_active: 1,
       created_at: now(),
       updated_at: now(),

@@ -53,6 +53,18 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/printers.md"]
     },
     {
+      "id": "item-sales-by-waiter",
+      "title": "Item sales by waiter, category and product",
+      "status": "shipped",
+      "summary": "Reports can show item sales by waiter, category and product, filtered by waiter, category, products, minimum price and dates. Each item counts for the person who added it, not who opened the order or took payment.",
+      "version": "unreleased",
+      "keywords": ["waiter sales", "staff sales", "contest", "sales by category", "product sales"],
+      "code": ["main/services/item-sales.ts", "main/routes/item-sales.ts"],
+      "links": [
+        "https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/reference/api.md#item-sales"
+      ]
+    },
+    {
       "id": "staff-name-on-prints",
       "title": "Who took the order, on kitchen tickets and receipts",
       "status": "shipped",

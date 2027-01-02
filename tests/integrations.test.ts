@@ -433,6 +433,11 @@ async function main() {
     'no staff member is credited',
   );
   assertEqualOrThrow(
+    one('SELECT COUNT(added_by) AS n FROM order_items WHERE order_id = ?', orderId).n,
+    0,
+    'nor with its lines',
+  );
+  assertEqualOrThrow(
     one(
       `SELECT actor_type || ':' || actor_id || ':' || source AS actor FROM audit_log
        WHERE action = 'order.created' AND order_ref = ?`,

@@ -48,7 +48,12 @@ import {
 } from './cash-closures';
 import { getCurrencyFractionDigits } from '../countries';
 import { roundCurrencyCost } from '../services/supplies';
-import { pageTopProducts, parseTopProductsQuery } from '../services/top-products-query';
+import {
+  pageTopProducts,
+  parseTopProductsQuery,
+  SOLD_LINES_WHERE,
+  SOLD_WINDOW_CTE,
+} from '../services/top-products-query';
 import { busiestAndIdlestWeekday, firstOrderBusinessDate } from '../services/weekday-order-average';
 import {
   buildDailySalesExportDataset,
@@ -849,10 +854,7 @@ router.get('/topProducts', requirePermission('reports.view'), (req: Request, res
     const rawTopProducts = db
       .prepare(
         `
-      WITH win AS MATERIALIZED (
-        SELECT o.id FROM orders o
-        WHERE o.created_at >= ? AND o.created_at < ? AND o.status != 'cancelled'
-      )
+      ${SOLD_WINDOW_CTE}
       SELECT oi.product_id, oi.product_name,
         SUM(oi.quantity) as total_quantity,
         SUM(oi.subtotal) as total_revenue,
@@ -866,7 +868,7 @@ router.get('/topProducts', requirePermission('reports.view'), (req: Request, res
         SUM(CASE WHEN oi.ingredient_cost_known = 1 AND oi.ingredient_cost IS NOT NULL THEN oi.ingredient_cost ELSE 0 END) as known_ingredient_cost
       FROM win
       JOIN order_items oi ON oi.order_id = win.id
-      WHERE COALESCE(oi.status, 'active') NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
+      ${SOLD_LINES_WHERE}
         ${query.filterSql}
       GROUP BY oi.product_id
       ORDER BY total_quantity DESC
@@ -898,10 +900,10 @@ router.get('/topProducts', requirePermission('reports.view'), (req: Request, res
         windowEnd,
         fractionDigits,
       );
-      return res.json({ topProducts: page.rows, total_count: page.total, profitability });
+      return res.json({ ...page, profitability });
     }
 
-    res.json({ topProducts: page.rows, total_count: page.total });
+    res.json(page);
   } catch (error: any) {
     res.locals.postHogError = error;
     console.error('[API] Internal error:', error);

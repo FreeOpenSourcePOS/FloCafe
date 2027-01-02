@@ -269,9 +269,20 @@ function generateHistory(db: Database.Database): void {
       }
       db.prepare(
         `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity,
-                                  subtotal, total, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'served', ?, ?)`,
-      ).run(order, product.id, product.name, product.price, quantity, total, total, at, at);
+                                  subtotal, total, status, created_at, updated_at, added_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'served', ?, ?, ?)`,
+      ).run(
+        order,
+        product.id,
+        product.name,
+        product.price,
+        quantity,
+        total,
+        total,
+        at,
+        at,
+        DEMO_OWNER_ID,
+      );
       const method = sequence % 3 === 0 ? 'card' : 'cash';
       db.prepare(
         `INSERT INTO bills (bill_number, order_id, subtotal, tax_amount, total, paid_amount,

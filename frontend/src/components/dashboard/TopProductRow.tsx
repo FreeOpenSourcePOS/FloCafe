@@ -7,7 +7,8 @@ export interface TopProduct {
   product_id: number | string;
   product_name: string;
   total_quantity: number;
-  total_revenue: number;
+  /** Null when the viewer may not see money for this filter. */
+  total_revenue: number | null;
   order_count: number;
   net_revenue?: number;
   known_cost_revenue?: number;
@@ -49,7 +50,7 @@ export function TopProductRow({
       </div>
       <div className="shrink-0 text-end">
         <span className="text-sm font-semibold tabular-nums text-foreground">
-          {fmt(Number(product.total_revenue))}
+          {product.total_revenue === null ? '—' : fmt(Number(product.total_revenue))}
         </span>
         {canViewFinancials && product.cost_status && (
           <div className="text-xs text-muted-foreground">

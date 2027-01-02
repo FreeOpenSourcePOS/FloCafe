@@ -58,6 +58,7 @@ import {
   sweepManualPayments,
 } from './online-payments/manual';
 import { eraseOldOrderContacts } from './contact-retention';
+import { uncreditLines } from './order-item-credit';
 
 export class ChannelOrderError extends Error {
   constructor(
@@ -842,6 +843,7 @@ export async function acceptChannelOrder(
         getDatabase().prepare('UPDATE orders SET user_id = NULL WHERE id = ?').run(orderId);
       }
     }
+    if (actor.userId === null) uncreditLines(orderId, addedIds);
 
     // A bill that no longer matches the paid amount is flagged for staff; the order still links.
     const settled = await settleAcceptedOnlinePayment(

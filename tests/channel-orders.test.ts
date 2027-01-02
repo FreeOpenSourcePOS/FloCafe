@@ -319,6 +319,11 @@ async function main() {
     JSON.stringify([[appendedId]]),
     'only appended lines go to the kitchen printer',
   );
+  assertEqualOrThrow(
+    one('SELECT added_by FROM order_items WHERE id = ?', appendedId).added_by,
+    manager.userId,
+    'the accepting staff member is credited with the lines',
+  );
   expectStatus(result, 200, 'accept a second order for the table');
   assertEqualOrThrow(result.body.order.order_id, order.id, 'it joins the open order');
   assertEqualOrThrow(
@@ -595,6 +600,11 @@ async function main() {
     one('SELECT user_id FROM orders WHERE id = ?', auto.order_id).user_id,
     null,
     'no staff member owns it',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(added_by) AS n FROM order_items WHERE order_id = ?', auto.order_id).n,
+    0,
+    'no staff member is credited with its lines',
   );
   assertEqualOrThrow(
     one(

@@ -154,7 +154,15 @@ export default function StaffComparisonPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <h1 className="text-2xl font-semibold">{t('comparisonTitle')}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">{t('comparisonTitle')}</h1>
+        <Link
+          className="inline-flex min-h-11 items-center text-sm text-primary hover:underline"
+          href={`/dashboard/product-sales?group=staff&start=${encodeURIComponent(range.from)}&end=${encodeURIComponent(range.to)}`}
+        >
+          {tDashboard('itemSalesByStaffLink')}
+        </Link>
+      </div>
       <div className="flex flex-wrap items-end gap-2">
         {(['today', 'yesterday', 'custom'] as const).map((p) => (
           <Button

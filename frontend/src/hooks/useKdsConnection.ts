@@ -157,6 +157,7 @@ export interface KdsUser {
   role: string;
   token: string;
   has_pin?: boolean;
+  permission_ids?: string[];
 }
 
 export interface KdsPinUser {
@@ -303,8 +304,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
   const [user, setUser] = useState<KdsUser | null>(null);
   const [orders, setOrders] = useState<KdsOrder[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
-  // Keep initial render deterministic with static server output;
-  // cleared asynchronously when no stored session exists.
+  // Starts true to match the static render; cleared asynchronously without a stored session.
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
   const [connectionMode, setConnectionMode] = useState<ConnectionMode>(null);
@@ -472,8 +472,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
     },
     [api, disableKdsConnection, markSnapshot, ordersPath, stopRestPolling, t],
   );
-  // Re-starts polling loop; initial fetch is deferred a tick (setTimeout 0)
-  // so state updates do not land in the invoking effect commit.
+  // Re-starts polling; the first fetch waits a tick to stay out of the caller's effect commit.
   const startRestPolling = useCallback(() => {
     stopRestPolling();
     restInitialFetchRef.current = setTimeout(() => {
@@ -586,8 +585,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
       }
 
       const apiBase = api.defaults.baseURL || '';
-      // Derive WS host from axios baseURL so dev proxy reaches correct backend;
-      // falls back to page origin.
+      // WS host follows the axios baseURL (for the dev proxy), else the page origin.
       let wsHost = window.location.host;
       try {
         if (apiBase) {
@@ -781,7 +779,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
     (data: {
       access_token?: string;
       token?: string;
-      user: User & { role?: string };
+      user: User & { role?: string; permission_ids?: string[] };
       tenant?: Tenant | null;
       tenants?: Tenant[];
     }) => {
@@ -793,6 +791,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
         role: String(data.user.role ?? ''),
         token,
         has_pin: typeof data.user.has_pin === 'boolean' ? data.user.has_pin : undefined,
+        permission_ids: data.user.permission_ids,
       };
 
       activeTokenRef.current = token;
@@ -1001,6 +1000,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
           role: data.user.role,
           token: savedToken,
           has_pin: typeof data.user.has_pin === 'boolean' ? data.user.has_pin : undefined,
+          permission_ids: data.user.permission_ids,
         });
         tryWebSocket(savedToken);
       })

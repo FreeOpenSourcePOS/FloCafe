@@ -1,102 +1,8 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
-import type { RoadmapAccess, RoadmapItem, RoadmapPage } from '../../shared/roadmap';
+import { test, expect, type Page } from '@playwright/test';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
 import { loginWithPassword } from './helpers/test-auth';
 import { stubDesktop } from './helpers/desktop-stub';
-
-/** The roadmap API is mocked; FloAdmin, offline mode and vote storage are the backend suites' job. */
-
-const API = /\/api\/roadmap(\/|\?|$)/;
-
-type ListRequest = { group: string; q: string; page: string };
-type VoteRequest = { id: string; body: unknown };
-
-type Mock = {
-  access: RoadmapAccess;
-  totalPages: number;
-  voteFails: boolean;
-  countsFrom: string | null;
-  lists: ListRequest[];
-  votes: VoteRequest[];
-  /** Holds the reply until released, to order replies in a test. */
-  holdSearch: Map<string, Promise<void>>;
-  holdVote: Promise<void> | null;
-};
-
-function item(id: string, patch: Partial<RoadmapItem> = {}): RoadmapItem {
-  return {
-    id,
-    title: `Feature ${id}`,
-    summary: `Summary of ${id}`,
-    category: 'Orders',
-    status: 'under_review',
-    note: null,
-    issue_number: null,
-    issue_url: null,
-    can_vote: true,
-    voted: false,
-    store_count: 4,
-    ...patch,
-  };
-}
-
-function itemsFor({ group, q, page }: ListRequest): RoadmapItem[] {
-  if (q === 'nothing') return [];
-  if (q) return [item(`match-${q}`)];
-  if (group === 'planned') return [item('planned', { status: 'in_progress', can_vote: false })];
-  if (group === 'shipped') return [item('shipped', { status: 'shipped', can_vote: false })];
-  if (page !== '1') return [item(`page-${page}`)];
-  return [item('one'), item('two', { note: 'A note about two', store_count: 1 })];
-}
-
-async function mockRoadmap(page: Page, options: Partial<Mock> = {}): Promise<Mock> {
-  const mock: Mock = {
-    access: 'open',
-    totalPages: 1,
-    voteFails: false,
-    countsFrom: null,
-    lists: [],
-    votes: [],
-    holdSearch: new Map(),
-    holdVote: null,
-    ...options,
-  };
-  await page.route(API, async (route: Route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (request.method() === 'PUT') {
-      const id = url.pathname.split('/').at(-2)!;
-      const body = request.postDataJSON() as { voted: boolean };
-      mock.votes.push({ id, body });
-      await mock.holdVote;
-      if (mock.voteFails) {
-        await route.fulfill({ status: 500, json: { error: 'server text', code: 'unknown' } });
-        return;
-      }
-      // Deliberately not the optimistic +1, to show the server's number wins.
-      await route.fulfill({ json: { id, voted: body.voted, store_count: body.voted ? 9 : 4 } });
-      return;
-    }
-    const query = {
-      group: url.searchParams.get('group') ?? '',
-      q: url.searchParams.get('q') ?? '',
-      page: url.searchParams.get('page') ?? '',
-    };
-    mock.lists.push(query);
-    await mock.holdSearch.get(query.q);
-    const items = itemsFor(query);
-    const json: RoadmapPage = {
-      access: mock.access,
-      items,
-      page: Number(query.page),
-      total: items.length,
-      total_pages: mock.totalPages,
-      votes_count_from: mock.countsFrom,
-    };
-    await route.fulfill({ json });
-  });
-  return mock;
-}
+import { mockRoadmap } from './helpers/roadmap-mock';
 
 function gate(): { wait: Promise<void>; release: () => void } {
   let release = () => {};
@@ -145,11 +51,13 @@ test.describe('Roadmap', () => {
     await expect.poll(() => mock.lists.length).toBe(2);
   });
 
-  test('is absent on the kitchen screen', async ({ page }) => {
+  test('is in the kitchen header, not the title bar, on the kitchen screen', async ({ page }) => {
     await mockRoadmap(page);
     await signIn(page, '/kds');
-    await expect(page.getByTestId('desktop-title-bar')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('roadmap-button')).toHaveCount(0);
+    const header = page.locator('[data-tour="kds-header"]');
+    await expect(header.getByTestId('roadmap-button')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('desktop-title-bar')).toBeVisible();
+    await expect(button(page)).toHaveCount(0);
   });
 
   test('votes and takes the vote back, keeping the order', async ({ page }) => {

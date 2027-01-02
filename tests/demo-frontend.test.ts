@@ -2071,6 +2071,7 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
       if (request === '@/components/auth/AccountCredentialsDialog') {
         return { AccountCredentialsDialog: () => null };
       }
+      if (request === '@/components/orders/ServerAppMenu') return { ServerAppMenu: () => null };
       if (request === '@/components/sound/SoundAlertCenter')
         return { SoundAlertCenter: () => null };
       if (request === '@/lib/sound/client') return { soundTransport: () => ({}) };
@@ -2378,6 +2379,7 @@ async function testServerStandaloneLogoutDuringInFlightSend(): Promise<void> {
       if (request === '@/components/auth/AccountCredentialsDialog') {
         return { AccountCredentialsDialog: () => null };
       }
+      if (request === '@/components/orders/ServerAppMenu') return { ServerAppMenu: () => null };
       if (request === '@/components/sound/SoundAlertCenter')
         return { SoundAlertCenter: () => null };
       if (request === '@/lib/sound/client') return { soundTransport: () => ({}) };

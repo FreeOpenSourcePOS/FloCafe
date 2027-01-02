@@ -61,6 +61,7 @@ import {
   ServerAppReprintButton,
 } from '@/components/orders/CompanionTicketReprint';
 import { OrderLabelBadge } from '@/components/orders/OrderLabelBadge';
+import { ServerAppMenu } from '@/components/orders/ServerAppMenu';
 
 type User = {
   id: string;
@@ -1805,17 +1806,15 @@ export default function ServerStandalonePage() {
           >
             <RefreshCw size={17} />
           </button>
-          <button
-            type="button"
-            data-testid="server-app-change-credentials-button"
-            disabled={sending}
-            onClick={() => setCredentialsOpen(true)}
-            aria-label={tAuth('changePasswordAndPin')}
-            title={tAuth('changePasswordAndPin')}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border p-2 text-muted-foreground disabled:opacity-50"
-          >
-            <KeyRound size={17} />
-          </button>
+          {api && (
+            <ServerAppMenu
+              key={user.id}
+              client={api}
+              canManageCloud={tenantCan(user as unknown as Tenant, 'cloud.manage')}
+              credentialsDisabled={sending}
+              onChangeCredentials={() => setCredentialsOpen(true)}
+            />
+          )}
           <button
             onClick={logout}
             aria-label={tNav('logout')}

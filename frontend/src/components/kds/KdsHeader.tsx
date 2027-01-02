@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import { ChefHat, KeyRound, LogOut, Moon, Sun, Wifi, WifiOff } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { ConnectionMode } from '@/hooks/useKdsConnection';
@@ -48,6 +48,7 @@ export interface KdsHeaderProps {
   viewMode: KdsViewMode;
   onChangeView: (mode: KdsViewMode) => void;
   onOpenCredentials?: () => void;
+  roadmapButton?: ReactNode;
   onLogout: () => void;
 }
 
@@ -59,6 +60,7 @@ export function KdsHeader({
   viewMode,
   onChangeView,
   onOpenCredentials,
+  roadmapButton,
   onLogout,
 }: KdsHeaderProps) {
   const t = useTranslations('kds');
@@ -79,9 +81,9 @@ export function KdsHeader({
     <div data-tour="kds-header" className="shrink-0 mb-4">
       <div className="flex items-center gap-3 mb-3">
         <ChefHat size={24} className="text-brand dark:text-indigo-300" />
-        <div>
-          <h1 className="text-xl font-bold text-foreground">{t('title')}</h1>
-          <p className="text-xs text-slate-700 dark:text-slate-300">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-bold text-foreground">{t('title')}</h1>
+          <p className="truncate text-xs text-slate-700 dark:text-slate-300">
             {userName} ({userRole})
           </p>
         </div>
@@ -139,6 +141,8 @@ export function KdsHeader({
             route="/kds"
             className="min-w-11 min-h-11 p-2 hover:bg-muted rounded-lg text-slate-700 dark:text-slate-300 hover:text-foreground ms-1 flex items-center justify-center"
           />
+
+          {roadmapButton}
 
           {onOpenCredentials && (
             <button

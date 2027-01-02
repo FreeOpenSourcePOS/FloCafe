@@ -1060,6 +1060,22 @@ Router: `main/routes/more-apps.ts`. Full path: `/api/more-apps`.
 | `GET`  | `/`       | any authenticated role | none       | -        |
 | `GET`  | `/revflo` | any authenticated role | none       | -        |
 
+### Roadmap
+
+Router: `main/routes/roadmap.ts`. Full path: `/api/roadmap`. Response types are in
+[`shared/roadmap.ts`](../../shared/roadmap.ts).
+
+| Method | Path        | Authorization          | Parameters                                                                | Response            |
+| ------ | ----------- | ---------------------- | ------------------------------------------------------------------------- | ------------------- |
+| `GET`  | `/`         | any authenticated role | query `group` (`vote` default, `planned`, `shipped`), `q` (100), `page`   | `RoadmapPage`       |
+| `PUT`  | `/:id/vote` | any authenticated role | body `{ "voted": boolean }`; the staff member is the authenticated caller | `RoadmapVoteResult` |
+
+`GET` answers `200` whenever the query is valid: `access` is `open`, `cloud_off`, `offline` or
+`unreachable`, and every `can_vote` is `false` unless it is `open`. Errors are `{ error, code }`:
+`invalid_request` (400), `feature_not_found` (404), `cloud_off`, `offline`, `voting_closed` and
+`vote_limit_reached` (409), `rate_limited` (429, with `Retry-After`) and `unreachable` (502). See
+[Roadmap](../architecture/cloud-integrations.md#roadmap).
+
 ### WhatsApp
 
 Router: `main/routes/whatsapp.ts`. Full path: `/api/whatsapp`.

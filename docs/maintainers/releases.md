@@ -237,7 +237,9 @@ move.
 
 ### Stable
 
-1. Complete the manual pre-release QA checklist above before tagging.
+1. Complete the manual pre-release QA checklist above before tagging. Refresh the roadmap list
+   bundled with the app with `npm run roadmap:snapshot` and include the change in the release pull
+   request. No build runs this step.
 2. Bump only the root `package.json` and `package-lock.json` with
    `npm version X.Y.Z --no-git-tag-version`, run `npm run knowledge:release` to put the version on
    the `unreleased` entries in `community/knowledge.json`, land the change on protected `main` via a merged pull

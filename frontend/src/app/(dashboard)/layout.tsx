@@ -27,6 +27,7 @@ import { ReviewFloCafeButton } from '@/components/review/ReviewFloCafe';
 import ReviewPromptHost from '@/components/review/ReviewPromptHost';
 import { RevfloNudgeButton } from '@/components/revflo/RevfloNudgeButton';
 import RevfloNudgeHost from '@/components/revflo/RevfloNudgeHost';
+import { RoadmapButton } from '@/components/roadmap/RoadmapButton';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
@@ -119,6 +120,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <RevfloNudgeButton />
                 <ReviewFloCafeButton />
                 <SupportFloCafeButton />
+                <RoadmapButton />
               </div>
             </div>
             {!isPos && <GlobalNotifications />}

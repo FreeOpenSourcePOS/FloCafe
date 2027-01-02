@@ -6122,5 +6122,44 @@
     "later": "Misschien later",
     "never": "Niet meer vragen",
     "closeAria": "Sluiten"
+  },
+  "roadmap": {
+    "title": "Onze roadmap",
+    "close": "Sluiten",
+    "search": "Zoeken",
+    "tabs": {
+      "vote": "Stemmen",
+      "planned": "Gepland",
+      "shipped": "Uitgebracht"
+    },
+    "loading": "Laden",
+    "loadFailed": "De roadmap kon niet worden geladen.",
+    "tryAgain": "Opnieuw proberen",
+    "noMatches": "Niets gevonden voor je zoekopdracht.",
+    "empty": "Hier staat nog niets.",
+    "emptyCloudOff": "De lijst verschijnt hier zodra de cloudservices aan staan.",
+    "inProgress": "Wordt aan gewerkt",
+    "upvote": "Stem op {title}",
+    "stores": "{count, plural, one {# zaak} other {# zaken}}",
+    "countsFrom": "Je stemmen worden bewaard en tellen mee vanaf {date}.",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "pageOf": "Pagina {page} van {total}",
+    "cloudOffManager": "Zet cloudservices aan om te stemmen",
+    "cloudOffStaff": "Vraag de eigenaar om cloudservices aan te zetten om te stemmen",
+    "openSettings": "Instellingen openen",
+    "offlineNotice": "Stemmen kan niet zolang de offlinemodus aanstaat.",
+    "unreachableNotice": "De roadmap is niet bereikbaar. De laatst bewaarde lijst wordt getoond.",
+    "footer": "Stemmen helpen ons kiezen wat we bouwen. Het is geen belofte.",
+    "errors": {
+      "generic": "Je stem is niet opgeslagen. Probeer het opnieuw.",
+      "cloud_off": "Cloudservices staan uit, dus je stem is niet opgeslagen.",
+      "offline": "De offlinemodus staat aan, dus je stem is niet opgeslagen.",
+      "unreachable": "De roadmap is niet bereikbaar, dus je stem is niet opgeslagen.",
+      "feature_not_found": "Deze functie staat niet meer op de lijst.",
+      "voting_closed": "Het stemmen op deze functie is gesloten.",
+      "vote_limit_reached": "Je kunt niet meer stemmen toevoegen.",
+      "rate_limited": "Te vaak getikt. Wacht even en probeer het opnieuw."
+    }
   }
 }

@@ -6122,5 +6122,44 @@
     "later": "Mbok menawa mengko",
     "never": "Aja takon maneh",
     "closeAria": "Tutup"
+  },
+  "roadmap": {
+    "title": "Peta dalan",
+    "close": "Tutup",
+    "search": "Golek",
+    "tabs": {
+      "vote": "Nyoblos",
+      "planned": "Direncanakake",
+      "shipped": "Wis dirilis"
+    },
+    "loading": "Ngemot",
+    "loadFailed": "Peta dalan ora bisa dimot.",
+    "tryAgain": "Coba maneh",
+    "noMatches": "Ora ana sing cocog karo panggolekanmu.",
+    "empty": "Durung ana apa-apa ing kene.",
+    "emptyCloudOff": "Dhaptar bakal katon ing kene yen layanan cloud wis urip.",
+    "inProgress": "Lagi digarap",
+    "upvote": "Wenehi swara kanggo {title}",
+    "stores": "{count, plural, other {# toko}}",
+    "countsFrom": "Swaramu disimpen lan bakal diitung wiwit {date}.",
+    "previous": "Sadurunge",
+    "next": "Sabanjure",
+    "pageOf": "Kaca {page} saka {total}",
+    "cloudOffManager": "Uripake layanan cloud supaya bisa menehi swara",
+    "cloudOffStaff": "Jaluk panduwe nguripake layanan cloud supaya bisa menehi swara",
+    "openSettings": "Bukak setelan",
+    "offlineNotice": "Ora bisa menehi swara nalika mode offline urip.",
+    "unreachableNotice": "Peta dalan ora bisa disambung. Nuduhake dhaptar pungkasan sing disimpen.",
+    "footer": "Swara mbantu kita mutusake apa sing arep digawe. Iki dudu janji.",
+    "errors": {
+      "generic": "Swaramu ora kesimpen. Coba maneh.",
+      "cloud_off": "Layanan cloud mati, mula swaramu ora kesimpen.",
+      "offline": "Mode offline urip, mula swaramu ora kesimpen.",
+      "unreachable": "Peta dalan ora bisa disambung, mula swaramu ora kesimpen.",
+      "feature_not_found": "Fitur iki wis ora ana ing dhaptar.",
+      "voting_closed": "Pamilihan kanggo fitur iki wis ditutup.",
+      "vote_limit_reached": "Ora bisa nambah swara maneh.",
+      "rate_limited": "Kakehan mencet. Enteni sedhela banjur coba maneh."
+    }
   }
 }

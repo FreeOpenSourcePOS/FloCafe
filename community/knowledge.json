@@ -796,12 +796,16 @@
     },
     {
       "id": "roadmap-voting",
-      "title": "Roadmap and feature voting in the POS",
+      "title": "Roadmap and feature voting",
       "status": "shipped",
-      "summary": "A map button named Roadmap, next to Support in the top bar, opens the FloCafe roadmap. Staff of any role can vote for features, and take a vote back, when cloud services are on.",
+      "summary": "A map button named Roadmap opens the FloCafe roadmap. It is next to Support in the POS top bar, in the KDS header, and in the Server App menu. Staff of any role can vote for features, and take a vote back, when cloud services are on.",
       "version": "unreleased",
       "keywords": ["roadmap", "vote", "upvote", "feature request", "planned"],
-      "code": ["main/routes/roadmap.ts", "main/services/roadmap.ts"],
+      "code": [
+        "main/companion-roadmap-routes.ts",
+        "main/routes/roadmap.ts",
+        "main/services/roadmap.ts"
+      ],
       "links": ["https://flopos.com/documentation/pos/pos-basics"]
     }
   ],

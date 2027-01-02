@@ -215,8 +215,8 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
       await page.locator('input[type="password"]').fill(E2E_PASSWORD);
       await page.locator('form button').last().click();
 
-      const credButton = page.getByTestId('server-app-change-credentials-button');
-      await expect(credButton).toBeVisible({ timeout: 15_000 });
+      const menuButton = page.getByTestId('server-app-menu-button');
+      await expect(menuButton).toBeVisible({ timeout: 15_000 });
 
       // Let backend commit the real password change, then delay delivering the 200 response
       await page.route('**/api/auth/password/change', async (route) => {
@@ -227,7 +227,8 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
         await route.fulfill({ response });
       });
 
-      await credButton.click();
+      await menuButton.click();
+      await page.getByTestId('server-app-change-credentials-button').click();
       const dialog = page.getByTestId('account-credentials-dialog');
       await expect(dialog).toBeVisible({ timeout: 5_000 });
 
@@ -265,7 +266,7 @@ test.describe.serial('Session, Authentication & KDS Identity Regressions', () =>
       ).toBeVisible({
         timeout: 15_000,
       });
-      await expect(credButton).toHaveCount(0);
+      await expect(menuButton).toHaveCount(0);
       expect(
         await page.evaluate(() => localStorage.getItem('flocafe:server-app-token')),
       ).toBeNull();

@@ -158,7 +158,7 @@ export default function StaffComparisonPage() {
         <h1 className="text-2xl font-semibold">{t('comparisonTitle')}</h1>
         <Link
           className="inline-flex min-h-11 items-center text-sm text-primary hover:underline"
-          href={`/dashboard/product-sales?group=staff&start=${range.from}&end=${range.to}`}
+          href={`/dashboard/product-sales?group=staff&start=${encodeURIComponent(range.from)}&end=${encodeURIComponent(range.to)}`}
         >
           {tDashboard('itemSalesByStaffLink')}
         </Link>

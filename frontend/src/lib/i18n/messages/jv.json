@@ -1590,6 +1590,7 @@
     "pointsEarned": "Poin Ditampa",
     "pointsBalance": "Saldo Poin",
     "pointsRedeemed": "Poin Diijolake",
+    "servedBy": "Diladèni déning",
     "kot": {
       "title": "Tiket Pesenan Pawon",
       "banner": "TIKET PESENAN PAWON",
@@ -2705,6 +2706,7 @@
     "showTableNumber": "Nomer Meja",
     "showLargeOrderNumber": "Nomer Pesenan Gedhe lan Kandel",
     "showLargeOrderNumberHint": "Nyithak Nomer Pesenan ing spanduk gedhe lan kandel ing struk pelanggan lan tiket pawon (KOT) kanggo nggampangake njupuk lan verifikasi pesenan.",
+    "showStaffName": "Tampilna sapa sing njupuk pesenan",
     "mergeIdenticalItems": "Gabungna item sing padha",
     "showTaxBreakdown": "Rincian Pajeg",
     "showTaxId": "Nomer ID Pajeg",

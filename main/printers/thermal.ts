@@ -1,6 +1,7 @@
 import * as net from 'net';
 import { driveThroughTicketFields } from '../services/drive-through';
 import { partnerTicketFields } from '../services/partners/ticket';
+import { withStaffName, withoutStaffName } from '../services/order-staff-name';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -1129,28 +1130,30 @@ export async function printReceipt(
       console.log('[Printer] No printer configured');
       return { ok: false, detail: 'No printer configured' };
     }
-    const prepared = prepareReceipt(
-      order,
-      bill,
-      business,
-      template,
-      useUnicode,
-      isReprint,
-      arabicShapingOverride,
-      language,
-      additionalLanguage,
-    );
-    const { data, warnings, columns } = await rasterizeReceiptIfEnabled(
-      prepared,
-      order,
-      bill,
-      business,
-      template,
-      useUnicode,
-      isReprint,
-      arabicShapingOverride,
-      language,
-      additionalLanguage,
+    order = withStaffName(getDatabase, 'bill_show_staff_name', order);
+    const { data, warnings, columns } = await withoutStaffName(order, async (named) =>
+      rasterizeReceiptIfEnabled(
+        prepareReceipt(
+          named,
+          bill,
+          business,
+          template,
+          useUnicode,
+          isReprint,
+          arabicShapingOverride,
+          language,
+          additionalLanguage,
+        ),
+        named,
+        bill,
+        business,
+        template,
+        useUnicode,
+        isReprint,
+        arabicShapingOverride,
+        language,
+        additionalLanguage,
+      ),
     );
     if (hasFinancialPrintWarning(warnings)) {
       return {
@@ -1281,11 +1284,11 @@ export async function printKOT(
     const lane = printLabel(normalizePrintLanguage(language ?? biz?.language), 'pos.dtLane');
     const plate = printLabel(normalizePrintLanguage(language ?? biz?.language), 'pos.dtPlate');
     const dtOrder = { ...order, ...driveThroughTicketFields(db, order, lane, plate) };
-    const kotOrder = {
+    const kotOrder = withStaffName(() => db, 'kot_show_staff_name', {
       ...dtOrder,
       ...partnerTicketFields(db, dtOrder, language ?? biz?.language),
       show_large_order_number: showLargeOrderNumber,
-    };
+    });
     const layout = normalizeKotLayout(getSettingValue('kot_layout'));
     const kotLanguage = normalizePrintLanguage(language ?? biz?.language);
     const renderWith = (caps: ThermalPrinterCapabilities) =>
@@ -2336,6 +2339,7 @@ export function prepareReceipt(
   warnings: PrintWarning[];
   columns: number;
 } {
+  order = withStaffName(getDatabase, 'bill_show_staff_name', order);
   let printer = getPrinterConfig();
   if (!printer) {
     printer = {

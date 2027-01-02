@@ -53,6 +53,25 @@
       "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/printers.md"]
     },
     {
+      "id": "staff-name-on-prints",
+      "title": "Who took the order, on kitchen tickets and receipts",
+      "status": "shipped",
+      "summary": "Kitchen tickets and receipts can print \"Served by\" with the name of the staff member who took the order. Both are off until turned on in Settings, Printers. QR, online and delivery platform orders print no name.",
+      "version": "unreleased",
+      "keywords": [
+        "waiter name",
+        "server name",
+        "served by",
+        "staff name",
+        "who took the order"
+      ],
+      "code": [
+        "main/services/order-staff-name.ts",
+        "shared/print/staff-name.ts"
+      ],
+      "links": ["https://github.com/FreeOpenSourcePOS/FloCafe/blob/main/docs/architecture/printing.md"]
+    },
+    {
       "id": "revflo-setup-reminder",
       "title": "RevFlo setup reminder",
       "status": "shipped",

@@ -28,6 +28,7 @@ import {
   resolveReadyBillPrintLanguages,
 } from '@/lib/printer/print-document';
 import { generateKotHtml } from '@/lib/printer/kot-web-print';
+import { SAMPLE_STAFF_NAME } from '@/lib/printer/staff-name';
 import { shareBillViaWhatsApp, getWhatsAppMessage } from '@/lib/whatsapp-share';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
@@ -57,8 +58,18 @@ export default function PrintTestPage() {
   const effectiveTestMode: TestMode =
     !kotPrintingEnabled && testMode === 'kot' ? 'receipt' : testMode;
 
-  const testBill = useMemo(() => createTestBill(), []);
-  const testOrder = useMemo(() => createTestOrder(), []);
+  const billShowStaffName = usePosSettingsStore((s) => s.billShowStaffName);
+  const kotShowStaffName = usePosSettingsStore((s) => s.kotShowStaffName);
+  const testBill = useMemo(() => {
+    const bill = createTestBill();
+    return billShowStaffName && bill.order
+      ? { ...bill, order: { ...bill.order, staff_name: SAMPLE_STAFF_NAME } }
+      : bill;
+  }, [billShowStaffName]);
+  const testOrder = useMemo(() => {
+    const order = createTestOrder();
+    return kotShowStaffName ? { ...order, staff_name: SAMPLE_STAFF_NAME } : order;
+  }, [kotShowStaffName]);
   // Country/currency reflect the signed-in store, not the synthetic
   // defaults, so a non-Indian merchant's test print isn't shown in rupees.
   const testTenant = useMemo(

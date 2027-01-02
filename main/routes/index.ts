@@ -42,6 +42,7 @@ import { serverAppInfoRoutes } from './server-app-info';
 import { secureNetworkRoutes } from './secure-network';
 import { moreAppsRoutes } from './more-apps';
 import { printerRoutes } from './printers';
+import { printStaffNameRoutes } from './print-staff-name';
 import { kitchenTicketRoutes } from './kitchen-tickets';
 import { databaseRoutes } from './database';
 import { gatewayRoutes } from './gateway';
@@ -172,6 +173,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/server-app-info', serverAppInfoRoutes);
   app.use('/api/secure-network', secureNetworkRoutes);
   app.use('/api/more-apps', moreAppsRoutes);
+  app.use('/api/printers', printStaffNameRoutes);
   app.use('/api/printers', printerRoutes);
   app.use('/api/kitchen-tickets', kitchenTicketRoutes);
   app.use('/api/db', databaseRoutes);

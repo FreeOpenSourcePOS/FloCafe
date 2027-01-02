@@ -198,6 +198,7 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
       orderNumber: String(order?.order_number ?? ''),
       createdAt: String(order?.created_at ?? ''),
       tableName: String(order?.table?.name ?? ''),
+      staffName: order?.staff_name,
       onlinePlatform: String(order?.online_platform ?? ''),
       externalOrderId: String(order?.external_order_id ?? ''),
       deliveryAddress: String(order?.delivery_address ?? ''),
@@ -401,6 +402,7 @@ export function buildFrontendKotDocument(
       orderNumber: String(order.order_number ?? ''),
       createdAt: resolveKotTicketTime(order, items, opts.isReprint, opts.isCancellation),
       tableName: firstText(order.table?.name, orderShape.table_name, orderShape.tableName),
+      staffName: order.staff_name,
       orderType: String(order.type ?? '').trim(),
       orderLabel: String(order.order_label ?? ''),
       customerName: firstText(

@@ -22,6 +22,9 @@ export function KotTicketRows({ enabled, disabled, saving, onEnabledChange }: Ko
   const t = useTranslations('settings');
   const layout = usePosSettingsStore((s) => s.kotLayout);
   const setKotLayout = usePosSettingsStore((s) => s.setKotLayout);
+  const showStaffName = usePosSettingsStore((s) => s.kotShowStaffName);
+  const setShowStaffName = usePosSettingsStore((s) => s.setKotShowStaffName);
+  const [savingStaffName, setSavingStaffName] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
 
   useEffect(() => {
@@ -38,6 +41,18 @@ export function KotTicketRows({ enabled, disabled, saving, onEnabledChange }: Ko
       toast.error(t('saveFailed'));
     } finally {
       setSavingLayout(false);
+    }
+  };
+
+  const saveStaffName = async (next: boolean) => {
+    setSavingStaffName(true);
+    try {
+      await api.put('/settings/kot_show_staff_name', { value: next });
+      setShowStaffName(next);
+    } catch {
+      toast.error(t('saveFailed'));
+    } finally {
+      setSavingStaffName(false);
     }
   };
 
@@ -82,6 +97,21 @@ export function KotTicketRows({ enabled, disabled, saving, onEnabledChange }: Ko
           </select>
         }
       />
+      <div
+        className={`flex items-center justify-between gap-4 ${enabled ? '' : 'opacity-50'}`}
+        data-testid="setting-kot-staff-name"
+      >
+        <p className="text-sm text-foreground">{t('showStaffName')}</p>
+        <Toggle
+          value={showStaffName}
+          label={t('showStaffName')}
+          disabled={disabled || savingStaffName || !enabled}
+          onChange={(v) => {
+            if (disabled || savingStaffName || !enabled) return;
+            void saveStaffName(v);
+          }}
+        />
+      </div>
     </>
   );
 }
